@@ -568,9 +568,18 @@ fn walk_always_target_checks(
                 if !reported.insert(target_key.clone()) {
                     continue;
                 }
-                let suggestion = best_always_target_suggestion(&target_key, &timeline.world);
+                let (suggestion, is_suffix) =
+                    best_always_target_suggestion(&target_key, &timeline.world);
                 let hint = suggestion
-                    .map(|candidate| format!(" Did you mean '{candidate}'?"))
+                    .map(|candidate| {
+                        if is_suffix {
+                            format!(
+                                " Did you mean '{candidate}'? Component and Space3D descendant actors are addressed by their flat label."
+                            )
+                        } else {
+                            format!(" Did you mean '{candidate}'?")
+                        }
+                    })
                     .unwrap_or_default();
                 diagnostics.push(
                     Diagnostic::warning(
@@ -660,15 +669,18 @@ fn walk_always_target_checks(
 fn best_always_target_suggestion(
     target_key: &str,
     world: &crate::timeline::World,
-) -> Option<String> {
+) -> (Option<String>, bool) {
     let mut rest = target_key;
     while let Some((_, suffix)) = rest.split_once('.') {
         let segments: smallvec::SmallVec<[&str; 4]> = suffix.split('.').collect();
         if let Some(resolved) = world.resolve_path(&segments) {
-            return Some(resolved);
+            return (Some(resolved), true);
         }
         rest = suffix;
     }
-    crate::timeline::lookup::best_path_suggestion(target_key, world.tracks.keys())
-        .map(str::to_owned)
+    (
+        crate::timeline::lookup::best_path_suggestion(target_key, world.tracks.keys())
+            .map(str::to_owned),
+        false,
+    )
 }

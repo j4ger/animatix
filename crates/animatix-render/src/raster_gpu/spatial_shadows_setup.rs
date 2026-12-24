@@ -5,7 +5,7 @@ use std::num::NonZeroU64;
 use wgpu::{Device, TextureView};
 
 use super::{
-    LIGHTING_PROFILE_BYTES, SHADOW_DRAW_UNIFORM_BYTES, SHADOW_MAP_SIZE,
+    LIGHTING_PROFILE_BYTES, POINT_LIGHTS_BYTES, SHADOW_DRAW_UNIFORM_BYTES, SHADOW_MAP_SIZE,
     SHADOW_SAMPLE_UNIFORM_BYTES, ShadowSlot,
 };
 
@@ -46,6 +46,16 @@ pub(super) fn create_sample_bgl(device: &Device) -> wgpu::BindGroupLayout {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: true,
                     min_binding_size: NonZeroU64::new(LIGHTING_PROFILE_BYTES),
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: NonZeroU64::new(POINT_LIGHTS_BYTES),
                 },
                 count: None,
             },
@@ -176,11 +186,25 @@ pub(super) fn create_lighting_profiles_buffer(device: &Device, stride: u64) -> w
     buf
 }
 
+pub(super) fn create_point_lights_buffer(
+    device: &Device,
+    slots: usize,
+    stride: u64,
+) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Animatix spatial point lights pool"),
+        size: (slots.max(1) as u64) * stride,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
 pub(super) fn create_shadow_slot(
     device: &Device,
     sample_bgl: &wgpu::BindGroupLayout,
     compare_sampler: &wgpu::Sampler,
     lighting_profiles_buf: &wgpu::Buffer,
+    point_lights_buf: &wgpu::Buffer,
 ) -> ShadowSlot {
     let shadow_map_view = create_depth_texture(device, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
     let shadow_sample_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -196,6 +220,7 @@ pub(super) fn create_shadow_slot(
         &shadow_map_view,
         compare_sampler,
         lighting_profiles_buf,
+        point_lights_buf,
     );
     ShadowSlot {
         shadow_map_view,
@@ -213,6 +238,7 @@ pub(super) fn create_sample_bg(
     depth_view: &TextureView,
     sampler: &wgpu::Sampler,
     lighting_profiles_buf: &wgpu::Buffer,
+    point_lights_buf: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Animatix spatial shadow sample bind group"),
@@ -240,6 +266,14 @@ pub(super) fn create_sample_bg(
                     buffer: lighting_profiles_buf,
                     offset: 0,
                     size: NonZeroU64::new(LIGHTING_PROFILE_BYTES),
+                }),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: point_lights_buf,
+                    offset: 0,
+                    size: NonZeroU64::new(POINT_LIGHTS_BYTES),
                 }),
             },
         ],

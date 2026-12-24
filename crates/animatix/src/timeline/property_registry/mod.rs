@@ -569,6 +569,38 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "right")
     ),
     b!("playback_rate", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
+    b!(
+        "point_light_1_color",
+        V::Color,
+        NoStorage,
+        val!(color 1.0, 1.0, 1.0, 1.0),
+        ReadSource::None_
+    ),
+    b!("point_light_1_intensity", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!(
+        "point_light_1_pos",
+        V::Vec3,
+        NoStorage,
+        val!(vec3 0.0, 0.0, 0.0),
+        ReadSource::None_
+    ),
+    b!("point_light_1_radius", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!(
+        "point_light_2_color",
+        V::Color,
+        NoStorage,
+        val!(color 1.0, 1.0, 1.0, 1.0),
+        ReadSource::None_
+    ),
+    b!("point_light_2_intensity", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!(
+        "point_light_2_pos",
+        V::Vec3,
+        NoStorage,
+        val!(vec3 0.0, 0.0, 0.0),
+        ReadSource::None_
+    ),
+    b!("point_light_2_radius", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("point_radius", f32 4.0),
     b!(
         "point_shape",
@@ -580,6 +612,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("pop_scale", f32 1.15),
     b!("position", V::Vec2, Position, val!(vec2 0.0, 0.0)),
     tagged!("prefix", str ""),
+    b!("prewarm", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!("radius", V::F32, NoStorage, val!(f32 1.), ReadSource::None_),
     b!(
         "radius_x",
@@ -697,6 +730,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("split_offset_y", f32 0.0),
     tagged!("split_stagger", f32 0.0),
     b!("spread", V::F32, NoStorage, val!(f32 24.0), ReadSource::None_),
+    b!("spread_box", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!("standoff", V::F32, CalloutStandoff, val!(f32 40.0)),
     tagged!("start", f32 0.0),
     tagged!("start_angle", f32 0.0),

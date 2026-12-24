@@ -312,6 +312,93 @@ impl LightingProfile {
     }
 }
 
+/// Unshadowed local point light in Space3D world space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialPointLight {
+    /// World-space `[x, y, z]` position.
+    pub position: [f32; 3],
+    /// Smooth falloff radius in world-space units (`<= 0` disables the light).
+    pub radius: f32,
+    /// Straight sRGB `[r, g, b]` color.
+    pub color: [f32; 3],
+    /// Intensity multiplier (`<= 0` disables the light).
+    pub intensity: f32,
+}
+
+impl Default for SpatialPointLight {
+    fn default() -> Self {
+        Self {
+            position: [0.0; 3],
+            radius: 0.0,
+            color: [1.0; 3],
+            intensity: 0.0,
+        }
+    }
+}
+
+impl SpatialPointLight {
+    /// Returns true when this light has positive finite radius and intensity.
+    #[inline]
+    pub fn is_active(self) -> bool {
+        self.intensity > 0.0
+            && self.radius > 0.0
+            && self.intensity.is_finite()
+            && self.radius.is_finite()
+    }
+}
+
+/// GPU/CPU shared 64-byte uniform packing up to 2 unshadowed local point lights.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpatialPointLightsUniform {
+    /// `[x, y, z, inv_radius_sq]` per light (`w == 0` disables).
+    pub pos_radius: [[f32; 4]; 2],
+    /// `[lin_r, lin_g, lin_b, intensity]` per light (`w == 0` disables).
+    pub color_power: [[f32; 4]; 2],
+}
+
+impl SpatialPointLightsUniform {
+    /// Pack up to two world-space point lights into the 64-byte GPU uniform representation.
+    pub fn from_lights(lights: [SpatialPointLight; 2]) -> Self {
+        let mut out = Self::default();
+        for (i, light) in lights.into_iter().enumerate() {
+            if light.is_active() {
+                let inv_r_sq = 1.0 / (light.radius * light.radius);
+                let lin = light.color.map(|c| c.clamp(0.0, 1.0).powf(2.2));
+                out.pos_radius[i] = [
+                    light.position[0],
+                    light.position[1],
+                    light.position[2],
+                    inv_r_sq,
+                ];
+                out.color_power[i] = [lin[0], lin[1], lin[2], light.intensity];
+            }
+        }
+        out
+    }
+
+    /// Flatten into 16 `f32` values matching the `@group(1) @binding(4)` WGSL layout.
+    pub const fn to_f32_array(self) -> [f32; 16] {
+        [
+            self.pos_radius[0][0],
+            self.pos_radius[0][1],
+            self.pos_radius[0][2],
+            self.pos_radius[0][3],
+            self.pos_radius[1][0],
+            self.pos_radius[1][1],
+            self.pos_radius[1][2],
+            self.pos_radius[1][3],
+            self.color_power[0][0],
+            self.color_power[0][1],
+            self.color_power[0][2],
+            self.color_power[0][3],
+            self.color_power[1][0],
+            self.color_power[1][1],
+            self.color_power[1][2],
+            self.color_power[1][3],
+        ]
+    }
+}
+
 impl SpatialMaterial {
     /// Returns true when default pure-Lambertian shading applies.
     pub fn is_legacy_diffuse(self) -> bool {
@@ -479,9 +566,12 @@ impl SpatialMaterial {
             let horizon = oh * oh * oh;
             let env_t = smoothstep(-0.3, 0.85, refl_y);
             [
-                mix(0.04, 0.65, env_t) + 0.06 * horizon,
-                mix(0.06, 0.75, env_t) + 0.08 * horizon,
-                mix(0.12, 0.92, env_t) + 0.12 * horizon,
+                mix(ground_tint[0] * 0.18, sky_tint[0] * 0.78, env_t)
+                    + sky_tint[0] * (0.08 * horizon),
+                mix(ground_tint[1] * 0.18, sky_tint[1] * 0.78, env_t)
+                    + sky_tint[1] * (0.08 * horizon),
+                mix(ground_tint[2] * 0.18, sky_tint[2] * 0.78, env_t)
+                    + sky_tint[2] * (0.08 * horizon),
             ]
         } else {
             [0.0; 3]
@@ -535,6 +625,123 @@ impl SpatialMaterial {
             let gamma = mapped.powf(1.0 / 2.2);
             (gamma * 255.0).floor() / 255.0
         })
+    }
+
+    /// Lightweight Schlick Fresnel edge opacity boost for translucent, smooth, non-metallic glass.
+    ///
+    /// Mirrors `spatial_glass_alpha` in `spatial_pbr.wgsl`.
+    pub fn glass_edge_alpha(
+        self,
+        base_a: f32,
+        normal: [f32; 3],
+        view_dir: [f32; 3],
+        two_sided: bool,
+    ) -> f32 {
+        if base_a >= 0.99 || self.roughness >= 0.35 || self.metallic >= 0.1 {
+            return base_a;
+        }
+        let nlen = dot3(normal, normal).sqrt();
+        let vlen = dot3(view_dir, view_dir).sqrt();
+        if nlen <= 1e-6 || vlen <= 1e-6 {
+            return base_a;
+        }
+        let n = [normal[0] / nlen, normal[1] / nlen, normal[2] / nlen];
+        let v = [view_dir[0] / vlen, view_dir[1] / vlen, view_dir[2] / vlen];
+        let ndv_raw = dot3(n, v);
+        let ndv = if two_sided {
+            ndv_raw.abs()
+        } else {
+            ndv_raw.max(0.0)
+        };
+        let omv = (1.0 - ndv).clamp(0.0, 1.0);
+        let omv2 = omv * omv;
+        let fresnel = 0.04 + 0.96 * (omv2 * omv2 * omv);
+        (base_a + fresnel * (1.0 - base_a) * 0.65).clamp(0.0, 1.0)
+    }
+
+    /// Evaluates up to two unshadowed local point lights in linear RGB space.
+    ///
+    /// Mirrors `spatial_eval_point_lights` in `spatial_pbr.wgsl`. Returns `[0.0; 3]`
+    /// with zero overhead when both lights have `intensity <= 0.0` or `radius <= 0.0`.
+    pub fn eval_point_lights_linear(
+        self,
+        base_lin: [f32; 3],
+        world_pos: [f32; 3],
+        world_normal: [f32; 3],
+        world_view_dir: [f32; 3],
+        two_sided: bool,
+        profile: LightingProfile,
+        lights: SpatialPointLightsUniform,
+    ) -> [f32; 3] {
+        if lights.color_power[0][3] <= 0.0 && lights.color_power[1][3] <= 0.0 {
+            return [0.0; 3];
+        }
+        let nlen = dot3(world_normal, world_normal).sqrt();
+        if nlen <= 1e-6 {
+            return [0.0; 3];
+        }
+        let n = [
+            world_normal[0] / nlen,
+            world_normal[1] / nlen,
+            world_normal[2] / nlen,
+        ];
+        let v = normalize3_clamped(world_view_dir);
+        let m = self.metallic.clamp(0.0, 1.0);
+        let r = self.roughness.clamp(0.04, 1.0);
+        let smoothness = 1.0 - r;
+        let smooth2 = smoothness * smoothness;
+        let mode = profile.shadow_ao[3];
+        let shininess = if mode < 0.5 {
+            mix(mix(6.0, 48.0, smooth2), mix(16.0, 240.0, smooth2), m)
+        } else {
+            mix(mix(6.0, 56.0, smooth2), mix(16.0, 240.0, smooth2), m)
+        };
+        let spec_energy = mix(0.32, 1.85, m) * smooth2 * profile.energy[3];
+        let diff_scale = mix(0.78, 0.28, m);
+
+        let mut total = [0.0_f32; 3];
+        for idx in 0..2 {
+            let pr = lights.pos_radius[idx];
+            let cp = lights.color_power[idx];
+            if cp[3] <= 0.0 || pr[3] <= 0.0 {
+                continue;
+            }
+            let to_l = [
+                pr[0] - world_pos[0],
+                pr[1] - world_pos[1],
+                pr[2] - world_pos[2],
+            ];
+            let dist_sq = dot3(to_l, to_l);
+            let w = (1.0 - dist_sq * pr[3]).clamp(0.0, 1.0);
+            if w <= 0.0 {
+                continue;
+            }
+            let atten = ((w * w) / (1.0 + dist_sq * pr[3] * 2.0)) * cp[3];
+            let inv_d = 1.0 / dist_sq.sqrt().max(1e-6);
+            let l = [to_l[0] * inv_d, to_l[1] * inv_d, to_l[2] * inv_d];
+            let ndl = dot3(n, l);
+            let lit = if two_sided { ndl.abs() } else { ndl.max(0.0) };
+            let h = normalize3_clamped([l[0] + v[0], l[1] + v[1], l[2] + v[2]]);
+            let ndh_raw = dot3(n, h);
+            let ndh = if two_sided {
+                ndh_raw.abs()
+            } else {
+                ndh_raw.max(0.0)
+            };
+            let omh = (1.0 - ndh).clamp(0.0, 1.0);
+            let omh2 = omh * omh;
+            let schlick = omh2 * omh2 * omh;
+            let spec_gate = smoothstep(0.0, 0.12, lit);
+            let spec_lobe = ndh.powf(shininess) * spec_energy * spec_gate;
+            let diff_w = diff_scale * lit;
+            for i in 0..3 {
+                let lc = cp[i] * atten;
+                let f0 = mix(0.04, base_lin[i] * 0.88 + 0.12, m);
+                let spec_fresnel = f0 + (1.0 - f0) * schlick;
+                total[i] += base_lin[i] * (lc * diff_w) + spec_fresnel * (spec_lobe * lc);
+            }
+        }
+        total
     }
 }
 
@@ -718,6 +925,8 @@ pub struct SpatialLayer {
     pub shadows: Option<SpatialShadowConfig>,
     /// Named lighting preset applied to all shaded surfaces in this space.
     pub lighting: SpatialLightingPreset,
+    /// Up to two optional unshadowed local point lights in Space3D world space.
+    pub point_lights: [SpatialPointLight; 2],
 }
 
 impl Scene {
@@ -741,5 +950,108 @@ impl Scene {
             *transform = Affine::new(transform.as_coeffs().map(|v| (v * 1e9).round() / 1e9));
         }
         Some(scene)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn point_lights_uniform_is_64_bytes_and_packs_active_lights() {
+        assert_eq!(std::mem::size_of::<SpatialPointLightsUniform>(), 64);
+        assert_eq!(std::mem::size_of::<LightingProfile>(), 64);
+
+        let inactive = SpatialPointLight::default();
+        let active = SpatialPointLight {
+            position: [1.0, 2.0, 3.0],
+            radius: 10.0,
+            color: [1.0, 0.5, 0.0],
+            intensity: 2.5,
+        };
+        let packed = SpatialPointLightsUniform::from_lights([active, inactive]);
+        assert_eq!(packed.pos_radius[0], [1.0, 2.0, 3.0, 0.01]);
+        assert!((packed.color_power[0][0] - 1.0).abs() < 1e-6);
+        assert!(packed.color_power[0][1] < 0.5 && packed.color_power[0][1] > 0.0);
+        assert_eq!(packed.color_power[0][2], 0.0);
+        assert_eq!(packed.color_power[0][3], 2.5);
+        assert_eq!(packed.pos_radius[1], [0.0; 4]);
+        assert_eq!(packed.color_power[1], [0.0; 4]);
+    }
+
+    #[test]
+    fn glass_edge_alpha_boosts_only_translucent_smooth_dielectrics() {
+        let glass = SpatialMaterial {
+            metallic: 0.0,
+            roughness: 0.1,
+            ..Default::default()
+        };
+        let center_a = glass.glass_edge_alpha(0.3, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], false);
+        let edge_a = glass.glass_edge_alpha(0.3, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false);
+        assert!(edge_a > center_a + 0.35);
+        assert_eq!(glass.glass_edge_alpha(1.0, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false), 1.0);
+
+        let rough = SpatialMaterial {
+            roughness: 0.8,
+            ..glass
+        };
+        assert_eq!(rough.glass_edge_alpha(0.3, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false), 0.3);
+
+        let metal = SpatialMaterial {
+            metallic: 0.5,
+            ..glass
+        };
+        assert_eq!(metal.glass_edge_alpha(0.3, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false), 0.3);
+    }
+
+    #[test]
+    fn point_lights_attenuate_smoothly_and_zero_out_when_disabled() {
+        let mat = SpatialMaterial {
+            metallic: 0.0,
+            roughness: 0.4,
+            ..Default::default()
+        };
+        let profile = SpatialLightingPreset::StudioPbr.profile();
+        let zero = SpatialPointLightsUniform::default();
+        assert_eq!(
+            mat.eval_point_lights_linear(
+                [0.5; 3],
+                [0.0; 3],
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, 1.0],
+                false,
+                profile,
+                zero,
+            ),
+            [0.0; 3]
+        );
+
+        let light = SpatialPointLight {
+            position: [0.0, 0.0, 2.0],
+            radius: 5.0,
+            color: [1.0, 0.6, 0.2],
+            intensity: 2.0,
+        };
+        let packed = SpatialPointLightsUniform::from_lights([light, SpatialPointLight::default()]);
+        let near = mat.eval_point_lights_linear(
+            [0.5; 3],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+            false,
+            profile,
+            packed,
+        );
+        let far = mat.eval_point_lights_linear(
+            [0.5; 3],
+            [0.0, 0.0, -4.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+            false,
+            profile,
+            packed,
+        );
+        assert!(near[0] > near[1] && near[1] > near[2] && near[2] > 0.0);
+        assert_eq!(far, [0.0; 3]);
     }
 }

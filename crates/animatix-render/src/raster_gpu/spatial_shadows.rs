@@ -1,7 +1,8 @@
 //! Directional shadow-map pass, tight light-space framing, and camera-orbit cache for [`super::SpatialGpu`].
 
 use animatix::scene::{
-    SpatialLayer, SpatialLightingPreset, SpatialPatch, SpatialShadowConfig, SpatialShape,
+    SpatialLayer, SpatialLightingPreset, SpatialPatch, SpatialPointLight,
+    SpatialPointLightsUniform, SpatialShadowConfig, SpatialShape,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -13,8 +14,8 @@ mod setup;
 use super::near_clip::{SECTION_PLANES, mesh_section_planes};
 use setup::{
     create_depth_texture, create_draw_bg, create_draw_bgl, create_draw_uniform_buffer,
-    create_lighting_profiles_buffer, create_sample_bg, create_sample_bgl, create_shadow_pipelines,
-    create_shadow_slot, create_unit_sphere_buffer,
+    create_lighting_profiles_buffer, create_point_lights_buffer, create_sample_bg,
+    create_sample_bgl, create_shadow_pipelines, create_shadow_slot, create_unit_sphere_buffer,
 };
 
 pub(super) const SHADOW_MAP_SIZE: u32 = 1024;
@@ -22,6 +23,8 @@ const SHADOW_DRAW_UNIFORM_WORDS: usize = 32; // clip_x/y/z (12) + sections[4] (1
 const SHADOW_DRAW_UNIFORM_BYTES: u64 = (SHADOW_DRAW_UNIFORM_WORDS * size_of::<f32>()) as u64;
 const SHADOW_SAMPLE_UNIFORM_BYTES: u64 = (16 * size_of::<f32>()) as u64;
 const LIGHTING_PROFILE_BYTES: u64 = (16 * size_of::<f32>()) as u64;
+pub(super) const POINT_LIGHTS_BYTES: u64 = (16 * size_of::<f32>()) as u64;
+const INITIAL_POINT_LIGHT_SLOTS: usize = 16;
 const INITIAL_SHADOW_DRAW_SLOTS: usize = 64;
 
 #[derive(Clone, Copy)]
@@ -71,6 +74,12 @@ pub(super) struct ShadowGpu {
     compare_sampler: wgpu::Sampler,
     lighting_profiles_buf: wgpu::Buffer,
     lighting_profile_stride: u64,
+    point_lights_buf: wgpu::Buffer,
+    point_lights_stride: u64,
+    point_lights_capacity: usize,
+    point_lights_cursor: usize,
+    disabled_sample_buf: wgpu::Buffer,
+    fallback_depth_view: TextureView,
     shadow_slots: Vec<ShadowSlot>,
     disabled_bg: wgpu::BindGroup,
     frame_epoch: u64,
@@ -111,6 +120,11 @@ impl ShadowGpu {
         let lighting_profiles_buf =
             create_lighting_profiles_buffer(device, lighting_profile_stride);
 
+        let point_lights_stride = (POINT_LIGHTS_BYTES.div_ceil(align) * align).div_ceil(4) * 4;
+        // Slot 0 permanently holds all-zero disabled point lights.
+        let point_lights_buf =
+            create_point_lights_buffer(device, INITIAL_POINT_LIGHT_SLOTS, point_lights_stride);
+
         // Zero-initialized: params.x == 0.0 disables shadow sampling cleanly.
         let disabled_sample_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Animatix spatial shadow disabled uniform"),
@@ -119,8 +133,13 @@ impl ShadowGpu {
             mapped_at_creation: false,
         });
 
-        let initial_slot =
-            create_shadow_slot(device, &sample_bgl, &compare_sampler, &lighting_profiles_buf);
+        let initial_slot = create_shadow_slot(
+            device,
+            &sample_bgl,
+            &compare_sampler,
+            &lighting_profiles_buf,
+            &point_lights_buf,
+        );
         let disabled_bg = create_sample_bg(
             device,
             &sample_bgl,
@@ -128,6 +147,7 @@ impl ShadowGpu {
             &fallback_depth_view,
             &compare_sampler,
             &lighting_profiles_buf,
+            &point_lights_buf,
         );
 
         let draw_uniform_stride =
@@ -145,6 +165,12 @@ impl ShadowGpu {
             compare_sampler,
             lighting_profiles_buf,
             lighting_profile_stride,
+            point_lights_buf,
+            point_lights_stride,
+            point_lights_capacity: INITIAL_POINT_LIGHT_SLOTS,
+            point_lights_cursor: 1,
+            disabled_sample_buf,
+            fallback_depth_view,
             shadow_slots: vec![initial_slot],
             disabled_bg,
             frame_epoch: 1,
@@ -166,11 +192,55 @@ impl ShadowGpu {
     pub(super) fn begin_frame(&mut self) {
         self.frame_epoch = self.frame_epoch.wrapping_add(1).max(1);
         self.draw_uniform_cursor = 0;
+        self.point_lights_cursor = 1;
         self.face_vbuf_cursor = 0;
     }
 
     pub(super) fn lighting_offset(&self, preset: SpatialLightingPreset) -> u32 {
         (preset.index() as u64 * self.lighting_profile_stride) as u32
+    }
+
+    pub(super) fn alloc_point_lights_offset(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        lights: [SpatialPointLight; 2],
+    ) -> u32 {
+        if !lights[0].is_active() && !lights[1].is_active() {
+            return 0;
+        }
+        if self.point_lights_cursor >= self.point_lights_capacity {
+            let new_capacity = self.point_lights_capacity * 2;
+            self.point_lights_buf =
+                create_point_lights_buffer(device, new_capacity, self.point_lights_stride);
+            self.point_lights_capacity = new_capacity;
+            self.disabled_bg = create_sample_bg(
+                device,
+                &self.sample_bgl,
+                &self.disabled_sample_buf,
+                &self.fallback_depth_view,
+                &self.compare_sampler,
+                &self.lighting_profiles_buf,
+                &self.point_lights_buf,
+            );
+            for slot in &mut self.shadow_slots {
+                slot.active_bg = create_sample_bg(
+                    device,
+                    &self.sample_bgl,
+                    &slot.shadow_sample_buf,
+                    &slot.shadow_map_view,
+                    &self.compare_sampler,
+                    &self.lighting_profiles_buf,
+                    &self.point_lights_buf,
+                );
+            }
+        }
+        let slot = self.point_lights_cursor;
+        self.point_lights_cursor += 1;
+        let offset = (slot as u64) * self.point_lights_stride;
+        let data = SpatialPointLightsUniform::from_lights(lights).to_f32_array();
+        queue.write_buffer(&self.point_lights_buf, offset, bytemuck::cast_slice(&data));
+        offset as u32
     }
 
     #[cfg(test)]
@@ -227,6 +297,7 @@ impl ShadowGpu {
                 &self.sample_bgl,
                 &self.compare_sampler,
                 &self.lighting_profiles_buf,
+                &self.point_lights_buf,
             );
             self.shadow_slots.push(slot);
             self.shadow_slots.len() - 1

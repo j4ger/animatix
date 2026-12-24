@@ -732,11 +732,11 @@ circle: Ellipse, at: (100, 100) [2s]
 > under the same parent, is the morph form and is legal. Actor labels are
 > scene-global in the runtime world: declaring the same label twice at one
 > timestamp, or reusing a label under a different container, is a conflict and
-> is flagged as a `duplicate-label` warning by `animatix check`/the build (the
+> is flagged as a `duplicate-label` error by `animatix check`/the build (the
 > analyzer also flags same-scope duplicates, and `// lint-disable:
 > duplicate-label` suppresses the analyzer form). Reusing a label under another
 > container re-parents the shared entity and leaves the old scope without that
-> child. The build warning points to the declaration that moves the actor and
+> child. The build error points to the declaration that moves the actor and
 > the declaration under its previous parent, including file and range when known.
 > For a component instance, the generated Group points to the instance label.
 > Studio can open either declaration in its source file. The web editor can
@@ -1241,7 +1241,7 @@ including `Text` with the same `at` syntax used on the canvas.
 
 | Actor | Geometry and rendering |
 |---|---|
-| Space3D | `view` accepts `iso`, the six face names, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch_deg = 32 [0.85s]`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
+| Space3D | `view` accepts `iso`, the six face names, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch_deg = 32 [0.85s]`). Dotted properties such as `hero.view` and `hero.light_dir` target the `Space3D` container itself, whereas descendant actors are addressed by their declared/component-qualified flat label (e.g. `store.ring1`; if two sibling containers in the same component declare the same local label, they are disambiguated by container chain such as `store.rip1_plane.ring`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
 | Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
 | Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `xyz:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
 | Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
@@ -1293,6 +1293,9 @@ Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, and B
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Directional shadows on `Space3D` are enabled by default (`shadows: true | false`, default `true`), with light-space bias `shadow_bias` (default `0.0015`, clamped to `[0.0, 0.05]`) to prevent shadow acne or peter-panning.
 Solids with `shade: flat` cast shadows without receiving them.
+`Space3D` also supports up to 2 optional unshadowed local point lights via `point_light_1_pos` / `point_light_2_pos` (`Vec3`, model space), `point_light_1_color` / `point_light_2_color` (`Color`), `point_light_1_radius` / `point_light_2_radius` (`Num`, `0` disables), and `point_light_1_intensity` / `point_light_2_intensity` (`Num`, `0` disables); all are animatable via keyframes and `always`.
+Translucent smooth dielectrics (`opacity < 0.99`, `roughness < 0.35`, `metallic < 0.1`) receive a lightweight Schlick Fresnel grazing-angle opacity boost.
+Metallic environment reflections follow the active `lighting` preset sky/ground tint, and `Sphere` primitives with `emissive > 0` use the mesh sphere shading path for parity with boxes, cylinders, and tori.
 Alpha on a model color describes each surface. A closed transparent solid
 contributes its visible entry and exit surfaces. These surfaces, model strokes
 and Plane artwork are always composited in depth order. An opaque fragment
@@ -1960,7 +1963,7 @@ trigonometry you would expect:
 
 | Function | Signature | What it is for |
 |----------|-----------|----------------|
-| `noise` | `noise(x) -> Num` | 1-D value noise in `-1..1` at a fixed seed — the organic wobble that a sine wave does not give you |
+| `noise` | `noise(x) -> Num` | 1-D value noise in `0..1` at a fixed seed — the organic wobble that a sine wave does not give you |
 | `noise2` | `noise2(x, y) -> Num` | 2-D value noise, for drift and texture that varies across a surface |
 | `seeded_noise` / `seeded_noise2` | `(seed, x[, y]) -> Num` | The same, with the seed as an argument, so each actor in a group gets its own independent wobble |
 | `fbm` | `fbm(x, octaves) -> Num` | Fractal Brownian motion: several octaves of noise summed, for cloud/aurora/terrain-style motion |
@@ -2051,6 +2054,8 @@ Use one `Emitter` per independently scheduled effect. Its particles render toget
 - `origin` accepts a previously declared actor point, such as `nozzle.top`, or a position. With no origin, the emitter's own position supplies the birth point. Positions include the parent's transform at birth. Remaining flight takes place in scene space. The scene camera projects the current frame.
 - `particle_style` accepts `bubble` (rising, gently swaying rings), `dust` (drifting dots), or `spark` (falling ballistic dots). `heading` is degrees clockwise from the right, default −90. `spread` is the full angular range, default 24°. `speed` is nominal scene units per second, `lifetime` is maximum seconds, and `particle_size` is nominal radius in scene units. Color and actor opacity use ordinary visual properties.
 - `seed` is an optional unsigned 32-bit integer. The authored emitter label supplies a stable default. Separate random channels drive batch timing, lifetime, angle, speed, radius and wobble. Direct seeks and reverse scrubs reproduce the same frame for the same inputs. In the source editor, place the caret on a standalone Emitter declaration and choose **Reroll particle seed** in the source-view menu to write an undoable seed in the source.
+- `spread_box: (width, height)` deterministically offsets each particle's birth position uniformly within a centered `(width, height)` box around the origin (default `(0, 0)`). Values must be non-negative and finite.
+- `prewarm: true` shifts the continuous emission window backward by `lifetime` (default `false`) using the emitter's initial rate so particles are already in flight at `t = 0s` (or the emitter's start time), while remaining deterministic, seekable, and bounded by the 100,000-candidate limit.
 
 ##### Custom particle shapes
 

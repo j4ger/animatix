@@ -112,7 +112,64 @@ pub(crate) struct ProjectedGeometry {
     #[cfg_attr(feature = "serde", serde(default))]
     shadow_bias: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(default))]
+    point_lights: Option<Box<[PointLightTracks; 2]>>,
+    #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+struct PointLightTracks {
+    position: PropertyTrack<[f32; 3]>,
+    color: PropertyTrack<[f32; 3]>,
+    radius: PropertyTrack<f32>,
+    intensity: PropertyTrack<f32>,
+}
+
+impl PointLightTracks {
+    fn new() -> Self {
+        Self {
+            position: track([0.0; 3]),
+            color: track([1.0; 3]),
+            radius: track(0.0),
+            intensity: track(0.0),
+        }
+    }
+
+    fn evaluate(&self, t: u64) -> crate::scene::SpatialPointLight {
+        crate::scene::SpatialPointLight {
+            position: self.position.evaluate(t),
+            color: self.color.evaluate(t),
+            radius: self.radius.evaluate(t).max(0.0),
+            intensity: self.intensity.evaluate(t).max(0.0),
+        }
+    }
+
+    fn animated(&self) -> bool {
+        self.position.keyframes.len() > 1
+            || self.color.keyframes.len() > 1
+            || self.radius.keyframes.len() > 1
+            || self.intensity.keyframes.len() > 1
+    }
+
+    fn freeze(&mut self, t: u64) {
+        self.position = track(self.position.evaluate(t));
+        self.color = track(self.color.evaluate(t));
+        self.radius = track(self.radius.evaluate(t));
+        self.intensity = track(self.intensity.evaluate(t));
+    }
+
+    fn latest(&self) -> Option<u64> {
+        [
+            self.position.last_keyframe_time(),
+            self.color.last_keyframe_time(),
+            self.radius.last_keyframe_time(),
+            self.intensity.last_keyframe_time(),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
 }
 
 const DEFAULT_SHADOW_BIAS: f32 = 0.0015;
@@ -284,6 +341,14 @@ fn spatial_key(n: &str) -> bool {
             | "lighting"
             | "shadows"
             | "shadow_bias"
+            | "point_light_1_pos"
+            | "point_light_1_color"
+            | "point_light_1_radius"
+            | "point_light_1_intensity"
+            | "point_light_2_pos"
+            | "point_light_2_color"
+            | "point_light_2_radius"
+            | "point_light_2_intensity"
             | "look_at"
             | "clip_viewport"
             | "radius"
@@ -410,6 +475,10 @@ impl ProjectedGeometry {
             || self.light.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.shadows.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.shadow_bias.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self
+                .point_lights
+                .as_ref()
+                .is_some_and(|lights| lights[0].animated() || lights[1].animated())
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
             })
@@ -470,6 +539,10 @@ impl ProjectedGeometry {
         if let Some(shadow_bias) = &mut self.shadow_bias {
             **shadow_bias = track(shadow_bias.evaluate(t));
         }
+        if let Some(point_lights) = &mut self.point_lights {
+            point_lights[0].freeze(t);
+            point_lights[1].freeze(t);
+        }
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
             section.offset = track(section.offset.evaluate(t));
@@ -520,6 +593,30 @@ impl ProjectedGeometry {
             "shadows" if self.kind == Kind::Space => self.shadows.as_deref().map(ModelTrack::Bool),
             "shadow_bias" if self.kind == Kind::Space => {
                 self.shadow_bias.as_deref().map(ModelTrack::Scalar)
+            },
+            "point_light_1_pos" if self.kind == Kind::Space => {
+                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[0].position))
+            },
+            "point_light_1_color" if self.kind == Kind::Space => {
+                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[0].color))
+            },
+            "point_light_1_radius" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[0].radius))
+            },
+            "point_light_1_intensity" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[0].intensity))
+            },
+            "point_light_2_pos" if self.kind == Kind::Space => {
+                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[1].position))
+            },
+            "point_light_2_color" if self.kind == Kind::Space => {
+                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[1].color))
+            },
+            "point_light_2_radius" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[1].radius))
+            },
+            "point_light_2_intensity" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[1].intensity))
             },
             "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Vec3(&self.section.as_ref()?.normal))
@@ -577,6 +674,17 @@ impl ProjectedGeometry {
             ("clip_viewport", Kind::Space) => Value::Bool(self.clip_viewport),
             ("shadows", Kind::Space) => Value::Bool(true),
             ("shadow_bias", Kind::Space) => Value::Num(f64::from(DEFAULT_SHADOW_BIAS)),
+            ("point_light_1_pos" | "point_light_2_pos", Kind::Space) => Value::Vec3([0.0; 3]),
+            ("point_light_1_color" | "point_light_2_color", Kind::Space) => {
+                Value::Color([1.0, 1.0, 1.0, 1.0])
+            },
+            (
+                "point_light_1_radius"
+                | "point_light_2_radius"
+                | "point_light_1_intensity"
+                | "point_light_2_intensity",
+                Kind::Space,
+            ) => Value::Num(0.0),
             ("shade", k) if is_shaded_solid(k) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
@@ -618,6 +726,8 @@ impl ProjectedGeometry {
             self.light.as_ref().and_then(|t| t.last_keyframe_time()),
             self.shadows.as_ref().and_then(|t| t.last_keyframe_time()),
             self.shadow_bias.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.point_lights.as_ref().and_then(|l| l[0].latest()),
+            self.point_lights.as_ref().and_then(|l| l[1].latest()),
             self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
@@ -667,6 +777,7 @@ impl ProjectedGeometry {
             clip_viewport: false,
             shadows: None,
             shadow_bias: None,
+            point_lights: None,
             mount: "top".into(),
             double_sided: true,
             flat: false,
@@ -834,6 +945,30 @@ impl ProjectedGeometry {
                     self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
                 write(bias, b, start, end, e);
             },
+            ProjectionProp::PointLightPos(idx, p) => {
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].position, p, start, end, e);
+            },
+            ProjectionProp::PointLightColor(idx, c) => {
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].color, c, start, end, e);
+            },
+            ProjectionProp::PointLightRadius(idx, r) => {
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].radius, r, start, end, e);
+            },
+            ProjectionProp::PointLightIntensity(idx, i) => {
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].intensity, i, start, end, e);
+            },
             ProjectionProp::FlatShade(f) => self.flat = f,
         }
         Ok(())
@@ -895,6 +1030,10 @@ enum ProjectionProp<'a> {
     ClipViewport(bool),
     Shadows(bool),
     ShadowBias(f32),
+    PointLightPos(usize, [f32; 3]),
+    PointLightColor(usize, [f32; 3]),
+    PointLightRadius(usize, f32),
+    PointLightIntensity(usize, f32),
     FlatShade(bool),
 }
 
@@ -1107,6 +1246,57 @@ impl<'a> ProjectionProp<'a> {
                     "shadow_bias must be a finite non-negative number",
                 )),
                 _ => Err(PropError::IgnoreApply),
+            },
+            "point_light_1_pos" | "point_light_2_pos" => {
+                let idx = usize::from(key == "point_light_2_pos");
+                match value {
+                    Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
+                        Ok(Self::PointLightPos(idx, a.map(|v| v as f32)))
+                    },
+                    _ if kind == Kind::Space => {
+                        Err(PropError::Both("point light position must be a finite Vec3"))
+                    },
+                    _ => Err(PropError::IgnoreApply),
+                }
+            },
+            "point_light_1_color" | "point_light_2_color" => {
+                let idx = usize::from(key == "point_light_2_color");
+                match value {
+                    Value::Color(c) if kind == Kind::Space && c.iter().all(|v| v.is_finite()) => {
+                        Ok(Self::PointLightColor(idx, [c[0] as f32, c[1] as f32, c[2] as f32]))
+                    },
+                    Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
+                        Ok(Self::PointLightColor(idx, a.map(|v| v as f32)))
+                    },
+                    _ if kind == Kind::Space => {
+                        Err(PropError::Both("point light color must be a valid Color"))
+                    },
+                    _ => Err(PropError::IgnoreApply),
+                }
+            },
+            "point_light_1_radius" | "point_light_2_radius" => {
+                let idx = usize::from(key == "point_light_2_radius");
+                match value {
+                    Value::Num(r) if kind == Kind::Space && finite_f32(*r) && *r >= 0. => {
+                        Ok(Self::PointLightRadius(idx, *r as f32))
+                    },
+                    _ if kind == Kind::Space => Err(PropError::Both(
+                        "point light radius must be a finite non-negative number",
+                    )),
+                    _ => Err(PropError::IgnoreApply),
+                }
+            },
+            "point_light_1_intensity" | "point_light_2_intensity" => {
+                let idx = usize::from(key == "point_light_2_intensity");
+                match value {
+                    Value::Num(i) if kind == Kind::Space && finite_f32(*i) && *i >= 0. => {
+                        Ok(Self::PointLightIntensity(idx, *i as f32))
+                    },
+                    _ if kind == Kind::Space => Err(PropError::Both(
+                        "point light intensity must be a finite non-negative number",
+                    )),
+                    _ => Err(PropError::IgnoreApply),
+                }
             },
             "shade" => match value {
                 Value::Str(s)

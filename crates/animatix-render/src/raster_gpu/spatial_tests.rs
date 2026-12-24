@@ -201,6 +201,7 @@ fn textured_quads_coalesce_by_bind_group_and_kind() {
         ],
         shadows: None,
         lighting: animatix::scene::SpatialLightingPreset::Default,
+        point_lights: Default::default(),
     };
     let faces = vec![
         Some(view_a.clone()),
@@ -322,6 +323,7 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
         patches: vec![make_sphere([0., 0., 10.], [1., 0., 0.], [0., -1., 0.])],
         shadows: Some(cfg),
         lighting: animatix::scene::SpatialLightingPreset::Default,
+        point_lights: Default::default(),
     };
     run_prepare(&mut spatial, &lone_layer);
     assert_eq!(
@@ -342,6 +344,7 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
         ],
         shadows: Some(cfg),
         lighting: animatix::scene::SpatialLightingPreset::Default,
+        point_lights: Default::default(),
     };
     run_prepare(&mut spatial, &layer);
     assert_eq!(spatial.shadows.render_count(), 1);
@@ -447,6 +450,7 @@ fn shadow_pool_isolates_multiple_spaces_in_same_frame() {
             bias: 0.0015,
         }),
         lighting: SpatialLightingPreset::Default,
+        point_lights: Default::default(),
     };
 
     let layer_a = make_layer([0.3, 0.2, 1.0], -6.0);

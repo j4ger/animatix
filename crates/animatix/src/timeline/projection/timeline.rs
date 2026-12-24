@@ -245,6 +245,9 @@ impl Timeline {
                 .shadow_bias
                 .as_ref()
                 .map_or(DEFAULT_SHADOW_BIAS, |track| track.evaluate(t).clamp(0.0, 0.05)),
+            point_lights: g.point_lights.as_deref().map_or_else(Default::default, |lights| {
+                std::array::from_fn(|i| lights[i].evaluate(t))
+            }),
             section_normal: g
                 .section
                 .as_ref()

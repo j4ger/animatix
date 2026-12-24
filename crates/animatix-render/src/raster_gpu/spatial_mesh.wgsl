@@ -93,6 +93,9 @@ fn shade_material(
     base: vec3f,
     normal: vec3f,
     model_pos: vec3f,
+    world_pos: vec3f,
+    world_normal: vec3f,
+    world_view_dir: vec3f,
     uv: vec2f,
     light_dir: vec3f,
     view_dir: vec3f,
@@ -116,8 +119,9 @@ fn shade_material(
     var base_srgb = clamp(base, vec3f(0.), vec3f(1.));
     var r = clamp(roughness, 0.04, 1.);
 
+    let has_pl = point_lights.color_power[0].w > 0.0 || point_lights.color_power[1].w > 0.0;
     // Legacy pure-Lambertian path when all extended material parameters are at default.
-    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 && lighting_profile.shadow_ao.w < 0.5 {
+    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 && lighting_profile.shadow_ao.w < 0.5 && !has_pl {
         return vec4f(spatial_legacy_diffuse(base_srgb, n, light_dir, two_sided, shadow), 1.0);
     }
 
@@ -292,6 +296,14 @@ fn shade_material(
             em + pat_emissive_boost,
             1.0,
             shadow,
+        ) + spatial_eval_point_lights(
+            base_lin,
+            world_pos,
+            world_normal,
+            world_view_dir,
+            two_sided,
+            metallic,
+            r,
         ) + cut_glow;
     }
     return vec4f(spatial_tonemap_srgb(linear), pat_alpha);
@@ -361,12 +373,20 @@ fn shade_material(
         }
         shadow = sample_shadow_pcf(v.world_pos, shadow_n);
     }
+    let world_view_dir = vec3f(
+        dot(params.world_x.xyz, params.view_dir.xyz),
+        dot(params.world_y.xyz, params.view_dir.xyz),
+        dot(params.world_z.xyz, params.view_dir.xyz),
+    );
     if wire_a <= 0.0 {
         if params.light.w > 0. {
             let lit = shade_material(
                 base,
                 v.normal,
                 v.model_pos,
+                v.world_pos,
+                wn,
+                world_view_dir,
                 v.uv,
                 params.light.xyz,
                 params.view_dir.xyz,
@@ -382,7 +402,15 @@ fn shade_material(
                 model_fw,
                 shadow,
             );
-            let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
+            let base_a = clamp(params.color.a * lit.a, 0.0, 1.0);
+            let out_a = spatial_glass_alpha(
+                base_a,
+                v.normal,
+                params.view_dir.xyz,
+                params.material.z > 0.,
+                params.surface.x,
+                params.material.w,
+            );
             if out_a < 0.015 {
                 discard;
             }
@@ -407,6 +435,9 @@ fn shade_material(
             base,
             v.normal,
             v.model_pos,
+            v.world_pos,
+            wn,
+            world_view_dir,
             v.uv,
             params.light.xyz,
             params.view_dir.xyz,
@@ -423,7 +454,14 @@ fn shade_material(
             shadow,
         );
         fill_rgb = lit.rgb;
-        fill_a = clamp(fill_a * lit.a, 0.0, 1.0);
+        fill_a = spatial_glass_alpha(
+            clamp(fill_a * lit.a, 0.0, 1.0),
+            v.normal,
+            params.view_dir.xyz,
+            params.material.z > 0.,
+            params.surface.x,
+            params.material.w,
+        );
     }
     let out_a = wire_a + fill_a * (1.0 - wire_a);
     if out_a < 0.015 {
