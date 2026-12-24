@@ -83,27 +83,41 @@ impl Timeline {
     ) {
         let id = self.world.get_id(label);
         let node_overrides = overrides.get(&self.world, label);
-        let local_scale = id
-            .and_then(|entity_id| {
-                node_overrides
-                    .and_then(|values| match values.get("scale") {
-                        Some(crate::timeline::Value::Num(s)) if s.is_finite() => Some(s.abs()),
-                        _ => None,
-                    })
-                    .or_else(|| {
-                        match self.world.read_property_value(
-                            entity_id,
-                            crate::timeline::property_registry::ActorField::Scale,
-                            time_ms,
-                        ) {
-                            Some(crate::timeline::PropertyValue::F32(s)) if s.is_finite() => {
-                                Some(f64::from(s.abs()))
-                            },
-                            _ => None,
-                        }
-                    })
-            })
-            .unwrap_or(1.0);
+        let read_scale = |entity_id: EntityId,
+                          name: &'static str,
+                          field: crate::timeline::property_registry::ActorField|
+         -> f64 {
+            node_overrides
+                .and_then(|values| match values.get(name) {
+                    Some(crate::timeline::Value::Num(s)) if s.is_finite() => Some(s.abs()),
+                    _ => None,
+                })
+                .or_else(|| match self.world.read_property_value(entity_id, field, time_ms) {
+                    Some(crate::timeline::PropertyValue::F32(s)) if s.is_finite() => {
+                        Some(f64::from(s.abs()))
+                    },
+                    _ => None,
+                })
+                .unwrap_or(1.0)
+        };
+        let local_scale = id.map_or(1.0, |entity_id| {
+            let uniform = read_scale(
+                entity_id,
+                "scale",
+                crate::timeline::property_registry::ActorField::Scale,
+            );
+            let sx = read_scale(
+                entity_id,
+                "scale_x",
+                crate::timeline::property_registry::ActorField::Tagged("scale_x"),
+            );
+            let sy = read_scale(
+                entity_id,
+                "scale_y",
+                crate::timeline::property_registry::ActorField::Tagged("scale_y"),
+            );
+            uniform * sx.max(sy)
+        });
         let effective_scale = parent_scale * local_scale;
 
         if let Some(mut rect) = self.precise_bounds_for(label) {
@@ -124,7 +138,34 @@ impl Timeline {
                         }
                     })
                     .unwrap_or(0.0);
-                if stroke_width.is_finite() && stroke_width > 0.0 {
+                let stroke_alpha = node_overrides
+                    .and_then(|values| {
+                        values.get("stroke").or_else(|| values.get("stroke_color")).and_then(|v| {
+                            match v {
+                                crate::timeline::Value::Color(c) => Some(c[3]),
+                                _ => None,
+                            }
+                        })
+                    })
+                    .or_else(|| {
+                        match self.world.read_property_value(
+                            entity_id,
+                            crate::timeline::property_registry::ActorField::StrokeColor,
+                            time_ms,
+                        ) {
+                            Some(
+                                crate::timeline::PropertyValue::Color(c)
+                                | crate::timeline::PropertyValue::Vec4(c),
+                            ) => Some(f64::from(c[3])),
+                            _ => None,
+                        }
+                    })
+                    .unwrap_or(1.0);
+                if stroke_width.is_finite()
+                    && stroke_width > 0.0
+                    && stroke_alpha.is_finite()
+                    && stroke_alpha > 0.0
+                {
                     let pad = f64::from(stroke_width) * 0.5 * effective_scale.max(1.0) + 1.0;
                     if pad.is_finite() {
                         rect = rect.inflate(pad, pad);
@@ -165,5 +206,81 @@ impl Timeline {
             origin: [x0, y0],
             size: SceneDimensions { width, height },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::parse;
+
+    fn eval_subtree_bounds(source: &str, container: &str) -> kurbo::Rect {
+        let ast = parse(source);
+        let report = Timeline::build_with_diagnostics(&ast, &Default::default());
+        assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+        let timeline = report.output;
+        let dims = SceneDimensions {
+            width: 640,
+            height: 360,
+        };
+        let _ = timeline.evaluate(0.0, dims);
+        let mut out = None;
+        timeline.subtree_bounds_union(
+            container,
+            0,
+            crate::timeline::modifiers::FrameOverridesRef::Empty,
+            &mut out,
+        );
+        out.expect("expected recorded subtree bounds")
+    }
+
+    #[test]
+    fn subtree_bounds_ignore_transparent_stroke_and_factor_non_uniform_scale() {
+        let transparent_stroke = eval_subtree_bounds(
+            r#"
+#0s
+group: Group {
+    box: Rect, size:(100, 60), at:(320, 180), color:blue, stroke:with_alpha(white, 0), stroke_width:40
+}
+"#,
+            "group",
+        );
+        let no_stroke = eval_subtree_bounds(
+            r#"
+#0s
+group: Group {
+    box: Rect, size:(100, 60), at:(320, 180), color:blue, stroke_width:0
+}
+"#,
+            "group",
+        );
+        assert!(
+            (transparent_stroke.width() - no_stroke.width()).abs() < 1e-3,
+            "transparent stroke must not inflate bounds: {transparent_stroke:?} vs {no_stroke:?}"
+        );
+
+        let scaled_stroke = eval_subtree_bounds(
+            r#"
+#0s
+group: Group {
+    box: Rect, size:(100, 60), at:(320, 180), scale_x:3, color:blue, stroke:white, stroke_width:10
+}
+"#,
+            "group",
+        );
+        let unscaled_stroke = eval_subtree_bounds(
+            r#"
+#0s
+group: Group {
+    box: Rect, size:(100, 60), at:(320, 180), color:blue, stroke:white, stroke_width:10
+}
+"#,
+            "group",
+        );
+        // Box bottom is 180+30=210 in both cases; scale_x:3 widens stroke padding from 5+1=6 to 15+1=16 (+10 on y1).
+        assert!(
+            scaled_stroke.y1 >= unscaled_stroke.y1 + 9.5,
+            "non-uniform scale_x should scale stroke padding: {scaled_stroke:?} vs {unscaled_stroke:?}"
+        );
     }
 }
