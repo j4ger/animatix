@@ -23,6 +23,7 @@ use super::narration_guard::check_narration_preservation;
 use super::visual::VisualEngine;
 
 const MAX_DISCOVERED_FILES: usize = 200;
+const MAX_MCP_DIAGNOSTICS: usize = 20;
 
 /// Operating mode selected via CLI flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -429,14 +430,14 @@ impl McpBackend for HeadlessBackend {
 
         let report = compile_source(&resolved, &patch_outcome.patched);
         if !report.ok && !args.allow_diagnostics {
-            return Err(BackendError::ToolErrorJson(json!({
+            let mut err_payload = json!({
                 "ok": false,
                 "committed": false,
                 "path": self.guard.relative_display(&resolved),
                 "error": "compile-before-commit rejected patch due to compilation errors (disk untouched)",
-                "errors": report.errors,
-                "warnings": report.warnings,
-            })));
+            });
+            insert_bounded_diagnostics(&mut err_payload, &report.errors, &report.warnings);
+            return Err(BackendError::ToolErrorJson(err_payload));
         }
 
         write_bytes_atomic_preserving_mode(&resolved, patch_outcome.patched.as_bytes())?;
@@ -452,9 +453,8 @@ impl McpBackend for HeadlessBackend {
             "duration_sec": report.duration_sec,
             "dimensions": [report.dimensions.0, report.dimensions.1],
             "scenes": report.scenes,
-            "errors": report.errors,
-            "warnings": report.warnings,
         });
+        insert_bounded_diagnostics(&mut payload, &report.errors, &report.warnings);
         if report.ok {
             attach_commit_audit(&mut payload, &resolved, &patch_outcome.patched);
         }
@@ -517,14 +517,14 @@ impl McpBackend for HeadlessBackend {
         }
         let report = compile_source(&resolved, &normalized);
         if !report.ok && !args.allow_diagnostics {
-            return Err(BackendError::ToolErrorJson(json!({
+            let mut err_payload = json!({
                 "ok": false,
                 "committed": false,
                 "path": self.guard.relative_display(&resolved),
                 "error": "compile-before-commit rejected scene due to compilation errors (disk untouched)",
-                "errors": report.errors,
-                "warnings": report.warnings,
-            })));
+            });
+            insert_bounded_diagnostics(&mut err_payload, &report.errors, &report.warnings);
+            return Err(BackendError::ToolErrorJson(err_payload));
         }
 
         write_bytes_atomic_preserving_mode(&resolved, normalized.as_bytes())?;
@@ -538,9 +538,8 @@ impl McpBackend for HeadlessBackend {
             "duration_sec": report.duration_sec,
             "dimensions": [report.dimensions.0, report.dimensions.1],
             "scenes": report.scenes,
-            "errors": report.errors,
-            "warnings": report.warnings,
         });
+        insert_bounded_diagnostics(&mut payload, &report.errors, &report.warnings);
         if report.ok {
             attach_commit_audit(&mut payload, &resolved, &normalized);
         }
@@ -650,13 +649,35 @@ fn compile_report_json(
         "dimensions": [report.dimensions.0, report.dimensions.1],
         "scenes": report.scenes,
         "cues": report.cues,
-        "errors": report.errors,
-        "warnings": report.warnings,
     });
+    insert_bounded_diagnostics(&mut obj, &report.errors, &report.warnings);
     if let Some(audit_val) = audit {
         obj["audit"] = audit_val;
     }
     obj
+}
+
+fn insert_bounded_diagnostics<E: serde::Serialize, W: serde::Serialize>(
+    payload: &mut Value,
+    errors: &[E],
+    warnings: &[W],
+) {
+    let Some(obj) = payload.as_object_mut() else {
+        return;
+    };
+    let capped_errors = &errors[..errors.len().min(MAX_MCP_DIAGNOSTICS)];
+    let omitted_errors = errors.len().saturating_sub(MAX_MCP_DIAGNOSTICS);
+    obj.insert("errors".into(), json!(capped_errors));
+    if omitted_errors > 0 {
+        obj.insert("omitted_errors".into(), json!(omitted_errors));
+    }
+
+    let capped_warnings = &warnings[..warnings.len().min(MAX_MCP_DIAGNOSTICS)];
+    let omitted_warnings = warnings.len().saturating_sub(MAX_MCP_DIAGNOSTICS);
+    obj.insert("warnings".into(), json!(capped_warnings));
+    if omitted_warnings > 0 {
+        obj.insert("omitted_warnings".into(), json!(omitted_warnings));
+    }
 }
 
 fn run_fast_audit(
@@ -985,5 +1006,22 @@ mod dual_mode_tests {
         unsafe {
             std::env::remove_var(BRIDGE_DIR_ENV);
         }
+    }
+
+    #[test]
+    fn caps_diagnostics_and_reports_omitted_counts() {
+        let errors: Vec<usize> = (0..35).collect();
+        let warnings: Vec<usize> = (0..25).collect();
+        let mut payload = json!({});
+        super::insert_bounded_diagnostics(&mut payload, &errors, &warnings);
+        assert_eq!(payload["errors"].as_array().unwrap().len(), super::MAX_MCP_DIAGNOSTICS);
+        assert_eq!(payload["omitted_errors"], 15);
+        assert_eq!(payload["warnings"].as_array().unwrap().len(), super::MAX_MCP_DIAGNOSTICS);
+        assert_eq!(payload["omitted_warnings"], 5);
+
+        let mut small = json!({});
+        super::insert_bounded_diagnostics(&mut small, &[1, 2], &[3]);
+        assert!(small.get("omitted_errors").is_none());
+        assert!(small.get("omitted_warnings").is_none());
     }
 }
