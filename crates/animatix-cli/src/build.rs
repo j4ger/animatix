@@ -14,6 +14,13 @@ pub struct SetArgs {
     #[arg(long = "set", value_parser = parse_set_pair)]
     set: Vec<(String, String)>,
 
+    /// Read build-time variable overrides from a JSON object file.
+    ///
+    /// Explicit `--set NAME=VALUE` flags take precedence over keys loaded from
+    /// this file.
+    #[arg(long = "vars-file", value_name = "PATH")]
+    vars_file: Option<std::path::PathBuf>,
+
     /// Select the document language for FluentResources.
     #[arg(long, value_name = "LANGUAGE")]
     locale: Option<String>,
@@ -44,8 +51,12 @@ impl SetArgs {
         self.canvas
     }
 
-    pub fn overrides(self) -> Vec<(String, String)> {
-        let mut overrides = self.set;
+    pub fn try_overrides(self) -> Result<Vec<(String, String)>, String> {
+        let mut overrides = match self.vars_file {
+            Some(path) => load_vars_file(&path)?,
+            None => Vec::new(),
+        };
+        overrides.extend(self.set);
         if let Some(locale) = self.locale {
             overrides.push(("locale".into(), format!("{locale:?}")));
         }
@@ -58,7 +69,17 @@ impl SetArgs {
         if let Some((w, h)) = self.canvas {
             overrides.push((CANVAS_DEFINE_KEY.into(), format!("{w}x{h}")));
         }
-        overrides
+        Ok(overrides)
+    }
+
+    pub fn overrides(self) -> Vec<(String, String)> {
+        match self.try_overrides() {
+            Ok(overrides) => overrides,
+            Err(err) => {
+                error!("{err}");
+                std::process::exit(2);
+            },
+        }
     }
 }
 
@@ -107,6 +128,88 @@ pub fn parse_set_pair(raw: &str) -> Result<(String, String), String> {
     let (name, value) =
         raw.split_once('=').ok_or_else(|| format!("expected NAME=VALUE, got '{raw}'"))?;
     Ok((name.trim().to_string(), value.trim().to_string()))
+}
+
+/// Read a JSON object file and convert each key/value pair into an Animatix
+/// `(NAME, EXPR)` build-time define.
+pub fn load_vars_file(path: &Path) -> Result<Vec<(String, String)>, String> {
+    let content = std::fs::read_to_string(path)
+        .map_err(|err| format!("--vars-file '{}': failed to read file: {err}", path.display()))?;
+    parse_vars_json(&content, path)
+}
+
+/// Parse a JSON object string into Animatix `(NAME, EXPR)` build-time defines.
+pub fn parse_vars_json(content: &str, path: &Path) -> Result<Vec<(String, String)>, String> {
+    let value: serde_json::Value = serde_json::from_str(content)
+        .map_err(|err| format!("--vars-file '{}': invalid JSON: {err}", path.display()))?;
+    let serde_json::Value::Object(map) = value else {
+        return Err(format!(
+            "--vars-file '{}': expected a JSON object at the root",
+            path.display()
+        ));
+    };
+    let mut pairs = Vec::with_capacity(map.len());
+    for (key, val) in map {
+        let expr = json_value_to_amx_expr(&key, &val)
+            .map_err(|err| format!("--vars-file '{}': {err}", path.display()))?;
+        pairs.push((key, expr));
+    }
+    Ok(pairs)
+}
+
+fn json_value_to_amx_expr(key: &str, value: &serde_json::Value) -> Result<String, String> {
+    match value {
+        serde_json::Value::String(s) => json_string_to_amx_expr(key, s),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Ok(i.to_string())
+            } else if let Some(u) = n.as_u64() {
+                Ok(u.to_string())
+            } else if let Some(f) = n.as_f64().filter(|f| f.is_finite()) {
+                Ok(format!("{f}"))
+            } else {
+                Err(format!("key '{key}': number must be finite"))
+            }
+        },
+        serde_json::Value::Bool(b) => Ok(b.to_string()),
+        serde_json::Value::Array(items) => {
+            let mut rendered = Vec::with_capacity(items.len());
+            for item in items {
+                rendered.push(json_value_to_amx_expr(key, item)?);
+            }
+            Ok(format!("{{{}}}", rendered.join(", ")))
+        },
+        serde_json::Value::Null => {
+            Err(format!("key '{key}': null is not supported as an Animatix define expression"))
+        },
+        serde_json::Value::Object(_) => Err(format!(
+            "key '{key}': nested JSON objects are not supported as Animatix define expressions; use separate top-level keys or arrays"
+        )),
+    }
+}
+
+/// Convert a JSON string to an Animatix string literal using the same safe
+/// quoting rules as `animatix-web` (the lexer does not unescape backslashes).
+fn json_string_to_amx_expr(key: &str, value: &str) -> Result<String, String> {
+    let double = value.contains('"');
+    let single = value.contains('\'');
+    if value.contains('\\') {
+        return Err(format!(
+            "key '{key}': strings containing backslashes are not supported as Animatix define literals"
+        ));
+    }
+    if double && single {
+        return Err(format!(
+            "key '{key}': strings containing both single and double quotes are not supported as Animatix define literals"
+        ));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(format!(
+            "key '{key}': strings containing control characters or newlines are not supported as Animatix define literals"
+        ));
+    }
+    let quote = if double { '\'' } else { '"' };
+    Ok(format!("{quote}{value}{quote}"))
 }
 
 /// Loads an Animatix program from disk, expands components, and builds the

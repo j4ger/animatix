@@ -3542,10 +3542,7 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 ## 16. Known Gaps & Limitations
 
 - **Media source assignment:** `Image.url` and `Svg.url` assignments support timed keyframe animation. Image sources and SVG path sets snap between sources at the midpoint of a timed assignment; SVG assignments also update measured size. `Text`/`Code` assignment cross-fades glyph paths, and `Math.text` assignment morphs via `@name{expr}` term matching.
-- **`--set` scope:** build-time overrides reach a single-scene program only; a
-  multi-scene composition reports that they are not applied. Names that the file
-  never declares also resolve fine at build time, but the analyzer has no way to
-  know about them and may report `unresolved-variable`.
+- **`--set` scope:** build-time overrides (`--set` and `--vars-file`) apply to both single-scene programs and multi-scene compositions (including cross-file imported scenes and carry-state rebuilds); each scene builds with its own isolated environment seeded from the shared prelude and overrides. Names that the file never declares also resolve fine at build time, but the analyzer has no way to know about them and may report `unresolved-variable`.
 - **Frame-time text bounds:** Picking and precise audit bounds follow sampled
   glyph commands, including discrete content changes, `always` overrides and
   empty text. These changes do not remeasure `geometry.size`/layout size for the
@@ -3599,20 +3596,24 @@ animatix render web/content/scenes/make-room.amx -o out.gif --hold 2.0
 animatix render web/content/scenes/make-room.amx -o out.gif --duration 3.0
 ```
 
-**Build-time overrides (`--set`).** `render`, `check`, `storyboard`, and `audit`
-accept a repeatable `--set NAME=VALUE` that seeds a build-time variable, which is
-how one template renders many data variants:
+**Build-time overrides (`--set`, `--vars-file`).** `render`, `check`, `storyboard`, and `audit`
+accept a repeatable `--set NAME=VALUE` and an optional `--vars-file <PATH>` (JSON
+object) that seed build-time variables, which is how one template renders many
+data variants:
 
 ```bash
 animatix render reports/bar.amx --at 0s --set title="Q3 Revenue" --set rows="{4, 9, 6}" -o q3.png
+animatix render reports/bar.amx --vars-file q3.json --set title="Q3 Final" -o q3.png
 ```
 
 The value is parsed as an Animatix expression — the same grammar the file uses —
 so tuples, lists, colors and numbers all work, not just strings. A `let NAME = …`
 in the file is the template's **default**: an override shadows it, and the
-override reaches properties that resolve during the walk. Overrides apply to a
-single-scene program; a multi-scene composition warns that they are not applied
-rather than overriding some scenes.
+override reaches properties that resolve during the walk. When both are passed,
+`--vars-file` is loaded first and explicit `--set` flags take precedence.
+Overrides apply to both single-scene programs and multi-scene compositions
+(including cross-file imported scenes and carry-state rebuilds), with each scene
+built in its own isolated environment.
 
 **Parallel rendering:** Video and GIF exports render frames in parallel using all available CPU cores. Each thread gets its own GPU context and a cloned Timeline, then renders a chunk of frames. Encoding (GIF quantization / video muxing) remains sequential to preserve frame order and codec state. Video export writes both streams to the same container using the FFmpeg CLI sidecar. CLI and GUI warn when the selected duration cuts off known audio or caption content.
 

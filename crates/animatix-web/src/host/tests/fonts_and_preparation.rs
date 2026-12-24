@@ -222,11 +222,10 @@ fn an_unparseable_var_is_a_diagnostic_not_a_panic() {
     );
 }
 
-/// Overrides reach a single scene only. The engine logs that and moves on; the
-/// browser installs no `tracing` subscriber, so the host build repeats it as a
-/// warning diagnostic the page can actually see — without failing the build.
+/// Build-time variable overrides propagate to multi-scene compositions without
+/// emitting a `vars-not-applied` warning.
 #[test]
-fn vars_on_a_composition_report_they_are_not_applied() {
+fn vars_on_a_composition_apply_without_warning() {
     let doc = build_document_with_vars(
         MULTISCENE,
         &example_modules(),
@@ -235,14 +234,16 @@ fn vars_on_a_composition_report_they_are_not_applied() {
         None,
         &[("amp".to_string(), "320".to_string())],
     );
-    assert!(doc.result.ok, "the note must not fail the build: {:?}", doc.result.diagnostics);
-    let note = doc
-        .result
-        .diagnostics
-        .iter()
-        .find(|d| d.code == "vars-not-applied")
-        .expect("a composition must report that overrides did not reach it");
-    assert_eq!(note.severity, "warning");
+    assert!(
+        doc.result.ok,
+        "vars on a composition should succeed: {:?}",
+        doc.result.diagnostics
+    );
+    assert!(
+        !doc.result.diagnostics.iter().any(|d| d.code == "vars-not-applied"),
+        "multi-scene vars must not emit vars-not-applied: {:?}",
+        doc.result.diagnostics
+    );
 
     let doc = build_document_with_modules(
         MULTISCENE,

@@ -146,14 +146,6 @@ pub fn build_prepared_with_cache(
     diagnostics.extend(report.diagnostics.iter().map(|diagnostic| {
         DiagnosticDto::from_diagnostic_for_entry(diagnostic, &syntax.entry_path)
     }));
-    if !prepared.vars.is_empty() && matches!(target, BuildTarget::MultiScene(_)) {
-        diagnostics.push(DiagnosticDto {
-            localized: Vec::new(), severity: "warning".to_string(), phase: "build", file: None, code: "vars-not-applied".to_string(),
-            message: "Build-time variable overrides reach a single-scene document only; this composition keeps each scene's own defaults.".to_string(),
-            subject: None, line: None, column: None, end_line: None, end_column: None, scene: None,
-            previous_declaration: None, span: None,
-        });
-    }
     let (duration_s, width, height) = document_extent(&target);
     let markers = timeline_markers(&syntax.expanded.statements, &target, &syntax.entry_headers);
     let pause_points = target.pause_points_s().collect();

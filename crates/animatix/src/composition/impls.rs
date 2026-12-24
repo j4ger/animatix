@@ -201,11 +201,6 @@ impl BuildTarget {
 
         let has_scenes = statements.iter().any(|s| matches!(s, Stmt::Scene { .. }));
         let mut report = if has_scenes {
-            if options.defines.iter().any(|(name, _)| name != "locale") {
-                tracing::warn!(
-                    "Only the locale override is applied to a multi-scene program; the composition builds each scene from its own source"
-                );
-            }
             let report = Composition::build_with_options(statements, namespaces, options);
             BuildReport {
                 output: BuildTarget::MultiScene(report.output),
@@ -267,9 +262,8 @@ impl BuildTarget {
     /// overrides applied to the build environment.
     ///
     /// Convenience for the CLI, whose documents are always built under an
-    /// extension context and may carry `--set` overrides. Overrides reach a
-    /// single-scene program; a multi-scene composition reports that they do not
-    /// reach it yet rather than applying them to some scenes only.
+    /// extension context and may carry `--set` overrides. Overrides reach both
+    /// single-scene programs and multi-scene compositions.
     pub fn from_ast_with_context_and_defines(
         statements: &[Stmt],
         namespaces: &std::collections::HashMap<String, Namespace>,
