@@ -42,7 +42,7 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - `Math(\"frac(P(B|A) P(A), P(B))\")` — AsciiMath notation (`frac(a, b)`, `sqrt(x)`, `sigma(x)`, `e^-x`; supports `@name{...}` highlights)\n\
          - `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`\n\
          - `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (-1.5, 1.5), grid: true, ticks: true { curve: PlotCurve(x => sin(x), (-6, 6)), color: theme.color.accent, stroke_width: 3 }`\n\
-         - `BarChart` (named props only, no positional args) — `BarChart, data: zip({\"Q1\", \"Q2\"}, {28, 45}), size: (w, h), direction: vertical | horizontal, max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`\n\n\
+         - `BarChart` (named props only, no positional args) — `BarChart, data: zip({\"Q1\", \"Q2\"}, {28, 45}), size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`\n\n\
          ## 4. Theme Color Tokens (`theme.color.*`)\n\
          - **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`\n\
          - **Ink & lines**: `ink`, `ink_secondary`, `ink_muted`, `line`, `line_subtle`\n\

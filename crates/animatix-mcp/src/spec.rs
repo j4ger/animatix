@@ -208,11 +208,20 @@ fn filter_markdown_ranked_by_section(content: &str, tokens: &[String]) -> Option
                 {
                     matched_lines.push(h);
                 }
-                let ctx_start = rel_idx.saturating_sub(1);
-                let ctx_end = (rel_idx + 2).min(slice.len());
-                for i in ctx_start..ctx_end {
-                    if !matched_lines.contains(&i) {
-                        matched_lines.push(i);
+                if line.starts_with('#') {
+                    let body_end = (rel_idx + 41).min(slice.len());
+                    for i in rel_idx..body_end {
+                        if !matched_lines.contains(&i) {
+                            matched_lines.push(i);
+                        }
+                    }
+                } else {
+                    let ctx_start = rel_idx.saturating_sub(1);
+                    let ctx_end = (rel_idx + 2).min(slice.len());
+                    for i in ctx_start..ctx_end {
+                        if !matched_lines.contains(&i) {
+                            matched_lines.push(i);
+                        }
                     }
                 }
             }
@@ -299,11 +308,32 @@ where
             {
                 matched_indices.push(h);
             }
-            let start = idx.saturating_sub(1);
-            let end = (idx + 2).min(lines.len());
-            for i in start..end {
-                if !matched_indices.contains(&i) {
-                    matched_indices.push(i);
+            if line.starts_with('#') {
+                let heading_level = line.bytes().take_while(|&b| b == b'#').count();
+                let mut end = (idx + 1).min(lines.len());
+                let max_end = (idx + 41).min(lines.len());
+                while end < max_end {
+                    let next = lines[end];
+                    if next.starts_with('#') {
+                        let next_level = next.bytes().take_while(|&b| b == b'#').count();
+                        if next_level <= heading_level {
+                            break;
+                        }
+                    }
+                    end += 1;
+                }
+                for i in idx..end {
+                    if !matched_indices.contains(&i) {
+                        matched_indices.push(i);
+                    }
+                }
+            } else {
+                let start = idx.saturating_sub(1);
+                let end = (idx + 2).min(lines.len());
+                for i in start..end {
+                    if !matched_indices.contains(&i) {
+                        matched_indices.push(i);
+                    }
                 }
             }
         }
@@ -414,6 +444,16 @@ mod tests {
 
         let missing = query_spec("effects", Some("definitely_not_a_real_token_xyz")).unwrap();
         assert!(missing.contains("available topics:"));
+    }
+
+    #[test]
+    fn heading_filter_match_includes_section_body() {
+        let out = query_spec("properties", Some("math highlight")).unwrap();
+        assert!(out.contains("## Math Highlights"), "missing heading: {out}");
+        assert!(
+            out.contains("highlight_color"),
+            "heading match should include section body lines, got: {out}"
+        );
     }
 
     #[test]

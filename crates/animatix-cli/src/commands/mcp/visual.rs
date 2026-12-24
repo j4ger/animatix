@@ -37,8 +37,8 @@ struct InspectVisualArgs {
     count: usize,
     #[serde(default = "default_max_width")]
     max_width: u32,
-    #[serde(default = "default_format")]
-    format: String,
+    #[serde(default)]
+    format: Option<String>,
     #[serde(default)]
     output_path: Option<String>,
 }
@@ -51,9 +51,6 @@ fn default_count() -> usize {
 }
 fn default_max_width() -> u32 {
     DEFAULT_MAX_WIDTH
-}
-fn default_format() -> String {
-    "jpeg".into()
 }
 
 /// Manages a lazily initialized offscreen GPU renderer reused across `inspect_visual` calls.
@@ -104,7 +101,8 @@ impl VisualEngine {
             },
         };
 
-        let format_norm = normalize_image_format(&args.format)?;
+        let format_norm =
+            resolve_image_format(args.format.as_deref(), args.output_path.as_deref())?;
         let validated_out = if let Some(out_rel) = args.output_path.as_deref() {
             let dest = guard
                 .resolve_for_write(out_rel)
@@ -289,6 +287,25 @@ fn require_amx_extension(resolved: &Path, raw: &str) -> Result<(), BackendError>
     }
 }
 
+fn resolve_image_format(
+    explicit: Option<&str>,
+    output_path: Option<&str>,
+) -> Result<&'static str, BackendError> {
+    if let Some(fmt) = explicit {
+        return normalize_image_format(fmt);
+    }
+    if let Some(raw) = output_path
+        && let Some(ext) = Path::new(raw).extension().and_then(|e| e.to_str())
+    {
+        match ext.to_ascii_lowercase().as_str() {
+            "png" => return Ok("png"),
+            "jpg" | "jpeg" => return Ok("jpeg"),
+            _ => {},
+        }
+    }
+    Ok("jpeg")
+}
+
 fn normalize_image_format(format: &str) -> Result<&'static str, BackendError> {
     match format.to_ascii_lowercase().as_str() {
         "jpeg" | "jpg" => Ok("jpeg"),
@@ -425,5 +442,19 @@ fn truncate_beat_label(label: &str, max_chars: usize) -> String {
         format!("{prefix}...")
     } else {
         prefix
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn infers_image_format_from_output_path_when_omitted() {
+        assert_eq!(resolve_image_format(None, Some("out/frame.png")).unwrap(), "png");
+        assert_eq!(resolve_image_format(None, Some("out/frame.jpg")).unwrap(), "jpeg");
+        assert_eq!(resolve_image_format(None, None).unwrap(), "jpeg");
+        assert_eq!(resolve_image_format(Some("png"), Some("out/frame.png")).unwrap(), "png");
+        assert!(validate_image_output_path(Path::new("frame.png"), "frame.png", "jpeg").is_err());
     }
 }
