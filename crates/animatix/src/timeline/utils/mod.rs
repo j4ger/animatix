@@ -18,7 +18,7 @@ pub use expr::{
 };
 pub(crate) use expr::{
     closure_environment, evaluate_call_arguments, evaluate_callable_value,
-    evaluate_expr_with_points, expr_contains_lambda, invoke_closure_value, make_vec_value,
+    evaluate_expr_with_points, invoke_closure_value, make_vec_value,
 };
 pub(crate) use value::{color_from_value, evaluate_color_expr};
 pub use value::{

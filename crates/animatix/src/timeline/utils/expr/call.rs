@@ -402,7 +402,7 @@ thread_local! {
         std::cell::RefCell::new(FrameClosureMemo::new());
 }
 
-pub(crate) fn expr_contains_lambda(expr: &crate::ast::Expr) -> bool {
+fn expr_contains_lambda(expr: &crate::ast::Expr) -> bool {
     use crate::ast::Expr;
     match expr {
         Expr::Closure(..) => true,

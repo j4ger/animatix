@@ -559,6 +559,12 @@ impl SpatialGpu {
         }
     }
 
+    pub(super) fn clear_attachments(&mut self) {
+        self.transient_msaa = None;
+        self.slots = Default::default();
+        self.resolve_outputs = Default::default();
+    }
+
     fn attachments(
         &mut self,
         device: &Device,
@@ -574,11 +580,15 @@ impl SpatialGpu {
         // bounds shrinking across a 64px bucket boundary do not churn TextureViews
         // and miss compositor bind-group caches. Keep MSAA, depth, and resolved
         // color attachments identically sized for WebGPU render-pass validity.
+        // 4x MSAA Rgba8Unorm (16 B/px) + 4x MSAA Depth24Plus (>=16 B/px) = 32 B/px.
+        const MSAA_BYTES_PER_PIXEL: u64 = 32;
         let (alloc_w, alloc_h, msaa_color, depth) = match &mut self.transient_msaa {
             Some((mc, d))
                 if mc.texture().width() >= w
                     && mc.texture().height() >= h
-                    && u64::from(mc.texture().width()) * u64::from(mc.texture().height()) * 4
+                    && u64::from(mc.texture().width())
+                        * u64::from(mc.texture().height())
+                        * MSAA_BYTES_PER_PIXEL
                         <= Self::ATTACHMENT_POOL_BUDGET_BYTES =>
             {
                 (mc.texture().width(), mc.texture().height(), mc.clone(), d.clone())
@@ -589,7 +599,9 @@ impl SpatialGpu {
                     .map_or((0, 0), |(mc, _)| (mc.texture().width(), mc.texture().height()));
                 let mut aw = prev_w.max(w).min(limit);
                 let mut ah = prev_h.max(h).min(limit);
-                if u64::from(aw) * u64::from(ah) * 4 > Self::ATTACHMENT_POOL_BUDGET_BYTES {
+                if u64::from(aw) * u64::from(ah) * MSAA_BYTES_PER_PIXEL
+                    > Self::ATTACHMENT_POOL_BUDGET_BYTES
+                {
                     aw = w;
                     ah = h;
                 }
