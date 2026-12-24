@@ -81,7 +81,9 @@ pub fn find_topic(slug: &str) -> Option<&'static SpecTopic> {
 /// Query an embedded spec topic with an optional case-insensitive keyword filter
 /// and enforce [`MAX_SPEC_RESPONSE_BYTES`].
 ///
-/// When a keyword filter finds no matches in the requested topic, falls back to
+/// Multi-keyword filters (separated by whitespace or commas) automatically fall
+/// back from exact phrase match to all-term line match and any-term match. When
+/// a keyword filter finds no matches in the requested topic, falls back to
 /// searching the remaining embedded spec topics so agents do not stall on topic
 /// boundaries.
 pub fn query_spec(topic: &str, filter: Option<&str>) -> Result<String, String> {
@@ -97,7 +99,7 @@ pub fn query_spec(topic: &str, filter: Option<&str>) -> Result<String, String> {
         None => entry.content.to_string(),
     };
 
-    Ok(cap_bytes(filtered, MAX_SPEC_RESPONSE_BYTES, entry.slug))
+    Ok(cap_bytes(filtered, MAX_SPEC_RESPONSE_BYTES, entry.slug, entry.content))
 }
 
 fn fallback_cross_topic_search(requested_slug: &str, needle: &str) -> String {
@@ -127,8 +129,46 @@ fn fallback_cross_topic_search(requested_slug: &str, needle: &str) -> String {
     out
 }
 
+fn tokenize_filter(needle: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    for part in needle.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+        let trimmed = part.trim().to_ascii_lowercase();
+        if !trimmed.is_empty() && !tokens.contains(&trimmed) {
+            tokens.push(trimmed);
+        }
+    }
+    tokens
+}
+
 fn filter_markdown(content: &str, needle: &str) -> Option<String> {
     let needle_lower = needle.to_ascii_lowercase();
+    if let Some(exact) =
+        filter_markdown_by(content, |line_lower| line_lower.contains(&needle_lower))
+    {
+        return Some(exact);
+    }
+
+    let tokens = tokenize_filter(needle);
+    if tokens.len() <= 1 {
+        return None;
+    }
+
+    // Prefer lines containing all requested keywords before broadening to any-keyword matches.
+    if let Some(all_hit) = filter_markdown_by(content, |line_lower| {
+        tokens.iter().all(|tok| line_lower.contains(tok.as_str()))
+    }) {
+        return Some(all_hit);
+    }
+
+    filter_markdown_by(content, |line_lower| {
+        tokens.iter().any(|tok| line_lower.contains(tok.as_str()))
+    })
+}
+
+fn filter_markdown_by<F>(content: &str, matcher: F) -> Option<String>
+where
+    F: Fn(&str) -> bool,
+{
     let lines: Vec<&str> = content.lines().collect();
     let mut matched_indices: Vec<usize> = Vec::new();
     let mut current_heading: Option<usize> = None;
@@ -137,7 +177,8 @@ fn filter_markdown(content: &str, needle: &str) -> Option<String> {
         if line.starts_with('#') {
             current_heading = Some(idx);
         }
-        if line.to_ascii_lowercase().contains(&needle_lower) {
+        let lower = line.to_ascii_lowercase();
+        if matcher(&lower) {
             if let Some(h) = current_heading
                 && !matched_indices.contains(&h)
             {
@@ -173,12 +214,27 @@ fn filter_markdown(content: &str, needle: &str) -> Option<String> {
     Some(out)
 }
 
-fn cap_bytes(text: String, max_bytes: usize, slug: &str) -> String {
+fn extract_section_headings(content: &str) -> Vec<&str> {
+    content
+        .lines()
+        .filter_map(|line| line.strip_prefix("## ").map(str::trim))
+        .filter(|h| !h.is_empty())
+        .take(12)
+        .collect()
+}
+
+fn cap_bytes(text: String, max_bytes: usize, slug: &str, full_source: &str) -> String {
     if text.len() <= max_bytes {
         return text;
     }
+    let headings = extract_section_headings(full_source);
+    let sections_hint = if headings.is_empty() {
+        String::new()
+    } else {
+        format!("; sections: {}", headings.join(", "))
+    };
     let notice = format!(
-        "\n\n[truncated at {} bytes; pass `filter` to `lookup_spec(topic: \"{slug}\", filter: \"...\")` for targeted sections]",
+        "\n\n[truncated at {} bytes; pass `filter` to `lookup_spec(topic: \"{slug}\", filter: \"...\")` for targeted sections{sections_hint}]",
         max_bytes
     );
     let budget = max_bytes.saturating_sub(notice.len());
@@ -211,10 +267,20 @@ mod tests {
         let full_props = query_spec("properties", None).unwrap();
         assert!(full_props.len() <= MAX_SPEC_RESPONSE_BYTES);
         assert!(full_props.contains("[truncated at"));
+        assert!(full_props.contains("sections:"));
 
         let filtered = query_spec("properties", Some("opacity")).unwrap();
         assert!(filtered.to_ascii_lowercase().contains("opacity"));
         assert!(filtered.len() < full_props.len());
+    }
+
+    #[test]
+    fn supports_multi_keyword_and_comma_separated_filters() {
+        let multi = query_spec("properties", Some("shadow, opacity")).unwrap();
+        let lower = multi.to_ascii_lowercase();
+        assert!(lower.contains("shadow"));
+        assert!(lower.contains("opacity"));
+        assert!(multi.len() <= MAX_SPEC_RESPONSE_BYTES);
     }
 
     #[test]

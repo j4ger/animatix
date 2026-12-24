@@ -21,7 +21,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
 fn get_studio_state_tool() -> ToolDefinition {
     ToolDefinition {
         name: "get_studio_state".into(),
-        description: "Inspect the current workspace state: mode (`studio_live` or `headless`), workspace root, discovered `.amx` files, active file, dirty status, playhead time, canvas selection, diagnostics, and modal status.".into(),
+        description: "Inspect the current workspace state: mode (`studio_live` or `headless`), workspace root, discovered `.amx` files (default hidden/build dirs excluded and merged with `.gitignore`), active file, dirty status, playhead time, canvas selection, diagnostics, and modal status.".into(),
         input_schema: json!({
             "type": "object",
             "properties": {},
@@ -39,7 +39,7 @@ fn get_studio_state_tool() -> ToolDefinition {
 fn check_scene_tool() -> ToolDefinition {
     ToolDefinition {
         name: "check_scene".into(),
-        description: "Compile, typecheck, and semantically analyze an `.amx` file (zero-GPU). In `studio_live` mode, omitting `path` checks the active live editor buffer (including unsaved edits). Optionally runs bounded brief static layout/visibility audit (including unsaved live buffers).".into(),
+        description: "Compile, typecheck, and run zero-GPU static layout/visibility audit (`audit.brief`) on an `.amx` file, returning diagnostics, `source_sha256`, and prioritized audit findings by default. In `studio_live` mode, omitting `path` checks the active live editor buffer (including unsaved edits); set `include_source: true` to also return the exact checked source text.".into(),
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -53,8 +53,13 @@ fn check_scene_tool() -> ToolDefinition {
                 },
                 "include_audit": {
                     "type": "boolean",
+                    "default": true,
+                    "description": "Run the zero-GPU fast-tier static audit and return a bounded brief report with prioritized anchors and `next_action` (defaults to `true`; pass `false` for compile-only checks)."
+                },
+                "include_source": {
+                    "type": "boolean",
                     "default": false,
-                    "description": "When true, also run the zero-GPU fast-tier static audit and return a bounded brief report with prioritized anchors and `next_action`."
+                    "description": "When true, include the exact checked `.amx` source text (including unsaved Live Studio buffer edits) in the response."
                 },
                 "scene": {
                     "type": "string",
@@ -80,7 +85,7 @@ fn check_scene_tool() -> ToolDefinition {
 fn apply_patch_tool() -> ToolDefinition {
     ToolDefinition {
         name: "apply_patch".into(),
-        description: "Apply exact search/replace hunks to an `.amx` file with compile-before-commit validation and narration-anchor protection. In `studio_live` mode for the active file, commits atomically to the live buffer with single-step Ctrl+Z undo, zero-double-compile adoption, TimelineDiff auto-seek, and `save_policy` disk sync.".into(),
+        description: "Apply exact search/replace hunks to an `.amx` file with compile-before-commit validation, narration-anchor protection, and automatic zero-GPU `audit.brief` + `source_sha256` on commit (no extra `check_scene` call needed). In `studio_live` mode for the active file, commits atomically to the live buffer with single-step Ctrl+Z undo, TimelineDiff auto-seek, and `save_policy` disk sync.".into(),
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -139,7 +144,7 @@ fn apply_patch_tool() -> ToolDefinition {
 fn replace_scene_tool() -> ToolDefinition {
     ToolDefinition {
         name: "replace_scene".into(),
-        description: "Create a new `.amx` file or replace an entire `.amx` scene with compile-before-commit validation and narration-anchor protection. In `studio_live` mode for the active file, commits atomically into the live editor with single-step Ctrl+Z undo.".into(),
+        description: "Create a new `.amx` file or replace an entire `.amx` scene with compile-before-commit validation, narration-anchor protection, and automatic zero-GPU `audit.brief` + `source_sha256` on commit (no extra `check_scene` call needed). In `studio_live` mode for the active file, commits atomically into the live editor with single-step Ctrl+Z undo.".into(),
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -290,7 +295,7 @@ fn lookup_spec_tool() -> ToolDefinition {
     let topics: Vec<serde_json::Value> = topic_slugs().into_iter().map(Into::into).collect();
     ToolDefinition {
         name: "lookup_spec".into(),
-        description: "Read the binary-embedded Animatix DSL specification cheatsheets (always in sync with the installed version).".into(),
+        description: "Read the binary-embedded Animatix DSL specification cheatsheets (always in sync with the installed version). Supports multi-keyword `filter` queries and automatic cross-topic fallback.".into(),
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -301,7 +306,7 @@ fn lookup_spec_tool() -> ToolDefinition {
                 },
                 "filter": {
                     "type": "string",
-                    "description": "Optional case-insensitive keyword filter to narrow large specs (e.g. `opacity`, `spring`, `Card`)."
+                    "description": "Optional case-insensitive keyword filter (single term or space/comma-separated keywords like `shadow, opacity` or `fade_in`; automatically searches other topics if not found in `topic`)."
                 }
             },
             "required": ["topic"],

@@ -79,7 +79,7 @@ When speech drives timing, lock the spoken script and audio **before** polishing
    - `animatix storyboard <film.amx> --mode plan`
    - `animatix storyboard <film.amx> --mode animatic -o review.html`
    - `animatix storyboard <film.amx> --mode cuts` (or `--mode cuts --scene <Scene>`)
-5. **Single-chapter repair loop:** With Animatix MCP connected, use `apply_patch` (preserves narration anchors), `check_scene(path: "<film.amx>", scene: "<NAME>", include_audit: true)`, and `inspect_visual` for fast per-chapter iteration; without MCP (or for `--run-dir` rollback snapshots and `crops/`), run `animatix audit <film.amx> --scene <NAME> --format brief` for a zero-file JSON check of one chapter (portrait canvases automatically check `layout.platform-safe-area` under the default policy), or add `--run-dir <dir>` (or `--evidence <dir>`) to emit `storyboard.png`, `crops/`, and multi-round rollback snapshots for inspecting failing beats.
+5. **Single-chapter repair loop:** With Animatix MCP connected, use `apply_patch` (preserves narration anchors), `check_scene(path: "<film.amx>", scene: "<NAME>")`, and `inspect_visual` for fast per-chapter iteration; without MCP (or for `--run-dir` rollback snapshots and `crops/`), run `animatix audit <film.amx> --scene <NAME> --format brief` for a zero-file JSON check of one chapter (portrait canvases automatically check `layout.platform-safe-area` under the default policy), or add `--run-dir <dir>` (or `--evidence <dir>`) to emit `storyboard.png`, `crops/`, and multi-round rollback snapshots for inspecting failing beats.
 6. **Incremental MP4 export:** Format with `animatix fmt`, then render:
    ```sh
    animatix render <film.amx> --preset 1080p30 -o out/film.mp4

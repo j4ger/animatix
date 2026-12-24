@@ -11,7 +11,7 @@ use animatix_mcp::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use walkdir::WalkDir;
+use sha2::{Digest, Sha256};
 
 use crate::review::{
     AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, run_review_with_source,
@@ -42,8 +42,10 @@ struct CheckSceneArgs {
     path: Option<String>,
     #[serde(default)]
     entry_path: Option<String>,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     include_audit: bool,
+    #[serde(default)]
+    include_source: bool,
     #[serde(default)]
     scene: Option<String>,
     #[serde(default)]
@@ -215,24 +217,7 @@ impl HeadlessBackend {
     }
 
     fn discover_amx_files(&self) -> (Vec<String>, bool) {
-        let mut files = Vec::new();
-        for entry in WalkDir::new(self.guard.root())
-            .sort_by_file_name()
-            .into_iter()
-            .filter_entry(|e| !is_ignored_dir(e.file_name().to_str().unwrap_or("")))
-            .flatten()
-        {
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            if entry.path().extension().is_some_and(|ext| ext == "amx") {
-                if files.len() >= MAX_DISCOVERED_FILES {
-                    return (files, true);
-                }
-                files.push(self.guard.relative_display(entry.path()));
-            }
-        }
-        (files, false)
+        super::discovery::discover_amx_files(&self.guard, MAX_DISCOVERED_FILES)
     }
 }
 
@@ -366,6 +351,10 @@ impl McpBackend for HeadlessBackend {
             );
             obj.insert("from_live_buffer".into(), json!(from_live_buffer));
             obj.insert("is_dirty".into(), json!(from_live_dirty));
+            obj.insert("source_sha256".into(), json!(sha256_hex(&source)));
+            if args.include_source {
+                obj.insert("source".into(), json!(source));
+            }
             if let Some(note) = dirty_submodule_warning
                 && !from_live_buffer
             {
@@ -394,7 +383,14 @@ impl McpBackend for HeadlessBackend {
         };
         if let Some(resp) = self.call_bridge(&bridge_req)? {
             match resp {
-                BridgeResponse::Ok { data } => {
+                BridgeResponse::Ok { mut data } => {
+                    if data.get("ok").and_then(Value::as_bool) == Some(true)
+                        && let Ok(Some((active_path, live_src, _))) =
+                            self.fetch_live_active_source()
+                        && same_canonical_path(&resolved, &active_path)
+                    {
+                        attach_commit_audit(&mut data, &resolved, &live_src);
+                    }
                     return CallToolResult::json(&data).map_err(|err| {
                         BackendError::ToolError(format!("serialization error: {err}"))
                     });
@@ -444,11 +440,12 @@ impl McpBackend for HeadlessBackend {
         }
 
         write_bytes_atomic_preserving_mode(&resolved, patch_outcome.patched.as_bytes())?;
-        let payload = json!({
+        let mut payload = json!({
             "ok": report.ok,
             "mode": "headless",
             "committed": true,
             "path": self.guard.relative_display(&resolved),
+            "source_sha256": sha256_hex(&patch_outcome.patched),
             "replacements": patch_outcome.replacements,
             "first_changed_line": patch_outcome.first_changed_line,
             "diff": patch_outcome.diff,
@@ -458,6 +455,9 @@ impl McpBackend for HeadlessBackend {
             "errors": report.errors,
             "warnings": report.warnings,
         });
+        if report.ok {
+            attach_commit_audit(&mut payload, &resolved, &patch_outcome.patched);
+        }
         CallToolResult::json(&payload)
             .map_err(|err| BackendError::ToolError(format!("serialization error: {err}")))
     }
@@ -480,7 +480,11 @@ impl McpBackend for HeadlessBackend {
         };
         if let Some(resp) = self.call_bridge(&bridge_req)? {
             match resp {
-                BridgeResponse::Ok { data } => {
+                BridgeResponse::Ok { mut data } => {
+                    if data.get("ok").and_then(Value::as_bool) == Some(true) {
+                        let normalized = normalize_lf(&args.code);
+                        attach_commit_audit(&mut data, &resolved, &normalized);
+                    }
                     return CallToolResult::json(&data).map_err(|err| {
                         BackendError::ToolError(format!("serialization error: {err}"))
                     });
@@ -524,18 +528,22 @@ impl McpBackend for HeadlessBackend {
         }
 
         write_bytes_atomic_preserving_mode(&resolved, normalized.as_bytes())?;
-        let payload = json!({
+        let mut payload = json!({
             "ok": report.ok,
             "mode": "headless",
             "committed": true,
             "created": !existed,
             "path": self.guard.relative_display(&resolved),
+            "source_sha256": sha256_hex(&normalized),
             "duration_sec": report.duration_sec,
             "dimensions": [report.dimensions.0, report.dimensions.1],
             "scenes": report.scenes,
             "errors": report.errors,
             "warnings": report.warnings,
         });
+        if report.ok {
+            attach_commit_audit(&mut payload, &resolved, &normalized);
+        }
         CallToolResult::json(&payload)
             .map_err(|err| BackendError::ToolError(format!("serialization error: {err}")))
     }
@@ -716,8 +724,27 @@ pub(super) fn write_bytes_atomic_preserving_mode(
     Ok(())
 }
 
-fn is_ignored_dir(name: &str) -> bool {
-    matches!(name, ".git" | "target" | "node_modules" | ".animatix-runs" | "dist" | "build")
+fn sha256_hex(source: &str) -> String {
+    let digest = Sha256::digest(source.as_bytes());
+    let mut out = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+fn attach_commit_audit(payload: &mut Value, resolved: &Path, source: &str) {
+    let Some(obj) = payload.as_object_mut() else {
+        return;
+    };
+    obj.entry("source_sha256".to_string())
+        .or_insert_with(|| json!(sha256_hex(source)));
+    if !obj.contains_key("audit")
+        && let Ok(audit) = run_fast_audit(resolved, Some(source), None, false)
+    {
+        obj.insert("audit".into(), audit);
+    }
 }
 
 #[cfg(test)]
@@ -883,18 +910,28 @@ mod dual_mode_tests {
         assert_eq!(st_json["mode"], "studio_live");
         assert_eq!(st_json["is_dirty"], true);
 
-        // 2. Live dirty-buffer check_scene with omitted path sees >=1.5s duration from live buffer
-        //    and runs bounded brief audit directly on the unsaved in-memory buffer.
-        let chk =
-            animatix_mcp::McpBackend::check_scene(&mut backend, json!({ "include_audit": true }))
-                .unwrap();
+        // 2. Live dirty-buffer check_scene with omitted path and default args sees >=1.5s duration
+        //    from live buffer, returns source_sha256, and runs bounded brief audit by default.
+        let chk = animatix_mcp::McpBackend::check_scene(&mut backend, json!({})).unwrap();
         let chk_json = parse_text_json(&chk);
         assert_eq!(chk_json["ok"], true);
         assert_eq!(chk_json["path"], "active.amx");
         assert!(chk_json["duration_sec"].as_f64().unwrap() >= 1.5);
+        assert_eq!(chk_json["source_sha256"].as_str().map(str::len), Some(64));
+        assert!(chk_json.get("source").is_none());
         assert_eq!(chk_json["audit"]["kind"], "audit.brief");
         assert!(chk_json["audit"].get("frames").is_none());
         assert!(chk_json["audit"]["next_action"].is_string());
+
+        // 2a. Opt-in include_source returns live dirty source; include_audit: false omits audit.
+        let src_chk = animatix_mcp::McpBackend::check_scene(
+            &mut backend,
+            json!({ "include_source": true, "include_audit": false }),
+        )
+        .unwrap();
+        let src_json = parse_text_json(&src_chk);
+        assert!(src_json["source"].as_str().unwrap().contains("LiveDirtyVersion"));
+        assert!(src_json.get("audit").is_none());
 
         // 2b. get_active_source exposes live dirty buffer for animatix://studio/active-source
         let (active_rel, active_src, active_dirty) =
@@ -927,6 +964,8 @@ mod dual_mode_tests {
         let patch_json = parse_text_json(&patch);
         assert_eq!(patch_json["committed"], true);
         assert_eq!(patch_json["mode"], "headless");
+        assert_eq!(patch_json["source_sha256"].as_str().map(str::len), Some(64));
+        assert_eq!(patch_json["audit"]["kind"], "audit.brief");
         assert!(std::fs::read_to_string(&other_file).unwrap().contains("OtherAfter"));
 
         // 4. Shut down mock Studio -> Auto smoothly degrades to Headless
