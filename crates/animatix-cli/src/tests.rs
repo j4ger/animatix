@@ -490,3 +490,70 @@ fn resource_origins_follow_component_definitions_and_literal_arguments() {
     assert_eq!(labels("icon.png"), ["direct", "first", "forwarded", "second"]);
     assert_eq!(labels("parts/icon.png"), ["defaulted", "internal"]);
 }
+
+#[test]
+fn vars_file_parses_supported_json_types() {
+    let json = r#"{
+        "title": "Q1 Report",
+        "quoted": "say \"hi\"",
+        "gain": 1.5,
+        "count": 3,
+        "flag": true,
+        "items": [1, 2, 3]
+    }"#;
+    let parsed = animatix_cli::build::parse_vars_json(json, Path::new("vars.json")).unwrap();
+    let map: std::collections::HashMap<_, _> = parsed.into_iter().collect();
+    assert_eq!(map.get("title").map(String::as_str), Some("\"Q1 Report\""));
+    assert_eq!(map.get("quoted").map(String::as_str), Some("'say \"hi\"'"));
+    assert_eq!(map.get("gain").map(String::as_str), Some("1.5"));
+    assert_eq!(map.get("count").map(String::as_str), Some("3"));
+    assert_eq!(map.get("flag").map(String::as_str), Some("true"));
+    assert_eq!(map.get("items").map(String::as_str), Some("{1, 2, 3}"));
+}
+
+#[test]
+fn vars_file_rejects_invalid_json_and_non_object_roots() {
+    let path = Path::new("bad.json");
+    assert!(animatix_cli::build::parse_vars_json("{not json", path).is_err());
+    let non_obj = animatix_cli::build::parse_vars_json("[1, 2, 3]", path).unwrap_err();
+    assert!(non_obj.contains("JSON object"), "{non_obj}");
+    let null_err = animatix_cli::build::parse_vars_json(r#"{"x": null}"#, path).unwrap_err();
+    assert!(null_err.contains("null"), "{null_err}");
+    let obj_err = animatix_cli::build::parse_vars_json(r#"{"x": {"a": 1}}"#, path).unwrap_err();
+    assert!(obj_err.contains("nested JSON objects"), "{obj_err}");
+}
+
+#[test]
+fn set_overrides_take_precedence_over_vars_file() {
+    use clap::Parser;
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let vars_path = std::env::temp_dir().join(format!("amx-vars-{unique}.json"));
+    std::fs::write(&vars_path, r#"{"title": "FromFile", "gain": 1.25}"#).unwrap();
+    let parsed = crate::Args::try_parse_from([
+        "animatix",
+        "check",
+        "demo.amx",
+        "--vars-file",
+        vars_path.to_str().unwrap(),
+        "--set",
+        "title=\"FromCli\"",
+    ])
+    .unwrap();
+    let crate::Commands::Check(args) = parsed.command else {
+        let _ = std::fs::remove_file(&vars_path);
+        panic!("expected check command");
+    };
+    let overrides = args.set.try_overrides().unwrap();
+    let _ = std::fs::remove_file(&vars_path);
+    let title_vals: Vec<&str> = overrides
+        .iter()
+        .filter(|(k, _)| k == "title")
+        .map(|(_, v)| v.as_str())
+        .collect();
+    assert_eq!(title_vals, vec!["\"FromFile\"", "\"FromCli\""]);
+    assert!(overrides.iter().any(|(k, v)| k == "gain" && v == "1.25"));
+}

@@ -279,8 +279,9 @@ impl SceneCollection {
 }
 
 impl Composition {
-    /// Build scenes with one shared font context and a document-wide locale.
-    /// Other build-time overrides remain single-scene only.
+    /// Build scenes with one shared font context and the caller's build-time
+    /// `defines` (each scene is built with an isolated environment seeded from
+    /// the shared prelude and `defines`).
     pub(crate) fn build_with_options(
         statements: &[Stmt],
         namespaces: &std::collections::HashMap<String, Namespace>,
@@ -293,18 +294,12 @@ impl Composition {
                 })),
                 ..options
             };
-        let locale: Vec<_> =
-            options.defines.iter().filter(|(name, _)| name == "locale").cloned().collect();
-        let scene_options = BuildOptions {
-            defines: &locale,
-            ..options
-        };
 
         let mut state = SceneCollection::new();
-        collect_scenes(statements, namespaces, &scene_options, &mut state);
-        collect_cross_file_scenes(namespaces, &scene_options, &mut state);
+        collect_scenes(statements, namespaces, &options, &mut state);
+        collect_cross_file_scenes(namespaces, &options, &mut state);
         edges::resolve_edges(namespaces, &mut state);
-        timing::resolve_timing(namespaces, &scene_options, &mut state);
+        timing::resolve_timing(namespaces, &options, &mut state);
 
         // Keep the single-scene hot-input API out of composition timelines, even after carry.
         for scene in state.scenes.values_mut() {

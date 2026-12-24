@@ -442,3 +442,119 @@ fn test_scene_config_resolution_warning() {
     // The prelude resolution is used, not the scene one; the build still succeeds.
     assert!(report.output.has_scenes());
 }
+
+#[test]
+fn multi_scene_defines_propagate_to_all_scenes_and_shadow_defaults() {
+    let source = concat!(
+        "let title = \"Default\"\n",
+        "\n",
+        "# One\n",
+        "#0s\n",
+        "banner: Text, text: title\n",
+        "\n",
+        "# Two\n",
+        "#0s\n",
+        "banner: Text, text: title\n",
+    );
+    let parsed = parse_source(source).0.expect("source parses");
+    let defines = vec![("title".to_string(), "\"Q1 Override\"".to_string())];
+    let report = BuildTarget::build_with_options(
+        &parsed,
+        &std::collections::HashMap::new(),
+        None,
+        crate::timeline::BuildOptions::default().with_defines(&defines),
+    );
+    assert_no_errors(&report);
+    let BuildTarget::MultiScene(comp) = &report.output else {
+        panic!("expected multi-scene composition");
+    };
+    for name in ["One", "Two"] {
+        let env_val = scene(comp, name).timeline.env.get("title");
+        assert_eq!(
+            env_val,
+            Some(crate::timeline::Value::Str("Q1 Override".to_string())),
+            "scene {name} should see the overridden title"
+        );
+    }
+}
+
+#[test]
+fn multi_scene_defines_survive_carry_rebuild() {
+    let source = concat!(
+        "let gain = 1.0\n",
+        "\n",
+        "# First\n",
+        "#0s\n",
+        "dot: Ellipse, size: (20, 20)\n",
+        "#1s\n",
+        "persist(target: dot)\n",
+        "play Second [cut, 0s]\n",
+        "\n",
+        "# Second\n",
+        "#0s\n",
+        "label: Text, text: \"Carried\"\n",
+        "#1s\n",
+        "label.opacity = 1\n",
+    );
+    let parsed = parse_source(source).0.expect("source parses");
+    let defines = vec![("gain".to_string(), "2.5".to_string())];
+    let report = BuildTarget::build_with_options(
+        &parsed,
+        &std::collections::HashMap::new(),
+        None,
+        crate::timeline::BuildOptions::default().with_defines(&defines),
+    );
+    assert_no_errors(&report);
+    let BuildTarget::MultiScene(comp) = &report.output else {
+        panic!("expected multi-scene composition");
+    };
+    assert_eq!(
+        scene(comp, "First").timeline.env.get("gain"),
+        Some(crate::timeline::Value::Num(2.5))
+    );
+    assert_eq!(
+        scene(comp, "Second").timeline.env.get("gain"),
+        Some(crate::timeline::Value::Num(2.5))
+    );
+    // Confirm carry rebuild actually ran and preserved the carried actor.
+    assert_track(scene(comp, "Second"), "dot");
+}
+
+#[test]
+fn multi_scene_local_lets_stay_isolated_per_scene() {
+    let source = concat!(
+        "# Alpha\n",
+        "#0s\n",
+        "let local_only = 42\n",
+        "title: Text, text: \"Alpha\"\n",
+        "\n",
+        "# Beta\n",
+        "#0s\n",
+        "title: Text, text: \"Beta\"\n",
+    );
+    let parsed = parse_source(source).0.expect("source parses");
+    let defines = vec![("shared".to_string(), "99".to_string())];
+    let report = BuildTarget::build_with_options(
+        &parsed,
+        &std::collections::HashMap::new(),
+        None,
+        crate::timeline::BuildOptions::default().with_defines(&defines),
+    );
+    assert_no_errors(&report);
+    let BuildTarget::MultiScene(comp) = &report.output else {
+        panic!("expected multi-scene composition");
+    };
+    assert_eq!(
+        scene(comp, "Alpha").timeline.env.get("local_only"),
+        Some(crate::timeline::Value::Num(42.0))
+    );
+    assert_eq!(scene(comp, "Beta").timeline.env.get("local_only"), None);
+    assert_eq!(
+        scene(comp, "Alpha").timeline.env.get("shared"),
+        Some(crate::timeline::Value::Num(99.0))
+    );
+    assert_eq!(
+        scene(comp, "Beta").timeline.env.get("shared"),
+        Some(crate::timeline::Value::Num(99.0))
+    );
+}
