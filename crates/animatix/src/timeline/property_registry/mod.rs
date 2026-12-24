@@ -647,7 +647,9 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     tagged!("shadow", vec4 0.0, 4.0, 12.0, 0.0),
+    b!("shadow_bias", V::F32, NoStorage, val!(f32 0.0015), ReadSource::None_),
     tagged!("shadow_color", color 0.0, 0.0, 0.0, 0.25),
+    b!("shadows", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     tagged!("shared_id", str ""),
     b!(
         "shared_text_transition",
@@ -655,8 +657,6 @@ static BINDINGS: &[PropertyBinding] = &[
         Tagged,
         val!(enum "none")
     ),
-    b!("shadow_bias", V::F32, NoStorage, val!(f32 0.0015), ReadSource::None_),
-    b!("shadows", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     tagged!("sharpness", f32 0.5),
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::Bool, NoStorage, val!(bool true)),
