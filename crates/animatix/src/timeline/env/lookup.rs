@@ -62,7 +62,16 @@ impl Environment {
         self.seeded_actors
             .iter()
             .flat_map(|actors| actors.iter())
-            .filter(|(name, _)| !self.overrides.contains_key(*name))
+            .filter(|(name, _)| {
+                !self.overrides.contains_key(*name)
+                    && !self.captured_base.as_ref().is_some_and(|c| c.contains_key(*name))
+            })
+            .chain(
+                self.captured_base
+                    .iter()
+                    .flat_map(|c| c.iter())
+                    .filter(|(name, _)| !self.overrides.contains_key(*name)),
+            )
             .chain(self.overrides.iter())
     }
 

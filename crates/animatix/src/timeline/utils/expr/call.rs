@@ -330,6 +330,191 @@ pub(crate) fn evaluate_method_arguments(
 /// parameters on top. Free variables resolve to their values at creation
 /// time, not call time. Shared by `evaluate_call_value` and by builtins
 /// that take a closure argument (e.g. `sum_range`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct PureClosureKey {
+    body_ptr: usize,
+    captures_ptr: usize,
+    arg_count: u8,
+    arg0_bits: u64,
+    arg1_bits: u64,
+}
+
+struct FrameClosureMemo {
+    frame_time_bits: u64,
+    env_base_ptr: usize,
+    purity: std::collections::HashMap<(usize, usize), bool>,
+    values: std::collections::HashMap<PureClosureKey, Value>,
+}
+
+impl FrameClosureMemo {
+    fn new() -> Self {
+        Self {
+            frame_time_bits: u64::MAX,
+            env_base_ptr: 0,
+            purity: std::collections::HashMap::with_capacity(32),
+            values: std::collections::HashMap::with_capacity(64),
+        }
+    }
+
+    fn sync_frame(&mut self, frame_time_bits: u64, env_base_ptr: usize) {
+        if self.frame_time_bits != frame_time_bits || self.env_base_ptr != env_base_ptr {
+            self.frame_time_bits = frame_time_bits;
+            self.env_base_ptr = env_base_ptr;
+            self.values.clear();
+            if self.purity.len() > 256 {
+                self.purity.clear();
+            }
+        }
+    }
+}
+
+thread_local! {
+    static FRAME_CLOSURE_MEMO: std::cell::RefCell<FrameClosureMemo> =
+        std::cell::RefCell::new(FrameClosureMemo::new());
+}
+
+fn expr_contains_lambda(expr: &crate::ast::Expr) -> bool {
+    use crate::ast::Expr;
+    match expr {
+        Expr::Closure(..) => true,
+        Expr::Field(b, _) | Expr::Unary(_, b) => expr_contains_lambda(b),
+        Expr::Index(a, b) | Expr::Binary(a, _, b) => {
+            expr_contains_lambda(a) || expr_contains_lambda(b)
+        },
+        Expr::Conditional(a, b, c) => {
+            expr_contains_lambda(a) || expr_contains_lambda(b) || expr_contains_lambda(c)
+        },
+        Expr::Tuple(xs) | Expr::List(xs) => xs.iter().any(expr_contains_lambda),
+        Expr::LetChain(bindings, tail) => {
+            bindings.iter().any(|(_, e)| expr_contains_lambda(e)) || expr_contains_lambda(tail)
+        },
+        Expr::Call(callee, args) => {
+            expr_contains_lambda(callee) || args.iter().any(|a| expr_contains_lambda(&a.value))
+        },
+        _ => false,
+    }
+}
+
+fn stmt_is_host_independent(
+    stmt: &crate::ast::Stmt,
+    captures: &CapturedEnv,
+    env: &Environment,
+    depth: u8,
+) -> bool {
+    use crate::ast::Stmt;
+    match stmt {
+        Stmt::Comment(..) | Stmt::TypeAlias { .. } => true,
+        Stmt::LetDecl { value, .. } => expr_is_host_independent(value, captures, env, depth),
+        Stmt::Return { value, .. } => {
+            value.as_ref().is_none_or(|e| expr_is_host_independent(e, captures, env, depth))
+        },
+        Stmt::Conditional {
+            condition,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            expr_is_host_independent(condition, captures, env, depth)
+                && then_branch.iter().all(|s| stmt_is_host_independent(s, captures, env, depth))
+                && else_branch
+                    .as_ref()
+                    .is_none_or(|b| b.iter().all(|s| stmt_is_host_independent(s, captures, env, depth)))
+        },
+        Stmt::ForLoop { iterable, body, .. } => {
+            expr_is_host_independent(iterable, captures, env, depth)
+                && body.iter().all(|s| stmt_is_host_independent(s, captures, env, depth))
+        },
+        Stmt::Block {
+            body,
+            instance_scope: None,
+            ..
+        } => body.iter().all(|s| stmt_is_host_independent(s, captures, env, depth)),
+        _ => false,
+    }
+}
+
+fn expr_is_host_independent(
+    expr: &crate::ast::Expr,
+    captures: &CapturedEnv,
+    env: &Environment,
+    depth: u8,
+) -> bool {
+    use crate::ast::Expr;
+    if depth > 4 {
+        return false;
+    }
+    match expr {
+        Expr::Num(_)
+        | Expr::Duration(_)
+        | Expr::Percent(_)
+        | Expr::Bool(_)
+        | Expr::Str(_)
+        | Expr::Unit
+        | Expr::Color(_)
+        | Expr::Ident(_) => true,
+        Expr::Path(parts) => parts.len() <= 1,
+        Expr::Tuple(xs) | Expr::List(xs) => {
+            xs.iter().all(|e| expr_is_host_independent(e, captures, env, depth))
+        },
+        Expr::Index(a, b) | Expr::Binary(a, _, b) => {
+            expr_is_host_independent(a, captures, env, depth)
+                && expr_is_host_independent(b, captures, env, depth)
+        },
+        Expr::Unary(_, inner) => expr_is_host_independent(inner, captures, env, depth),
+        Expr::Closure(_, body) => expr_is_host_independent(body, captures, env, depth + 1),
+        Expr::Conditional(a, b, c) => {
+            expr_is_host_independent(a, captures, env, depth)
+                && expr_is_host_independent(b, captures, env, depth)
+                && expr_is_host_independent(c, captures, env, depth)
+        },
+        Expr::LetChain(bindings, tail) => {
+            bindings.iter().all(|(_, e)| expr_is_host_independent(e, captures, env, depth))
+                && expr_is_host_independent(tail, captures, env, depth)
+        },
+        Expr::Call(callee, args) => {
+            if !args.iter().all(|a| expr_is_host_independent(&a.value, captures, env, depth)) {
+                return false;
+            }
+            let Some(name) = callee.callable_name() else {
+                return false;
+            };
+            if matches!(name.as_str(), "is_animating" | "rand" | "random") {
+                return false;
+            }
+            let callee_val = captures
+                .0
+                .get(&name)
+                .or_else(|| env.base.as_ref().and_then(|b| b.get(&name)));
+            match callee_val {
+                Some(Value::Closure(_, body, sub_cap)) => {
+                    expr_is_host_independent(body, sub_cap, env, depth + 1)
+                },
+                Some(Value::UserFn {
+                    body,
+                    function_context,
+                    definition_path,
+                    component_scope,
+                    ..
+                }) => {
+                    function_context.is_none()
+                        && definition_path.is_none()
+                        && component_scope.is_none()
+                        && body.iter().all(|s| stmt_is_host_independent(s, captures, env, depth + 1))
+                },
+                Some(Value::NativeFn(_)) | None => true,
+                _ => false,
+            }
+        },
+        _ => false,
+    }
+}
+
+/// Invoke a closure value with already-evaluated arguments.
+///
+/// Closures evaluate against the captured (lexical) environment, then bind
+/// parameters on top. Free variables resolve to their values at creation
+/// time, not call time. Shared by `evaluate_call_value` and by builtins
+/// that take a closure argument (e.g. `sum_range`).
 pub(crate) fn invoke_closure_value(
     params: &[String],
     body: &crate::ast::Expr,
@@ -348,6 +533,56 @@ pub(crate) fn invoke_closure_value(
         )));
     }
 
+    // Frame-scoped memoization for host-independent pure closures called repeatedly
+    // with identical scalar arguments within the same frame (e.g. `all_vals(u)`).
+    let memo_key = if env.is_frame_phase()
+        && let Some(frame_time_s) = env.frame_time_seconds
+        && env.bindings[0].is_none()
+        && env.bindings[1].is_none()
+        && env.runtime_inputs.is_none()
+        && arg_values.len() <= 2
+    {
+        let scalar_bits = match arg_values.as_slice() {
+            [] => Some((0u8, 0u64, 0u64)),
+            [Value::Num(a)] if a.is_finite() => Some((1u8, a.to_bits(), 0u64)),
+            [Value::Num(a), Value::Num(b)] if a.is_finite() && b.is_finite() => {
+                Some((2u8, a.to_bits(), b.to_bits()))
+            },
+            _ => None,
+        };
+        if let Some((arg_count, arg0_bits, arg1_bits)) = scalar_bits {
+            let body_ptr = body as *const crate::ast::Expr as usize;
+            let captures_ptr = Arc::as_ptr(&captures.0) as usize;
+            let env_base_ptr = env.base.as_ref().map_or(0, |b| Arc::as_ptr(b) as usize);
+            let frame_time_bits = frame_time_s.to_bits();
+            let key = PureClosureKey {
+                body_ptr,
+                captures_ptr,
+                arg_count,
+                arg0_bits,
+                arg1_bits,
+            };
+            let (is_pure, cached) = FRAME_CLOSURE_MEMO.with(|cell| {
+                let mut memo = cell.borrow_mut();
+                memo.sync_frame(frame_time_bits, env_base_ptr);
+                let is_pure = *memo
+                    .purity
+                    .entry((body_ptr, captures_ptr))
+                    .or_insert_with(|| expr_is_host_independent(body, captures, env, 0));
+                let hit = if is_pure { memo.values.get(&key).cloned() } else { None };
+                (is_pure, hit)
+            });
+            if let Some(hit) = cached {
+                return Ok(hit);
+            }
+            if is_pure { Some((key, frame_time_bits, env_base_ptr)) } else { None }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     let mut child_env = closure_environment(env, captures);
     // Propagate plot-sampling bindings (`x`) skipped by `CapturedEnv`; explicit params win.
     for (dst, src) in child_env.bindings.iter_mut().zip(env.bindings.iter()) {
@@ -358,11 +593,31 @@ pub(crate) fn invoke_closure_value(
         }
         *dst = src.clone();
     }
+    let use_stack_bindings = !expr_contains_lambda(body);
     for (param, val) in params.iter().zip(arg_values) {
-        child_env.set(param, val);
+        if use_stack_bindings
+            && let Some(slot) = child_env.bindings.iter_mut().find(|s| s.is_none())
+        {
+            *slot = Some((param.clone(), val));
+            child_env.mark_mutated();
+        } else {
+            child_env.set(param, val);
+        }
     }
 
-    super::evaluate_expr_with_points(body, &child_env, points)
+    let result = super::evaluate_expr_with_points(body, &child_env, points)?;
+    if let Some((key, frame_time_bits, env_base_ptr)) = memo_key {
+        FRAME_CLOSURE_MEMO.with(|cell| {
+            let mut memo = cell.borrow_mut();
+            if memo.frame_time_bits == frame_time_bits
+                && memo.env_base_ptr == env_base_ptr
+                && memo.values.len() < 128
+            {
+                memo.values.insert(key, result.clone());
+            }
+        });
+    }
+    Ok(result)
 }
 
 /// Create the lexical environment shared by invocation and dependency analysis.
@@ -372,7 +627,10 @@ pub(crate) fn closure_environment(env: &Environment, captures: &CapturedEnv) -> 
         .as_ref()
         .map_or_else(Environment::new, |b| Environment::with_base(Arc::clone(b)));
     child.inherit_callables_from(env);
-    captures.merge_into(&mut child);
+    if !captures.0.is_empty() {
+        child.captured_base = Some(Arc::clone(&captures.0));
+        child.mark_mutated();
+    }
     child
 }
 

@@ -16,6 +16,8 @@ fn fresh_env_instance() -> u32 {
 /// large stdlib maps on every frame.
 pub struct Environment {
     pub(crate) overrides: EnvMap,
+    /// Shared read-only closure capture layer; `overrides` shadows it without cloning the capture map.
+    pub(crate) captured_base: Option<Arc<HashMap<String, Value>>>,
     /// Actor handles predeclared before the statement walk. Local writes shadow this layer.
     pub(super) seeded_actors: Option<Arc<EnvMap>>,
     /// Low-priority built-in canvas geometry (`w`, `h`, `center`, `scene.*`).
@@ -51,7 +53,7 @@ pub struct Environment {
     pub(crate) frame_time_seconds: Option<f64>,
     /// Whether the current lexical environment binds authored `t` explicitly.
     /// This is metadata for plan-local clock rewriting, not a frame value.
-    pub(crate) authored_t_binding: bool,
+    pub(crate) authored_t_binding: std::cell::Cell<bool>,
     /// Source module for relative assets created by build-time functions and
     /// timeline plans. Frame environments inherit this immutable origin.
     pub(crate) source_path: Option<Arc<std::path::PathBuf>>,
@@ -90,6 +92,7 @@ impl Clone for Environment {
     fn clone(&self) -> Self {
         Self {
             overrides: self.overrides.clone(),
+            captured_base: self.captured_base.clone(),
             seeded_actors: self.seeded_actors.clone(),
             canvas_defaults: self.canvas_defaults.clone(),
             runtime_inputs: self.runtime_inputs.clone(),
@@ -100,7 +103,7 @@ impl Clone for Environment {
             evaluation_phase: self.evaluation_phase,
             spatial_domain: self.spatial_domain,
             frame_time_seconds: self.frame_time_seconds,
-            authored_t_binding: self.authored_t_binding,
+            authored_t_binding: std::cell::Cell::new(self.authored_t_binding.get()),
             source_path: self.source_path.clone(),
             function_context: self.function_context.clone(),
             host_globals: Arc::clone(&self.host_globals),
@@ -131,6 +134,7 @@ impl Environment {
     pub fn new() -> Self {
         Environment {
             overrides: EnvMap::default(),
+            captured_base: None,
             seeded_actors: None,
             canvas_defaults: None,
             runtime_inputs: None,
@@ -141,7 +145,7 @@ impl Environment {
             evaluation_phase: EvaluationPhase::Build,
             spatial_domain: Default::default(),
             frame_time_seconds: None,
-            authored_t_binding: false,
+            authored_t_binding: std::cell::Cell::new(false),
             source_path: None,
             function_context: None,
             host_globals: Arc::new(HashMap::new()),
@@ -162,6 +166,7 @@ impl Environment {
     pub(crate) fn clone_without_overrides(&self) -> Self {
         Environment {
             overrides: EnvMap::default(),
+            captured_base: None,
             seeded_actors: self.seeded_actors.clone(),
             canvas_defaults: self.canvas_defaults.clone(),
             runtime_inputs: self.runtime_inputs.clone(),
@@ -172,7 +177,7 @@ impl Environment {
             evaluation_phase: self.evaluation_phase,
             spatial_domain: self.spatial_domain,
             frame_time_seconds: self.frame_time_seconds,
-            authored_t_binding: self.authored_t_binding,
+            authored_t_binding: std::cell::Cell::new(self.authored_t_binding.get()),
             source_path: self.source_path.clone(),
             function_context: self.function_context.clone(),
             host_globals: Arc::clone(&self.host_globals),
@@ -193,6 +198,7 @@ impl Environment {
     pub fn with_capacity(capacity: usize) -> Self {
         Environment {
             overrides: HashMap::with_capacity_and_hasher(capacity, Default::default()),
+            captured_base: None,
             seeded_actors: None,
             canvas_defaults: None,
             runtime_inputs: None,
@@ -203,7 +209,7 @@ impl Environment {
             evaluation_phase: EvaluationPhase::Build,
             spatial_domain: Default::default(),
             frame_time_seconds: None,
-            authored_t_binding: false,
+            authored_t_binding: std::cell::Cell::new(false),
             source_path: None,
             function_context: None,
             host_globals: Arc::new(HashMap::new()),
@@ -224,6 +230,7 @@ impl Environment {
     pub fn with_base(base: Arc<EnvMap>) -> Self {
         Environment {
             overrides: EnvMap::default(),
+            captured_base: None,
             seeded_actors: None,
             canvas_defaults: None,
             runtime_inputs: None,
@@ -234,7 +241,7 @@ impl Environment {
             evaluation_phase: EvaluationPhase::Build,
             spatial_domain: Default::default(),
             frame_time_seconds: None,
-            authored_t_binding: false,
+            authored_t_binding: std::cell::Cell::new(false),
             source_path: None,
             function_context: None,
             host_globals: Arc::new(HashMap::new()),
@@ -281,16 +288,31 @@ impl Environment {
         self.let_epoch.set(self.let_epoch.get() + 1);
     }
 
-    /// Rebind a function-local name, updating its nearest existing lexical
-    /// binding or inserting it into the function scope. Loop scopes remain
-    /// isolated unless the declaration intentionally shadows a loop name.
-    pub(crate) fn set_function_local_binding(&self, name: &str, value: Value) {
+    /// Current depth of active lexical let scopes.
+    #[inline]
+    pub(crate) fn let_scope_depth(&self) -> usize {
+        self.let_scopes.borrow().len()
+    }
+
+    /// Rebind a function-local name starting at `base_depth`, updating its
+    /// nearest existing lexical binding in `scopes[base_depth..]` or inserting
+    /// it into `scopes[base_depth]`. Isolates nested function calls sharing
+    /// the caller's `Environment` without cloning.
+    pub(crate) fn set_function_local_binding_from(
+        &self,
+        base_depth: usize,
+        name: &str,
+        value: Value,
+    ) {
         let mut scopes = self.let_scopes.borrow_mut();
-        assert!(!scopes.is_empty(), "function-local bindings require an active function scope");
-        let scope_index = scopes
+        assert!(
+            scopes.len() > base_depth,
+            "function-local bindings require an active function scope"
+        );
+        let scope_index = scopes[base_depth..]
             .iter()
             .rposition(|scope| scope.iter().any(|(key, _)| key == name))
-            .unwrap_or(0);
+            .map_or(base_depth, |offset| base_depth + offset);
         let scope = &mut scopes[scope_index];
         if let Some((_, existing)) = scope.iter_mut().find(|(key, _)| key == name) {
             *existing = value;
@@ -355,17 +377,17 @@ impl Environment {
     /// Set an authored lexical `t` binding and record its source-level origin.
     pub(crate) fn set_authored_t(&mut self, value: Value) {
         self.set("t", value);
-        self.authored_t_binding = true;
+        self.authored_t_binding.set(true);
     }
 
     /// Restore the authored-`t` metadata captured at a lexical scope boundary.
-    pub(crate) fn set_authored_t_binding(&mut self, bound: bool) {
-        self.authored_t_binding = bound;
+    pub(crate) fn set_authored_t_binding(&self, bound: bool) {
+        self.authored_t_binding.set(bound);
     }
 
     /// Whether `t` is currently supplied by a source binding.
     pub(crate) fn has_authored_t_binding(&self) -> bool {
-        self.authored_t_binding
+        self.authored_t_binding.get()
     }
 
     /// Set the source module used by values created in this lexical scope.
@@ -516,11 +538,12 @@ impl Environment {
             version: 0,
         };
         self.bindings = [None, None];
+        self.captured_base = None;
         self.runtime_inputs = None;
         self.actor_ref_base = None;
         self.canvas_defaults = None;
         self.frame_time_seconds = None;
-        self.authored_t_binding = false;
+        self.authored_t_binding.set(false);
         self.let_scopes.borrow_mut().clear();
         self.let_epoch.set(0);
     }

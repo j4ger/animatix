@@ -171,15 +171,36 @@ impl<'a> Lowerer<'a> {
             return Ok(());
         }
 
-        // Static actor property write (`actor.prop = expr` or `actor.prop += expr`).
-        let mut segments = Vec::with_capacity(target.len());
+        // Static or compile-time-constant-indexed actor property write (`actor.prop = expr`, `cell[0].prop = expr`).
+        let mut segments: Vec<String> = Vec::with_capacity(target.len());
         for seg in target {
-            let Some(s) = seg.as_static_str() else {
-                return Err(CompileError::UnsupportedStmt(
-                    "dynamic array target segment in assignment".to_string(),
-                ));
-            };
-            segments.push(s);
+            match seg {
+                TargetSegment::Static(s) => segments.push(s.clone()),
+                TargetSegment::Indexed { base, index } => {
+                    let const_idx = match index.as_ref() {
+                        Expr::Num(n) => Some(*n),
+                        Expr::Ident(name) => self.lookup_const_scalar(name),
+                        _ => None,
+                    };
+                    if let Some(n) = const_idx
+                        && n.is_finite()
+                        && n >= 0.0
+                        && n.fract() == 0.0
+                        && n < u32::MAX as f64
+                    {
+                        segments.push(format!("{base}__{}", n as usize));
+                    } else {
+                        return Err(CompileError::UnsupportedStmt(
+                            "dynamic array target segment in assignment".to_string(),
+                        ));
+                    }
+                },
+                _ => {
+                    return Err(CompileError::UnsupportedStmt(
+                        "dynamic array target segment in assignment".to_string(),
+                    ));
+                },
+            }
         }
         let target_str = segments.join(".");
         let final_val = match op {
@@ -248,6 +269,35 @@ impl<'a> Lowerer<'a> {
         body: &[Stmt],
         out: &mut Vec<StmtId>,
     ) -> Result<(), CompileError> {
+        // Single-iteration capture scope emitted by `collect_scoped_modifiers`:
+        // `for (a, b, ...) in [(v0, v1, ...)] { body }`.
+        if let LoopPattern::Tuple(names) = var
+            && index_var.is_none()
+            && let Expr::List(items) = iterable
+            && items.len() == 1
+            && let Expr::List(values) | Expr::Tuple(values) = &items[0]
+            && names.len() == values.len()
+        {
+            self.push_scope();
+            for (name, val_expr) in names.iter().zip(values.iter()) {
+                let val_id = self.lower_expr(val_expr)?;
+                self.flush_pending(out);
+                let ty = self.module.expr(val_id).ty;
+                let slot = self.bind_slot(name.clone(), ty);
+                if let HirExpr::Const(HirConst::Scalar(n)) = self.module.expr(val_id).expr {
+                    self.record_const_scalar(name.clone(), n);
+                }
+                out.push(self.module.push_stmt(HirStmt::StoreSlot {
+                    slot,
+                    value: val_id,
+                }));
+            }
+            let lowered_body = self.lower_stmts(body)?;
+            self.pop_scope();
+            out.extend(lowered_body);
+            return Ok(());
+        }
+
         let LoopPattern::Single(var_name) = var else {
             return Err(CompileError::UnsupportedStmt(
                 "tuple destructuring in for-loop is not supported in static HIR".to_string(),

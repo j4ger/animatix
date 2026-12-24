@@ -319,7 +319,7 @@ pub struct Timeline {
     /// Validated modifier statement blocks. Populated during build.
     pub modifier_programs: Vec<Arc<ModifierBlock>>,
     /// Compiled 8-byte Dual-Rail VM programs for `always` modifiers.
-    pub(crate) compiled_modifiers: Vec<Arc<vm::CompiledProgram>>,
+    pub(crate) compiled_modifiers: Vec<modifiers::CompiledModifierPlan>,
     /// Actor targets written by modifier programs (e.g. `"circle0"` or array prefix `"ring"`).
     pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
     /// Actor labels whose layout-affecting sizing/text/counter properties are written by `always`.

@@ -17,7 +17,7 @@ pub(crate) mod host;
 pub(crate) mod overrides;
 
 pub use block::{ModifierBlock, ModifierCache, ModifierValidateError};
-pub(crate) use exec::{compile_timeline_modifiers, execute_compiled_modifier};
+pub(crate) use exec::{CompiledModifierPlan, CompiledModifierSegment, compile_timeline_modifiers, execute_compiled_modifier};
 pub use fallback::execute_modifier_block;
 pub(crate) use fallback::execute_stmts_with_geometry;
 #[allow(unused_imports)]

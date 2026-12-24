@@ -33,6 +33,13 @@ impl CapturedEnv {
                 }
             }
         }
+        if let Some(cap_base) = &env.captured_base {
+            for (name, value) in cap_base.iter() {
+                if !env.overrides.contains_key(name) && matches_var(name) {
+                    captured.insert(name.clone(), value.clone());
+                }
+            }
+        }
         for (name, value) in &env.overrides {
             if matches_var(name) {
                 captured.insert(name.clone(), value.clone());
