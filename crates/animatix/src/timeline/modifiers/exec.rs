@@ -8,7 +8,7 @@ use animatix_syntax::ast::{Expr, Stmt, TypeAnnotation};
 
 use super::geometry::ModifierGeometry;
 use crate::timeline::compiler::{
-    CompileContext, HirConst, HirTy, UserFnDef, compile_modifier_block,
+    CompileContext, HirConst, HirTy, TypedList, UserFnDef, UserFnMeta, compile_modifier_block,
 };
 use crate::timeline::evolve::BakedTrackState;
 use crate::timeline::vm::{CompiledProgram, ObjVal};
@@ -107,9 +107,12 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
         }
         if let Some(c) = value_to_hir_const(val) {
             ctx.consts.insert(name.clone(), c);
-        } else if let Some(def) =
+        } else if let Some(rows) = value_to_nested_const_list(val) {
+            ctx.nested_consts.insert(name.clone(), rows);
+        } else if let Some((def, meta)) =
             value_to_user_fn_def(name, val, timeline, &param_names, &ctx.series)
         {
+            ctx.fn_meta.insert(name.clone(), meta);
             ctx.functions.insert(name.clone(), def);
         }
     }
@@ -140,42 +143,13 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
         }
     }
 
-    // Per-segment compilation: when a scene has multiple top-level modifier
-    // statements (e.g., separate `always` blocks) and only some use dynamic
-    // constructs, compile contiguous VM-eligible runs and fall back to AST for
-    // the rest. Top-level `let`/`state` declarations stay bound to the segment
-    // that defines them so cross-statement dependencies are never split.
+    // Per-segment compilation: retain each VM-eligible statement's compiled
+    // program from Pass 2 so no redundant Pass-3 recompilation is needed.
     if timeline.modifiers.len() > 1 {
         let mut segments: Vec<CompiledModifierSegment> = Vec::new();
-        let mut pending_vm: Vec<Stmt> = Vec::new();
         let mut pending_ast: Vec<Stmt> = Vec::new();
         let mut ast_defined_vars: HashSet<String> = HashSet::new();
         let mut vm_count = 0usize;
-
-        let flush_vm = |pending: &mut Vec<Stmt>,
-                        segments: &mut Vec<CompiledModifierSegment>,
-                        vm_count: &mut usize| {
-            if pending.is_empty() {
-                return;
-            }
-            let stmts = std::mem::take(pending);
-            if let Ok(mut program) = compile_modifier_block(&stmts, &ctx)
-                && !writes_to_object_binding(timeline, &program)
-            {
-                pre_resolve_host_descs(timeline, &mut program);
-                if !has_unresolved_host_read(timeline, &program) {
-                    *vm_count += 1;
-                    segments.push(CompiledModifierSegment::Vm {
-                        program: Arc::new(program),
-                        fallback: stmts,
-                    });
-                } else {
-                    segments.push(CompiledModifierSegment::Ast(stmts));
-                }
-            } else {
-                segments.push(CompiledModifierSegment::Ast(stmts));
-            }
-        };
 
         let flush_ast = |pending: &mut Vec<Stmt>, segments: &mut Vec<CompiledModifierSegment>| {
             if !pending.is_empty() {
@@ -188,22 +162,28 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
                 crate::timeline::plan_value::referenced_statement_names(std::slice::from_ref(stmt));
             let depends_on_ast = referenced.iter().any(|n| ast_defined_vars.contains(n));
             let is_top_decl = matches!(stmt, Stmt::LetDecl { .. } | Stmt::StateDecl { .. });
-            let can_try_vm = !depends_on_ast && !is_top_decl;
-            let single_ok = can_try_vm
-                && compile_modifier_block(std::slice::from_ref(stmt), &ctx).ok().is_some_and(
-                    |mut p| {
-                        if writes_to_object_binding(timeline, &p) {
-                            return false;
-                        }
-                        pre_resolve_host_descs(timeline, &mut p);
-                        !has_unresolved_host_read(timeline, &p)
-                    },
-                );
-            if single_ok {
-                flush_ast(&mut pending_ast, &mut segments);
-                pending_vm.push(stmt.clone());
+            let compiled = if !depends_on_ast && !is_top_decl {
+                compile_modifier_block(std::slice::from_ref(stmt), &ctx).ok().and_then(|mut p| {
+                    if writes_to_object_binding(timeline, &p) {
+                        return None;
+                    }
+                    pre_resolve_host_descs(timeline, &mut p);
+                    if has_unresolved_host_read(timeline, &p) {
+                        return None;
+                    }
+                    Some(Arc::new(p))
+                })
             } else {
-                flush_vm(&mut pending_vm, &mut segments, &mut vm_count);
+                None
+            };
+            if let Some(program) = compiled {
+                flush_ast(&mut pending_ast, &mut segments);
+                vm_count += 1;
+                segments.push(CompiledModifierSegment::Vm {
+                    program,
+                    fallback: vec![stmt.clone()],
+                });
+            } else {
                 match stmt {
                     Stmt::LetDecl { name, .. } | Stmt::StateDecl { name, .. } => {
                         ast_defined_vars.insert(name.clone());
@@ -225,7 +205,6 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
                 pending_ast.push(stmt.clone());
             }
         }
-        flush_vm(&mut pending_vm, &mut segments, &mut vm_count);
         flush_ast(&mut pending_ast, &mut segments);
 
         if vm_count > 0 {
@@ -315,13 +294,38 @@ fn collect_expr_free_idents(
     }
 }
 
+fn value_to_nested_const_list(val: &Value) -> Option<Vec<TypedList>> {
+    let Value::List(rows) = val else {
+        return None;
+    };
+    if rows.is_empty() {
+        return None;
+    }
+    let mut typed_rows = Vec::with_capacity(rows.len());
+    let mut expected_ty = None;
+    for row in rows.iter() {
+        let Value::List(items) = row else {
+            return None;
+        };
+        let typed = crate::timeline::compiler::bridge::list_to_typed_list(items)?;
+        let row_ty = typed.ty();
+        match expected_ty {
+            None => expected_ty = Some(row_ty),
+            Some(prev) if prev == row_ty => {},
+            Some(_) => return None,
+        }
+        typed_rows.push(typed);
+    }
+    Some(typed_rows)
+}
+
 fn value_to_user_fn_def(
     name: &str,
     val: &Value,
     timeline: &Timeline,
     param_names: &HashSet<String>,
     series: &std::collections::HashMap<String, Arc<crate::timeline::evolve::BakedSeries>>,
-) -> Option<UserFnDef> {
+) -> Option<(UserFnDef, UserFnMeta)> {
     match val {
         Value::Closure(params, body, captures) => {
             let mut bound = params.clone();
@@ -329,6 +333,7 @@ fn value_to_user_fn_def(
             if !collect_expr_free_idents(body, &mut bound, &mut free) {
                 return None;
             }
+            let mut static_captures = Vec::new();
             for ident in &free {
                 if let Some(captured_val) = captures.0.get(ident) {
                     if param_names.contains(ident)
@@ -340,15 +345,28 @@ fn value_to_user_fn_def(
                     if timeline.env_base.get(ident) != Some(captured_val) {
                         return None;
                     }
+                    if let Some(c) = value_to_hir_const(captured_val) {
+                        static_captures.push((ident.clone(), c));
+                    } else if value_to_nested_const_list(captured_val).is_none()
+                        && !matches!(captured_val, Value::Closure(..) | Value::UserFn { .. })
+                    {
+                        return None;
+                    }
                 }
             }
-            Some(UserFnDef {
+            let def = UserFnDef {
                 name: name.to_string(),
                 params: params.iter().map(|p| (p.clone(), HirTy::Scalar)).collect(),
                 ret_ty: HirTy::Scalar,
                 body: Vec::new(),
                 tail: Some((**body).clone()),
-            })
+            };
+            let meta = UserFnMeta {
+                param_tys: vec![None; params.len()],
+                ret_ty: None,
+                captures: static_captures,
+            };
+            Some((def, meta))
         },
         Value::UserFn {
             params,
@@ -364,27 +382,35 @@ fn value_to_user_fn_def(
                 return None;
             }
             let mut typed_params = Vec::with_capacity(params.len());
+            let mut meta_params = Vec::with_capacity(params.len());
             for p in params.iter() {
                 if p.default.is_some() {
                     return None;
                 }
                 let ty = match &p.param_type {
-                    Some(ann) => type_annotation_to_hir_ty(ann)?,
-                    None => HirTy::Scalar,
+                    Some(ann) => Some(type_annotation_to_hir_ty(ann)?),
+                    None => None,
                 };
-                typed_params.push((p.name.clone(), ty));
+                typed_params.push((p.name.clone(), ty.unwrap_or(HirTy::Scalar)));
+                meta_params.push(ty);
             }
             let ret_ty = match return_type {
-                Some(ann) => type_annotation_to_hir_ty(ann)?,
-                None => HirTy::Scalar,
+                Some(ann) => Some(type_annotation_to_hir_ty(ann)?),
+                None => None,
             };
-            Some(UserFnDef {
+            let def = UserFnDef {
                 name: name.to_string(),
                 params: typed_params,
-                ret_ty,
+                ret_ty: ret_ty.unwrap_or(HirTy::Scalar),
                 body: (**body).clone(),
                 tail: None,
-            })
+            };
+            let meta = UserFnMeta {
+                param_tys: meta_params,
+                ret_ty,
+                captures: Vec::new(),
+            };
+            Some((def, meta))
         },
         _ => None,
     }
@@ -792,5 +818,159 @@ let f = (u) => list_map({0.0, 1.0}, (k) => outer(u))
                 "at {ms}ms expected {expected}, got {actual}"
             );
         }
+    }
+
+    fn assert_values_close(ctx: &str, vm: Option<&Value>, ast: Option<&Value>) {
+        match (vm, ast) {
+            (Some(Value::Num(a)), Some(Value::Num(b))) => {
+                assert!(
+                    (a.is_nan() && b.is_nan()) || (a - b).abs() < 1e-6,
+                    "{ctx}: vm={a} vs ast={b}"
+                );
+            },
+            (Some(Value::Vec2(a)), Some(Value::Vec2(b))) => {
+                for i in 0..2 {
+                    assert!((a[i] - b[i]).abs() < 1e-5, "{ctx}[{i}]: vm={} vs ast={}", a[i], b[i]);
+                }
+            },
+            (a, b) => assert_eq!(a, b, "{ctx}: vm={a:?} vs ast={b:?}"),
+        }
+    }
+
+    #[test]
+    fn bar_chart_race_compiles_to_full_vm_and_matches_ast() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/comparisons/remotion/bar-chart-race.amx"
+        );
+        let source = std::fs::read_to_string(path).expect("read bar-chart-race.amx");
+        let timeline = build_timeline(&source);
+        assert_eq!(
+            timeline.compiled_modifier_mode(),
+            "full_vm",
+            "bar-chart-race.amx should compile to full_vm"
+        );
+        let dims = SceneDimensions::default();
+        for ms in [0u64, 400, 1700, 3800, 7200, 8000] {
+            let mut vm_ov = super::FrameOverrides::new();
+            let mut vm_env = timeline.build_frame_env(ms, dims, &vm_ov);
+            for prog in &timeline.modifier_programs {
+                timeline
+                    .apply_modifier_program(prog, ms, dims, &mut vm_env, &mut vm_ov)
+                    .expect("execute vm");
+            }
+            let mut ast_ov = super::FrameOverrides::new();
+            let mut ast_env = timeline.build_frame_env(ms, dims, &ast_ov);
+            super::super::fallback::execute_stmts_with_geometry(
+                &timeline.modifiers,
+                &mut ast_env,
+                &mut ast_ov,
+                None,
+            );
+            for i in 0..5 {
+                let target = format!("tick__{i}");
+                assert_values_close(
+                    &format!("{ms}ms {target}.text"),
+                    vm_ov.get_value(&timeline, &target, "text"),
+                    ast_ov.get_value(&timeline, &target, "text"),
+                );
+            }
+            for i in 0..7 {
+                for prop in ["at", "size"] {
+                    let target = format!("bar__{i}");
+                    assert_values_close(
+                        &format!("{ms}ms {target}.{prop}"),
+                        vm_ov.get_value(&timeline, &target, prop),
+                        ast_ov.get_value(&timeline, &target, prop),
+                    );
+                }
+                let lbl = format!("label__{i}");
+                assert_values_close(
+                    &format!("{ms}ms {lbl}.at"),
+                    vm_ov.get_value(&timeline, &lbl, "at"),
+                    ast_ov.get_value(&timeline, &lbl, "at"),
+                );
+                for prop in ["at", "text"] {
+                    let rd = format!("readout__{i}");
+                    assert_values_close(
+                        &format!("{ms}ms {rd}.{prop}"),
+                        vm_ov.get_value(&timeline, &rd, prop),
+                        ast_ov.get_value(&timeline, &rd, prop),
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn short_circuit_and_select_isolate_fused_map_loops() {
+        let source = r#"
+config { duration: 2s }
+let xs = {1.0, 2.0, 3.0}
+let score = (vals) => sum(list_map(vals, (v) => v * 2.0))
+#0s
+  dot: Circle, radius: 10, at: (100, 100), opacity: 1.0
+  flag: Circle, radius: 10, at: (200, 100), opacity: 1.0
+  always {
+      dot.opacity = if t < 1.0 { clamp(score(xs) / 20.0, 0.0, 1.0) } else { 0.25 }
+      flag.opacity = if t >= 1.0 && score(xs) > 10.0 { 0.8 } else { 0.1 }
+  }
+"#;
+        let timeline = build_timeline(source);
+        assert_eq!(timeline.compiled_modifier_mode(), "full_vm");
+        let dims = SceneDimensions::default();
+        for (ms, exp_dot, exp_flag) in [(500u64, 0.6, 0.1), (1500u64, 0.25, 0.8)] {
+            let mut ov = super::FrameOverrides::new();
+            let mut env = timeline.build_frame_env(ms, dims, &ov);
+            for prog in &timeline.modifier_programs {
+                timeline.apply_modifier_program(prog, ms, dims, &mut env, &mut ov).expect("vm");
+            }
+            assert_values_close(
+                &format!("{ms}ms dot.opacity"),
+                ov.get_value(&timeline, "dot", "opacity"),
+                Some(&Value::Num(exp_dot)),
+            );
+            assert_values_close(
+                &format!("{ms}ms flag.opacity"),
+                ov.get_value(&timeline, "flag", "opacity"),
+                Some(&Value::Num(exp_flag)),
+            );
+        }
+    }
+
+    #[test]
+    fn list_min_max_propagate_nan_and_handle_negatives() {
+        let source = r#"
+config { duration: 2s }
+let negs = {-5.0, -2.0, -9.0}
+let with_nan = {-1.0, 0.0 / 0.0, 3.0}
+#0s
+  a: Circle, radius: 10, at: (0, 0), opacity: 1.0
+  b: Circle, radius: 10, at: (0, 0), opacity: 1.0
+  c: Circle, radius: 10, at: (0, 0), opacity: 1.0
+  d: Circle, radius: 10, at: (0, 0), opacity: 1.0
+  always {
+      a.opacity = list_min(negs)
+      b.opacity = list_max(negs)
+      c.opacity = list_min(with_nan)
+      d.opacity = list_max(with_nan)
+  }
+"#;
+        let timeline = build_timeline(source);
+        assert_eq!(timeline.compiled_modifier_mode(), "full_vm");
+        let dims = SceneDimensions::default();
+        let mut ov = super::FrameOverrides::new();
+        let mut env = timeline.build_frame_env(500, dims, &ov);
+        for prog in &timeline.modifier_programs {
+            timeline.apply_modifier_program(prog, 500, dims, &mut env, &mut ov).expect("vm");
+        }
+        assert_eq!(ov.get_value(&timeline, "a", "opacity"), Some(&Value::Num(-9.0)));
+        assert_eq!(ov.get_value(&timeline, "b", "opacity"), Some(&Value::Num(-2.0)));
+        assert!(
+            matches!(ov.get_value(&timeline, "c", "opacity"), Some(Value::Num(v)) if v.is_nan())
+        );
+        assert!(
+            matches!(ov.get_value(&timeline, "d", "opacity"), Some(Value::Num(v)) if v.is_nan())
+        );
     }
 }

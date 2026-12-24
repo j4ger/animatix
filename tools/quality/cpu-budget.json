@@ -3,7 +3,7 @@
   "scenes": [
     {
       "budget": {
-        "expected_modifier_mode": "ast_fallback",
+        "expected_modifier_mode": "full_vm",
         "max_build_ms": 907.0,
         "max_clone_us": 10.0,
         "max_draws": 58,

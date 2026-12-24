@@ -106,6 +106,10 @@ pub enum Opcode {
     ListLen,
     /// `dst` = FReg, `a` = list OReg (`flags == 0`) or `o_consts` (`flags == 1`).
     SumList,
+    /// `dst` = FReg, `a` = list OReg (`flags == 0`) or `o_consts` (`flags == 1`).
+    ListMin,
+    /// `dst` = FReg, `a` = list OReg (`flags == 0`) or `o_consts` (`flags == 1`).
+    ListMax,
     StrConcat,
     StrEq,
     StrNeq,

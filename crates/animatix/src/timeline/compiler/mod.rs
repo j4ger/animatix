@@ -17,7 +17,7 @@ pub use hir::{
     TypedList,
 };
 #[allow(unused_imports)]
-pub use lower::{CompileContext, CompileError, Lowerer, UserFnDef};
+pub use lower::{CompileContext, CompileError, Lowerer, UserFnDef, UserFnMeta};
 
 /// Lower, optimize, and compile a single expression to an 8-byte Dual-Rail VM program.
 pub fn compile_expr(

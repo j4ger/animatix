@@ -1,6 +1,8 @@
 //! AST-to-HIR lowering with static type resolution and zero runtime `Dynamic`.
 
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use animatix_core::property::{PropertyValueKind, descriptor, descriptor_id};
@@ -11,7 +13,7 @@ use crate::timeline::evolve::series::{BakedData, BakedSeries};
 
 use super::hir::{
     ExprId, FnId, HirConst, HirExpr, HirFn, HirModule, HirTy, HostReadDesc, HostWriteDesc, SlotId,
-    StmtId,
+    StmtId, TypedList,
 };
 
 mod builtins;
@@ -72,6 +74,96 @@ pub struct UserFnDef {
     pub tail: Option<Expr>,
 }
 
+/// Optional type-annotation & capture metadata side-table for a [`UserFnDef`].
+///
+/// Kept outside [`UserFnDef`] so existing callers constructing `UserFnDef` literals
+/// remain unchanged while closures and unannotated `fn` definitions can be
+/// monomorphized at call sites with static captures.
+#[derive(Clone, Debug, Default)]
+pub struct UserFnMeta {
+    pub param_tys: Vec<Option<HirTy>>,
+    pub ret_ty: Option<HirTy>,
+    pub captures: Vec<(String, HirConst)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct FnSpecKey {
+    name: String,
+    arg_tys: Vec<HirTy>,
+    const_list_fp: Option<u64>,
+}
+
+fn hash_typed_list(list: &TypedList, hasher: &mut impl Hasher) {
+    match list {
+        TypedList::Scalar(v) => {
+            0u8.hash(hasher);
+            v.len().hash(hasher);
+            for x in v.iter() {
+                x.to_bits().hash(hasher);
+            }
+        },
+        TypedList::Handle(v) => {
+            1u8.hash(hasher);
+            v.len().hash(hasher);
+            for x in v.iter() {
+                x.hash(hasher);
+            }
+        },
+        TypedList::Vec2(v) => {
+            2u8.hash(hasher);
+            v.len().hash(hasher);
+            for p in v.iter() {
+                for x in p {
+                    x.to_bits().hash(hasher);
+                }
+            }
+        },
+        TypedList::Vec3(v) => {
+            3u8.hash(hasher);
+            v.len().hash(hasher);
+            for p in v.iter() {
+                for x in p {
+                    x.to_bits().hash(hasher);
+                }
+            }
+        },
+        TypedList::Vec4(v) => {
+            4u8.hash(hasher);
+            v.len().hash(hasher);
+            for p in v.iter() {
+                for x in p {
+                    x.to_bits().hash(hasher);
+                }
+            }
+        },
+        TypedList::Str(v) => {
+            5u8.hash(hasher);
+            v.len().hash(hasher);
+            for s in v.iter() {
+                s.hash(hasher);
+            }
+        },
+    }
+}
+
+fn const_list_args_fingerprint(const_list_args: &[Option<TypedList>]) -> Option<u64> {
+    if const_list_args.iter().all(Option::is_none) {
+        return None;
+    }
+    let mut hasher = DefaultHasher::new();
+    const_list_args.len().hash(&mut hasher);
+    for arg in const_list_args {
+        match arg {
+            None => 0u8.hash(&mut hasher),
+            Some(list) => {
+                1u8.hash(&mut hasher);
+                hash_typed_list(list, &mut hasher);
+            },
+        }
+    }
+    Some(hasher.finish())
+}
+
 /// Static compilation bindings supplied by callers (`plot`, `evolve`, `always`).
 #[derive(Clone, Debug, Default)]
 pub struct CompileContext<'a> {
@@ -79,10 +171,14 @@ pub struct CompileContext<'a> {
     pub slots: Vec<(String, HirTy, bool, bool)>,
     /// Named compile-time constants (e.g. scene scalars, baked lists, colors).
     pub consts: HashMap<String, HirConst>,
+    /// Named compile-time 2D constant lists (homogeneous rows of [`TypedList`]).
+    pub nested_consts: HashMap<String, Vec<TypedList>>,
     /// Named baked simulation series accessible via `name(t)` or `name` (using `t`).
     pub series: HashMap<String, Arc<BakedSeries>>,
     /// User-defined pure functions available for static lowering & inlining.
     pub functions: HashMap<String, UserFnDef>,
+    /// Optional monomorphization & capture metadata keyed by function name.
+    pub fn_meta: HashMap<String, UserFnMeta>,
     /// Explicit host property types keyed by `(target, property)`.
     pub host_prop_types: HashMap<(String, String), HirTy>,
     /// Explicit host function return types keyed by function name.
@@ -146,8 +242,10 @@ pub struct Lowerer<'a> {
     pub(super) ctx: &'a CompileContext<'a>,
     scopes: Vec<HashMap<String, SlotId>>,
     scoped_const_scalars: Vec<HashMap<String, f64>>,
-    lowered_fns: HashMap<String, FnId>,
-    lowering_fns: Vec<String>,
+    scoped_const_lists: Vec<HashMap<String, TypedList>>,
+    scoped_const_vals: Vec<HashMap<String, HirConst>>,
+    lowered_fns: HashMap<FnSpecKey, FnId>,
+    lowering_fns: Vec<FnSpecKey>,
     pub(super) pending_stmts: Vec<StmtId>,
 }
 
@@ -164,6 +262,8 @@ impl<'a> Lowerer<'a> {
             ctx,
             scopes: vec![root_scope],
             scoped_const_scalars: vec![HashMap::new()],
+            scoped_const_lists: vec![HashMap::new()],
+            scoped_const_vals: vec![HashMap::new()],
             lowered_fns: HashMap::new(),
             lowering_fns: Vec::new(),
             pending_stmts: Vec::new(),
@@ -197,11 +297,15 @@ impl<'a> Lowerer<'a> {
     pub(super) fn push_scope(&mut self) {
         self.scopes.push(HashMap::new());
         self.scoped_const_scalars.push(HashMap::new());
+        self.scoped_const_lists.push(HashMap::new());
+        self.scoped_const_vals.push(HashMap::new());
     }
 
     pub(super) fn pop_scope(&mut self) {
         self.scopes.pop();
         self.scoped_const_scalars.pop();
+        self.scoped_const_lists.pop();
+        self.scoped_const_vals.pop();
     }
 
     pub(super) fn record_const_scalar(&mut self, name: String, value: f64) {
@@ -216,8 +320,64 @@ impl<'a> Lowerer<'a> {
                 return Some(v);
             }
         }
+        for scope in self.scoped_const_vals.iter().rev() {
+            if let Some(HirConst::Scalar(v)) = scope.get(name) {
+                return Some(*v);
+            }
+        }
         match self.ctx.consts.get(name) {
             Some(HirConst::Scalar(v)) => Some(*v),
+            _ => None,
+        }
+    }
+
+    pub(super) fn record_const_list(&mut self, name: String, value: TypedList) {
+        if let Some(scope) = self.scoped_const_lists.last_mut() {
+            scope.insert(name, value);
+        }
+    }
+
+    pub(super) fn lookup_const_list(&self, name: &str) -> Option<&TypedList> {
+        for scope in self.scoped_const_lists.iter().rev() {
+            if let Some(list) = scope.get(name) {
+                return Some(list);
+            }
+        }
+        match self.ctx.consts.get(name) {
+            Some(HirConst::List(list)) => Some(list),
+            _ => None,
+        }
+    }
+
+    pub(super) fn record_const_val(&mut self, name: String, value: HirConst) {
+        if let Some(scope) = self.scoped_const_vals.last_mut() {
+            scope.insert(name, value);
+        }
+    }
+
+    pub(super) fn lookup_const_val(&self, name: &str) -> Option<&HirConst> {
+        for scope in self.scoped_const_vals.iter().rev() {
+            if let Some(val) = scope.get(name) {
+                return Some(val);
+            }
+        }
+        self.ctx.consts.get(name)
+    }
+
+    pub(super) fn try_eval_const_index(&self, expr: &Expr) -> Option<i64> {
+        match expr {
+            Expr::Num(n) if n.is_finite() && n.fract() == 0.0 => Some(*n as i64),
+            Expr::Unary(animatix_syntax::ast::UnaryOp::Neg, inner) => {
+                self.try_eval_const_index(inner).map(|v| -v)
+            },
+            Expr::Ident(name) => {
+                let n = self.lookup_const_scalar(name)?;
+                if n.is_finite() && n.fract() == 0.0 {
+                    Some(n as i64)
+                } else {
+                    None
+                }
+            },
             _ => None,
         }
     }
@@ -310,33 +470,103 @@ impl<'a> Lowerer<'a> {
     pub(super) fn ensure_user_fn(
         &mut self,
         name: &str,
+        arg_tys: &[HirTy],
+        const_list_args: &[Option<TypedList>],
     ) -> Result<Option<(FnId, HirTy)>, CompileError> {
-        if let Some(&fn_id) = self.lowered_fns.get(name) {
-            let ret_ty = self.module.functions[fn_id.0 as usize].ret_ty;
-            return Ok(Some((fn_id, ret_ty)));
-        }
         let Some(def) = self.ctx.functions.get(name) else {
             return Ok(None);
         };
-        if self.lowering_fns.iter().any(|n| n == name) {
+        if arg_tys.len() != def.params.len() || const_list_args.len() != def.params.len() {
+            return Err(CompileError::InvalidArity {
+                name: name.to_string(),
+                expected: def.params.len().to_string(),
+                actual: arg_tys.len(),
+            });
+        }
+        let meta = self.ctx.fn_meta.get(name);
+        if let Some(m) = meta {
+            for (i, ((p_name, _), &actual_ty)) in def.params.iter().zip(arg_tys.iter()).enumerate()
+            {
+                if let Some(Some(expected_ty)) = m.param_tys.get(i)
+                    && *expected_ty != actual_ty
+                {
+                    return Err(CompileError::TypeMismatch {
+                        context: format!("parameter `{p_name}` of `{name}`"),
+                        expected: format!("{expected_ty:?}"),
+                        actual: format!("{actual_ty:?}"),
+                    });
+                }
+            }
+        } else {
+            for ((p_name, expected_ty), &actual_ty) in def.params.iter().zip(arg_tys.iter()) {
+                if *expected_ty != actual_ty {
+                    return Err(CompileError::TypeMismatch {
+                        context: format!("parameter `{p_name}` of `{name}`"),
+                        expected: format!("{expected_ty:?}"),
+                        actual: format!("{actual_ty:?}"),
+                    });
+                }
+            }
+        }
+
+        let spec_key = FnSpecKey {
+            name: name.to_string(),
+            arg_tys: arg_tys.to_vec(),
+            const_list_fp: const_list_args_fingerprint(const_list_args),
+        };
+        if let Some(&fn_id) = self.lowered_fns.get(&spec_key) {
+            let ret_ty = self.module.functions[fn_id.0 as usize].ret_ty;
+            return Ok(Some((fn_id, ret_ty)));
+        }
+        if self.lowering_fns.iter().any(|k| k == &spec_key) {
             return Err(CompileError::UnsupportedExpr(format!(
                 "recursive user function `{name}` is not supported in static HIR"
             )));
         }
-        self.lowering_fns.push(name.to_string());
+        self.lowering_fns.push(spec_key.clone());
         let saved_scopes = std::mem::take(&mut self.scopes);
         let saved_const_scalars = std::mem::take(&mut self.scoped_const_scalars);
+        let saved_const_lists = std::mem::take(&mut self.scoped_const_lists);
+        let saved_const_vals = std::mem::take(&mut self.scoped_const_vals);
         let saved_pending = std::mem::take(&mut self.pending_stmts);
 
         let mut fn_scope = HashMap::new();
+        let mut const_scalars = HashMap::new();
+        let mut const_lists = HashMap::new();
+        let mut const_vals = HashMap::new();
+        if let Some(m) = meta {
+            for (c_name, c_val) in &m.captures {
+                match c_val {
+                    HirConst::Scalar(v) => {
+                        const_scalars.insert(c_name.clone(), *v);
+                        const_vals.insert(c_name.clone(), c_val.clone());
+                    },
+                    HirConst::List(list) => {
+                        const_lists.insert(c_name.clone(), list.clone());
+                        const_vals.insert(c_name.clone(), c_val.clone());
+                    },
+                    other => {
+                        const_vals.insert(c_name.clone(), other.clone());
+                    },
+                }
+            }
+        }
+
         let mut param_slots = Vec::with_capacity(def.params.len());
-        for (p_name, p_ty) in &def.params {
-            let slot = self.module.push_slot(p_name.clone(), *p_ty, false, false);
-            fn_scope.insert(p_name.clone(), slot);
-            param_slots.push(slot);
+        for (i, (p_name, _)) in def.params.iter().enumerate() {
+            if let Some(const_list) = &const_list_args[i] {
+                const_lists.insert(p_name.clone(), const_list.clone());
+            } else {
+                let p_ty = arg_tys[i];
+                let slot = self.module.push_slot(p_name.clone(), p_ty, false, false);
+                fn_scope.insert(p_name.clone(), slot);
+                param_slots.push(slot);
+            }
         }
         self.scopes.push(fn_scope);
-        self.scoped_const_scalars.push(HashMap::new());
+        self.scoped_const_scalars.push(const_scalars);
+        self.scoped_const_lists.push(const_lists);
+        self.scoped_const_vals.push(const_vals);
 
         let body_res = self.lower_stmts(&def.body);
         let tail_res = match (&body_res, &def.tail) {
@@ -348,6 +578,8 @@ impl<'a> Lowerer<'a> {
 
         self.scopes = saved_scopes;
         self.scoped_const_scalars = saved_const_scalars;
+        self.scoped_const_lists = saved_const_lists;
+        self.scoped_const_vals = saved_const_vals;
         self.pending_stmts = saved_pending;
         self.lowering_fns.pop();
 
@@ -355,6 +587,7 @@ impl<'a> Lowerer<'a> {
         body.extend(extra_pending);
         let tail = tail_res?;
 
+        let fallback_ret_ty = meta.and_then(|m| m.ret_ty).unwrap_or(def.ret_ty);
         let inferred_ret_ty = if let Some(tail_id) = tail {
             self.module.expr(tail_id).ty
         } else {
@@ -372,8 +605,17 @@ impl<'a> Lowerer<'a> {
                     }
                 }
             }
-            found_ty.unwrap_or(def.ret_ty)
+            found_ty.unwrap_or(fallback_ret_ty)
         };
+        if let Some(Some(expected_ret)) = meta.map(|m| m.ret_ty)
+            && inferred_ret_ty != expected_ret
+        {
+            return Err(CompileError::TypeMismatch {
+                context: format!("return type of `{name}`"),
+                expected: format!("{expected_ret:?}"),
+                actual: format!("{inferred_ret_ty:?}"),
+            });
+        }
 
         let fn_id = FnId(self.module.functions.len() as u16);
         self.module.functions.push(HirFn {
@@ -383,7 +625,7 @@ impl<'a> Lowerer<'a> {
             body,
             tail,
         });
-        self.lowered_fns.insert(name.to_string(), fn_id);
+        self.lowered_fns.insert(spec_key, fn_id);
         Ok(Some((fn_id, inferred_ret_ty)))
     }
 }

@@ -59,7 +59,9 @@ impl CompiledProgram {
                 | Opcode::IndexListF
                 | Opcode::IndexListO
                 | Opcode::ListLen
-                | Opcode::SumList => exec_list_op(self, instr, f_regs, o_regs),
+                | Opcode::SumList
+                | Opcode::ListMin
+                | Opcode::ListMax => exec_list_op(self, instr, f_regs, o_regs),
                 Opcode::StrConcat
                 | Opcode::StrEq
                 | Opcode::StrNeq
@@ -220,6 +222,28 @@ fn exec_list_op(prog: &CompiledProgram, instr: Instr, f: &mut [f64], o: &mut [Ob
             f[d] = match src {
                 ObjVal::List(l) => l.sum_scalar().unwrap_or(0.0),
                 _ => 0.0,
+            };
+        },
+        Opcode::ListMin => {
+            let src = if instr.flags == 1 {
+                &prog.o_consts[a]
+            } else {
+                &o[a]
+            };
+            f[d] = match src {
+                ObjVal::List(l) => l.min_scalar().unwrap_or(f64::NAN),
+                _ => f64::NAN,
+            };
+        },
+        Opcode::ListMax => {
+            let src = if instr.flags == 1 {
+                &prog.o_consts[a]
+            } else {
+                &o[a]
+            };
+            f[d] = match src {
+                ObjVal::List(l) => l.max_scalar().unwrap_or(f64::NAN),
+                _ => f64::NAN,
             };
         },
         _ => {},
