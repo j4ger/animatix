@@ -1,0 +1,39 @@
+import "std/layout"
+
+config { theme: "chalk", canvas: (1280, 720), duration: 6 }
+
+let weight = 0
+let ratio = 0.58
+let chart_w = primary_width(ratio)
+let chart_h = primary_height(ratio)
+let note_w = secondary_width(ratio)
+
+#0s
+  page: Frame, eyebrow: "FUNCTION APPROXIMATION", title: "Approximating cosine" {
+    @main {
+      body: Split, ratio: ratio {
+        @primary {
+          chart: Graph, size: (chart_w, chart_h), x_domain: (-5.6, 5.6), y_domain: (-2, 2), overflow: clip {
+            exact: PlotCurve, role: reference, func: (x) => cos(x)
+            estimate: PlotCurve, role: focus, func: (x) => 1 - (weight * x ^ 2) / 2
+          }
+        }
+        @secondary {
+          notes: Col, size: (note_w, auto), align: center, gap: theme.gap * 0.5 {
+            formula_label: Text("QUADRATIC TARGET"), role: roles::eyebrow, color: theme.color.ink_muted
+            expression: Math, text: "1 - frac(x^2, 2!)", role: roles::formula, text_max_width: note_w - theme.inset
+            legend_note: Text("Reference · cos x"), role: roles::note, color: theme.color.ink_muted
+          }
+        }
+      }
+    }
+    @footer {
+      conclusion: Text("A quadratic matches cosine's curvature at zero."), role: roles::body, text_max_width: safe_width(), opacity: 0
+    }
+  }
+  always {
+    weight = ease_in_out(clamp((t - 0.8) / 3.2, 0, 1))
+  }
+
+#4.2s
+  conclusion.opacity = 1 [0.45s, ease: ease_out]

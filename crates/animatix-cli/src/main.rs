@@ -46,7 +46,7 @@ struct Args {
     command: Commands,
 }
 
-fn template_ids() -> [&'static str; 7] {
+fn template_ids() -> [&'static str; animatix_render::delivery::ProjectTemplate::ALL.len()] {
     animatix_render::delivery::ProjectTemplate::ALL.map(|template| template.id())
 }
 
@@ -64,7 +64,7 @@ enum Commands {
     Init {
         #[arg(default_value = ".")]
         directory: PathBuf,
-        /// Starter project to copy (`minimal`, `article`, `explainer`, `code`, `narrated`, `launch`, `shorts`).
+        /// Starter project to copy (`minimal`, `article`, `explainer`, `code`, `algorithm`, `derivation`, `architecture`, `metrics`, `mechanism-3d`, `narrated`, `launch`, `shorts`).
         #[arg(long, default_value = "minimal", conflicts_with = "from", value_parser = parse_template_name)]
         template: String,
         /// Markdown script with `# SceneName` headings and optional `[marker]` anchors to scaffold.

@@ -1,37 +1,56 @@
-config { theme: "studio", canvas: (1080, 1920), duration: 6 }
-
 import "std/layout"
 
-// Shorts / Reels UI chrome safe-area constants belong in the template, not in std/layout.
+import "std/diagram"
+
+config { theme: "studio", canvas: (1080, 1920), duration: 4.8 }
+
 let shorts_right_inset = max(theme.margin, w * 0.175)
 let shorts_bottom_inset = max(theme.margin, h * 0.16)
 let shorts_safe_w = safe_width(shorts_right_inset)
+let card_w = shorts_safe_w * 0.94
+let bar_track_w = max(120 * unit(), card_w - (2 * theme.inset) * 1.15)
+let binary_bar_w = max(24 * unit(), bar_track_w * 0.04)
+let bar_h = 26 * unit()
 
 #0s
-  page: Frame,
-    eyebrow: "PORTRAIT SHORTS",
-    title: "Keep captions clear of platform chrome",
-    inset_right: shorts_right_inset,
-    inset_bottom: shorts_bottom_inset {
+  page: Frame, eyebrow: "60-SECOND EXPLAINER", title: "Why binary search beats linear", inset_right: shorts_right_inset, inset_bottom: shorts_bottom_inset {
     @main {
-      card: Focus, inset: theme.inset, raised: true {
-        @center {
-          kicker: Text("TEMPLATE-SCOPED SAFE AREA"), role: roles::eyebrow, color: theme.color.accent
-          headline: Text("All platform insets live right here."), role: roles::body,
-            color: theme.color.ink, text_align: center, text_max_width: shorts_safe_w * 0.82
+      stack: Col, gap: theme.gap * 1.25, align: start {
+        hook_badge: Badge, label: "50,000× FEWER STEPS", tint: theme.color.warn
+        visual_bars: Col, size: (card_w, auto), padding: theme.inset * 1.15, align: start, gap: theme.gap * 0.72,
+          backdrop: true, backdrop_color: theme.color.surface_raised, backdrop_radius: theme.radius,
+          backdrop_stroke: theme.color.line, backdrop_stroke_width: 1.5 * unit() {
+          linear_label: Text("LINEAR · 1,000,000 OPS"), role: roles::eyebrow, color: theme.color.warn, text_align: left
+          linear_track: Stack, align: start {
+            linear_bg: Rect, size: (bar_track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.1)
+            linear_bar: Rect, size: (bar_h, bar_h), corner_radius: bar_h * 0.5, color: theme.color.warn
+          }
+          binary_label: Text("BINARY · 20 OPS"), role: roles::eyebrow, color: theme.color.ok, text_align: left
+          binary_track: Stack, align: start {
+            binary_bg: Rect, size: (bar_track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.1)
+            binary_bar: Rect, size: (6 * unit(), bar_h), corner_radius: bar_h * 0.5, color: theme.color.ok
+          }
         }
+        card_a: Callout, title: "LINEAR SCAN · O(n)", body: "Checks every item in order (1M ops).", width: card_w, tint: theme.color.warn
+        card_b: Callout, title: "BINARY SEARCH · O(log n)", body: "Halves the search range on every step.", width: card_w, tint: theme.color.ok, opacity: 0
       }
-      dot: Circle(18 * unit()), color: theme.color.accent, at: (-shorts_safe_w * 0.25, 220 * unit())
     }
     @footer {
-      cta: Text("Verify with: animatix audit --policy shorts"), role: roles::note,
-        color: theme.color.ink_muted, text_max_width: shorts_safe_w
+      cta: Badge, label: "FOLLOW FOR MORE CS VISUALS", tint: theme.color.ok
     }
   }
 
-#1.5s
-  dot.at = (shorts_safe_w * 0.25, 220 * unit()) [1.2s, ease: ease_in_out]
-  dot.color = theme.color.accent_2 [1.2s, ease: ease_in_out]
+#0.25s
+  binary_bar.size = (binary_bar_w, bar_h) [0.25s, ease: spring(10, 10)]
+  linear_bar.size = (bar_track_w, bar_h) [1.65s, ease: linear]
 
-#4s
-  dot.at = (0, 220 * unit()) [1s, ease: ease_out]
+#0.75s
+  card_b.opacity = 1 [0.35s, ease: expo_out]
+  pulse(target: card_b, intensity: 0.04) [0.35s]
+
+#2.05s
+  hook_badge.tint = theme.color.ok [0.35s, ease: ease_out]
+  pulse(target: hook_badge, intensity: 0.07) [0.35s]
+
+#3.05s
+  pulse(target: cta, intensity: 0.05) [0.35s]

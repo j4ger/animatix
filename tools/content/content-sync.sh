@@ -64,7 +64,33 @@ else
   diff <(printf '%s\n' "$script_hashes") <(printf '%s\n' "$readme_hashes") | sed 's/^/       /' >&2 || true
 fi
 
-# ── 6. SDK size is reported directly from its verified manifest ───────────────
+# ── 4. skill templates match delivery/ single source of truth ──────────────────
+python3 - << 'PY' || fail "skill asset templates drifted from crates/animatix-render/src/delivery/"
+import sys
+from pathlib import Path
+
+delivery = Path("crates/animatix-render/src/delivery")
+skill_tpls = sorted(Path(".agents/skills/animatix-scene/assets/templates").glob("*.amx"))
+if not skill_tpls:
+    print("No .amx files found under .agents/skills/animatix-scene/assets/templates/", file=sys.stderr)
+    sys.exit(1)
+
+mismatches = []
+for tpl in skill_tpls:
+    src = delivery / tpl.name
+    if not src.is_file():
+        mismatches.append(f"{tpl}: missing canonical source {src}")
+    elif tpl.read_bytes() != src.read_bytes():
+        mismatches.append(f"{tpl}: differs from {src}")
+
+if mismatches:
+    print("Skill templates must match crates/animatix-render/src/delivery/ byte-for-byte:", file=sys.stderr)
+    print("\n".join(mismatches), file=sys.stderr)
+    sys.exit(1)
+print(f"ok: {len(skill_tpls)} skill templates match crates/animatix-render/src/delivery/")
+PY
+
+# ── 5. SDK size is reported directly from its verified manifest ───────────────
 if [ -f web/runtime/runtime-manifest.json ]; then
   node web/tools/sdk.mjs verify web/runtime --current >/dev/null || fail "web SDK is stale or invalid"
 else

@@ -21,8 +21,14 @@ fn all_five_starters_init_without_copied_layout_and_explainer_reflows_for_portra
         ("article", "scenes/fig1_example.amx"),
         ("explainer", "main.amx"),
         ("code", "main.amx"),
+        ("algorithm", "main.amx"),
+        ("derivation", "main.amx"),
+        ("architecture", "main.amx"),
+        ("metrics", "main.amx"),
+        ("mechanism-3d", "main.amx"),
         ("narrated", "main.amx"),
         ("launch", "main.amx"),
+        ("shorts", "main.amx"),
     ];
 
     for (template, entry) in templates {
@@ -221,7 +227,18 @@ fn render_preset_shorts_1080p_reflows_explainer_to_portrait_without_explicit_can
 #[test]
 fn all_video_starters_and_script_scaffold_pass_portrait_shorts_safe_area_audit() {
     let root = tempfile::tempdir().expect("temporary portrait audit directory");
-    let templates = ["minimal", "explainer", "code", "narrated", "launch"];
+    let templates = [
+        "minimal",
+        "explainer",
+        "code",
+        "algorithm",
+        "derivation",
+        "architecture",
+        "metrics",
+        "mechanism-3d",
+        "narrated",
+        "launch",
+    ];
 
     for template in templates {
         let init = run(root.path(), &["init", "--template", template, template]);

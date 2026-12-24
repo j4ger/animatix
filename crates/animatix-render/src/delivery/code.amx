@@ -4,38 +4,57 @@ import "std/media"
 
 import "std/diagram"
 
-config { theme: "studio", canvas: (1280, 720), duration: 6 }
+config { theme: "studio", canvas: (1280, 720), duration: 4 }
 
-let ratio = 0.54
-let editor_w = min(540 * unit(), primary_width(ratio))
+let ratio = 0.56
+let editor_w = min(580 * unit(), primary_width(ratio))
+let code_font_size = 20 * unit()
+let state_w = min(280 * unit(), secondary_width(ratio) * 0.9)
 let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nassert_eq!(sum, 15);"
 
 #0s
-  page: Frame, eyebrow: "CODE & ALGORITHM", title: "Accumulating a running sum" {
+  page: Frame, eyebrow: "CODE WALKTHROUGH", title: "Accumulating a running sum" {
     @main {
       panes: Split, ratio: ratio {
         @primary {
-          editor: CodeFrame, title: "sum.rs", language: "rust", code: source_code, width: editor_w
+          editor: CodeFrame, title: "sum.rs", language: "rust", code: source_code, width: editor_w, font_size: code_font_size, focus_lines: (1, 1)
         }
         @secondary {
-          state_a: Node, label: "init", sublabel: "sum = 0", at: (0, -110 * unit()), accent: theme.color.accent
-          state_b: Node, label: "iterate", sublabel: "sum = 7", at: (0, 0), accent: theme.color.accent_2, opacity: 0
-          state_c: Node, label: "done", sublabel: "sum = 15", at: (0, 110 * unit()), accent: theme.color.ok, opacity: 0
-          step_1: Edge, from: (0, -68 * unit()), to: (0, -42 * unit()), ink: theme.color.accent, opacity: 0
-          step_2: Edge, from: (0, 42 * unit()), to: (0, 68 * unit()), ink: theme.color.ok, opacity: 0
+          states: Col, gap: 40 * unit(), align: center {
+            state_a: Node, label: "init", sublabel: "sum = 0", width: state_w, border: theme.color.line
+            state_b: Node, label: "iterate", sublabel: "sum = 2 → 7 → 15", width: state_w, opacity: 0
+            state_c: Node, label: "assert", sublabel: "sum == 15", width: state_w, opacity: 0
+          }
+          step_1: Arrow, from: state_a.bottom, to: state_b.top, color: theme.color.ink_secondary, stroke_width: 2.5 * unit(), opacity: 0
+          step_2: Arrow, from: state_b.bottom, to: state_c.top, color: theme.color.ok, stroke_width: 2.5 * unit(), opacity: 0
         }
       }
     }
     @footer {
-      status: Text("Each iteration updates the accumulator in place."), role: roles::body,
-        color: theme.color.ink_muted, text_max_width: safe_width()
+      status: Text("Final assertion verifies the running sum equals 2 + 5 + 8 = 15."), role: roles::body, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width()
     }
   }
 
-#1.5s
-  step_1.opacity = 1 [0.35s, ease: ease_out]
-  state_b.opacity = 1 [0.45s, ease: ease_out]
+#0.65s
+  editor.focus_lines = (2, 4) [0.35s, ease: ease_in_out]
+  state_a.opacity = 0.5 [0.35s, ease: ease_in_out]
+  state_a.border = theme.color.line_subtle [0.35s, ease: ease_in_out]
+  step_1.opacity = 1 [0.3s, ease: expo_out]
 
-#3.2s
-  step_2.opacity = 1 [0.35s, ease: ease_out]
-  state_c.opacity = 1 [0.45s, ease: ease_out]
+#0.95s
+  state_b.opacity = 1 [0.35s, ease: expo_out]
+  state_b.border = theme.color.line [0.35s, ease: expo_out]
+  pulse(target: state_b, intensity: 0.05) [0.3s]
+
+#2.05s
+  editor.focus_lines = (5, 5) [0.35s, ease: ease_in_out]
+  state_b.opacity = 0.5 [0.35s, ease: ease_in_out]
+  state_b.border = theme.color.line_subtle [0.35s, ease: ease_in_out]
+  step_1.opacity = 0.4 [0.35s, ease: ease_in_out]
+  step_2.opacity = 1 [0.3s, ease: expo_out]
+
+#2.35s
+  state_c.opacity = 1 [0.35s, ease: expo_out]
+  state_c.border = theme.color.ok [0.35s, ease: spring(10, 10)]
+  state_c.face = with_alpha(theme.color.ok, 0.12) [0.35s, ease: spring(10, 10)]
+  pulse(target: state_c, intensity: 0.07) [0.35s]

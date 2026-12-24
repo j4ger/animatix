@@ -13,12 +13,17 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 
 | Scene type | Start from / route |
 | --- | --- |
-| 2D process or flow | `assets/templates/flow-2d.amx` |
-| Math derivation | `assets/templates/math-derivation.amx` |
-| 3D mechanism | `assets/templates/mechanism-3d.amx` |
-| Data chart | `assets/templates/data-chart.amx` |
+| Algorithm trace / pointer walkthrough | `assets/templates/algorithm.amx` (`animatix init --template algorithm`) |
+| System architecture / 2D pipeline flow | `assets/templates/architecture.amx` (`animatix init --template architecture`) |
+| Code walkthrough + state sync | `assets/templates/code.amx` (`animatix init --template code`) |
+| Step-by-step math derivation | `assets/templates/derivation.amx` (`animatix init --template derivation`) |
+| Math & science explainer (graph + formula) | `assets/templates/explainer.amx` (`animatix init --template explainer`) |
+| Metrics / benchmark comparison | `assets/templates/metrics.amx` (`animatix init --template metrics`) |
+| 3D mechanism / exploded parts | `assets/templates/mechanism-3d.amx` (`animatix init --template mechanism-3d`) |
+| 9:16 portrait short-form explainer | `assets/templates/shorts.amx` (`animatix init --template shorts`) |
+| Minimal / article companion | `animatix init --template minimal` or `animatix init --template article` |
 | Multi-scene / transitions | `references/transition-overlap.md`; verify with `animatix storyboard <file> --mode cuts --scene <Scene>` and `--mode cuts` |
-| Narrated / launch video | `animatix init --template narrated` or `--from <SCRIPT.md>` (see Mode C in `../animatix-explainer/SKILL.md`), `animatix narration` (`voices`, `build`, `audition`, `retake`, `normalize`), `animatix render -o *.srt/*.vtt/*.m4a`, `#voice@marker` cues |
+| Narrated / launch video | `animatix init --template narrated`, `animatix init --template launch`, or `--from <SCRIPT.md>` (see Mode C in `../animatix-explainer/SKILL.md`), `animatix narration` (`voices`, `build`, `audition`, `retake`, `normalize`), `animatix render -o *.srt/*.vtt/*.m4a`, `#voice@marker` cues |
 
 Prefer the **built-in standard library** (`import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`; customize locally with `animatix eject std/<module>`). Read `references/components-cheatsheet.md` and `references/actors-cheatsheet.md` for `std/*`, `assets/layout-kit.amx`, built-in actors, and coordinate/clipping conventions. Open on demand: `properties-cheatsheet.md` for property types, enum variants, and `[AS]/[I]` flags; `effects-cheatsheet.md` for `Filter` post-processing & backdrop stages; `stdlib-cheatsheet.md` for built-in math, `phys::`, `stats::`, `curve::`, and timeline signatures; `geometry-and-clearance.md` for attachments, icons and flat clearance; `3d-depth-and-clearance.md` for z separation, orbit-safe captions and linkage sweeps; `math-notation.md` for AsciiMath and `@term{...}`; `transition-overlap.md` for cross-dissolve midpoints; `layout-data-qa.md` for charts, readouts and state by color; `colors.md` for themes, appearances, and `theme.color.*` tokens; `engine-essentials.md` for `config` keys, timing, `evolve`, and visibility; `acceptance-card.md` for fragile claims.
 

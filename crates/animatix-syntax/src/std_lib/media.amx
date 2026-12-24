@@ -7,7 +7,7 @@ fn media_safe_width() -> Num {
   return w - 2 * theme.margin
 }
 
-// Framed syntax-highlighted code window with a semantic chrome bar.
+// Framed syntax-highlighted code window with monochrome chrome bar and crisp divider.
 pub component CodeFrame(
   code: Str,
   language: Str = "rust",
@@ -15,26 +15,32 @@ pub component CodeFrame(
   width: Num = min(560 * u(), media_safe_width()),
   font_size: Num = 18 * u(),
   line_numbers: Bool = true,
+  focus_lines: Vec2 = (0, 0),
+  unfocused_opacity: Num = 0.5,
   face: Color = theme.color.surface,
   header_face: Color = theme.color.surface_raised,
   border: Color = theme.color.line_subtle
 ) {
   pub default self.snippet.text as code
   pub self.filename.text as title
+  pub self.snippet.focus_lines as focus_lines
+  pub self.snippet.unfocused_opacity as unfocused_opacity
   shell: Col, size: (width, auto), align: start, gap: 0,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: u(),
-    shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: theme.color.scrim {
-    bar: Row, size: (width, 36 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
-      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
-      dot_a: Circle(4.5 * u()), color: theme.color.accent
-      dot_b: Circle(4.5 * u()), color: theme.color.accent_2
-      dot_c: Circle(4.5 * u()), color: theme.color.ink_muted
-      filename: Text, text: title, role: roles::note, color: theme.color.ink_secondary
+    shadow: (0, 4 * u(), 12 * u(), 0), shadow_color: theme.color.scrim {
+    bar: Col, size: (width, 36 * u()), padding: 12 * u(), align: start {
+      bar_items: Row, align: center, gap: 8 * u() {
+        dot_a: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        dot_b: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        dot_c: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        filename: Text, text: title, role: roles::note, color: theme.color.ink_secondary
+      }
     }
+    divider: Rect, size: (width, u()), color: border, legend: false
     body: Col, size: (width, auto), padding: theme.inset, align: start {
       snippet: Code, text: code, language: language, font_size: font_size,
-        line_numbers: line_numbers, color: theme.color.ink
+        line_numbers: line_numbers, focus_lines: focus_lines, unfocused_opacity: unfocused_opacity, color: theme.color.ink
     }
   }
 }
@@ -54,7 +60,7 @@ pub component FormulaCard(
   card: Col, size: (width, auto), padding: theme.inset, align: center, gap: theme.gap * 0.5,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: 1.2 * u(),
-    shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: theme.color.scrim {
+    shadow: (0, 4 * u(), 12 * u(), 0), shadow_color: theme.color.scrim {
     equation: Math, text: formula, role: roles::formula, font_size: font_size, color: ink
     note: Text, text: caption, role: roles::note, color: theme.color.ink_secondary, text_align: center,
       text_max_width: max(1, width - 2 * theme.inset),
@@ -79,7 +85,7 @@ pub component SubtitleBar(
   }
 }
 
-// Framed browser chrome with traffic dots, URL pill bar, and content slot.
+// Framed browser chrome with monochrome dots, URL pill bar, and content slot.
 pub component BrowserFrame(
   url: Str = "https://example.com",
   width: Num = min(640 * u(), media_safe_width()),
@@ -91,26 +97,26 @@ pub component BrowserFrame(
   shell: Col, size: (width, auto), align: start, gap: 0,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: u(),
-    shadow: (0, 10 * u(), 24 * u(), 0), shadow_color: theme.color.scrim {
-    bar: Row, size: (width, 40 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
-      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
-      dot_a: Circle(4.5 * u()), color: theme.color.accent
-      dot_b: Circle(4.5 * u()), color: theme.color.accent_2
-      dot_c: Circle(4.5 * u()), color: theme.color.ink_muted
+    shadow: (0, 4 * u(), 12 * u(), 0), shadow_color: theme.color.scrim {
+    bar: Row, size: (width, 40 * u()), padding: 12 * u(), align: center, gap: 8 * u() {
+      dot_a: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+      dot_b: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+      dot_c: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
       pill: Row, size: (max(120 * u(), width - 96 * u()), 24 * u()),
         padding: 8 * u(), align: center,
-        backdrop: true, backdrop_color: face, backdrop_radius: 12 * u(),
+        backdrop: true, backdrop_color: header_face, backdrop_radius: 12 * u(),
         backdrop_stroke: border, backdrop_stroke_width: 0.8 * u() {
         address: Text, text: url, role: roles::note, color: theme.color.ink_secondary
       }
     }
+    divider: Rect, size: (width, u()), color: border, legend: false
     body: Col, size: (width, auto), padding: theme.inset * 0.5, align: center {
       @slot
     }
   }
 }
 
-// Framed terminal window with prompt header and content slot for Code or custom content.
+// Framed terminal window with monochrome prompt header and content slot.
 pub component TerminalFrame(
   title: Str = "terminal",
   width: Num = min(600 * u(), media_safe_width()),
@@ -122,14 +128,16 @@ pub component TerminalFrame(
   shell: Col, size: (width, auto), align: start, gap: 0,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: u(),
-    shadow: (0, 10 * u(), 24 * u(), 0), shadow_color: theme.color.scrim {
-    bar: Row, size: (width, 36 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
-      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
-      dot_a: Circle(4.5 * u()), color: theme.color.accent
-      dot_b: Circle(4.5 * u()), color: theme.color.accent_2
-      dot_c: Circle(4.5 * u()), color: theme.color.ink_muted
-      prompt: Text, text: title, role: roles::note, color: theme.color.ink_secondary
+    shadow: (0, 4 * u(), 12 * u(), 0), shadow_color: theme.color.scrim {
+    bar: Col, size: (width, 36 * u()), padding: 12 * u(), align: start {
+      bar_items: Row, align: center, gap: 8 * u() {
+        dot_a: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        dot_b: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        dot_c: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        prompt: Text, text: title, role: roles::note, color: theme.color.ink_secondary
+      }
     }
+    divider: Rect, size: (width, u()), color: border, legend: false
     body: Col, size: (width, auto), padding: theme.inset, align: start {
       @slot
     }
@@ -148,15 +156,17 @@ pub component WindowFrame(
   shell: Col, size: (width, auto), align: start, gap: 0,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: u(),
-    shadow: (0, 10 * u(), 24 * u(), 0), shadow_color: theme.color.scrim {
-    bar: Row, size: (width, 34 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
-      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
-      dot_a: Circle(4 * u()), color: theme.color.ink_muted
-      dot_b: Circle(4 * u()), color: theme.color.ink_muted
-      dot_c: Circle(4 * u()), color: theme.color.ink_muted
-      heading: Text, text: title, role: roles::note, color: theme.color.ink_secondary,
-        opacity: if title == "" { 0 } else { 1 }
+    shadow: (0, 4 * u(), 12 * u(), 0), shadow_color: theme.color.scrim {
+    bar: Col, size: (width, 34 * u()), padding: 12 * u(), align: start {
+      bar_items: Row, align: center, gap: 8 * u() {
+        dot_a: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        dot_b: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        dot_c: Circle(4 * u()), color: theme.color.ink_muted, opacity: 0.55
+        heading: Text, text: title, role: roles::note, color: theme.color.ink_secondary,
+          opacity: if title == "" { 0 } else { 1 }
+      }
     }
+    divider: Rect, size: (width, u()), color: border, legend: false
     body: Col, size: (width, auto), padding: theme.inset * 0.5, align: center {
       @slot
     }

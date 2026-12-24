@@ -1,0 +1,66 @@
+import "std/layout"
+
+import "std/diagram"
+
+config { theme: "studio", canvas: (1280, 720), duration: 5.4 }
+
+let inset_right = theme.margin
+let inset_bottom = theme.margin
+let ratio = 0.58
+let stage_scale = 1.56 * unit()
+let note_w = min(360 * unit(), secondary_width(ratio, theme.gap, safe_width(inset_right)))
+let cam_start = perspective(24, 24, 700)
+let cam_end = perspective(46, 26, 610)
+let explode_mid = 38
+let explode_top = 100
+let base_steel = #434d60
+
+#0s
+  page: Frame, eyebrow: "3D MECHANISM", title: "Exploded drive assembly", inset_right: inset_right, inset_bottom: inset_bottom {
+    @main {
+      body: Split, ratio: ratio, width: safe_width(inset_right), height: stage_height(inset_bottom), inset_right: inset_right, inset_bottom: inset_bottom {
+        @primary {
+          rig: Space3D, scale: stage_scale, view: cam_start, light_dir: (-0.65, -0.5, 0.55) {
+            assembly: Group {
+              shaft: Cylinder, xyz: (0, 0, 36), radius: 6, height: 160, color: theme.color.ink_secondary, metallic: 0.88, roughness: 0.18, rim: 0.75
+              base: Box3D, xyz: (0, 0, -28), size: (204, 138, 20), color: base_steel, metallic: 0.58, roughness: 0.36, rim: 0.65
+              bolt_fl: Cylinder, xyz: (-82, -50, -14), radius: 6.5, height: 9, color: theme.color.ink_secondary, metallic: 0.85, roughness: 0.22, rim: 0.7
+              bolt_fr: Cylinder, xyz: (82, -50, -14), radius: 6.5, height: 9, color: theme.color.ink_secondary, metallic: 0.85, roughness: 0.22, rim: 0.7
+              bolt_bl: Cylinder, xyz: (-82, 50, -14), radius: 6.5, height: 9, color: theme.color.ink_secondary, metallic: 0.85, roughness: 0.22, rim: 0.7
+              bolt_br: Cylinder, xyz: (82, 50, -14), radius: 6.5, height: 9, color: theme.color.ink_secondary, metallic: 0.85, roughness: 0.22, rim: 0.7
+              collar_unit: Group, xyz: (0, 0, 10) {
+                collar: Cylinder, xyz: (0, 0, 0), radius: 44, height: 32, color: theme.color.accent, metallic: 0.72, roughness: 0.24, rim: 0.65
+                collar_ring: Torus, xyz: (0, 0, -13), radius: 45, tube_radius: 4.5, color: theme.color.ink_secondary, metallic: 0.85, roughness: 0.2, rim: 0.7
+              }
+              cap_unit: Group, xyz: (0, 0, 44) {
+                cap: Cylinder, xyz: (0, 0, 0), radius: 32, height: 20, color: theme.color.ink_secondary, metallic: 0.82, roughness: 0.22, rim: 0.7
+                cap_ring: Torus, xyz: (0, 0, -8), radius: 33, tube_radius: 3.5, color: theme.color.accent, metallic: 0.75, roughness: 0.22, rim: 0.7
+              }
+            }
+          }
+        }
+        @secondary {
+          notes: Col, gap: theme.gap * 0.7, align: start {
+            axis_badge: Badge, label: "EXPLODE · Z AXIS", tint: theme.color.accent
+            detail: Callout, title: "ASSEMBLY ORDER", body: "Z-axis lift keeps shaft alignment while showing clearance.", width: note_w, tint: theme.color.accent, opacity: 0
+          }
+        }
+      }
+    }
+    @footer {
+      cue: Text("Orbit camera and Z-axis separation keep 3D geometry clear of 2D captions."), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(inset_right)
+    }
+  }
+
+#0.45s
+  rig.view = cam_end [1.65s, ease: ease_in_out]
+  cap_unit.xyz = (0, 0, explode_top) [1.25s, ease: spring(8, 0)]
+
+#0.7s
+  collar_unit.xyz = (0, 0, explode_mid) [1.25s, ease: spring(8, 0)]
+
+#1.95s
+  detail.opacity = 1 [0.4s, ease: expo_out]
+
+#2.4s
+  assembly.rotate_deg = (0, 0, 44) [2.1s, ease: ease_in_out]
