@@ -422,6 +422,43 @@ impl Environment {
         !self.host_globals.is_empty() && self.host_globals.contains_key(name)
     }
 
+    /// Borrow the immutable host-global table pointer for cache keying.
+    pub(crate) fn host_globals_arc(&self) -> &Arc<HashMap<String, Value>> {
+        &self.host_globals
+    }
+
+    /// Materialize this environment's base + overrides into a frozen shared map.
+    pub(crate) fn freeze_bindings_arc(&self) -> Arc<EnvMap> {
+        let mut merged = self.base.as_ref().map_or_else(EnvMap::default, |base| (**base).clone());
+        for (k, v) in &self.overrides {
+            merged.insert(k.clone(), v.clone());
+        }
+        Arc::new(merged)
+    }
+
+    /// Instantiate a lightweight frame-time environment backed by a cached frozen
+    /// module base map without cloning HashMaps or re-evaluating module `let`s.
+    pub(crate) fn from_cached_module_base(
+        base: Arc<EnvMap>,
+        source_path: Option<Arc<std::path::PathBuf>>,
+        caller_env: &Environment,
+        context: &Arc<crate::module::FunctionContext>,
+    ) -> Self {
+        let mut local = Environment::with_base(base);
+        local.callable_descriptors = Arc::clone(&caller_env.callable_descriptors);
+        local.host_globals = Arc::clone(&caller_env.host_globals);
+        local.component_method_tables = Arc::clone(&caller_env.component_method_tables);
+        local.actor_ref_base =
+            caller_env.actor_ref_base.clone().or_else(|| caller_env.base.clone());
+        local.function_context = Some(Arc::clone(context));
+        local.evaluation_phase = caller_env.evaluation_phase;
+        local.spatial_domain = caller_env.spatial_domain;
+        local.canvas_defaults = caller_env.canvas_defaults.clone();
+        local.frame_time_seconds = caller_env.frame_time_seconds;
+        local.source_path = source_path;
+        local
+    }
+
     /// Retain callable and lexical metadata when constructing a frame over a
     /// shared value base. This borrows immutable tables without copying their
     /// values into the pooled frame override map.

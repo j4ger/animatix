@@ -30,8 +30,21 @@ mod ident_refs;
 
 use ident_refs::{referenced_expr_names, referenced_names};
 
+struct CachedModuleEnv {
+    context: Arc<crate::module::FunctionContext>,
+    body_ptr: usize,
+    body_len: usize,
+    path: std::path::PathBuf,
+    host_globals: Arc<HashMap<String, Value>>,
+    callable_descriptors: Arc<HashMap<String, Arc<animatix_core::callable::CallableDescriptor>>>,
+    source_path: Option<Arc<std::path::PathBuf>>,
+    base_map: Arc<crate::timeline::env::EnvMap>,
+}
+
 thread_local! {
     static USER_FN_DEPTH: Cell<usize> = const { Cell::new(0) };
+    static FUNCTION_MODULE_ENV_CACHE: std::cell::RefCell<Vec<CachedModuleEnv>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 struct UserFnDepthGuard;
@@ -231,6 +244,39 @@ fn function_module_environment(
     body: &[Stmt],
     component_scope: Option<&Arc<crate::timeline::env::ComponentMethodScope>>,
 ) -> Result<Environment, EvalError> {
+    let cacheable = caller_env.is_frame_phase()
+        && component_scope.is_none()
+        && caller_env.runtime_inputs.is_none()
+        && !caller_env.has_baked_signals();
+    let body_ptr = body.as_ptr() as usize;
+    let body_len = body.len();
+    if cacheable {
+        let cached = FUNCTION_MODULE_ENV_CACHE.with(|cell| {
+            let cache = cell.borrow();
+            cache
+                .iter()
+                .find(|entry| {
+                    entry.body_ptr == body_ptr
+                        && entry.body_len == body_len
+                        && Arc::ptr_eq(&entry.context, context)
+                        && Arc::ptr_eq(&entry.host_globals, caller_env.host_globals_arc())
+                        && Arc::ptr_eq(
+                            &entry.callable_descriptors,
+                            &caller_env.callable_descriptors,
+                        )
+                        && entry.path == path
+                })
+                .map(|entry| (Arc::clone(&entry.base_map), entry.source_path.clone()))
+        });
+        if let Some((base_map, source_path)) = cached {
+            return Ok(Environment::from_cached_module_base(
+                base_map,
+                source_path,
+                caller_env,
+                context,
+            ));
+        }
+    }
     let module = context.modules.get(path).ok_or_else(|| {
         EvalError::UnsupportedConstruct(format!(
             "function source module '{}' is missing from its loaded context",
@@ -274,6 +320,32 @@ fn function_module_environment(
     seed_component_methods(&mut env, component_scope, Some(Arc::clone(context)));
     env.set_active_component_scope(component_scope.cloned());
     seed_referenced_module_lets(module, &mut env, &needed)?;
+    if cacheable && !needed.contains("t") {
+        let base_map = env.freeze_bindings_arc();
+        let source_path = env.source_path().map(|p| Arc::new(p.to_path_buf()));
+        FUNCTION_MODULE_ENV_CACHE.with(|cell| {
+            let mut cache = cell.borrow_mut();
+            if cache.len() >= 32 {
+                cache.clear();
+            }
+            cache.push(CachedModuleEnv {
+                context: Arc::clone(context),
+                body_ptr,
+                body_len,
+                path: path.to_path_buf(),
+                host_globals: Arc::clone(caller_env.host_globals_arc()),
+                callable_descriptors: Arc::clone(&caller_env.callable_descriptors),
+                source_path: source_path.clone(),
+                base_map: Arc::clone(&base_map),
+            });
+        });
+        return Ok(Environment::from_cached_module_base(
+            base_map,
+            source_path,
+            caller_env,
+            context,
+        ));
+    }
     Ok(env)
 }
 
@@ -753,7 +825,8 @@ fn exec_block_scoped(
                 let value = utils::evaluate_expr_with_points(scrutinee, env, points)?;
                 for (pat, arm_body) in arms {
                     if pattern_matches(pat, &value) {
-                        if let Flow::Return(value) = exec_block(arm_body, env, base_depth, points)? {
+                        if let Flow::Return(value) = exec_block(arm_body, env, base_depth, points)?
+                        {
                             return Ok(Flow::Return(value));
                         }
                         break;

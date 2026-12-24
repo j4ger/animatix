@@ -342,6 +342,7 @@ struct PureClosureKey {
 struct FrameClosureMemo {
     frame_time_bits: u64,
     env_base_ptr: usize,
+    host_globals_ptr: usize,
     purity: std::collections::HashMap<(usize, usize), bool>,
     values: std::collections::HashMap<PureClosureKey, Value>,
 }
@@ -351,15 +352,20 @@ impl FrameClosureMemo {
         Self {
             frame_time_bits: u64::MAX,
             env_base_ptr: 0,
+            host_globals_ptr: 0,
             purity: std::collections::HashMap::with_capacity(32),
             values: std::collections::HashMap::with_capacity(64),
         }
     }
 
-    fn sync_frame(&mut self, frame_time_bits: u64, env_base_ptr: usize) {
-        if self.frame_time_bits != frame_time_bits || self.env_base_ptr != env_base_ptr {
+    fn sync_frame(&mut self, frame_time_bits: u64, env_base_ptr: usize, host_globals_ptr: usize) {
+        if self.frame_time_bits != frame_time_bits
+            || self.env_base_ptr != env_base_ptr
+            || self.host_globals_ptr != host_globals_ptr
+        {
             self.frame_time_bits = frame_time_bits;
             self.env_base_ptr = env_base_ptr;
+            self.host_globals_ptr = host_globals_ptr;
             self.values.clear();
             if self.purity.len() > 256 {
                 self.purity.clear();
@@ -416,9 +422,9 @@ fn stmt_is_host_independent(
         } => {
             expr_is_host_independent(condition, captures, env, depth)
                 && then_branch.iter().all(|s| stmt_is_host_independent(s, captures, env, depth))
-                && else_branch
-                    .as_ref()
-                    .is_none_or(|b| b.iter().all(|s| stmt_is_host_independent(s, captures, env, depth)))
+                && else_branch.as_ref().is_none_or(|b| {
+                    b.iter().all(|s| stmt_is_host_independent(s, captures, env, depth))
+                })
         },
         Stmt::ForLoop { iterable, body, .. } => {
             expr_is_host_independent(iterable, captures, env, depth)
@@ -481,25 +487,21 @@ fn expr_is_host_independent(
             if matches!(name.as_str(), "is_animating" | "rand" | "random") {
                 return false;
             }
-            let callee_val = captures
-                .0
-                .get(&name)
-                .or_else(|| env.base.as_ref().and_then(|b| b.get(&name)));
+            let callee_val =
+                captures.0.get(&name).or_else(|| env.base.as_ref().and_then(|b| b.get(&name)));
             match callee_val {
                 Some(Value::Closure(_, body, sub_cap)) => {
                     expr_is_host_independent(body, sub_cap, env, depth + 1)
                 },
                 Some(Value::UserFn {
                     body,
-                    function_context,
-                    definition_path,
                     component_scope,
                     ..
                 }) => {
-                    function_context.is_none()
-                        && definition_path.is_none()
-                        && component_scope.is_none()
-                        && body.iter().all(|s| stmt_is_host_independent(s, captures, env, depth + 1))
+                    component_scope.is_none()
+                        && body
+                            .iter()
+                            .all(|s| stmt_is_host_independent(s, captures, env, depth + 1))
                 },
                 Some(Value::NativeFn(_)) | None => true,
                 _ => false,
@@ -554,6 +556,7 @@ pub(crate) fn invoke_closure_value(
             let body_ptr = body as *const crate::ast::Expr as usize;
             let captures_ptr = Arc::as_ptr(&captures.0) as usize;
             let env_base_ptr = env.base.as_ref().map_or(0, |b| Arc::as_ptr(b) as usize);
+            let host_globals_ptr = Arc::as_ptr(env.host_globals_arc()) as usize;
             let frame_time_bits = frame_time_s.to_bits();
             let key = PureClosureKey {
                 body_ptr,
@@ -564,18 +567,26 @@ pub(crate) fn invoke_closure_value(
             };
             let (is_pure, cached) = FRAME_CLOSURE_MEMO.with(|cell| {
                 let mut memo = cell.borrow_mut();
-                memo.sync_frame(frame_time_bits, env_base_ptr);
+                memo.sync_frame(frame_time_bits, env_base_ptr, host_globals_ptr);
                 let is_pure = *memo
                     .purity
                     .entry((body_ptr, captures_ptr))
                     .or_insert_with(|| expr_is_host_independent(body, captures, env, 0));
-                let hit = if is_pure { memo.values.get(&key).cloned() } else { None };
+                let hit = if is_pure {
+                    memo.values.get(&key).cloned()
+                } else {
+                    None
+                };
                 (is_pure, hit)
             });
             if let Some(hit) = cached {
                 return Ok(hit);
             }
-            if is_pure { Some((key, frame_time_bits, env_base_ptr)) } else { None }
+            if is_pure {
+                Some((key, frame_time_bits, env_base_ptr, host_globals_ptr))
+            } else {
+                None
+            }
         } else {
             None
         }
@@ -606,11 +617,12 @@ pub(crate) fn invoke_closure_value(
     }
 
     let result = super::evaluate_expr_with_points(body, &child_env, points)?;
-    if let Some((key, frame_time_bits, env_base_ptr)) = memo_key {
+    if let Some((key, frame_time_bits, env_base_ptr, host_globals_ptr)) = memo_key {
         FRAME_CLOSURE_MEMO.with(|cell| {
             let mut memo = cell.borrow_mut();
             if memo.frame_time_bits == frame_time_bits
                 && memo.env_base_ptr == env_base_ptr
+                && memo.host_globals_ptr == host_globals_ptr
                 && memo.values.len() < 128
             {
                 memo.values.insert(key, result.clone());

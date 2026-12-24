@@ -107,13 +107,9 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
         }
         if let Some(c) = value_to_hir_const(val) {
             ctx.consts.insert(name.clone(), c);
-        } else if let Some(def) = value_to_user_fn_def(
-            name,
-            val,
-            timeline,
-            &param_names,
-            &ctx.series,
-        ) {
+        } else if let Some(def) =
+            value_to_user_fn_def(name, val, timeline, &param_names, &ctx.series)
+        {
             ctx.functions.insert(name.clone(), def);
         }
     }
@@ -139,7 +135,9 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
         && !writes_to_object_binding(timeline, &program)
     {
         pre_resolve_host_descs(timeline, &mut program);
-        return vec![CompiledModifierPlan::Full(Arc::new(program))];
+        if !has_unresolved_host_read(timeline, &program) {
+            return vec![CompiledModifierPlan::Full(Arc::new(program))];
+        }
     }
 
     // Per-segment compilation: when a scene has multiple top-level modifier
@@ -168,11 +166,15 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
                 && !writes_to_object_binding(timeline, &program)
             {
                 pre_resolve_host_descs(timeline, &mut program);
-                *vm_count += 1;
-                segments.push(CompiledModifierSegment::Vm {
-                    program: Arc::new(program),
-                    fallback: stmts,
-                });
+                if !has_unresolved_host_read(timeline, &program) {
+                    *vm_count += 1;
+                    segments.push(CompiledModifierSegment::Vm {
+                        program: Arc::new(program),
+                        fallback: stmts,
+                    });
+                } else {
+                    segments.push(CompiledModifierSegment::Ast(stmts));
+                }
             } else {
                 segments.push(CompiledModifierSegment::Ast(stmts));
             }
@@ -191,9 +193,15 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
             let is_top_decl = matches!(stmt, Stmt::LetDecl { .. } | Stmt::StateDecl { .. });
             let can_try_vm = !depends_on_ast && !is_top_decl && vm_defined_vars.is_empty();
             let single_ok = can_try_vm
-                && compile_modifier_block(std::slice::from_ref(stmt), &ctx)
-                    .ok()
-                    .is_some_and(|p| !writes_to_object_binding(timeline, &p));
+                && compile_modifier_block(std::slice::from_ref(stmt), &ctx).ok().is_some_and(
+                    |mut p| {
+                        if writes_to_object_binding(timeline, &p) {
+                            return false;
+                        }
+                        pre_resolve_host_descs(timeline, &mut p);
+                        !has_unresolved_host_read(timeline, &p)
+                    },
+                );
             if single_ok {
                 flush_ast(&mut pending_ast, &mut segments);
                 pending_vm.push(stmt.clone());
@@ -267,8 +275,7 @@ fn collect_expr_free_idents(
         },
         Expr::Unary(_, inner) => collect_expr_free_idents(inner, bound, free),
         Expr::Binary(lhs, _, rhs) => {
-            collect_expr_free_idents(lhs, bound, free)
-                && collect_expr_free_idents(rhs, bound, free)
+            collect_expr_free_idents(lhs, bound, free) && collect_expr_free_idents(rhs, bound, free)
         },
         Expr::Conditional(cond, yes, no) => {
             collect_expr_free_idents(cond, bound, free)
@@ -340,9 +347,7 @@ fn value_to_user_fn_def(
             component_scope,
             ..
         } => {
-            if function_context.is_some()
-                || definition_path.is_some()
-                || component_scope.is_some()
+            if function_context.is_some() || definition_path.is_some() || component_scope.is_some()
             {
                 return None;
             }
@@ -514,6 +519,55 @@ pub(crate) fn execute_compiled_modifier(
 
         let mut host = ModifierVmHost::new(frame_env, overrides, geometry);
         prog.exec_full(&mut f_regs[..f_len], &mut o_regs[..o_len], &mut host);
+        true
+    })
+}
+
+fn object_path_resolves(timeline: &Timeline, target: &str, property: &str) -> bool {
+    let mut parts = target.split('.');
+    let Some(root) = parts.next() else {
+        return false;
+    };
+    let Some(mut cur) = timeline.env_base.get(root) else {
+        return false;
+    };
+    for seg in parts {
+        match cur {
+            Value::Object(_, map) => {
+                let Some(next) = map.get(seg) else {
+                    return false;
+                };
+                cur = next;
+            },
+            _ => return false,
+        }
+    }
+    match cur {
+        Value::Object(_, map) => map.contains_key(property),
+        Value::Vec2(_) => matches!(property, "x" | "y"),
+        Value::Vec3(_) => matches!(property, "x" | "y" | "z"),
+        Value::Vec4(_) | Value::Color(_) => {
+            matches!(property, "x" | "y" | "z" | "w" | "r" | "g" | "b" | "a")
+        },
+        _ => false,
+    }
+}
+
+fn has_unresolved_host_read(timeline: &Timeline, program: &CompiledProgram) -> bool {
+    program.host_reads.iter().any(|r| {
+        if r.target.contains(".faces.") || r.target.ends_with(".faces") || r.property == "faces" {
+            return true;
+        }
+        if r.entity_id.is_some() || r.parent_entity_id.is_some() || r.target == "scene" {
+            return false;
+        }
+        if object_path_resolves(timeline, &r.target, &r.property)
+            || timeline.env_base.contains_key(&r.target)
+            || timeline.env_base.contains_key(&format!("{}.{}", r.target, r.property))
+            || timeline.variable_tracks.contains_key(&r.target)
+        {
+            return false;
+        }
         true
     })
 }
