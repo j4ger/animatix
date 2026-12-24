@@ -286,9 +286,7 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
     {
         return None;
     }
-    let world = ctx.world?;
     let shape = ctx.shape?;
-    let epoch = world.shape_epoch();
     let style = sample_shape_style(ctx.style, ctx.caps, ctx.time_ms, ctx.overrides);
     let fill = if style.fill_opacity > 0.0 {
         Some(peniko::Color::from_rgba8(
@@ -316,19 +314,10 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
             {
                 corner_radius = *radius as f32;
             }
-            let state = RectState {
-                size: half_size,
-                corner_radius,
-            };
-            let (x0, y0) = (-(state.size[0] as f64), -(state.size[1] as f64));
-            let (x1, y1) = (state.size[0] as f64, state.size[1] as f64);
+            let (x0, y0) = (-(half_size[0] as f64), -(half_size[1] as f64));
+            let (x1, y1) = (half_size[0] as f64, half_size[1] as f64);
             let rect = kurbo::Rect::new(x0, y0, x1, y1);
-            let local_bounds = world.memoize_direct_shape_bounds(
-                ctx.id,
-                epoch,
-                &VectorShapeState::Rect(state),
-                || rect,
-            );
+            let local_bounds = rect;
             let geometry = if corner_radius > 0.0 {
                 let rounded = KurboShape::rounded_rect(x0, y0, x1, y1, corner_radius as f64);
                 DirectShapeGeometry::Path(shape.shape_path_memoized(&rounded))
@@ -343,6 +332,8 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
             })
         },
         animatix_core::caps::ShapeKind::Ellipse => {
+            let world = ctx.world?;
+            let epoch = world.shape_epoch();
             let half_size = resolve_half_size(
                 ctx.geometry.size.get(ctx.time_ms, DEFAULT_LAYOUT_HALF_SIZE),
                 ctx.overrides,

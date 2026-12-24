@@ -319,6 +319,21 @@ impl Timeline {
         used
     }
 
+    /// True once any track carries `z_index:`. Lazily computed and reset in O(1)
+    /// by `invalidate_frame_cache`.
+    pub(crate) fn is_z_index_used(&self) -> bool {
+        if let Some(used) = self.eval_caches.z_index_used.get() {
+            return used;
+        }
+        let used = self
+            .world
+            .style
+            .iter()
+            .any(|(_, style)| style.extras().is_some_and(|e| e.z_index.is_some()));
+        self.eval_caches.z_index_used.set(Some(used));
+        used
+    }
+
     /// True once the camera is addressed from a keyframe **or** a modifier block.
     /// Lazily computed and reset in O(1) by `invalidate_frame_cache`.
     pub(crate) fn is_camera_used(&self) -> bool {
@@ -606,6 +621,7 @@ impl EvalCaches {
         self.precise_bounds.borrow_mut().clear_frame();
         // O(1) lazy flag resets; derived on demand on next read.
         self.blend_used.set(None);
+        self.z_index_used.set(None);
         self.camera_used.set(None);
         self.camera_exempt_present.set(None);
         // The env-path answers are as build-fixed as the ones above.

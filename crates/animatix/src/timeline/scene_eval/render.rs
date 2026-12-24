@@ -88,7 +88,9 @@ impl Timeline {
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> std::borrow::Cow<'a, [EntityId]> {
         if siblings.len() <= 1
-            || (overrides.is_empty() && !siblings.iter().any(|&id| self.has_z_index_track(id)))
+            || (overrides.is_empty()
+                && (!self.is_z_index_used()
+                    || !siblings.iter().any(|&id| self.has_z_index_track(id))))
             || siblings.iter().all(|&id| self.effective_z_index(id, time_ms, overrides) == 0)
         {
             return std::borrow::Cow::Borrowed(siblings);
@@ -119,7 +121,8 @@ impl Timeline {
                 Some(parent_id) => {
                     let children = &self.world.hierarchy(parent_id).children;
                     if children.last() != Some(&current)
-                        || children.iter().any(|&id| self.has_z_index_track(id))
+                        || (self.is_z_index_used()
+                            && children.iter().any(|&id| self.has_z_index_track(id)))
                     {
                         return false;
                     }
@@ -129,7 +132,8 @@ impl Timeline {
                     let roots = self.world.root_entities();
                     return *self.world.is_root.get(current)
                         && roots.last() == Some(&current)
-                        && !roots.iter().any(|&id| self.has_z_index_track(id));
+                        && (!self.is_z_index_used()
+                            || !roots.iter().any(|&id| self.has_z_index_track(id)));
                 },
             }
         }

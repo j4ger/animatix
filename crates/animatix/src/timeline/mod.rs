@@ -540,6 +540,7 @@ pub(crate) struct EvalCaches {
     pub(crate) runtime_diagnostics: std::cell::RefCell<Vec<crate::diagnostics::Diagnostic>>,
     /// Lazy scene-wide flags reset in O(1) by `invalidate_frame_cache`.
     pub(crate) blend_used: std::cell::Cell<Option<bool>>,
+    pub(crate) z_index_used: std::cell::Cell<Option<bool>>,
     pub(crate) camera_used: std::cell::Cell<Option<bool>>,
     pub(crate) camera_exempt_present: std::cell::Cell<Option<bool>>,
     /// Authored solo gate; empty (and allocation-free) when nothing is soloed.
