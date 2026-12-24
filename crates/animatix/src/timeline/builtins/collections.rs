@@ -104,9 +104,25 @@ fn tabulate(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
         let mut child_env = prepare_unary_closure_env(params, captures, env, "tabulate callback")?;
         let param = &params[0];
         let mut out = Vec::with_capacity(count);
-        for index in 0..count {
-            child_env.set(param, Value::Num(index as f64));
-            out.push(evaluate_expr_with_points(body, &child_env, None)?);
+        let stack_slot = if !crate::timeline::utils::expr_contains_lambda(body) {
+            child_env.bindings.iter().position(|s| s.is_none())
+        } else {
+            None
+        };
+        if let Some(slot_idx) = stack_slot {
+            child_env.bindings[slot_idx] = Some((param.clone(), Value::Num(0.0)));
+            for index in 0..count {
+                if let Some((_, val)) = &mut child_env.bindings[slot_idx] {
+                    *val = Value::Num(index as f64);
+                }
+                child_env.mark_mutated();
+                out.push(evaluate_expr_with_points(body, &child_env, None)?);
+            }
+        } else {
+            for index in 0..count {
+                child_env.set(param, Value::Num(index as f64));
+                out.push(evaluate_expr_with_points(body, &child_env, None)?);
+            }
         }
         return Ok(Value::List(Arc::from(out)));
     }
@@ -125,9 +141,25 @@ fn list_map(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
         let mut child_env = prepare_unary_closure_env(params, captures, env, "list_map callback")?;
         let param = &params[0];
         let mut out = Vec::with_capacity(items.len());
-        for item in items.iter() {
-            child_env.set(param, item.clone());
-            out.push(evaluate_expr_with_points(body, &child_env, None)?);
+        let stack_slot = if !crate::timeline::utils::expr_contains_lambda(body) {
+            child_env.bindings.iter().position(|s| s.is_none())
+        } else {
+            None
+        };
+        if let Some(slot_idx) = stack_slot {
+            child_env.bindings[slot_idx] = Some((param.clone(), Value::Num(0.0)));
+            for item in items.iter() {
+                if let Some((_, val)) = &mut child_env.bindings[slot_idx] {
+                    *val = item.clone();
+                }
+                child_env.mark_mutated();
+                out.push(evaluate_expr_with_points(body, &child_env, None)?);
+            }
+        } else {
+            for item in items.iter() {
+                child_env.set(param, item.clone());
+                out.push(evaluate_expr_with_points(body, &child_env, None)?);
+            }
         }
         return Ok(Value::List(Arc::from(out)));
     }

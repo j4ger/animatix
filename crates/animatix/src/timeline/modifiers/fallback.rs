@@ -4,8 +4,6 @@
 //! strict Dual-Rail VM compiler (`timeline::compiler` + `timeline::vm`).
 //! Expression evaluation delegates directly to `evaluate_expr_with_points`.
 
-use std::collections::HashSet;
-
 use super::block::{ModifierBlock, TargetKind, classify_target};
 use super::geometry::{FrameGeometry, ModifierGeometry};
 use super::overrides::{ModifierOverrides, OverrideSink, resolve_property_id};
@@ -40,14 +38,14 @@ pub(crate) fn execute_stmts_with_geometry<S: OverrideSink + ?Sized>(
     overrides: &mut S,
     geometry: Option<ModifierGeometry<'_>>,
 ) -> Result<(), EvalError> {
-    let mut locals = HashSet::new();
+    let mut locals = Vec::new();
     let _ = execute_block(stmts, &mut locals, frame_env, overrides, geometry)?;
     Ok(())
 }
 
-fn execute_block<S: OverrideSink + ?Sized>(
-    stmts: &[Stmt],
-    locals: &mut HashSet<String>,
+fn execute_block<'a, S: OverrideSink + ?Sized>(
+    stmts: &'a [Stmt],
+    locals: &mut Vec<&'a str>,
     frame_env: &mut Environment,
     overrides: &mut S,
     geometry: Option<ModifierGeometry<'_>>,
@@ -60,9 +58,9 @@ fn execute_block<S: OverrideSink + ?Sized>(
     Ok(StmtFlow::Continue)
 }
 
-fn execute_stmt<S: OverrideSink + ?Sized>(
-    stmt: &Stmt,
-    locals: &mut HashSet<String>,
+fn execute_stmt<'a, S: OverrideSink + ?Sized>(
+    stmt: &'a Stmt,
+    locals: &mut Vec<&'a str>,
     frame_env: &mut Environment,
     overrides: &mut S,
     geometry: Option<ModifierGeometry<'_>>,
@@ -83,7 +81,7 @@ fn execute_stmt<S: OverrideSink + ?Sized>(
         },
         Stmt::LetDecl { name, value, .. } => {
             let val = eval_expr(value, frame_env, geometry, overrides)?;
-            locals.insert(name.clone());
+            locals.push(name.as_str());
             frame_env.set(name, val);
             Ok(StmtFlow::Continue)
         },
@@ -99,8 +97,10 @@ fn execute_stmt<S: OverrideSink + ?Sized>(
             } else {
                 else_branch.as_deref().unwrap_or(&[])
             };
-            let mut branch_locals = locals.clone();
-            execute_block(branch, &mut branch_locals, frame_env, overrides, geometry)
+            let saved = locals.len();
+            let res = execute_block(branch, locals, frame_env, overrides, geometry);
+            locals.truncate(saved);
+            res
         },
         Stmt::Match {
             scrutinee, arms, ..
@@ -108,8 +108,10 @@ fn execute_stmt<S: OverrideSink + ?Sized>(
             let scrutinee_val = eval_expr(scrutinee, frame_env, geometry, overrides)?;
             for (pat, body) in arms {
                 if match_pattern(&scrutinee_val, pat) {
-                    let mut arm_locals = locals.clone();
-                    return execute_block(body, &mut arm_locals, frame_env, overrides, geometry);
+                    let saved = locals.len();
+                    let res = execute_block(body, locals, frame_env, overrides, geometry);
+                    locals.truncate(saved);
+                    return res;
                 }
             }
             Ok(StmtFlow::Continue)
@@ -127,11 +129,11 @@ fn execute_stmt<S: OverrideSink + ?Sized>(
                 if returned {
                     return Ok(());
                 }
-                let mut loop_locals = locals.clone();
-                insert_loop_locals(&mut loop_locals, var, index_var.as_deref());
-                if let StmtFlow::Return =
-                    execute_block(body, &mut loop_locals, env, overrides, geometry)?
-                {
+                let saved = locals.len();
+                insert_loop_locals(locals, var, index_var.as_deref());
+                let res = execute_block(body, locals, env, overrides, geometry);
+                locals.truncate(saved);
+                if let StmtFlow::Return = res? {
                     returned = true;
                 }
                 Ok(())
@@ -143,8 +145,10 @@ fn execute_stmt<S: OverrideSink + ?Sized>(
             })
         },
         Stmt::Block { body, .. } => {
-            let mut block_locals = locals.clone();
-            execute_block(body, &mut block_locals, frame_env, overrides, geometry)
+            let saved = locals.len();
+            let res = execute_block(body, locals, frame_env, overrides, geometry);
+            locals.truncate(saved);
+            res
         },
         Stmt::Return { .. } => Ok(StmtFlow::Return),
         Stmt::Expr { expr, .. } => {
@@ -158,12 +162,12 @@ fn execute_stmt<S: OverrideSink + ?Sized>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn execute_assignment<S: OverrideSink + ?Sized>(
+fn execute_assignment<'a, S: OverrideSink + ?Sized>(
     target: &[TargetSegment],
-    property: &str,
+    property: &'a str,
     op: AssignOp,
     value: &Expr,
-    locals: &mut HashSet<String>,
+    locals: &mut Vec<&'a str>,
     frame_env: &mut Environment,
     overrides: &mut S,
     geometry: Option<ModifierGeometry<'_>>,
@@ -175,7 +179,7 @@ fn execute_assignment<S: OverrideSink + ?Sized>(
     }
     if target.is_empty() {
         let val = eval_expr(value, frame_env, geometry, overrides)?;
-        locals.insert(property.to_string());
+        locals.push(property);
         frame_env.set(property, val);
         return Ok(());
     }
@@ -226,13 +230,13 @@ fn execute_assignment<S: OverrideSink + ?Sized>(
 fn eval_property_assign_value<S: OverrideSink + ?Sized>(
     property: &str,
     value: &Expr,
-    locals: &HashSet<String>,
+    locals: &[&str],
     env: &Environment,
     geometry: Option<ModifierGeometry<'_>>,
     overrides: &S,
 ) -> Result<Value, EvalError> {
     if let Expr::Ident(name) = value
-        && !locals.contains(name)
+        && !locals.contains(&name.as_str())
         && let Some(desc) = animatix_core::property::descriptor(property)
         && let Some(variants) = desc.authored_type.enum_variants()
         && variants.contains(&name.as_str())
@@ -499,23 +503,23 @@ fn execute_loop(
     result
 }
 
-fn insert_loop_locals(
-    locals: &mut HashSet<String>,
-    pattern: &LoopPattern,
-    index_var: Option<&str>,
+fn insert_loop_locals<'a>(
+    locals: &mut Vec<&'a str>,
+    pattern: &'a LoopPattern,
+    index_var: Option<&'a str>,
 ) {
     match pattern {
         LoopPattern::Single(name) => {
-            locals.insert(name.clone());
+            locals.push(name.as_str());
         },
         LoopPattern::Tuple(names) => {
             for name in names {
-                locals.insert(name.clone());
+                locals.push(name.as_str());
             }
         },
     }
     if let Some(idx) = index_var {
-        locals.insert(idx.to_string());
+        locals.push(idx);
     }
 }
 
