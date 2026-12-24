@@ -568,31 +568,37 @@ fn execute_paths(paths: &[VelloPath], scene: &mut Scene, transform: &kurbo::Affi
 
 pub(crate) const PATH_MITER_LIMIT: f64 = 10.0;
 
-pub(super) fn path_stroke(path: &VelloPath, width: f32) -> kurbo::Stroke {
-    let cap = match path.line_cap {
+#[inline]
+pub(crate) fn stroke_from_codes(width: f32, line_cap: u32, line_join: u32) -> kurbo::Stroke {
+    let cap = match line_cap {
         1 => kurbo::Cap::Round,
         2 => kurbo::Cap::Square,
         _ => kurbo::Cap::Butt,
     };
-    let join = match path.line_join {
+    let join = match line_join {
         1 => kurbo::Join::Round,
         2 => kurbo::Join::Bevel,
         _ => kurbo::Join::Miter,
     };
-    let dash: Vec<f64> = path
-        .dash_pattern
-        .as_ref()
-        .map(|p| p.iter().map(|f| f64::from(*f)).collect())
-        .unwrap_or_default();
     kurbo::Stroke {
         width: f64::from(width),
         join,
         miter_limit: PATH_MITER_LIMIT,
         start_cap: cap,
         end_cap: cap,
-        dash_pattern: dash.into(),
-        dash_offset: f64::from(path.dash_offset),
+        dash_pattern: Default::default(),
+        dash_offset: 0.0,
     }
+}
+
+pub(super) fn path_stroke(path: &VelloPath, width: f32) -> kurbo::Stroke {
+    let mut stroke = stroke_from_codes(width, path.line_cap, path.line_join);
+    if let Some(pattern) = path.dash_pattern.as_ref() {
+        let dash: Vec<f64> = pattern.iter().map(|f| f64::from(*f)).collect();
+        stroke.dash_pattern = dash.into();
+        stroke.dash_offset = f64::from(path.dash_offset);
+    }
+    stroke
 }
 
 // Glyph caches and scene equality use the Blob ID. Preserve it while a

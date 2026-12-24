@@ -1,6 +1,5 @@
 //! Procedural plot data model and per-frame sampling.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -32,30 +31,7 @@ use crate::timeline::{EntityId, Value};
 
 const STATIC_HEATMAP_CACHE_CAP: usize = 32;
 
-thread_local! {
-    static PENDING_HEATMAP_RASTER: RefCell<Option<(EntityId, Vec<RenderCommand>)>> =
-        const { RefCell::new(None) };
-}
-
-/// Stash raster commands computed for a `Heatmap` actor during `evaluate_node_vector_paths`
-/// for immediate consumption by `evaluate_plot` on the same thread.
-pub(crate) fn stash_pending_heatmap_raster(id: EntityId, commands: Vec<RenderCommand>) {
-    PENDING_HEATMAP_RASTER.with(|slot| {
-        *slot.borrow_mut() = Some((id, commands));
-    });
-}
-
-/// Take stashed raster commands for `id` if present.
-pub(crate) fn take_pending_heatmap_raster(id: EntityId) -> Option<Vec<RenderCommand>> {
-    PENDING_HEATMAP_RASTER.with(|slot| {
-        let mut guard = slot.borrow_mut();
-        if guard.as_ref().is_some_and(|(stored_id, _)| *stored_id == id) {
-            guard.take().map(|(_, cmds)| cmds)
-        } else {
-            None
-        }
-    })
-}
+// Heatmap raster commands are returned directly via `EvaluatedNodePaths` without thread-local handoff.
 
 /// Cache key for frame-invariant `Heatmap` raster buffers during presentation rendering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -5,10 +5,16 @@
 
 use super::*;
 
+/// Explicit behavior draw submission handed from evaluation to drawing without side-channels.
+pub(super) enum EvaluatedNodeDraw {
+    Commands(Vec<crate::primitives::RenderCommand>),
+    DirectShape(crate::timeline::caches::DirectShapeDraw),
+}
+
 impl Timeline {
-    /// Evaluate the node's behavior into draw commands.
+    /// Evaluate the node's behavior into draw commands or a direct parametric shape submission.
     ///
-    /// `Some(commands)` draws the commands and records a hit region; `None`
+    /// `Some(draw)` draws the submission and records a hit region; `None`
     /// means "no drawable content" — nothing is drawn and no hit region or
     /// precise bounds are recorded for it.
     pub(super) fn evaluate_behavior_commands(
@@ -21,18 +27,13 @@ impl Timeline {
         half_size: [f32; 2],
         node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
         vector_paths: &[VelloPath],
-    ) -> Option<Vec<crate::primitives::RenderCommand>> {
+        prebuilt_commands: Option<Vec<crate::primitives::RenderCommand>>,
+    ) -> Option<EvaluatedNodeDraw> {
         let time_ms = frame.time_ms;
         let target_resolver = crate::timeline::callout_geometry::FrameTargetResolver {
             timeline: self,
             frame,
         };
-        // ── Behavior evaluation ──
-        // The behavior's evaluate() is the direct render path.
-        // `Some(commands)` draws the commands and records a hit region;
-        // `None` means "no drawable content" — nothing is drawn and no
-        // hit region or precise bounds are recorded for it.
-        self.eval_caches.clear_pending_direct_shape();
         self.behavior_for_node(node_id, time_ms).and_then(|def| {
             if def.caps.is_shape {
                 self.world.begin_shape_commands(node_id);
@@ -62,21 +63,23 @@ impl Timeline {
                 payload: None,
             };
             if !self.eval_caches.collecting_items.get()
+                && !self.eval_caches.force_slow_paths()
                 && let Some(kind) = def.caps.shape
                 && let Some(direct) =
                     crate::timeline::behavior::builtin::shape::try_evaluate_rect_or_ellipse_direct(
                         &ctx, kind,
                     )
             {
-                self.eval_caches.set_pending_direct_shape(node_id, direct);
-                return Some(Vec::new());
+                return Some(EvaluatedNodeDraw::DirectShape(direct));
             }
             let needs_text_ctx = def.caps.text.is_some()
                 || def.caps.callout
                 || def.caps.legend_host
                 || def.name.as_ref() == "Colorbar"
                 || matches!(def.source, crate::timeline::behavior::BehaviorSource::Extension(_));
-            let eval_result = if needs_text_ctx {
+            let eval_result = if let Some(commands) = prebuilt_commands {
+                Ok(Some(commands))
+            } else if needs_text_ctx {
                 let mut text_compiler = self.text_compiler.borrow_mut();
                 let mut text_ctx = crate::primitives::TextCompileCtx {
                     text_compiler: &mut text_compiler,
@@ -108,7 +111,7 @@ impl Timeline {
                         dynamic_layout_half_size,
                         &mut commands,
                     );
-                    commands
+                    EvaluatedNodeDraw::Commands(commands)
                 }),
                 Err(e) => {
                     self.eval_caches.runtime_diagnostics.borrow_mut().push(

@@ -266,7 +266,7 @@ pub(crate) fn sample_heatmap_data_range(
     let mut max_val = f64::NEG_INFINITY;
     let mut fast = FastScalarField::compile(source, env);
 
-    crate::timeline::utils::disable_eval_cache();
+    let _cache_guard = crate::timeline::utils::suspend_eval_cache();
     if let Some(field) = fast.as_mut() {
         let mut scratch4 = SmallVec::<[[f64; 4]; 32]>::new();
         for yi in 0..res {
@@ -301,7 +301,7 @@ pub(crate) fn sample_heatmap_data_range(
             }
         }
     }
-    crate::timeline::utils::enable_eval_cache();
+    drop(_cache_guard);
 
     (min_val.is_finite() && max_val.is_finite()).then_some([min_val, max_val])
 }

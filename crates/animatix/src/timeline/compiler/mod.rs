@@ -1,11 +1,12 @@
 //! Unified strict static-typed compiler pipeline:
 //! AST -> Typed Arena HIR (`hir`, `lower`) -> Optimization (`opt`) -> 8-byte Dual-Rail VM (`vm`).
-#![allow(dead_code, missing_docs)] // Phase 3 will wire production consumers to this module.
+#![allow(dead_code, missing_docs)]
 
 use animatix_syntax::ast::{Expr, Stmt};
 
 use crate::timeline::vm::{CompiledProgram, compile_hir_to_vm};
 
+pub(crate) mod bridge;
 pub mod hir;
 pub mod lower;
 pub mod opt;

@@ -2,10 +2,16 @@
 
 use super::*;
 
+/// Evaluated node vector paths or pre-rasterized `Heatmap` commands.
+pub(super) enum EvaluatedNodePaths {
+    Paths(std::sync::Arc<Vec<VelloPath>>),
+    HeatmapCommands(Vec<crate::primitives::RenderCommand>),
+}
+
 impl Timeline {
     /// Borrow static paths via `Arc`; animated bar data and procedural plots
-    /// can replace them with freshly sampled paths (or stashed `RasterGrid`
-    /// commands for `Heatmap` presentation frames).
+    /// can replace them with freshly sampled paths or direct `RasterGrid`
+    /// commands for `Heatmap` presentation frames.
     pub(super) fn evaluate_node_vector_paths(
         &self,
         node_id: EntityId,
@@ -13,7 +19,7 @@ impl Timeline {
         scene_dimensions: SceneDimensions,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         frame_env: Option<&crate::timeline::env::Environment>,
-    ) -> std::sync::Arc<Vec<VelloPath>> {
+    ) -> EvaluatedNodePaths {
         let mut vector_paths = self.world.shape_or_default(node_id).evaluate_vector_paths(
             self.world.style(node_id),
             time_ms,
@@ -143,7 +149,7 @@ impl Timeline {
                     if let Some(stroke) = stroke {
                         stroke.apply(&mut paths);
                     }
-                    return std::sync::Arc::new(paths);
+                    return EvaluatedNodePaths::Paths(std::sync::Arc::new(paths));
                 }
 
                 let param_bindings =
@@ -190,7 +196,7 @@ impl Timeline {
                 stroke.apply(std::sync::Arc::make_mut(&mut vector_paths).as_mut_slice());
             }
         }
-        vector_paths
+        EvaluatedNodePaths::Paths(vector_paths)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -205,7 +211,7 @@ impl Timeline {
         frame_env: Option<&crate::timeline::env::Environment>,
         transitions: &[crate::timeline::plot::FuncTransition],
         has_live_state: bool,
-    ) -> std::sync::Arc<Vec<VelloPath>> {
+    ) -> EvaluatedNodePaths {
         let fill_color =
             self.frame_heatmap_fill_color(node_id, procedural_plot, time_ms, node_overrides);
         let is_live = has_live_state
@@ -262,8 +268,7 @@ impl Timeline {
             )
         };
 
-        crate::timeline::plot::procedural::stash_pending_heatmap_raster(node_id, commands);
-        std::sync::Arc::new(Vec::new())
+        EvaluatedNodePaths::HeatmapCommands(commands)
     }
 
     fn collect_plot_param_bindings(

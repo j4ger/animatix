@@ -253,7 +253,10 @@ impl Timeline {
         collect_items: bool,
         runtime_input_key: u64,
     ) -> Option<crate::timeline::scene_program::SceneProgram> {
-        if self.backend_can_run(filter_backend) || !allows_frame_cache(debug_options) {
+        if self.eval_caches.force_slow_paths()
+            || self.backend_can_run(filter_backend)
+            || !allows_frame_cache(debug_options)
+        {
             return None;
         }
         let time_ms = sample_tick_millis(time_s);
@@ -527,7 +530,8 @@ impl Timeline {
         // On an ordinary cache miss, recycle the stale entry’s scene without cloning.
         // Alternate draws, such as presentation, filters, or paint-only audit variants,
         // recycle via `scene_buffer` so they do not consume another path’s cache entry.
-        let bypass_frame_cache = presentation
+        let bypass_frame_cache = self.eval_caches.force_slow_paths()
+            || presentation
             || self.backend_can_run(filter_backend)
             || !allows_frame_cache(debug_options)
             || !suppressed_actors.is_empty()

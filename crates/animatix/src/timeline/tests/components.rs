@@ -638,19 +638,9 @@ camera.zoom = 1.5
 
     timeline.invalidate_frame_cache();
     assert_eq!(
-        timeline.eval_caches.blend_used.get(),
+        timeline.eval_caches.capabilities.get(),
         None,
-        "invalidate_frame_cache must reset blend_used lazily without scanning"
-    );
-    assert_eq!(
-        timeline.eval_caches.camera_used.get(),
-        None,
-        "invalidate_frame_cache must reset camera_used lazily without scanning"
-    );
-    assert_eq!(
-        timeline.eval_caches.camera_exempt_present.get(),
-        None,
-        "invalidate_frame_cache must reset camera_exempt_present lazily without scanning"
+        "invalidate_frame_cache must reset capabilities bitmask lazily without scanning"
     );
 
     assert!(timeline.is_blend_used());

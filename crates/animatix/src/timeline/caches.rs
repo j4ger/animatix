@@ -217,6 +217,8 @@ pub(crate) struct DirectShapeDraw {
     pub(crate) local_bounds: kurbo::Rect,
     pub(crate) fill: Option<peniko::Color>,
     pub(crate) stroke: Option<(peniko::Color, f32)>,
+    pub(crate) line_cap: u32,
+    pub(crate) line_join: u32,
 }
 
 /// Cache key for a coalesced contiguous run of static sibling subtrees at root
@@ -648,26 +650,22 @@ impl EvalCaches {
         self.hier_eval.frame_layout_memo.borrow_mut().insert(id, time_ms, pos);
     }
 
-    /// Clear any pending direct-to-`Scene` shape handoff slot.
+    /// Whether test evaluation forces un-coalesced per-node slow paths.
     #[inline]
-    pub(crate) fn clear_pending_direct_shape(&self) {
-        self.pending_direct_shape.borrow_mut().take();
-    }
-
-    /// Publish a direct-to-`Scene` shape draw for `id` to be consumed by `draw_node_commands`.
-    #[inline]
-    pub(crate) fn set_pending_direct_shape(&self, id: EntityId, draw: DirectShapeDraw) {
-        *self.pending_direct_shape.borrow_mut() = Some((id, draw));
-    }
-
-    /// Consume the pending direct-to-`Scene` shape draw if it belongs to `id`.
-    #[inline]
-    pub(crate) fn take_pending_direct_shape(&self, id: EntityId) -> Option<DirectShapeDraw> {
-        let mut slot = self.pending_direct_shape.borrow_mut();
-        match slot.as_ref() {
-            Some((owner, _)) if *owner == id => slot.take().map(|(_, draw)| draw),
-            _ => None,
+    pub(crate) fn force_slow_paths(&self) -> bool {
+        #[cfg(test)]
+        {
+            self.force_slow_paths.get()
         }
+        #[cfg(not(test))]
+        {
+            false
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_force_slow_paths(&self, force: bool) {
+        self.force_slow_paths.set(force);
     }
 
     /// Ensure `precise_bounds.slots` is sized to `world.tracks.len()`.

@@ -408,64 +408,7 @@ pub(crate) fn obj_val_to_value(val: ObjVal) -> Option<Value> {
     }
 }
 
-pub(crate) fn list_to_typed_list(items: &[Value]) -> Option<TypedList> {
-    let Some(first) = items.first() else {
-        return Some(TypedList::Scalar(Arc::from([])));
-    };
-    match first {
-        Value::Num(_) | Value::Duration(_) => {
-            let mut out = Vec::with_capacity(items.len());
-            for item in items {
-                match item {
-                    Value::Num(n) | Value::Duration(n) => out.push(*n),
-                    _ => return None,
-                }
-            }
-            Some(TypedList::Scalar(Arc::from(out)))
-        },
-        Value::Vec2(_) => {
-            let mut out = Vec::with_capacity(items.len());
-            for item in items {
-                let Value::Vec2(v) = item else {
-                    return None;
-                };
-                out.push(*v);
-            }
-            Some(TypedList::Vec2(Arc::from(out)))
-        },
-        Value::Vec3(_) => {
-            let mut out = Vec::with_capacity(items.len());
-            for item in items {
-                let Value::Vec3(v) = item else {
-                    return None;
-                };
-                out.push(*v);
-            }
-            Some(TypedList::Vec3(Arc::from(out)))
-        },
-        Value::Color(_) | Value::Vec4(_) => {
-            let mut out = Vec::with_capacity(items.len());
-            for item in items {
-                let (Value::Color(c) | Value::Vec4(c)) = item else {
-                    return None;
-                };
-                out.push(*c);
-            }
-            Some(TypedList::Vec4(Arc::from(out)))
-        },
-        Value::Str(_) => {
-            let mut out = Vec::with_capacity(items.len());
-            for item in items {
-                let Value::Str(s) = item else {
-                    return None;
-                };
-                out.push(Arc::from(s.as_str()));
-            }
-            Some(TypedList::Str(Arc::from(out)))
-        },
-        _ => None,
-    }
-}
+pub(crate) use crate::timeline::compiler::bridge::list_to_typed_list;
 
 fn typed_list_to_value(list: TypedList) -> Value {
     match list {

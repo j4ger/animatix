@@ -346,13 +346,17 @@ struct FrameClosureMemo {
     frame_time_bits: u64,
     env_base_ptr: usize,
     host_globals_ptr: usize,
+    retained_env_base: Option<Arc<dyn std::any::Any>>,
+    retained_host_globals: Option<Arc<dyn std::any::Any>>,
     canvas_size: Option<(u32, u32)>,
     spatial_domain: animatix_core::spatial::Domain,
     purity: std::collections::HashMap<(usize, usize), bool>,
     has_lambda: std::collections::HashMap<usize, bool>,
-    // Retain `Arc`s for each cached entry during the current frame so neither
-    // `captures_ptr` nor any `Value::List` argument pointer can be freed and
-    // ABA-reused mid-frame.
+    retained_bodies: Vec<Arc<crate::ast::Expr>>,
+    retained_captures: Vec<Arc<std::collections::HashMap<String, Value>>>,
+    // Retain `Arc`s for every pointer used in cache keys so neither `body_ptr`,
+    // `env_base_ptr`, `host_globals_ptr`, `captures_ptr`, nor any `Value::List`
+    // argument pointer can be freed and ABA-reused across frames or Timelines.
     values: std::collections::HashMap<PureClosureKey, ClosureMemoEntry>,
 }
 
@@ -362,10 +366,14 @@ impl FrameClosureMemo {
             frame_time_bits: u64::MAX,
             env_base_ptr: 0,
             host_globals_ptr: 0,
+            retained_env_base: None,
+            retained_host_globals: None,
             canvas_size: None,
             spatial_domain: animatix_core::spatial::Domain::default(),
             purity: std::collections::HashMap::with_capacity(32),
             has_lambda: std::collections::HashMap::with_capacity(32),
+            retained_bodies: Vec::with_capacity(32),
+            retained_captures: Vec::with_capacity(32),
             values: std::collections::HashMap::with_capacity(64),
         }
     }
@@ -373,6 +381,7 @@ impl FrameClosureMemo {
     fn sync_frame(
         &mut self,
         frame_time_bits: u64,
+        env: &Environment,
         env_base_ptr: usize,
         host_globals_ptr: usize,
         canvas_size: Option<(u32, u32)>,
@@ -389,9 +398,17 @@ impl FrameClosureMemo {
             self.canvas_size = canvas_size;
             self.spatial_domain = spatial_domain;
             self.values.clear();
+            if env_changed {
+                self.retained_env_base =
+                    env.base.as_ref().map(|b| Arc::clone(b) as Arc<dyn std::any::Any>);
+                self.retained_host_globals =
+                    Some(Arc::clone(env.host_globals_arc()) as Arc<dyn std::any::Any>);
+            }
             if env_changed || self.purity.len() > 256 {
                 self.purity.clear();
                 self.has_lambda.clear();
+                self.retained_bodies.clear();
+                self.retained_captures.clear();
             }
         }
     }
@@ -623,7 +640,7 @@ fn expr_is_host_independent(
 /// that take a closure argument (e.g. `sum_range`).
 pub(crate) fn invoke_closure_value(
     params: &[String],
-    body: &crate::ast::Expr,
+    body: &Arc<crate::ast::Expr>,
     captures: &CapturedEnv,
     arg_values: Vec<Value>,
     func_name: &str,
@@ -642,7 +659,7 @@ pub(crate) fn invoke_closure_value(
     // Frame-scoped memoization for host-independent pure closures called repeatedly
     // with identical scalar or `Arc`-backed list arguments within the same frame
     // (e.g. `all_vals(u)`, `max_of(vals)`).
-    let body_ptr = body as *const crate::ast::Expr as usize;
+    let body_ptr = Arc::as_ptr(body) as usize;
     let mut cached_has_lambda: Option<bool> = None;
     let memo_key = if env.is_frame_phase()
         && let Some(frame_time_s) = env.frame_time_seconds
@@ -686,20 +703,32 @@ pub(crate) fn invoke_closure_value(
                 let mut memo = cell.borrow_mut();
                 memo.sync_frame(
                     frame_time_bits,
+                    env,
                     env_base_ptr,
                     host_globals_ptr,
                     canvas_size,
                     spatial_domain,
                 );
-                let is_pure = *memo
-                    .purity
-                    .entry((body_ptr, captures_ptr))
-                    .or_insert_with(|| expr_is_host_independent(body, captures, env, 0));
+                let mut retain_purity = false;
+                let is_pure = *memo.purity.entry((body_ptr, captures_ptr)).or_insert_with(|| {
+                    retain_purity = true;
+                    expr_is_host_independent(body, captures, env, 0)
+                });
+                if retain_purity {
+                    memo.retained_bodies.push(Arc::clone(body));
+                    memo.retained_captures.push(Arc::clone(&captures.0));
+                }
                 if is_pure && let Some((_, _, v)) = memo.values.get(&key) {
                     return (true, false, Some(v.clone()));
                 }
-                let has_lambda =
-                    *memo.has_lambda.entry(body_ptr).or_insert_with(|| expr_contains_lambda(body));
+                let mut retain_body = false;
+                let has_lambda = *memo.has_lambda.entry(body_ptr).or_insert_with(|| {
+                    retain_body = true;
+                    expr_contains_lambda(body)
+                });
+                if retain_body {
+                    memo.retained_bodies.push(Arc::clone(body));
+                }
                 (is_pure, has_lambda, None)
             });
             if let Some(hit) = cached {

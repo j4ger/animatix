@@ -35,7 +35,7 @@ pub(crate) enum CompiledModifierSegment {
     Ast(Vec<Stmt>),
 }
 
-use super::host::{ModifierVmHost, list_to_typed_list, value_to_obj_val, write_value_to_f_regs};
+use super::host::{ModifierVmHost, value_to_obj_val, write_value_to_f_regs};
 use super::overrides::FrameOverrides;
 
 thread_local! {
@@ -607,30 +607,11 @@ fn has_dynamic_plot_reading_frame_vars(timeline: &Timeline) -> bool {
     })
 }
 
-fn value_to_hir_ty(val: &Value) -> Option<HirTy> {
-    match val {
-        Value::Num(_) | Value::Duration(_) => Some(HirTy::Scalar),
-        Value::Bool(_) => Some(HirTy::Bool),
-        Value::Vec2(_) => Some(HirTy::Vec2),
-        Value::Vec3(_) => Some(HirTy::Vec3),
-        Value::Color(_) | Value::Vec4(_) => Some(HirTy::Vec4),
-        Value::Str(_) => Some(HirTy::Str),
-        Value::List(items) => list_to_typed_list(items).map(|l| l.ty()),
-        _ => None,
-    }
-}
+use crate::timeline::compiler::bridge::value_to_hir_ty;
 
+#[inline]
 fn value_to_hir_const(val: &Value) -> Option<HirConst> {
-    match val {
-        Value::Num(n) | Value::Duration(n) => Some(HirConst::Scalar(*n)),
-        Value::Bool(b) => Some(HirConst::Bool(*b)),
-        Value::Vec2(v) => Some(HirConst::Vec2(*v)),
-        Value::Vec3(v) => Some(HirConst::Vec3(*v)),
-        Value::Color(c) | Value::Vec4(c) => Some(HirConst::Vec4(*c)),
-        Value::Str(s) => Some(HirConst::Str(Arc::from(s.as_str()))),
-        Value::List(items) => list_to_typed_list(items).map(HirConst::List),
-        _ => None,
-    }
+    crate::timeline::compiler::bridge::value_to_hir_const_with_options(val, true, false)
 }
 
 #[cfg(test)]

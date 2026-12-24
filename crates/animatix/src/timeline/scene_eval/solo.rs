@@ -66,24 +66,15 @@ impl Timeline {
     /// The second test is exact rather than a blanket "has modifiers" flag:
     /// timelines that merely animate other properties (the common case, and
     /// what the actor-count benchmarks measure) still take the fast path.
+    #[inline]
     pub(crate) fn solo_scan_needed(&self) -> bool {
-        if let Some(needed) = self.eval_caches.solo_scan_needed.get() {
-            return needed;
-        }
-        let solo_id = crate::timeline::property_registry::property_id("solo");
-        let needed = self.modifiers_write_solo
-            || self
-                .world
-                .tracks
-                .iter()
-                .any(|(_, id)| self.track_declares_solo_resolved(id, solo_id, 0));
-        self.eval_caches.solo_scan_needed.set(Some(needed));
-        needed
+        self.scene_capabilities()
+            .contains(crate::timeline::SceneCapabilities::SOLO_SCAN_NEEDED)
     }
 
     /// Inspect `property_plan` directly without building a full `TrackFields`
     /// bundle or re-hashing `"solo"` per entity.
-    fn track_declares_solo_resolved(
+    pub(crate) fn track_declares_solo_resolved(
         &self,
         id: EntityId,
         solo_id: Option<animatix_core::property::PropertyId>,
