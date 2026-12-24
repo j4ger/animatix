@@ -155,14 +155,41 @@ fn filter_markdown(content: &str, needle: &str) -> Option<String> {
 
     // Prefer lines containing all requested keywords before broadening to any-keyword matches.
     if let Some(all_hit) = filter_markdown_by(content, |line_lower| {
-        tokens.iter().all(|tok| line_lower.contains(tok.as_str()))
+        tokens.iter().all(|tok| line_matches_token(line_lower, tok))
     }) {
         return Some(all_hit);
     }
 
     filter_markdown_by(content, |line_lower| {
-        tokens.iter().any(|tok| line_lower.contains(tok.as_str()))
+        tokens.iter().any(|tok| line_matches_token(line_lower, tok))
     })
+}
+
+/// Match a normalized lowercase token against a lowercase line.
+/// Short tokens (<= 3 ASCII chars like `at`, `to`, `bg`) require identifier boundaries
+/// so they do not falsely match substrings inside words like `animated` or `format`.
+fn line_matches_token(line_lower: &str, token: &str) -> bool {
+    if token.len() > 3 || !token.is_ascii() {
+        return line_lower.contains(token);
+    }
+    let bytes = line_lower.as_bytes();
+    let tlen = token.len();
+    let mut start = 0;
+    while let Some(rel) = line_lower[start..].find(token) {
+        let pos = start + rel;
+        let before_ok = pos == 0 || !is_ident_byte(bytes[pos - 1]);
+        let after_idx = pos + tlen;
+        let after_ok = after_idx == bytes.len() || !is_ident_byte(bytes[after_idx]);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = pos + 1;
+    }
+    false
+}
+
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
 }
 
 fn filter_markdown_by<F>(content: &str, matcher: F) -> Option<String>
@@ -281,6 +308,12 @@ mod tests {
         assert!(lower.contains("shadow"));
         assert!(lower.contains("opacity"));
         assert!(multi.len() <= MAX_SPEC_RESPONSE_BYTES);
+
+        // Short tokens like `at` must match identifier boundaries, not `animated`/`format`.
+        assert!(!line_matches_token("flags: [as] = animated & assignable", "at"));
+        assert!(line_matches_token("- `at`: `Vec2` [AS]", "at"));
+        let short_tok = query_spec("properties", Some("text_anchor at position")).unwrap();
+        assert!(short_tok.len() < MAX_SPEC_RESPONSE_BYTES);
     }
 
     #[test]

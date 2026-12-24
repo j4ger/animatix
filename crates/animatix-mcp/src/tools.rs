@@ -302,14 +302,14 @@ fn lookup_spec_tool() -> ToolDefinition {
                 "topic": {
                     "type": "string",
                     "enum": topics,
-                    "description": "Specification topic slug to retrieve."
+                    "default": "syntax-card",
+                    "description": "Specification topic slug to retrieve (defaults to `syntax-card`)."
                 },
                 "filter": {
                     "type": "string",
                     "description": "Optional case-insensitive keyword filter (single term or space/comma-separated keywords like `shadow, opacity` or `fade_in`; automatically searches other topics if not found in `topic`)."
                 }
             },
-            "required": ["topic"],
             "additionalProperties": false
         }),
         annotations: ToolAnnotations {

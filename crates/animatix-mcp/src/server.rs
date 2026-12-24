@@ -55,9 +55,14 @@ pub trait McpBackend {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LookupSpecArgs {
+    #[serde(default = "default_spec_topic")]
     topic: String,
     #[serde(default)]
     filter: Option<String>,
+}
+
+fn default_spec_topic() -> String {
+    "syntax-card".into()
 }
 
 /// Synchronous Model Context Protocol server over line-delimited JSON-RPC 2.0.
