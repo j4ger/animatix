@@ -145,6 +145,7 @@ pub struct Lowerer<'a> {
     pub(super) module: HirModule,
     pub(super) ctx: &'a CompileContext<'a>,
     scopes: Vec<HashMap<String, SlotId>>,
+    scoped_const_scalars: Vec<HashMap<String, f64>>,
     lowered_fns: HashMap<String, FnId>,
     lowering_fns: Vec<String>,
     pub(super) pending_stmts: Vec<StmtId>,
@@ -162,6 +163,7 @@ impl<'a> Lowerer<'a> {
             module,
             ctx,
             scopes: vec![root_scope],
+            scoped_const_scalars: vec![HashMap::new()],
             lowered_fns: HashMap::new(),
             lowering_fns: Vec::new(),
             pending_stmts: Vec::new(),
@@ -194,10 +196,30 @@ impl<'a> Lowerer<'a> {
 
     pub(super) fn push_scope(&mut self) {
         self.scopes.push(HashMap::new());
+        self.scoped_const_scalars.push(HashMap::new());
     }
 
     pub(super) fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.scoped_const_scalars.pop();
+    }
+
+    pub(super) fn record_const_scalar(&mut self, name: String, value: f64) {
+        if let Some(scope) = self.scoped_const_scalars.last_mut() {
+            scope.insert(name, value);
+        }
+    }
+
+    pub(super) fn lookup_const_scalar(&self, name: &str) -> Option<f64> {
+        for scope in self.scoped_const_scalars.iter().rev() {
+            if let Some(&v) = scope.get(name) {
+                return Some(v);
+            }
+        }
+        match self.ctx.consts.get(name) {
+            Some(HirConst::Scalar(v)) => Some(*v),
+            _ => None,
+        }
     }
 
     pub(super) fn bind_slot(&mut self, name: String, ty: HirTy) -> SlotId {
@@ -303,6 +325,7 @@ impl<'a> Lowerer<'a> {
         }
         self.lowering_fns.push(name.to_string());
         let saved_scopes = std::mem::take(&mut self.scopes);
+        let saved_const_scalars = std::mem::take(&mut self.scoped_const_scalars);
         let saved_pending = std::mem::take(&mut self.pending_stmts);
 
         let mut fn_scope = HashMap::new();
@@ -313,6 +336,7 @@ impl<'a> Lowerer<'a> {
             param_slots.push(slot);
         }
         self.scopes.push(fn_scope);
+        self.scoped_const_scalars.push(HashMap::new());
 
         let body_res = self.lower_stmts(&def.body);
         let tail_res = match (&body_res, &def.tail) {
@@ -323,6 +347,7 @@ impl<'a> Lowerer<'a> {
         let extra_pending = std::mem::take(&mut self.pending_stmts);
 
         self.scopes = saved_scopes;
+        self.scoped_const_scalars = saved_const_scalars;
         self.pending_stmts = saved_pending;
         self.lowering_fns.pop();
 
@@ -330,15 +355,35 @@ impl<'a> Lowerer<'a> {
         body.extend(extra_pending);
         let tail = tail_res?;
 
+        let inferred_ret_ty = if let Some(tail_id) = tail {
+            self.module.expr(tail_id).ty
+        } else {
+            let mut found_ty = None;
+            for &stmt_id in &body {
+                if let super::hir::HirStmt::Return(Some(ret_expr)) = self.module.stmt(stmt_id) {
+                    let ty = self.module.expr(*ret_expr).ty;
+                    match found_ty {
+                        None => found_ty = Some(ty),
+                        Some(prev) if prev == ty => {},
+                        Some(_) => {
+                            found_ty = None;
+                            break;
+                        },
+                    }
+                }
+            }
+            found_ty.unwrap_or(def.ret_ty)
+        };
+
         let fn_id = FnId(self.module.functions.len() as u16);
         self.module.functions.push(HirFn {
             name: def.name.clone(),
             param_slots,
-            ret_ty: def.ret_ty,
+            ret_ty: inferred_ret_ty,
             body,
             tail,
         });
         self.lowered_fns.insert(name.to_string(), fn_id);
-        Ok(Some((fn_id, def.ret_ty)))
+        Ok(Some((fn_id, inferred_ret_ty)))
     }
 }

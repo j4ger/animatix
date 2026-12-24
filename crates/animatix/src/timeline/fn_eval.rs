@@ -30,8 +30,23 @@ mod ident_refs;
 
 use ident_refs::{referenced_expr_names, referenced_names};
 
+struct CachedModuleEnv {
+    context: Arc<crate::module::FunctionContext>,
+    body_ptr: usize,
+    body_len: usize,
+    path: std::path::PathBuf,
+    host_globals: Arc<HashMap<String, Value>>,
+    callable_descriptors: Arc<HashMap<String, Arc<animatix_core::callable::CallableDescriptor>>>,
+    canvas_size: Option<(u32, u32)>,
+    spatial_domain: animatix_core::spatial::Domain,
+    source_path: Option<Arc<std::path::PathBuf>>,
+    base_map: Arc<crate::timeline::env::EnvMap>,
+}
+
 thread_local! {
     static USER_FN_DEPTH: Cell<usize> = const { Cell::new(0) };
+    static FUNCTION_MODULE_ENV_CACHE: std::cell::RefCell<Vec<CachedModuleEnv>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 struct UserFnDepthGuard;
@@ -123,18 +138,37 @@ pub(crate) fn evaluate_user_fn_body(
     component_scope: Option<&Arc<crate::timeline::env::ComponentMethodScope>>,
     points: Option<crate::timeline::modifiers::GeometryLookup<'_>>,
 ) -> Result<Value, EvalError> {
-    let mut local = if let (Some(context), Some(path)) = (function_context, definition_path) {
-        function_module_environment(context, path, caller_env, params, body, component_scope)?
-    } else {
-        let mut local = caller_env.clone();
-        local.set_function_context(
-            function_context.cloned().or_else(|| caller_env.function_context.clone()),
-        );
-        seed_component_methods(&mut local, component_scope, function_context.cloned());
-        local.set_active_component_scope(component_scope.cloned());
-        local
-    };
-    local.push_let_scope([]);
+    // Fast path: local pure user functions with no module/component scope overlay
+    // execute directly against `caller_env` via its lexical `let_scopes` stack,
+    // avoiding an expensive `Environment::clone()` on every frame-time call.
+    let owned_local: Option<Environment> =
+        if let (Some(context), Some(path)) = (function_context, definition_path) {
+            Some(function_module_environment(
+                context,
+                path,
+                caller_env,
+                params,
+                body,
+                component_scope,
+            )?)
+        } else if function_context.is_some()
+            || component_scope.is_some()
+            || caller_env.active_component_scope.is_some()
+        {
+            let mut local = caller_env.clone();
+            local.set_function_context(
+                function_context.cloned().or_else(|| caller_env.function_context.clone()),
+            );
+            seed_component_methods(&mut local, component_scope, function_context.cloned());
+            local.set_active_component_scope(component_scope.cloned());
+            Some(local)
+        } else {
+            None
+        };
+    let env: &Environment = owned_local.as_ref().unwrap_or(caller_env);
+    let prev_authored_t = env.has_authored_t_binding();
+    let base_depth = env.let_scope_depth();
+    env.push_let_scope([]);
     if let Some(scope) = component_scope
         && let Some(captures) = scope.component_captures.get(name)
     {
@@ -146,19 +180,19 @@ pub(crate) fn evaluate_user_fn_body(
                 .cloned()
                 .or_else(|| caller_env.get(capture))
             {
-                local.set_let_binding(capture, value);
+                env.set_let_binding(capture, value);
             }
         }
     }
     if let Some((name, index)) = component_scope.and_then(|scope| scope.bound_index.as_ref()) {
-        local.set_let_binding(name, Value::Num(*index as f64));
+        env.set_let_binding(name, Value::Num(*index as f64));
     }
     let eval_result = (|| {
         for (index, param) in params.iter().enumerate() {
             let mut value = if let Some(value) = bound[index].take() {
                 value
             } else if let Some(default) = &param.default {
-                utils::evaluate_expr_with_points(default, &local, points)?
+                utils::evaluate_expr_with_points(default, env, points)?
             } else {
                 return Err(EvalError::TypeMismatch(format!(
                     "function '{name}' is missing argument for parameter '{}'",
@@ -173,24 +207,25 @@ pub(crate) fn evaluate_user_fn_body(
                     &format!("parameter '{}' of '{name}'", param.name),
                 )?;
             }
-            local.set_let_binding(&param.name, value);
+            env.set_let_binding(&param.name, value);
             if param.name == "t" {
-                local.set_authored_t_binding(true);
+                env.set_authored_t_binding(true);
             }
         }
 
         if let Some(actor) = component_scope.and_then(|scope| scope.bound_actor.as_ref())
             && !params.iter().any(|param| param.name == "self")
         {
-            local.set_let_binding("self", Value::ActorRef(actor.clone()));
+            env.set_let_binding("self", Value::ActorRef(actor.clone()));
         }
 
-        match exec_block(body, &mut local, points)? {
+        match exec_block(body, env, base_depth, points)? {
             Flow::Return(value) => Ok(value),
             Flow::Continue => Ok(Value::Unit),
         }
     })();
-    local.pop_let_scope();
+    env.pop_let_scope();
+    env.set_authored_t_binding(prev_authored_t);
     eval_result
 }
 
@@ -211,6 +246,43 @@ fn function_module_environment(
     body: &[Stmt],
     component_scope: Option<&Arc<crate::timeline::env::ComponentMethodScope>>,
 ) -> Result<Environment, EvalError> {
+    let cacheable = caller_env.is_frame_phase()
+        && component_scope.is_none()
+        && caller_env.runtime_inputs.is_none()
+        && !caller_env.has_baked_signals();
+    let body_ptr = body.as_ptr() as usize;
+    let body_len = body.len();
+    let canvas_size = caller_env.canvas_defaults.as_ref().map(|c| (c.width, c.height));
+    let spatial_domain = caller_env.spatial_domain;
+    if cacheable {
+        let cached = FUNCTION_MODULE_ENV_CACHE.with(|cell| {
+            let cache = cell.borrow();
+            cache
+                .iter()
+                .find(|entry| {
+                    entry.body_ptr == body_ptr
+                        && entry.body_len == body_len
+                        && entry.canvas_size == canvas_size
+                        && entry.spatial_domain == spatial_domain
+                        && Arc::ptr_eq(&entry.context, context)
+                        && Arc::ptr_eq(&entry.host_globals, caller_env.host_globals_arc())
+                        && Arc::ptr_eq(
+                            &entry.callable_descriptors,
+                            &caller_env.callable_descriptors,
+                        )
+                        && entry.path == path
+                })
+                .map(|entry| (Arc::clone(&entry.base_map), entry.source_path.clone()))
+        });
+        if let Some((base_map, source_path)) = cached {
+            return Ok(Environment::from_cached_module_base(
+                base_map,
+                source_path,
+                caller_env,
+                context,
+            ));
+        }
+    }
     let module = context.modules.get(path).ok_or_else(|| {
         EvalError::UnsupportedConstruct(format!(
             "function source module '{}' is missing from its loaded context",
@@ -254,6 +326,34 @@ fn function_module_environment(
     seed_component_methods(&mut env, component_scope, Some(Arc::clone(context)));
     env.set_active_component_scope(component_scope.cloned());
     seed_referenced_module_lets(module, &mut env, &needed)?;
+    if cacheable && !needed.contains("t") {
+        let base_map = env.freeze_bindings_arc();
+        let source_path = env.source_path().map(|p| Arc::new(p.to_path_buf()));
+        FUNCTION_MODULE_ENV_CACHE.with(|cell| {
+            let mut cache = cell.borrow_mut();
+            if cache.len() >= 32 {
+                cache.clear();
+            }
+            cache.push(CachedModuleEnv {
+                context: Arc::clone(context),
+                body_ptr,
+                body_len,
+                path: path.to_path_buf(),
+                host_globals: Arc::clone(caller_env.host_globals_arc()),
+                callable_descriptors: Arc::clone(&caller_env.callable_descriptors),
+                canvas_size,
+                spatial_domain,
+                source_path: source_path.clone(),
+                base_map: Arc::clone(&base_map),
+            });
+        });
+        return Ok(Environment::from_cached_module_base(
+            base_map,
+            source_path,
+            caller_env,
+            context,
+        ));
+    }
     Ok(env)
 }
 
@@ -687,15 +787,17 @@ impl ComponentMethodTargetFolder {
 /// Execute a statement block, propagating `return` unwinds.
 fn exec_block(
     stmts: &[Stmt],
-    env: &mut Environment,
+    env: &Environment,
+    base_depth: usize,
     points: Option<crate::timeline::modifiers::GeometryLookup<'_>>,
 ) -> Result<Flow, EvalError> {
-    exec_block_scoped(stmts, env, points)
+    exec_block_scoped(stmts, env, base_depth, points)
 }
 
 fn exec_block_scoped(
     stmts: &[Stmt],
-    env: &mut Environment,
+    env: &Environment,
+    base_depth: usize,
     points: Option<crate::timeline::modifiers::GeometryLookup<'_>>,
 ) -> Result<Flow, EvalError> {
     for stmt in stmts {
@@ -705,7 +807,7 @@ fn exec_block_scoped(
                 if name == "t" {
                     env.set_authored_t_binding(true);
                 }
-                env.set_function_local_binding(name, value);
+                env.set_function_local_binding_from(base_depth, name, value);
             },
             Stmt::Conditional {
                 condition,
@@ -715,9 +817,9 @@ fn exec_block_scoped(
             } => {
                 let truthy = utils::evaluate_expr_with_points(condition, env, points)?.is_truthy();
                 let flow = if truthy {
-                    exec_block(then_branch, env, points)?
+                    exec_block(then_branch, env, base_depth, points)?
                 } else if let Some(else_branch) = else_branch {
-                    exec_block(else_branch, env, points)?
+                    exec_block(else_branch, env, base_depth, points)?
                 } else {
                     Flow::Continue
                 };
@@ -731,7 +833,8 @@ fn exec_block_scoped(
                 let value = utils::evaluate_expr_with_points(scrutinee, env, points)?;
                 for (pat, arm_body) in arms {
                     if pattern_matches(pat, &value) {
-                        if let Flow::Return(value) = exec_block(arm_body, env, points)? {
+                        if let Flow::Return(value) = exec_block(arm_body, env, base_depth, points)?
+                        {
                             return Ok(Flow::Return(value));
                         }
                         break;
@@ -755,7 +858,7 @@ fn exec_block_scoped(
                     if var_mentions_t(var) || index_var.as_ref().is_some_and(|name| name == "t") {
                         env.set_authored_t_binding(true);
                     }
-                    let result = exec_block(body, env, points);
+                    let result = exec_block(body, env, base_depth, points);
                     env.pop_let_scope();
                     env.set_authored_t_binding(authored_t);
                     if let Flow::Return(value) = result? {
@@ -788,8 +891,13 @@ fn exec_block_scoped(
                 instance_scope: None,
                 ..
             } => {
-                let mut nested = env.clone();
-                if let Flow::Return(value) = exec_block(body, &mut nested, points)? {
+                let authored_t = env.has_authored_t_binding();
+                let block_base_depth = env.let_scope_depth();
+                env.push_let_scope([]);
+                let result = exec_block(body, env, block_base_depth, points);
+                env.pop_let_scope();
+                env.set_authored_t_binding(authored_t);
+                if let Flow::Return(value) = result? {
                     return Ok(Flow::Return(value));
                 }
             },

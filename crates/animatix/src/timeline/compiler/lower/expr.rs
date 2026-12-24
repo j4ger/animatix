@@ -501,15 +501,31 @@ impl<'a> Lowerer<'a> {
             return Ok(id);
         }
         if let Some((fn_id, ret_ty)) = self.ensure_user_fn(&name)? {
+            if args.iter().any(|a| a.is_named()) {
+                return Err(CompileError::UnsupportedExpr(format!(
+                    "named arguments to `{name}` are not supported in static HIR"
+                )));
+            }
             let arg_ids: Vec<ExprId> =
                 args.iter().map(|a| self.lower_expr(&a.value)).collect::<Result<_, _>>()?;
-            let expected = self.module.functions[fn_id.0 as usize].param_slots.len();
-            if arg_ids.len() != expected {
+            let param_slots = self.module.functions[fn_id.0 as usize].param_slots.clone();
+            if arg_ids.len() != param_slots.len() {
                 return Err(CompileError::InvalidArity {
                     name,
-                    expected: expected.to_string(),
+                    expected: param_slots.len().to_string(),
                     actual: arg_ids.len(),
                 });
+            }
+            for (&arg_id, &param_slot) in arg_ids.iter().zip(param_slots.iter()) {
+                let actual_ty = self.module.expr(arg_id).ty;
+                let expected_ty = self.module.slot(param_slot).ty;
+                if actual_ty != expected_ty {
+                    return Err(CompileError::TypeMismatch {
+                        context: format!("call to `{name}`"),
+                        expected: format!("{expected_ty:?}"),
+                        actual: format!("{actual_ty:?}"),
+                    });
+                }
             }
             return Ok(self.module.push_expr(
                 HirExpr::CallFn {

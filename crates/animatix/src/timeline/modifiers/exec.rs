@@ -4,11 +4,36 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use animatix_syntax::ast::{Expr, Stmt, TypeAnnotation};
+
 use super::geometry::ModifierGeometry;
-use crate::timeline::compiler::{CompileContext, HirConst, HirTy, compile_modifier_block};
+use crate::timeline::compiler::{
+    CompileContext, HirConst, HirTy, UserFnDef, compile_modifier_block,
+};
 use crate::timeline::evolve::BakedTrackState;
 use crate::timeline::vm::{CompiledProgram, ObjVal};
 use crate::timeline::{Environment, SceneDimensions, Timeline, Value};
+
+/// Execution plan produced by [`compile_timeline_modifiers`].
+#[derive(Clone, Debug)]
+pub(crate) enum CompiledModifierPlan {
+    /// Entire `always` body compiled into a single Dual-Rail VM program.
+    Full(Arc<CompiledProgram>),
+    /// Mixed sequence of VM-compiled segments and AST fallback segments.
+    Mixed(Vec<CompiledModifierSegment>),
+}
+
+/// One segment in a [`CompiledModifierPlan::Mixed`] execution plan.
+#[derive(Clone, Debug)]
+pub(crate) enum CompiledModifierSegment {
+    /// Compiled Dual-Rail VM segment with its original statements kept for runtime fallback.
+    Vm {
+        program: Arc<CompiledProgram>,
+        fallback: Vec<Stmt>,
+    },
+    /// Statements that use dynamic constructs executed by the direct-AST evaluator.
+    Ast(Vec<Stmt>),
+}
 
 use super::host::{ModifierVmHost, list_to_typed_list, value_to_obj_val, write_value_to_f_regs};
 use super::overrides::FrameOverrides;
@@ -24,7 +49,7 @@ thread_local! {
 /// frame-written `let` variables directly from `frame_env`, or when a modifier body
 /// uses a dynamic construct not yet lowered by [`compile_modifier_block`] (in which
 /// case `modifier_exec` transparently falls back to `execute_with_geometry`).
-pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<Arc<CompiledProgram>> {
+pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledModifierPlan> {
     if timeline.modifiers.is_empty() {
         return Vec::new();
     }
@@ -82,6 +107,10 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<Arc<Compile
         }
         if let Some(c) = value_to_hir_const(val) {
             ctx.consts.insert(name.clone(), c);
+        } else if let Some(def) =
+            value_to_user_fn_def(name, val, timeline, &param_names, &ctx.series)
+        {
+            ctx.functions.insert(name.clone(), def);
         }
     }
 
@@ -102,12 +131,262 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<Arc<Compile
         }
     }
 
-    match compile_modifier_block(&timeline.modifiers, &ctx) {
-        Ok(mut program) if !writes_to_object_binding(timeline, &program) => {
-            pre_resolve_host_descs(timeline, &mut program);
-            vec![Arc::new(program)]
+    if let Ok(mut program) = compile_modifier_block(&timeline.modifiers, &ctx)
+        && !writes_to_object_binding(timeline, &program)
+    {
+        pre_resolve_host_descs(timeline, &mut program);
+        if !has_unresolved_host_read(timeline, &program) {
+            return vec![CompiledModifierPlan::Full(Arc::new(program))];
+        }
+    }
+
+    // Per-segment compilation: when a scene has multiple top-level modifier
+    // statements (e.g., separate `always` blocks) and only some use dynamic
+    // constructs, compile contiguous VM-eligible runs and fall back to AST for
+    // the rest. Top-level `let`/`state` declarations stay bound to the segment
+    // that defines them so cross-statement dependencies are never split.
+    if timeline.modifiers.len() > 1 {
+        let mut segments: Vec<CompiledModifierSegment> = Vec::new();
+        let mut pending_vm: Vec<Stmt> = Vec::new();
+        let mut pending_ast: Vec<Stmt> = Vec::new();
+        let mut ast_defined_vars: HashSet<String> = HashSet::new();
+        let mut vm_count = 0usize;
+
+        let flush_vm = |pending: &mut Vec<Stmt>,
+                        segments: &mut Vec<CompiledModifierSegment>,
+                        vm_count: &mut usize| {
+            if pending.is_empty() {
+                return;
+            }
+            let stmts = std::mem::take(pending);
+            if let Ok(mut program) = compile_modifier_block(&stmts, &ctx)
+                && !writes_to_object_binding(timeline, &program)
+            {
+                pre_resolve_host_descs(timeline, &mut program);
+                if !has_unresolved_host_read(timeline, &program) {
+                    *vm_count += 1;
+                    segments.push(CompiledModifierSegment::Vm {
+                        program: Arc::new(program),
+                        fallback: stmts,
+                    });
+                } else {
+                    segments.push(CompiledModifierSegment::Ast(stmts));
+                }
+            } else {
+                segments.push(CompiledModifierSegment::Ast(stmts));
+            }
+        };
+
+        let flush_ast = |pending: &mut Vec<Stmt>, segments: &mut Vec<CompiledModifierSegment>| {
+            if !pending.is_empty() {
+                segments.push(CompiledModifierSegment::Ast(std::mem::take(pending)));
+            }
+        };
+
+        for stmt in &timeline.modifiers {
+            let referenced =
+                crate::timeline::plan_value::referenced_statement_names(std::slice::from_ref(stmt));
+            let depends_on_ast = referenced.iter().any(|n| ast_defined_vars.contains(n));
+            let is_top_decl = matches!(stmt, Stmt::LetDecl { .. } | Stmt::StateDecl { .. });
+            let can_try_vm = !depends_on_ast && !is_top_decl;
+            let single_ok = can_try_vm
+                && compile_modifier_block(std::slice::from_ref(stmt), &ctx).ok().is_some_and(
+                    |mut p| {
+                        if writes_to_object_binding(timeline, &p) {
+                            return false;
+                        }
+                        pre_resolve_host_descs(timeline, &mut p);
+                        !has_unresolved_host_read(timeline, &p)
+                    },
+                );
+            if single_ok {
+                flush_ast(&mut pending_ast, &mut segments);
+                pending_vm.push(stmt.clone());
+            } else {
+                flush_vm(&mut pending_vm, &mut segments, &mut vm_count);
+                match stmt {
+                    Stmt::LetDecl { name, .. } | Stmt::StateDecl { name, .. } => {
+                        ast_defined_vars.insert(name.clone());
+                    },
+                    Stmt::Assignment { target, .. } | Stmt::ReactiveBinding { target, .. } => {
+                        if let Some(seg) = target.first() {
+                            match seg {
+                                crate::ast::TargetSegment::Static(name)
+                                | crate::ast::TargetSegment::Indexed { base: name, .. }
+                                | crate::ast::TargetSegment::Wildcard { base: name }
+                                | crate::ast::TargetSegment::Slice { base: name, .. } => {
+                                    ast_defined_vars.insert(name.clone());
+                                },
+                            }
+                        }
+                    },
+                    _ => {},
+                }
+                pending_ast.push(stmt.clone());
+            }
+        }
+        flush_vm(&mut pending_vm, &mut segments, &mut vm_count);
+        flush_ast(&mut pending_ast, &mut segments);
+
+        if vm_count > 0 {
+            return vec![CompiledModifierPlan::Mixed(segments)];
+        }
+    }
+
+    Vec::new()
+}
+
+fn type_annotation_to_hir_ty(ann: &TypeAnnotation) -> Option<HirTy> {
+    match ann {
+        TypeAnnotation::Unit => Some(HirTy::Unit),
+        TypeAnnotation::Num | TypeAnnotation::Duration => Some(HirTy::Scalar),
+        TypeAnnotation::Bool => Some(HirTy::Bool),
+        TypeAnnotation::Vec2 => Some(HirTy::Vec2),
+        TypeAnnotation::Vec3 => Some(HirTy::Vec3),
+        TypeAnnotation::Vec4 | TypeAnnotation::Color => Some(HirTy::Vec4),
+        TypeAnnotation::Str => Some(HirTy::Str),
+        TypeAnnotation::List(inner) => type_annotation_to_hir_ty(inner).and_then(HirTy::list_of),
+        _ => None,
+    }
+}
+
+fn collect_expr_free_idents(
+    expr: &Expr,
+    bound: &mut Vec<String>,
+    free: &mut HashSet<String>,
+) -> bool {
+    match expr {
+        Expr::Num(_)
+        | Expr::Duration(_)
+        | Expr::Percent(_)
+        | Expr::Bool(_)
+        | Expr::Str(_)
+        | Expr::Unit
+        | Expr::Color(_) => true,
+        Expr::Ident(name) => {
+            if !bound.iter().any(|b| b == name) {
+                free.insert(name.clone());
+            }
+            true
         },
-        _ => Vec::new(),
+        Expr::Path(parts) => {
+            if let Some(first) = parts.first()
+                && !bound.iter().any(|b| b == first)
+            {
+                free.insert(first.clone());
+            }
+            true
+        },
+        Expr::Field(base, _) => collect_expr_free_idents(base, bound, free),
+        Expr::Tuple(items) | Expr::List(items) => {
+            items.iter().all(|e| collect_expr_free_idents(e, bound, free))
+        },
+        Expr::Index(base, idx) => {
+            collect_expr_free_idents(base, bound, free)
+                && collect_expr_free_idents(idx, bound, free)
+        },
+        Expr::Unary(_, inner) => collect_expr_free_idents(inner, bound, free),
+        Expr::Binary(lhs, _, rhs) => {
+            collect_expr_free_idents(lhs, bound, free) && collect_expr_free_idents(rhs, bound, free)
+        },
+        Expr::Conditional(cond, yes, no) => {
+            collect_expr_free_idents(cond, bound, free)
+                && collect_expr_free_idents(yes, bound, free)
+                && collect_expr_free_idents(no, bound, free)
+        },
+        Expr::LetChain(bindings, tail) => {
+            let saved = bound.len();
+            for (name, val) in bindings {
+                if !collect_expr_free_idents(val, bound, free) {
+                    bound.truncate(saved);
+                    return false;
+                }
+                bound.push(name.clone());
+            }
+            let ok = collect_expr_free_idents(tail, bound, free);
+            bound.truncate(saved);
+            ok
+        },
+        Expr::Call(callee, args) => {
+            collect_expr_free_idents(callee, bound, free)
+                && args.iter().all(|a| collect_expr_free_idents(&a.value, bound, free))
+        },
+        _ => false,
+    }
+}
+
+fn value_to_user_fn_def(
+    name: &str,
+    val: &Value,
+    timeline: &Timeline,
+    param_names: &HashSet<String>,
+    series: &std::collections::HashMap<String, Arc<crate::timeline::evolve::BakedSeries>>,
+) -> Option<UserFnDef> {
+    match val {
+        Value::Closure(params, body, captures) => {
+            let mut bound = params.clone();
+            let mut free = HashSet::new();
+            if !collect_expr_free_idents(body, &mut bound, &mut free) {
+                return None;
+            }
+            for ident in &free {
+                if let Some(captured_val) = captures.0.get(ident) {
+                    if param_names.contains(ident)
+                        || series.contains_key(ident)
+                        || timeline.frame_written_vars.contains(ident)
+                    {
+                        return None;
+                    }
+                    if timeline.env_base.get(ident) != Some(captured_val) {
+                        return None;
+                    }
+                }
+            }
+            Some(UserFnDef {
+                name: name.to_string(),
+                params: params.iter().map(|p| (p.clone(), HirTy::Scalar)).collect(),
+                ret_ty: HirTy::Scalar,
+                body: Vec::new(),
+                tail: Some((**body).clone()),
+            })
+        },
+        Value::UserFn {
+            params,
+            return_type,
+            body,
+            function_context,
+            definition_path,
+            component_scope,
+            ..
+        } => {
+            if function_context.is_some() || definition_path.is_some() || component_scope.is_some()
+            {
+                return None;
+            }
+            let mut typed_params = Vec::with_capacity(params.len());
+            for p in params.iter() {
+                if p.default.is_some() {
+                    return None;
+                }
+                let ty = match &p.param_type {
+                    Some(ann) => type_annotation_to_hir_ty(ann)?,
+                    None => HirTy::Scalar,
+                };
+                typed_params.push((p.name.clone(), ty));
+            }
+            let ret_ty = match return_type {
+                Some(ann) => type_annotation_to_hir_ty(ann)?,
+                None => HirTy::Scalar,
+            };
+            Some(UserFnDef {
+                name: name.to_string(),
+                params: typed_params,
+                ret_ty,
+                body: (**body).clone(),
+                tail: None,
+            })
+        },
+        _ => None,
     }
 }
 
@@ -256,6 +535,55 @@ pub(crate) fn execute_compiled_modifier(
     })
 }
 
+fn object_path_resolves(timeline: &Timeline, target: &str, property: &str) -> bool {
+    let mut parts = target.split('.');
+    let Some(root) = parts.next() else {
+        return false;
+    };
+    let Some(mut cur) = timeline.env_base.get(root) else {
+        return false;
+    };
+    for seg in parts {
+        match cur {
+            Value::Object(_, map) => {
+                let Some(next) = map.get(seg) else {
+                    return false;
+                };
+                cur = next;
+            },
+            _ => return false,
+        }
+    }
+    match cur {
+        Value::Object(_, map) => map.contains_key(property),
+        Value::Vec2(_) => matches!(property, "x" | "y"),
+        Value::Vec3(_) => matches!(property, "x" | "y" | "z"),
+        Value::Vec4(_) | Value::Color(_) => {
+            matches!(property, "x" | "y" | "z" | "w" | "r" | "g" | "b" | "a")
+        },
+        _ => false,
+    }
+}
+
+fn has_unresolved_host_read(timeline: &Timeline, program: &CompiledProgram) -> bool {
+    program.host_reads.iter().any(|r| {
+        if r.target.contains(".faces.") || r.target.ends_with(".faces") || r.property == "faces" {
+            return true;
+        }
+        if r.entity_id.is_some() || r.parent_entity_id.is_some() || r.target == "scene" {
+            return false;
+        }
+        if object_path_resolves(timeline, &r.target, &r.property)
+            || timeline.env_base.contains_key(&format!("{}.{}", r.target, r.property))
+            || (r.property.is_empty() && timeline.env_base.contains_key(&r.target))
+            || timeline.variable_tracks.contains_key(&r.target)
+        {
+            return false;
+        }
+        true
+    })
+}
+
 fn writes_to_object_binding(timeline: &Timeline, program: &CompiledProgram) -> bool {
     program.host_writes.iter().any(|w| {
         let root = w.target.split('.').next().unwrap_or(&w.target);
@@ -362,5 +690,126 @@ always {
             overrides_late.get_value(&timeline, "label", "text"),
             Some(&Value::Str("late: 175.0".to_string()))
         );
+    }
+
+    #[test]
+    fn pure_closure_and_constant_indexed_target_compile_to_full_vm() {
+        let source = r#"
+config { duration: 2s }
+let smooth = (u) => u^2 * (3 - 2 * u)
+#0s
+  for i in range(0, 3) {
+      cell[i]: Circle, radius: 10, at: (100 + i * 40, 200), opacity: 1.0
+      always {
+          let u = clamp(t / 2.0, 0.0, 1.0)
+          cell[i].opacity = smooth(u)
+      }
+  }
+"#;
+        let timeline = build_timeline(source);
+        assert!(
+            matches!(
+                timeline.compiled_modifiers.as_slice(),
+                [super::CompiledModifierPlan::Full(_)]
+            ),
+            "expected pure closure + constant-indexed targets to compile to Full VM plan, got {:?}",
+            timeline.compiled_modifiers.len()
+        );
+        let dims = SceneDimensions::default();
+        let mut overrides = super::FrameOverrides::new();
+        let mut env = timeline.build_frame_env(1000, dims, &overrides);
+        for prog in &timeline.modifier_programs {
+            timeline
+                .apply_modifier_program(prog, 1000, dims, &mut env, &mut overrides)
+                .expect("execute at 1000ms");
+        }
+        assert_eq!(overrides.get_value(&timeline, "cell__0", "opacity"), Some(&Value::Num(0.5)));
+        assert_eq!(overrides.get_value(&timeline, "cell__2", "opacity"), Some(&Value::Num(0.5)));
+    }
+
+    #[test]
+    fn mixed_vm_and_ast_fallback_executes_both_segments() {
+        let source = r#"
+config { duration: 2s }
+let data = {1.0, 2.0, 3.0}
+#0s
+  a: Circle, radius: 10, at: (100, 100), opacity: 1.0
+  b: Circle, radius: 10, at: (200, 100), opacity: 1.0
+  always {
+      a.opacity = clamp(t / 2.0, 0.0, 1.0)
+  }
+  always {
+      let doubled = list_map(data, (v) => v * t)
+      b.opacity = clamp(doubled[0] / 2.0, 0.0, 1.0)
+  }
+"#;
+        let timeline = build_timeline(source);
+        assert!(
+            matches!(
+                timeline.compiled_modifiers.as_slice(),
+                [super::CompiledModifierPlan::Mixed(segs)]
+                    if segs.iter().any(|s| matches!(s, super::CompiledModifierSegment::Vm { .. }))
+                    && segs.iter().any(|s| matches!(s, super::CompiledModifierSegment::Ast(_)))
+            ),
+            "expected Mixed VM + AST plan, got {:?}",
+            timeline.compiled_modifiers.len()
+        );
+        let dims = SceneDimensions::default();
+        let mut overrides = super::FrameOverrides::new();
+        let mut env = timeline.build_frame_env(1000, dims, &overrides);
+        for prog in &timeline.modifier_programs {
+            timeline
+                .apply_modifier_program(prog, 1000, dims, &mut env, &mut overrides)
+                .expect("execute at 1000ms");
+        }
+        assert_eq!(overrides.get_value(&timeline, "a", "opacity"), Some(&Value::Num(0.5)));
+        assert_eq!(overrides.get_value(&timeline, "b", "opacity"), Some(&Value::Num(0.5)));
+    }
+
+    #[test]
+    fn zero_clone_nested_user_fn_and_closure_memo_isolate_scopes_and_frames() {
+        let source = r#"
+config { duration: 2s }
+fn inner(v: Num) -> Num {
+    let x = v * 10.0
+    for _k in range(0, 1) {
+        let z = 999.0
+    }
+    x
+}
+fn outer(v: Num) -> Num {
+    let x = v + 1.0
+    let y = inner(v)
+    x + y
+}
+let f = (u) => list_map({0.0, 1.0}, (k) => outer(u))
+#0s
+  dot: Circle, radius: 10, at: (100, 100), opacity: 1.0
+  always {
+      let xs = f(t)
+      let ys = f(t)
+      dot.opacity = clamp((xs[0] + ys[1]) / 100.0, 0.0, 1.0)
+  }
+"#;
+        let timeline = build_timeline(source);
+        let dims = SceneDimensions::default();
+        for (ms, expected_t) in [(500u64, 0.5f64), (1500u64, 1.5f64)] {
+            let mut overrides = super::FrameOverrides::new();
+            let mut env = timeline.build_frame_env(ms, dims, &overrides);
+            for prog in &timeline.modifier_programs {
+                timeline
+                    .apply_modifier_program(prog, ms, dims, &mut env, &mut overrides)
+                    .expect("execute");
+            }
+            let expected = ((2.0 * (11.0 * expected_t + 1.0)) / 100.0).clamp(0.0, 1.0);
+            let actual = match overrides.get_value(&timeline, "dot", "opacity") {
+                Some(Value::Num(v)) => *v,
+                other => panic!("unexpected opacity {other:?}"),
+            };
+            assert!(
+                (actual - expected).abs() < 1e-9,
+                "at {ms}ms expected {expected}, got {actual}"
+            );
+        }
     }
 }

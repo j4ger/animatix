@@ -62,7 +62,16 @@ impl Environment {
         self.seeded_actors
             .iter()
             .flat_map(|actors| actors.iter())
-            .filter(|(name, _)| !self.overrides.contains_key(*name))
+            .filter(|(name, _)| {
+                !self.overrides.contains_key(*name)
+                    && !self.captured_base.as_ref().is_some_and(|c| c.contains_key(*name))
+            })
+            .chain(
+                self.captured_base
+                    .iter()
+                    .flat_map(|c| c.iter())
+                    .filter(|(name, _)| !self.overrides.contains_key(*name)),
+            )
             .chain(self.overrides.iter())
     }
 
@@ -180,7 +189,7 @@ impl Environment {
             }
         }
         keys.sort();
-        if self.seeded_actors.is_some() {
+        if self.seeded_actors.is_some() || self.captured_base.is_some() {
             keys.dedup();
         }
         keys
@@ -220,6 +229,7 @@ impl Environment {
     /// Returns true if no variables are defined in either layer.
     pub fn is_empty(&self) -> bool {
         self.overrides.is_empty()
+            && self.captured_base.as_ref().is_none_or(|c| c.is_empty())
             && self.seeded_actors.is_none()
             && self.runtime_inputs.as_ref().is_none_or(|inputs| inputs.is_empty())
             && self.base.as_ref().map(|b| b.is_empty()).unwrap_or(true)

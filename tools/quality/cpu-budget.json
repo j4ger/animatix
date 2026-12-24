@@ -1,0 +1,100 @@
+{
+  "description": "Deterministic CPU structural invariants (Dual-Rail VM compilation mode, entity/draw counts) and reference --release timing ceilings. Run `cargo xtask cpu-budget` to verify invariants, `cargo run --release -p xtask -- cpu-budget --check-timing` for release timing checks, or `--update` to refresh baselines.",
+  "scenes": [
+    {
+      "budget": {
+        "expected_modifier_mode": "ast_fallback",
+        "max_build_ms": 907.0,
+        "max_clone_us": 10.0,
+        "max_draws": 58,
+        "max_entities": 35,
+        "max_eval_us": 2434.9
+      },
+      "category": "reactive",
+      "id": "bar_chart_race",
+      "measure_times_s": [
+        1.0,
+        2.5,
+        4.0,
+        5.5,
+        7.0
+      ],
+      "path": "examples/comparisons/remotion/bar-chart-race.amx",
+      "warmup_times_s": [
+        0.0,
+        0.5
+      ]
+    },
+    {
+      "budget": {
+        "expected_modifier_mode": "full_vm",
+        "max_build_ms": 378.4,
+        "max_clone_us": 10.0,
+        "max_draws": 186,
+        "max_entities": 185,
+        "max_eval_us": 564.8
+      },
+      "category": "procedural",
+      "id": "falloff_duplicator",
+      "measure_times_s": [
+        0.8,
+        1.6,
+        2.4,
+        3.2,
+        4.8
+      ],
+      "path": "examples/comparisons/cavalry/falloff-duplicator.amx",
+      "warmup_times_s": [
+        0.0,
+        0.4
+      ]
+    },
+    {
+      "budget": {
+        "expected_modifier_mode": "full_vm",
+        "max_build_ms": 102.1,
+        "max_clone_us": 10.0,
+        "max_draws": 40,
+        "max_entities": 124,
+        "max_eval_us": 195.4
+      },
+      "category": "effects",
+      "id": "streamlines_field",
+      "measure_times_s": [
+        0.6,
+        1.5,
+        2.4,
+        3.3,
+        4.2
+      ],
+      "path": "examples/comparisons/manim/community/streamlines-field.amx",
+      "warmup_times_s": [
+        0.0,
+        0.3
+      ]
+    },
+    {
+      "budget": {
+        "expected_modifier_mode": "none",
+        "max_build_ms": 189.3,
+        "max_clone_us": 10.0,
+        "max_draws": 1001,
+        "max_entities": 1000,
+        "max_eval_us": 1450.9
+      },
+      "category": "scaling",
+      "id": "plain_rects_1000",
+      "measure_times_s": [
+        0.5,
+        1.5,
+        2.5,
+        3.5
+      ],
+      "path": "synthetic:plain_rects_1000",
+      "warmup_times_s": [
+        0.0,
+        0.25
+      ]
+    }
+  ]
+}

@@ -7,8 +7,8 @@
 //! `crate::timeline::modifiers::execute_stmts_with_geometry`.
 
 use super::modifiers::{
-    FrameOverrides, ModifierBlock, ModifierGeometry, execute_compiled_modifier,
-    execute_stmts_with_geometry,
+    CompiledModifierPlan, CompiledModifierSegment, FrameOverrides, ModifierBlock, ModifierGeometry,
+    execute_compiled_modifier, execute_stmts_with_geometry,
 };
 use super::{EvalError, SceneDimensions, Timeline};
 
@@ -32,18 +32,57 @@ impl Timeline {
         if !self.compiled_modifiers.is_empty()
             && let Some(idx) =
                 self.modifier_programs.iter().position(|p| std::ptr::eq(p.as_ref(), program))
-            && let Some(compiled) = self.compiled_modifiers.get(idx)
-            && execute_compiled_modifier(
-                compiled,
-                time_ms,
-                self.playback_duration_seconds(),
-                scene_dimensions,
-                frame_env,
-                overrides,
-                Some(geometry),
-            )
+            && let Some(plan) = self.compiled_modifiers.get(idx)
         {
-            return Ok(());
+            let duration_s = self.playback_duration_seconds();
+            match plan {
+                CompiledModifierPlan::Full(compiled) => {
+                    if execute_compiled_modifier(
+                        compiled,
+                        time_ms,
+                        duration_s,
+                        scene_dimensions,
+                        frame_env,
+                        overrides,
+                        Some(geometry),
+                    ) {
+                        return Ok(());
+                    }
+                },
+                CompiledModifierPlan::Mixed(segments) => {
+                    for seg in segments {
+                        match seg {
+                            CompiledModifierSegment::Vm { program, fallback } => {
+                                if !execute_compiled_modifier(
+                                    program,
+                                    time_ms,
+                                    duration_s,
+                                    scene_dimensions,
+                                    frame_env,
+                                    overrides,
+                                    Some(geometry),
+                                ) {
+                                    execute_stmts_with_geometry(
+                                        fallback,
+                                        frame_env,
+                                        overrides,
+                                        Some(geometry),
+                                    )?;
+                                }
+                            },
+                            CompiledModifierSegment::Ast(stmts) => {
+                                execute_stmts_with_geometry(
+                                    stmts,
+                                    frame_env,
+                                    overrides,
+                                    Some(geometry),
+                                )?;
+                            },
+                        }
+                    }
+                    return Ok(());
+                },
+            }
         }
         execute_stmts_with_geometry(&program.statements, frame_env, overrides, Some(geometry))
     }

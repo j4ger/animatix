@@ -39,8 +39,8 @@ fn cached_canvas_defaults(width: u32, height: u32) -> Arc<CanvasBuiltinValues> {
 /// Precomputed logical canvas values for a fixed `(width, height)`.
 #[derive(Clone, Debug)]
 pub(crate) struct CanvasBuiltinValues {
-    width: u32,
-    height: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
     w: Value,
     h: Value,
     center: Value,
@@ -140,6 +140,7 @@ impl Environment {
         }
         self.overrides
             .get(name)
+            .or_else(|| self.captured_base.as_ref().and_then(|c| c.get(name)))
             .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
             .cloned()
             .or_else(|| {
@@ -175,6 +176,7 @@ impl Environment {
         }
         self.overrides
             .get(name)
+            .or_else(|| self.captured_base.as_ref().and_then(|c| c.get(name)))
             .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
             .or_else(|| {
                 self.actor_ref_base
@@ -209,7 +211,9 @@ impl Environment {
         if self.runtime_inputs.as_ref().is_some_and(|inputs| inputs.contains_key(name)) {
             return true;
         }
-        if self.overrides.contains_key(name) {
+        if self.overrides.contains_key(name)
+            || self.captured_base.as_ref().is_some_and(|c| c.contains_key(name))
+        {
             return true;
         }
         if self.seeded_actors.as_ref().is_some_and(|actors| actors.contains_key(name)) {
@@ -246,6 +250,9 @@ impl Environment {
         if !self.overrides.is_empty()
             && let Some(value) = self.overrides.get(name)
         {
+            return matches!(value, Value::Object(..));
+        }
+        if let Some(value) = self.captured_base.as_ref().and_then(|c| c.get(name)) {
             return matches!(value, Value::Object(..));
         }
         if let Some(value) = self.seeded_actors.as_ref().and_then(|actors| actors.get(name)) {

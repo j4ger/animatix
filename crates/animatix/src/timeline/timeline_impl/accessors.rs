@@ -169,6 +169,23 @@ impl Timeline {
         }
     }
 
+    /// Execution mode of compiled `always` modifiers: `"none"`, `"full_vm"`,
+    /// `"mixed_vm"`, or `"ast_fallback"`. Used by `cargo xtask cpu-budget` to
+    /// guard against Dual-Rail VM lowering regressions.
+    pub fn compiled_modifier_mode(&self) -> &'static str {
+        if self.modifier_programs.is_empty() {
+            return "none";
+        }
+        if self.compiled_modifiers.is_empty() {
+            return "ast_fallback";
+        }
+        let all_full = self.compiled_modifiers.len() >= self.modifier_programs.len()
+            && self.compiled_modifiers.iter().all(|plan| {
+                matches!(plan, crate::timeline::modifiers::CompiledModifierPlan::Full(_))
+            });
+        if all_full { "full_vm" } else { "mixed_vm" }
+    }
+
     /// Duration of the authored animation in seconds, derived from the latest
     /// keyframe across all tracks, background, and child order animations.
     pub fn duration_seconds(&self) -> f64 {
