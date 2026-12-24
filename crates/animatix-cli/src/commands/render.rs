@@ -146,7 +146,7 @@ pub struct RenderArgs {
     #[arg(short = 'j', long, default_value = "auto")]
     pub threads: export::MaxRenderThreads,
 
-    /// Video codec: auto, libx264, h264_nvenc, h264_vaapi, vp9
+    /// Video codec: auto, libx264, h264_nvenc, h264_vaapi, vp9, prores_4444
     #[arg(long, default_value = "auto")]
     pub codec: export::VideoCodec,
 
@@ -180,6 +180,10 @@ pub struct RenderArgs {
     /// Convert rendered RGB channels to grayscale, preserving alpha
     #[arg(long)]
     pub grayscale: bool,
+
+    /// Render with a transparent background (supported for webm, mov, png, webp, gif, frames)
+    #[arg(long)]
+    pub transparent: bool,
 
     /// Resting-frame PNG poster path (GIF) or fallback poster URL/path (HTML embed)
     #[arg(long, value_name = "PATH_OR_URL", help_heading = "GIF & Embed")]
@@ -364,6 +368,23 @@ pub fn dispatch(args: RenderArgs) {
     let defines = args.set.clone().overrides();
     let preset_name = args.preset.map(CliExportPreset::as_str);
 
+    if args.transparent
+        && !matches!(
+            format,
+            RenderFormat::Webm
+                | RenderFormat::Mov
+                | RenderFormat::Png
+                | RenderFormat::Webp
+                | RenderFormat::Gif
+                | RenderFormat::Frames
+        )
+    {
+        error!(
+            "Error: --transparent is not supported for format '{format:?}'. Supported formats: webm, mov, png, webp, gif, frames"
+        );
+        std::process::exit(2);
+    }
+
     match format {
         RenderFormat::Png | RenderFormat::Webp | RenderFormat::Jpg => {
             run_image(
@@ -374,6 +395,7 @@ pub fn dispatch(args: RenderArgs) {
                 output_path,
                 args.debug_bounds,
                 args.grayscale,
+                args.transparent,
                 preset_name,
                 explicit_canvas,
                 &defines,
@@ -402,6 +424,7 @@ pub fn dispatch(args: RenderArgs) {
                     max_render_threads: args.threads,
                     video_codec: args.codec,
                     h264_preset: args.encode_speed,
+                    transparent: args.transparent,
                 },
                 preset_name,
                 explicit_canvas,
@@ -421,6 +444,7 @@ pub fn dispatch(args: RenderArgs) {
                 output_path,
                 args.debug_bounds,
                 args.threads,
+                args.transparent,
                 preset_name,
                 explicit_canvas,
                 args.poster,
@@ -468,6 +492,7 @@ pub fn dispatch(args: RenderArgs) {
                 explicit_canvas,
                 debug_bounds: args.debug_bounds,
                 grayscale: args.grayscale,
+                transparent: args.transparent,
             });
         },
         RenderFormat::Srt | RenderFormat::Vtt => {
@@ -555,6 +580,7 @@ fn run_image(
     output_file: PathBuf,
     debug_bounds: bool,
     grayscale: bool,
+    transparent: bool,
     export_preset: Option<&str>,
     explicit_canvas: bool,
     set: &[(String, String)],
@@ -581,6 +607,10 @@ fn run_image(
         );
         std::process::exit(1);
     }
+    let options = export::ExportOptions::with_settings(export::ExportSettings {
+        transparent,
+        ..Default::default()
+    });
     info!("Output image: {}x{} at {}s -> {}", width, height, time, output_file.display());
     let result = match &target {
         BuildTarget::MultiScene(comp) if debug_bounds && comp.has_scenes() => {
@@ -593,27 +623,31 @@ fn run_image(
                     local_time_s,
                     &output_file,
                     export_debug_options(true),
-                    export::ExportOptions::default(),
+                    options,
                     grayscale,
                 ),
-                _ => export::render_image_composition_with_grayscale(
+                _ => export::render_image_composition_with_options_and_grayscale(
                     comp,
                     width,
                     height,
                     time,
                     &output_file,
+                    options,
                     grayscale,
                 ),
             }
         },
-        BuildTarget::MultiScene(comp) => export::render_image_composition_with_grayscale(
-            comp,
-            width,
-            height,
-            time,
-            &output_file,
-            grayscale,
-        ),
+        BuildTarget::MultiScene(comp) => {
+            export::render_image_composition_with_options_and_grayscale(
+                comp,
+                width,
+                height,
+                time,
+                &output_file,
+                options,
+                grayscale,
+            )
+        },
         BuildTarget::SingleScene(timeline) => {
             export::render_image_timeline_with_options_and_grayscale(
                 timeline.clone(),
@@ -622,7 +656,7 @@ fn run_image(
                 time,
                 &output_file,
                 export_debug_options(debug_bounds),
-                export::ExportOptions::default(),
+                options,
                 grayscale,
             )
         },
@@ -791,12 +825,17 @@ pub(super) fn effective_video_settings(
     if let Some(preset) = resolve_preset(target, export_preset)? {
         let (width, height) =
             video_output_dimensions(target, width, height, (preset.width, preset.height));
+        let video_codec = if settings.transparent {
+            settings.video_codec
+        } else {
+            preset.video_codec
+        };
         return Ok((
             width,
             height,
             preset.fps,
             export::ExportSettings {
-                video_codec: preset.video_codec,
+                video_codec,
                 h264_preset: preset.h264_preset,
                 ..settings
             },
@@ -818,6 +857,7 @@ fn run_gif(
     output_file: PathBuf,
     debug_bounds: bool,
     threads: export::MaxRenderThreads,
+    transparent: bool,
     export_preset: Option<&str>,
     explicit_canvas: bool,
     poster: Option<PathBuf>,
@@ -858,6 +898,7 @@ fn run_gif(
     let debug_options = export_debug_options(debug_bounds);
     let options = export::ExportOptions::with_settings(export::ExportSettings {
         max_render_threads: threads,
+        transparent,
         ..Default::default()
     });
     let result = match &target {

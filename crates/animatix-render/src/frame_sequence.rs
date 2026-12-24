@@ -46,6 +46,7 @@ pub struct FrameSequenceConfig {
     pub max_retries: u32,
     pub write_manifest: bool,
     pub grayscale: bool,
+    pub transparent: bool,
     pub debug_options: DebugRenderOptions,
 }
 
@@ -478,6 +479,7 @@ mod tests {
             max_retries: 0,
             write_manifest: true,
             grayscale: false,
+            transparent: false,
             debug_options: DebugRenderOptions::default(),
         }
     }

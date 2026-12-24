@@ -68,12 +68,35 @@ pub fn render_image_timeline_with_options_and_grayscale(
 ) -> Result<(), ExportError> {
     check_cancelled(options.cancel)?;
     let mut renderer = OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation)?;
-    let frame = renderer
-        .render_canvas(&timeline, time, SceneDimensions { width, height }, debug_options)
-        .map_err(|e| ExportError::FrameRender {
+    let dims = SceneDimensions { width, height };
+    let frame = if options.settings.transparent {
+        let prev = timeline.transparent_background();
+        timeline.set_transparent_background(true);
+        let eval_res =
+            OffscreenRenderer::evaluate_canvas_scene(&timeline, time, dims, debug_options, true);
+        timeline.set_transparent_background(prev);
+        let (scene, logical) = eval_res.map_err(|e| ExportError::FrameRender {
             frame: 0,
             message: e,
         })?;
+        let pending = renderer
+            .begin_canvas_scene_with_transparency(&scene, logical, dims, true)
+            .map_err(|e| ExportError::FrameRender {
+                frame: 0,
+                message: e,
+            })?;
+        renderer.wait_frame(pending).map_err(|e| ExportError::FrameRender {
+            frame: 0,
+            message: e,
+        })?
+    } else {
+        renderer.render_canvas(&timeline, time, dims, debug_options).map_err(|e| {
+            ExportError::FrameRender {
+                frame: 0,
+                message: e,
+            }
+        })?
+    };
     save_rendered_image(
         frame.width,
         frame.height,
@@ -156,50 +179,80 @@ pub fn render_image_composition_with_options_and_grayscale(
 
     let dims = SceneDimensions { width, height };
 
-    let frame =
-        if let Some(blend) = transition_blend {
-            let from_scene = composition.scenes.get(&blend.from_scene).ok_or_else(|| {
-                ExportError::FrameRender {
+    let frame = if let Some(blend) = transition_blend {
+        let from_scene =
+            composition
+                .scenes
+                .get(&blend.from_scene)
+                .ok_or_else(|| ExportError::FrameRender {
                     frame: 0,
                     message: format!("From scene '{}' not found in composition", blend.from_scene),
-                }
-            })?;
-            let to_scene = composition.scenes.get(&blend.to_scene).ok_or_else(|| {
-                ExportError::FrameRender {
+                })?;
+        let to_scene =
+            composition
+                .scenes
+                .get(&blend.to_scene)
+                .ok_or_else(|| ExportError::FrameRender {
                     frame: 0,
                     message: format!("To scene '{}' not found in composition", blend.to_scene),
-                }
+                })?;
+        renderer
+            .render_canvas_transition(
+                &from_scene.timeline,
+                blend.from_local,
+                &to_scene.timeline,
+                blend.to_local,
+                blend.progress as f32,
+                blend.id.clone(),
+                blend.easing,
+                dims,
+                DebugRenderOptions::default(),
+            )
+            .map_err(|e| ExportError::FrameRender {
+                frame: 0,
+                message: e,
+            })?
+    } else {
+        let scene =
+            composition.scenes.get(&scene_name).ok_or_else(|| ExportError::FrameRender {
+                frame: 0,
+                message: format!("Scene '{}' not found in composition", scene_name),
             })?;
-            renderer
-                .render_canvas_transition(
-                    &from_scene.timeline,
-                    blend.from_local,
-                    &to_scene.timeline,
-                    blend.to_local,
-                    blend.progress as f32,
-                    blend.id.clone(),
-                    blend.easing,
-                    dims,
-                    DebugRenderOptions::default(),
-                )
+
+        if options.settings.transparent {
+            let prev = scene.timeline.transparent_background();
+            scene.timeline.set_transparent_background(true);
+            let eval_res = OffscreenRenderer::evaluate_canvas_scene(
+                &scene.timeline,
+                local_time_s,
+                dims,
+                DebugRenderOptions::default(),
+                true,
+            );
+            scene.timeline.set_transparent_background(prev);
+            let (evaluated, logical) = eval_res.map_err(|e| ExportError::FrameRender {
+                frame: 0,
+                message: e,
+            })?;
+            let pending = renderer
+                .begin_canvas_scene_with_transparency(&evaluated, logical, dims, true)
                 .map_err(|e| ExportError::FrameRender {
                     frame: 0,
                     message: e,
-                })?
-        } else {
-            let scene =
-                composition.scenes.get(&scene_name).ok_or_else(|| ExportError::FrameRender {
-                    frame: 0,
-                    message: format!("Scene '{}' not found in composition", scene_name),
                 })?;
-
+            renderer.wait_frame(pending).map_err(|e| ExportError::FrameRender {
+                frame: 0,
+                message: e,
+            })?
+        } else {
             renderer
                 .render_canvas(&scene.timeline, local_time_s, dims, DebugRenderOptions::default())
                 .map_err(|e| ExportError::FrameRender {
                     frame: 0,
                     message: e,
                 })?
-        };
+        }
+    };
 
     save_rendered_image(
         frame.width,

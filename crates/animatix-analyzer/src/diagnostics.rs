@@ -38,6 +38,10 @@ pub enum AnalyzerDiagnosticCode {
     UnresolvedImport,
     /// Identifier that does not resolve in lexical or imported scope.
     UnresolvedVariable,
+    /// `Path` `icon: "..."` literal referencing an unknown built-in stroke icon.
+    UnknownIcon,
+    /// `pulse(..., intensity: x)` where literal `x > 1.0`.
+    PulseIntensityHigh,
 }
 
 impl AnalyzerDiagnosticCode {
@@ -52,6 +56,8 @@ impl AnalyzerDiagnosticCode {
         Self::DuplicateLabel,
         Self::UnresolvedImport,
         Self::UnresolvedVariable,
+        Self::UnknownIcon,
+        Self::PulseIntensityHigh,
     ];
 
     /// Stable kebab-case code string exposed to LSP clients and `// lint-disable`.
@@ -70,6 +76,8 @@ impl AnalyzerDiagnosticCode {
             },
             Self::UnresolvedImport => "unresolved-import",
             Self::UnresolvedVariable => "unresolved-variable",
+            Self::UnknownIcon => "unknown-icon",
+            Self::PulseIntensityHigh => "pulse-intensity-high",
         }
     }
 
@@ -88,7 +96,9 @@ impl AnalyzerDiagnosticCode {
             | Self::UndefinedLabel
             | Self::DuplicateLabel
             | Self::UnresolvedImport
-            | Self::UnresolvedVariable => false,
+            | Self::UnresolvedVariable
+            | Self::UnknownIcon
+            | Self::PulseIntensityHigh => false,
         }
     }
 }
@@ -409,6 +419,8 @@ pub(crate) fn collect_core_diagnostics_raw(
             &[],
             false,
         ));
+        diagnostics
+            .extend(crate::motion_lints::collect_motion_and_icon_diagnostics(stmts, line_index));
     }
 
     diagnostics

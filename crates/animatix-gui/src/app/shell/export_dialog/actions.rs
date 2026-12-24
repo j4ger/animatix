@@ -329,6 +329,7 @@ impl GuiShell {
         };
         let handle = std::thread::spawn(move || {
             let options = animatix_render::encode::ExportOptions {
+                settings: effective_export_settings(&state),
                 progress: Some(progress.as_ref()),
                 cancel: Some(cancel.as_ref()),
                 ..Default::default()
@@ -427,13 +428,23 @@ fn render_motion_export(
 pub(super) fn effective_export_settings(
     state: &ExportDialogState,
 ) -> animatix_render::encode::ExportSettings {
-    if state.format == ExportFormat::WebM {
-        animatix_render::encode::ExportSettings {
+    match state.format {
+        ExportFormat::WebM => animatix_render::encode::ExportSettings {
             video_codec: animatix_render::encode::VideoCodec::Vp9,
             ..state.encoding
-        }
-    } else {
-        state.encoding
+        },
+        ExportFormat::Video => animatix_render::encode::ExportSettings {
+            video_codec: if state.encoding.video_codec
+                == animatix_render::encode::VideoCodec::ProRes4444
+            {
+                animatix_render::encode::VideoCodec::Auto
+            } else {
+                state.encoding.video_codec
+            },
+            transparent: false,
+            ..state.encoding
+        },
+        _ => state.encoding,
     }
 }
 

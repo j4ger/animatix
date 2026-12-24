@@ -19,7 +19,7 @@ closed work lives in git history — do not re-add it here.
 - **Workbench source write-back:** Keep the workbench source-only; require comment-preserving diffs before any timeline write-back.
 
 ### P1 — Parameterized templates & portable corpus
-- **Work-level inputs:** Extend single-scene numeric `runtime_inputs` and `--set`/`data-vars`/`setVars()` to typed work-level inputs (defaults, bounds, enums, structured values) across multi-scene compositions with one validation contract across CLI, GUI, and web; add JSON/CSV ingestion and a local batch queue with per-item progress, cancellation, retry, and effective-parameter provenance.
+- **Work-level inputs:** Extend numeric `runtime_inputs` and `--set`/`--vars-file`/`data-vars`/`setVars()` (now supported across single- and multi-scene builds) to typed work-level inputs (defaults, bounds, enums, structured values) with one validation contract across CLI, GUI, and web; add JSON/CSV ingestion and a local batch queue with per-item progress, cancellation, retry, and effective-parameter provenance.
 - **Portable authoring & motion corpus:** Build tested landscape/portrait/square templates with content budgets and a small motion-coverage corpus (data reduction, rank overtaking, kinetic text, explanatory diagram) recording native/composed/unsupported status per case.
 
 ### P2 — Video footage & workbench acceptance
@@ -32,10 +32,10 @@ closed work lives in git history — do not re-add it here.
 
 | Area | Issue | Notes |
 |---|---|---|
-| Actions / Easing | `pulse intensity` additive semantics & coupled ease sync | Consider a lint for `intensity > 1` or percentage semantics, a motion-vocabulary lint, and sync warnings for coupled ease pairs; `elastic` naming vs scalar progress semantics. |
+| Actions / Easing | `pulse intensity` multiplicative semantics & coupled ease sync | Compile-time `pulse-intensity-high` warning now flags literal `intensity > 1.0` (noting `peak_scale = start_scale * (1.0 + intensity)`); still open: a motion-vocabulary lint, sync warnings for coupled ease pairs, and `elastic` naming vs scalar progress semantics. |
 | Effects / `Mask` | Backdrop region masks & soft matte feathering | Backdrop reads live target (no content underneath frost); overlapping backdrop scopes are unmerged; non-rectangular `Mask` scopes wrapping `BackdropBlur` need vector region masks beyond SDF rounded rects; `Mask` currently performs hard vector clipping only (soft alpha/luminance mattes and `feather` edge falloff deferred). |
 | `Code` | Custom syntax highlighting themes | Arbitrary per-role palettes / `.tmTheme` deferred until a concrete content need. |
-| `Icon` | Typed `icon` property / namespace | `Path` currently accepts `icon: "<name>"` as raw kebab-case strings ([Icon names](primitives.md#icon-names)); explore a typed `icons::...` namespace or compile-time icon validation instead of untyped strings. |
+| `Icon` | Typed `icon` property / namespace | Compile-time `unknown-icon` warning now validates literal `icon: "<name>"` strings against `animatix_core::stroke_icons` ([Icon names](primitives.md#icon-names)); typed `icons::...` namespace remains open. |
 | Pixel A/B | Cross-process byte nondeterminism on text/glyph scenes | Suspect glyph rasterization/shaping order; engine A/B checks currently require same-binary and positive controls. |
 | GUI tests | Headless panel-level screenshot regression | Extend `--demo-script` beyond play/pause/scrub to switch tabs and open dialogs. |
 

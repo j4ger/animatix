@@ -17,6 +17,7 @@ impl Default for ExportSettings {
             max_render_threads: MaxRenderThreads::Auto,
             video_codec: VideoCodec::Auto,
             h264_preset: H264Preset::Medium,
+            transparent: false,
         }
     }
 }
@@ -144,6 +145,7 @@ impl VideoCodec {
         Self::H264Nvenc,
         Self::H264Vaapi,
         Self::Vp9,
+        Self::ProRes4444,
     ];
 }
 
@@ -155,6 +157,7 @@ impl std::fmt::Display for VideoCodec {
             Self::H264Nvenc => write!(f, "h264_nvenc"),
             Self::H264Vaapi => write!(f, "h264_vaapi"),
             Self::Vp9 => write!(f, "libvpx-vp9"),
+            Self::ProRes4444 => write!(f, "prores_4444"),
         }
     }
 }
@@ -168,8 +171,9 @@ impl std::str::FromStr for VideoCodec {
             "h264_nvenc" | "nvenc" => Ok(Self::H264Nvenc),
             "h264_vaapi" | "vaapi" => Ok(Self::H264Vaapi),
             "vp9" | "libvpx-vp9" => Ok(Self::Vp9),
+            "prores_4444" | "prores4444" | "prores" => Ok(Self::ProRes4444),
             _ => Err(format!(
-                "Unknown codec: {s}. Expected: auto, libx264, h264_nvenc, h264_vaapi, vp9"
+                "Unknown codec: {s}. Expected: auto, libx264, h264_nvenc, h264_vaapi, vp9, prores_4444"
             )),
         }
     }
