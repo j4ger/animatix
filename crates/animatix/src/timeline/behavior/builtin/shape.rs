@@ -329,6 +329,8 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
                 local_bounds,
                 fill,
                 stroke,
+                line_cap: style.line_cap,
+                line_join: style.line_join,
             })
         },
         animatix_core::caps::ShapeKind::Ellipse => {
@@ -396,6 +398,8 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
                 local_bounds,
                 fill,
                 stroke,
+                line_cap: style.line_cap,
+                line_join: style.line_join,
             })
         },
         _ => None,

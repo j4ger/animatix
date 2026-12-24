@@ -104,6 +104,9 @@ impl Timeline {
             return;
         }
 
+        let allow_pending_composites = allow_pending_composites
+            && self.can_post_composite_filter_at(node_id, time_ms, frame.overrides);
+
         // A scene-recording backend defers execution to the renderer. Keep the
         // complete child program and its painter-order placement in Scene.
         if out

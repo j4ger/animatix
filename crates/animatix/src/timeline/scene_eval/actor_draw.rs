@@ -41,28 +41,31 @@ impl Timeline {
         omit_paint: bool,
         half_size: [f32; 2],
         vector_paths: &[VelloPath],
-        commands: Vec<crate::primitives::RenderCommand>,
+        draw: super::actor_behavior::EvaluatedNodeDraw,
         scene: &mut crate::scene::Scene,
         hit_regions: &mut Vec<crate::timeline::HitRegion<EntityId>>,
         program_items: &mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
     ) {
         let first_draw = scene.draws().len();
-        if let Some(direct) = self.eval_caches.take_pending_direct_shape(node_id) {
-            self.draw_direct_shape(
-                node_id,
-                node_label,
-                debug_options,
-                local_transform,
-                opacity,
-                omit_paint,
-                first_draw,
-                direct,
-                scene,
-                hit_regions,
-                program_items,
-            );
-            return;
-        }
+        let commands = match draw {
+            super::actor_behavior::EvaluatedNodeDraw::DirectShape(direct) => {
+                self.draw_direct_shape(
+                    node_id,
+                    node_label,
+                    debug_options,
+                    local_transform,
+                    opacity,
+                    omit_paint,
+                    first_draw,
+                    direct,
+                    scene,
+                    hit_regions,
+                    program_items,
+                );
+                return;
+            },
+            super::actor_behavior::EvaluatedNodeDraw::Commands(commands) => commands,
+        };
         if !omit_paint {
             for cmd in &commands {
                 cmd.execute(scene, &local_transform, opacity);
@@ -219,10 +222,11 @@ impl Timeline {
         if !omit_paint {
             let fill = direct.fill.map(|fc| fc.with_alpha(fc.components[3] * opacity));
             let stroke = direct.stroke.map(|(sc, sw)| {
-                let style = kurbo::Stroke::new(f64::from(sw))
-                    .with_miter_limit(crate::primitives::commands::PATH_MITER_LIMIT)
-                    .with_join(kurbo::Join::Miter)
-                    .with_caps(kurbo::Cap::Butt);
+                let style = crate::primitives::commands::stroke_from_codes(
+                    sw,
+                    direct.line_cap,
+                    direct.line_join,
+                );
                 (style, sc.with_alpha(sc.components[3] * opacity))
             });
             match &direct.geometry {
@@ -275,8 +279,8 @@ impl Timeline {
                         path,
                         fill: direct.fill,
                         stroke: direct.stroke,
-                        line_cap: 0,
-                        line_join: 0,
+                        line_cap: direct.line_cap,
+                        line_join: direct.line_join,
                         dash_pattern: None,
                         dash_offset: 0.0,
                         fill_gradient: None,
@@ -287,7 +291,9 @@ impl Timeline {
             });
         }
         let world_bounds = transform_rect_bbox(&local_transform, direct.local_bounds);
-        if debug_options.compute_hit_regions && opacity > 0.0 && !omit_paint {
+        let is_mask = self.world.caps(node_id).child_processing
+            == animatix_core::caps::ChildProcessingKind::Mask;
+        if debug_options.compute_hit_regions && opacity > 0.0 && !omit_paint && !is_mask {
             let draws = &scene.draws()[first_draw..];
             let hit = crate::timeline::HitRegion::from_draws(node_id, Some(world_bounds), draws);
             hit_regions.extend(hit);

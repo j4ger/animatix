@@ -225,7 +225,8 @@ impl Timeline {
             let held = camera.is_some_and(|sample| {
                 self.eval_caches.last_camera_affine.replace(Some(sample.full)) == Some(sample.full)
             });
-            let base_allow_static = !point_pick
+            let base_allow_static = !self.eval_caches.force_slow_paths()
+                && !point_pick
                 && !self.eval_caches.solo_active.get()
                 && state.suppressed_actors.is_empty()
                 && state.paint_omissions.is_empty()
@@ -447,7 +448,8 @@ impl Timeline {
     ) {
         // Deferred filters must be last; a late blit would otherwise cover
         // later siblings. Use inline readback in that case.
-        let allow_pending = self.can_post_composite_filter(root_id);
+        let allow_pending =
+            self.can_post_composite_filter_at(root_id, frame.time_ms, frame.overrides);
         let can_unwrap_shell = allow_hints
             && (camera.is_none() || held || root_affine == kurbo::Affine::IDENTITY)
             && !(backend_can_run && self.world.caps(root_id).is_effect_scope())
@@ -784,7 +786,6 @@ impl Timeline {
         let caps = self.world.caps(id);
         if caps.child_processing != animatix_core::caps::ChildProcessingKind::Generic
             || caps.plot_geometry
-            || caps.time_dependent
             || caps.is_effect_scope()
         {
             return false;
@@ -798,40 +799,10 @@ impl Timeline {
             || self.track_blend_mode(id, time_ms).is_some()
             || self.world.style(id).extras().is_some_and(|e| e.blend.is_some())
             || self.world.coordinate_frame.contains(id)
-            || self.world.contact_casters.contains(id)
-            || self.world.child_order.contains(id)
-            || self.world.transcript.contains(id)
-            || self.world.procedural_plot(id).is_some()
-            || self.world.has_any_keyframes(id)
-            || self.world.label(id).is_some_and(|l| self.is_targeted_by_modifier(l))
-            || self.has_relative_position_binding(id)
-            || self.shell_has_external_paint_target(id)
-            || self
-                .world
-                .shape
-                .get(id)
-                .is_some_and(|s| s.from_anchor.is_some() || s.to_anchor.is_some())
         {
             return false;
         }
-        true
-    }
-
-    fn shell_has_external_paint_target(&self, id: EntityId) -> bool {
-        let Some(extras) = self.world.geometry(id).extras() else {
-            return false;
-        };
-        let label = self.world.label(id).unwrap_or("");
-        extras
-            .callout_target
-            .get_or_default(0)
-            .is_some_and(|target| !target.is_empty() && target != label)
-            || extras.connector_from.get_or_default(0).is_some_and(|ep| {
-                matches!(ep, ConnectorEndpoint::Target { actor, .. } | ConnectorEndpoint::BoundActor { actor, .. } if actor != label)
-            })
-            || extras.connector_to.get_or_default(0).is_some_and(|ep| {
-                matches!(ep, ConnectorEndpoint::Target { actor, .. } | ConnectorEndpoint::BoundActor { actor, .. } if actor != label)
-            })
+        self.node_own_is_static(id)
     }
 
     /// Evaluate an unisolated static-shell container node while keeping `root_span_state`

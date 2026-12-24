@@ -474,11 +474,9 @@ impl Timeline {
         false
     }
 
-    /// Uncached static-subtree computation ([`Self::is_static_subtree_id`] wraps it in a memo).
-    pub(crate) fn compute_static_subtree(&self, id: EntityId) -> bool {
-        if !self.world.exists(id) {
-            return true;
-        }
+    /// Single source of truth for whether `id`'s own properties, external target
+    /// bindings, modifier writes, and render-style boil are time-invariant.
+    pub(crate) fn node_own_is_static(&self, id: EntityId) -> bool {
         // Animated child orders can change layout outside keyframe detection.
         if self.world.child_order.contains(id) {
             return false;
@@ -487,7 +485,7 @@ impl Timeline {
         if self.world.label(id).is_some_and(|label| self.is_targeted_by_modifier(label)) {
             return false;
         }
-        if self.world.caps(id).time_dependent
+        !(self.world.caps(id).time_dependent
             || self.world.contact_casters.contains(id)
             || self.world.transcript.contains(id)
             || self.world.effects(id).is_some_and(|chain| chain.has_any_keyframes())
@@ -495,17 +493,26 @@ impl Timeline {
             || self.world.procedural_plot(id).is_some()
             || self.has_external_paint_target(id)
             || self.has_relative_position_binding(id)
-            || self.world.shape.get(id).is_some_and(|shape| shape.from_anchor.is_some())
-            || self.world.shape.get(id).is_some_and(|shape| shape.to_anchor.is_some())
-            || self.effective_boil_fps(id) > 0.0
-        {
-            return false;
+            || self
+                .world
+                .shape
+                .get(id)
+                .is_some_and(|shape| shape.from_anchor.is_some() || shape.to_anchor.is_some())
+            || self.effective_boil_fps(id) > 0.0)
+    }
+
+    /// Uncached static-subtree computation ([`Self::is_static_subtree_id`] wraps it in a memo).
+    pub(crate) fn compute_static_subtree(&self, id: EntityId) -> bool {
+        if !self.world.exists(id) {
+            return true;
         }
-        self.world
-            .hierarchy(id)
-            .children
-            .iter()
-            .all(|child_id| self.is_static_subtree_id(*child_id))
+        self.node_own_is_static(id)
+            && self
+                .world
+                .hierarchy(id)
+                .children
+                .iter()
+                .all(|child_id| self.is_static_subtree_id(*child_id))
     }
 
     /// Effective `boil_fps` for static-subtree classification, honoring both explicit
@@ -613,7 +620,6 @@ impl EvalCaches {
         self.dynamic_layout_analysis.borrow_mut().take();
         self.static_subtree_cache.borrow_mut().clear();
         self.static_run_cache.borrow_mut().clear();
-        self.pending_direct_shape.borrow_mut().take();
         self.spatial_rasters.borrow_mut().clear();
         // Hit regions describe the last evaluated frame; an edit makes them stale.
         self.hit_regions.borrow_mut().clear();

@@ -104,11 +104,24 @@ impl Timeline {
     /// This is only safe when the filter is the last child in every ancestor container
     /// (nothing renders after the filter in the scene graph).
     pub(crate) fn can_post_composite_filter(&self, node_id: EntityId) -> bool {
+        self.can_post_composite_filter_at(
+            node_id,
+            0,
+            crate::timeline::modifiers::FrameOverridesRef::Empty,
+        )
+    }
+
+    pub(crate) fn can_post_composite_filter_at(
+        &self,
+        node_id: EntityId,
+        time_ms: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> bool {
         if !self.world.exists(node_id) {
             return false;
         }
-        // Walk upward via `hierarchy.parent` with zero heap allocations.
-        // Count roots as siblings too: a later root would paint under the post-render blit.
+        // Walk upward via `hierarchy.parent`, verifying effective z-order at every
+        // container level and root level (accounting for both tracks and `always` overrides).
         let mut current = node_id;
         let max_depth = self.world.tracks.len();
         let mut steps = 0usize;
@@ -120,9 +133,7 @@ impl Timeline {
             match self.world.hierarchy(current).parent {
                 Some(parent_id) => {
                     let children = &self.world.hierarchy(parent_id).children;
-                    if children.last() != Some(&current)
-                        || (self.is_z_index_used()
-                            && children.iter().any(|&id| self.has_z_index_track(id)))
+                    if self.ordered_siblings(children, time_ms, overrides).last() != Some(&current)
                     {
                         return false;
                     }
@@ -131,9 +142,8 @@ impl Timeline {
                 None => {
                     let roots = self.world.root_entities();
                     return *self.world.is_root.get(current)
-                        && roots.last() == Some(&current)
-                        && (!self.is_z_index_used()
-                            || !roots.iter().any(|&id| self.has_z_index_track(id)));
+                        && self.ordered_siblings(roots, time_ms, overrides).last()
+                            == Some(&current);
                 },
             }
         }
@@ -633,7 +643,9 @@ impl Timeline {
         let primitive_dispatch = if self.world.actor_type(node_id) == "Boolean"
             && self.world.geometry(node_id).projection.is_none()
         {
-            Some(self.evaluate_2d_boolean_commands(node_id, frame, node_overrides))
+            Some(super::actor_behavior::EvaluatedNodeDraw::Commands(
+                self.evaluate_2d_boolean_commands(node_id, frame, node_overrides),
+            ))
         } else {
             self.evaluate_behavior_commands(
                 node_id,
@@ -906,7 +918,7 @@ impl Timeline {
                 global_transform,
                 global_opacity,
                 &child_layout_positions,
-                allow_pending_composites,
+                allow_pending_composites && overflow_clip.is_none(),
                 frame,
                 out,
             );
