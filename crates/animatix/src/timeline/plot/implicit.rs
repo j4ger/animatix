@@ -312,7 +312,7 @@ pub fn build_implicit_plot_path_from_source_cached(
             }
         }
     } else {
-        crate::timeline::utils::disable_eval_cache();
+        let _cache_guard = crate::timeline::utils::suspend_eval_cache();
         for (yi, row) in grid.iter_mut().enumerate() {
             let y = p_y_domain[0] + yi as f64 * dy;
             for (xi, val) in row.iter_mut().enumerate() {
@@ -320,7 +320,6 @@ pub fn build_implicit_plot_path_from_source_cached(
                 *val = eval_implicit_source_slow(source, env, x, y);
             }
         }
-        crate::timeline::utils::enable_eval_cache();
     }
 
     for yi in 0..y_cells {
@@ -604,7 +603,7 @@ mod tests {
         };
 
         let mut fast = FastImplicitEvaluator::try_compile(&blended, &env)
-            .expect("implicit blend with UserFn + BakedSeries should compile via FastScalarPlan");
+            .expect("implicit blend with UserFn + BakedSeries should compile to Dual-Rail VM");
         assert!(matches!(fast.leaves[0].kind, FastImplicitLeafKind::Program(_)));
 
         let mut slow_env = env.clone();

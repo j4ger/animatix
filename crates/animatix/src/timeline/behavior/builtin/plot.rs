@@ -18,9 +18,6 @@ pub fn evaluate_plot(
     ctx: &EvaluateCtx,
     _text_ctx: Option<&mut TextCompileCtx>,
 ) -> Result<Option<Vec<RenderCommand>>, RenderError> {
-    if let Some(commands) = crate::timeline::plot::procedural::take_pending_heatmap_raster(ctx.id) {
-        return Ok(Some(commands));
-    }
     if ctx.vector_paths.is_empty() {
         return Ok(None);
     }

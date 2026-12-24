@@ -123,10 +123,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     // Precompute modifier camera targeting and prime the first-frame capability scans.
     timeline.modifiers_address_camera = Timeline::stmts_address_camera(&timeline.modifiers);
     timeline.modifiers_write_solo = Timeline::stmts_write_solo(&timeline.modifiers);
-    timeline.needs_filter_backend();
-    timeline.is_blend_used();
-    timeline.is_camera_used();
-    timeline.is_camera_exempt_present();
+    let _ = timeline.scene_capabilities();
     // The lowered IR is the only frame-time consumer of `always` bodies. Drop
     // the raw statements once every build-time reader (validation, handoff
     // baking, capability scans) has run, so the compiled timeline does not keep

@@ -59,6 +59,22 @@ pub(crate) fn eval_cache_len() -> usize {
     EVAL_CACHE.with(|cache| cache.borrow().len())
 }
 
+/// RAII guard restoring the previous `EVAL_CACHE_ENABLED` state on drop.
+pub(crate) struct EvalCacheDisabler(bool);
+
+impl Drop for EvalCacheDisabler {
+    fn drop(&mut self) {
+        EVAL_CACHE_ENABLED.set(self.0);
+    }
+}
+
+/// Suspend the expression evaluation cache for the lifetime of the returned guard.
+#[inline]
+pub(crate) fn suspend_eval_cache() -> EvalCacheDisabler {
+    let prev = EVAL_CACHE_ENABLED.replace(false);
+    EvalCacheDisabler(prev)
+}
+
 /// Disable the expression evaluation cache for the current thread.
 /// Call before entering a tight sampling loop where x/y change every call
 /// and the cache will never hit.

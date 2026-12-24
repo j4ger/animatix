@@ -843,55 +843,9 @@ fn resolve_scalar_slot(name: &str, env: &Environment, captures: &CapturedEnv) ->
     None
 }
 
+#[inline]
 fn value_to_hir_const(val: &Value) -> Option<HirConst> {
-    match val {
-        Value::Num(n) | Value::Duration(n) => Some(HirConst::Scalar(*n)),
-        Value::Bool(b) => Some(HirConst::Bool(*b)),
-        Value::Vec2(v) => Some(HirConst::Vec2(*v)),
-        Value::Vec3(v) => Some(HirConst::Vec3(*v)),
-        Value::Vec4(v) | Value::Color(v) => Some(HirConst::Vec4(*v)),
-        Value::List(items) => {
-            if items.is_empty() {
-                return Some(HirConst::List(TypedList::Scalar(Arc::from([]))));
-            }
-            match &items[0] {
-                Value::Num(_) => items
-                    .iter()
-                    .map(|v| match v {
-                        Value::Num(n) => Some(*n),
-                        _ => None,
-                    })
-                    .collect::<Option<Vec<_>>>()
-                    .map(|xs| HirConst::List(TypedList::Scalar(Arc::from(xs)))),
-                Value::Vec2(_) => items
-                    .iter()
-                    .map(|v| match v {
-                        Value::Vec2(p) => Some(*p),
-                        _ => None,
-                    })
-                    .collect::<Option<Vec<_>>>()
-                    .map(|vs| HirConst::List(TypedList::Vec2(Arc::from(vs)))),
-                Value::Vec3(_) => items
-                    .iter()
-                    .map(|v| match v {
-                        Value::Vec3(p) => Some(*p),
-                        _ => None,
-                    })
-                    .collect::<Option<Vec<_>>>()
-                    .map(|vs| HirConst::List(TypedList::Vec3(Arc::from(vs)))),
-                Value::Vec4(_) | Value::Color(_) => items
-                    .iter()
-                    .map(|v| match v {
-                        Value::Vec4(p) | Value::Color(p) => Some(*p),
-                        _ => None,
-                    })
-                    .collect::<Option<Vec<_>>>()
-                    .map(|vs| HirConst::List(TypedList::Vec4(Arc::from(vs)))),
-                _ => None,
-            }
-        },
-        _ => None,
-    }
+    crate::timeline::compiler::bridge::value_to_hir_const_with_options(val, false, false)
 }
 
 fn split_fn_body_tail(body: &[Stmt]) -> (&[Stmt], Option<Expr>) {
@@ -902,15 +856,9 @@ fn split_fn_body_tail(body: &[Stmt]) -> (&[Stmt], Option<Expr>) {
     }
 }
 
+#[inline]
 fn type_annotation_to_hir(ann: &TypeAnnotation) -> Option<HirTy> {
-    match ann {
-        TypeAnnotation::Num | TypeAnnotation::Duration => Some(HirTy::Scalar),
-        TypeAnnotation::Bool => Some(HirTy::Bool),
-        TypeAnnotation::Vec2 => Some(HirTy::Vec2),
-        TypeAnnotation::Vec3 => Some(HirTy::Vec3),
-        TypeAnnotation::Vec4 | TypeAnnotation::Color => Some(HirTy::Vec4),
-        _ => None,
-    }
+    crate::timeline::compiler::bridge::type_annotation_to_hir_ty(ann, false)
 }
 
 fn collect_stmt_idents(stmts: &[Stmt], locals: &mut HashSet<String>, out: &mut HashSet<String>) {

@@ -483,6 +483,38 @@ pub(crate) type FastPlotCache = std::cell::RefCell<
     >,
 >;
 
+/// Scene-wide build/world capabilities computed in a single entity pass and
+/// invalidated in O(1) by `EvalCaches::clear()`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SceneCapabilities(u16);
+
+impl SceneCapabilities {
+    pub(crate) const HAS_SPATIAL_RASTER: u16 = 1 << 0;
+    pub(crate) const BLEND_USED: u16 = 1 << 1;
+    pub(crate) const Z_INDEX_USED: u16 = 1 << 2;
+    pub(crate) const CAMERA_USED: u16 = 1 << 3;
+    pub(crate) const CAMERA_EXEMPT_PRESENT: u16 = 1 << 4;
+    pub(crate) const SOLO_SCAN_NEEDED: u16 = 1 << 5;
+    pub(crate) const NEEDS_FRAME_ENV: u16 = 1 << 6;
+    pub(crate) const NEEDS_FILTER_BACKEND: u16 = 1 << 7;
+    pub(crate) const CAN_CULL_PLOT_INK: u16 = 1 << 8;
+
+    #[inline]
+    pub(crate) const fn from_bits(bits: u16) -> Self {
+        Self(bits)
+    }
+
+    #[inline]
+    pub(crate) const fn contains(self, flag: u16) -> bool {
+        (self.0 & flag) != 0
+    }
+
+    #[inline]
+    pub(crate) fn insert(&mut self, flag: u16) {
+        self.0 |= flag;
+    }
+}
+
 /// Per-frame evaluation caches and transient state.
 ///
 /// These are deliberately reset (not cloned) when a [`Timeline`] is cloned, so
@@ -495,7 +527,6 @@ pub(crate) struct EvalCaches {
     raster_scale: std::cell::Cell<Option<f64>>,
     gpu_spatial: std::cell::Cell<bool>,
     spatial_quality: std::cell::Cell<Option<f64>>,
-    has_spatial_raster: std::cell::Cell<Option<bool>>,
     spatial_rasters: std::cell::RefCell<projection::SpatialRasterCache>,
     /// Isolated evaluation state, allocated on the first shutter in a scene.
     exposure_sampler: std::cell::RefCell<Option<snapshot::ExposureSampler>>,
@@ -538,26 +569,12 @@ pub(crate) struct EvalCaches {
     /// Pooled `(slot, rect)` buffer reused across `FrameCacheEntry` swaps.
     precise_bounds_buffer: std::cell::RefCell<Vec<(u32, kurbo::Rect)>>,
     pub(crate) runtime_diagnostics: std::cell::RefCell<Vec<crate::diagnostics::Diagnostic>>,
-    /// Lazy scene-wide flags reset in O(1) by `invalidate_frame_cache`.
-    pub(crate) blend_used: std::cell::Cell<Option<bool>>,
-    pub(crate) z_index_used: std::cell::Cell<Option<bool>>,
-    pub(crate) camera_used: std::cell::Cell<Option<bool>>,
-    pub(crate) camera_exempt_present: std::cell::Cell<Option<bool>>,
+    /// Cohesive scene-wide capabilities derived in one world pass and reset in O(1).
+    pub(crate) capabilities: std::cell::Cell<Option<SceneCapabilities>>,
     /// Authored solo gate; empty (and allocation-free) when nothing is soloed.
     pub(crate) solo: std::cell::RefCell<SoloState>,
     /// Whether any actor is soloed this frame; a bool load keeps the per-node gate free.
     pub(crate) solo_active: std::cell::Cell<bool>,
-    /// Whether resolving the solo gate has to walk tracks at all. `None` means
-    /// "unknown, derive it" (initial state, reset by `invalidate_frame_cache`);
-    /// the common scene settles on `Some(false)`. A timeline with `always` blocks
-    /// always reports `true` — such a block can write the flag per frame.
-    pub(crate) solo_scan_needed: std::cell::Cell<Option<bool>>,
-    /// Memoized [`Self::needs_frame_env`] answer; cleared by `invalidate_frame_cache`.
-    needs_frame_env: std::cell::Cell<Option<bool>>,
-    /// Memoized whether this scene may use a filter backend; cleared by mutation.
-    pub(crate) needs_filter_backend: std::cell::Cell<Option<bool>>,
-    /// Whether viewport-only evaluation can omit offscreen plot ink and its precise bounds.
-    can_cull_plot_ink: std::cell::Cell<Option<bool>>,
     /// Sparse lookup index used only during scene construction.
     build_lookup_index: std::cell::RefCell<Option<frame_env::BuildLookupIndex>>,
     /// Precomputed frame-env injection plan; see `timeline_impl::cache`.

@@ -19,6 +19,7 @@ impl Timeline {
             self.eval_caches.raster_scale.set(Some(scale));
             self.eval_caches.frame_cache.borrow_mut().take();
             self.eval_caches.static_subtree_cache.borrow_mut().clear();
+            self.eval_caches.spatial_rasters.borrow_mut().clear();
         }
     }
 
@@ -60,19 +61,9 @@ impl Timeline {
     }
 
     /// Whether the timeline contains any local model spaces.
+    #[inline]
     pub fn uses_spatial_raster(&self) -> bool {
-        if let Some(has_spatial) = self.eval_caches.has_spatial_raster.get() {
-            return has_spatial;
-        }
-        let has_spatial = self.world.tracks.iter().any(|(_, id)| {
-            self.world
-                .geometry(id)
-                .projection
-                .as_ref()
-                .is_some_and(|model| model.is_space())
-        });
-        self.eval_caches.has_spatial_raster.set(Some(has_spatial));
-        has_spatial
+        self.scene_capabilities().contains(SceneCapabilities::HAS_SPATIAL_RASTER)
     }
 
     /// Invalidate the cached frame, forcing the next evaluation to rebuild it.

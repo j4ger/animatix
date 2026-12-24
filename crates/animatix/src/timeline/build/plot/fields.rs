@@ -193,7 +193,7 @@ fn sample_heatmap_grid_values_fallback(
 ) {
     let x_step = (x_domain[1] - x_domain[0]) / res as f64;
     let y_step = (y_domain[1] - y_domain[0]) / res as f64;
-    crate::timeline::utils::disable_eval_cache();
+    let _cache_guard = crate::timeline::utils::suspend_eval_cache();
     for yi in 0..res {
         let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
         let row_base = yi * res;
@@ -207,7 +207,6 @@ fn sample_heatmap_grid_values_fallback(
             }
         }
     }
-    crate::timeline::utils::enable_eval_cache();
 }
 
 fn append_vector_arrow(
@@ -1276,7 +1275,7 @@ mod fast_field_tests {
 
         let source = parse_field_source("flow(x, y)");
         let mut fast = FastVectorField::compile(&source, &env)
-            .expect("UserFn + BakedSeries Vec2 field should compile via FastScalarPlan");
+            .expect("UserFn + BakedSeries Vec2 field should compile to Dual-Rail VM");
         let mut slow_env = env.clone();
         for (x, y) in [(-1.25, 0.5), (0.0, 0.0), (0.75, -1.5), (1.6, 0.9)] {
             let fast_v = fast.eval(x, y);

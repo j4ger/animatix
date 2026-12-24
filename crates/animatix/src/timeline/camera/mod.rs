@@ -242,6 +242,7 @@ impl Camera {
             || self.zoom.is_some()
             || self.spin.is_some()
             || self.follows.end().is_some()
+            || !self.pending.is_empty()
     }
 
     pub(super) fn queue_focus(

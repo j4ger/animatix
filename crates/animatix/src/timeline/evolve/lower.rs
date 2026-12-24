@@ -429,88 +429,14 @@ fn build_compile_context<'a>(
     ctx
 }
 
+#[inline]
 fn value_to_hir_const(val: &Value) -> Option<HirConst> {
-    match val {
-        Value::Unit => Some(HirConst::Unit),
-        Value::Num(n) | Value::Duration(n) => Some(HirConst::Scalar(*n)),
-        Value::Bool(b) => Some(HirConst::Bool(*b)),
-        Value::Vec2(v) => Some(HirConst::Vec2(*v)),
-        Value::Vec3(v) => Some(HirConst::Vec3(*v)),
-        Value::Vec4(v) | Value::Color(v) => Some(HirConst::Vec4(*v)),
-        Value::Str(s) => Some(HirConst::Str(Arc::from(s.as_str()))),
-        Value::List(items) => {
-            let Some(first) = items.first() else {
-                return Some(HirConst::List(TypedList::Scalar(Arc::from([]))));
-            };
-            match first {
-                Value::Num(_) | Value::Duration(_) => {
-                    let mut out = Vec::with_capacity(items.len());
-                    for item in items.iter() {
-                        match item {
-                            Value::Num(n) | Value::Duration(n) => out.push(*n),
-                            _ => return None,
-                        }
-                    }
-                    Some(HirConst::List(TypedList::Scalar(Arc::from(out))))
-                },
-                Value::Vec2(_) => {
-                    let mut out = Vec::with_capacity(items.len());
-                    for item in items.iter() {
-                        match item {
-                            Value::Vec2(v) => out.push(*v),
-                            _ => return None,
-                        }
-                    }
-                    Some(HirConst::List(TypedList::Vec2(Arc::from(out))))
-                },
-                Value::Vec3(_) => {
-                    let mut out = Vec::with_capacity(items.len());
-                    for item in items.iter() {
-                        match item {
-                            Value::Vec3(v) => out.push(*v),
-                            _ => return None,
-                        }
-                    }
-                    Some(HirConst::List(TypedList::Vec3(Arc::from(out))))
-                },
-                Value::Vec4(_) | Value::Color(_) => {
-                    let mut out = Vec::with_capacity(items.len());
-                    for item in items.iter() {
-                        match item {
-                            Value::Vec4(v) | Value::Color(v) => out.push(*v),
-                            _ => return None,
-                        }
-                    }
-                    Some(HirConst::List(TypedList::Vec4(Arc::from(out))))
-                },
-                Value::Str(_) => {
-                    let mut out = Vec::with_capacity(items.len());
-                    for item in items.iter() {
-                        match item {
-                            Value::Str(s) => out.push(Arc::from(s.as_str())),
-                            _ => return None,
-                        }
-                    }
-                    Some(HirConst::List(TypedList::Str(Arc::from(out))))
-                },
-                _ => None,
-            }
-        },
-        _ => None,
-    }
+    crate::timeline::compiler::bridge::value_to_hir_const_with_options(val, true, true)
 }
 
+#[inline]
 fn type_annotation_to_hir_ty(ann: &TypeAnnotation) -> Option<HirTy> {
-    match ann {
-        TypeAnnotation::Num | TypeAnnotation::Duration => Some(HirTy::Scalar),
-        TypeAnnotation::Bool => Some(HirTy::Bool),
-        TypeAnnotation::Vec2 => Some(HirTy::Vec2),
-        TypeAnnotation::Vec3 => Some(HirTy::Vec3),
-        TypeAnnotation::Vec4 | TypeAnnotation::Color => Some(HirTy::Vec4),
-        TypeAnnotation::Str => Some(HirTy::Str),
-        TypeAnnotation::Unit => Some(HirTy::Unit),
-        _ => None,
-    }
+    crate::timeline::compiler::bridge::type_annotation_to_hir_ty(ann, true)
 }
 
 fn user_fn_to_def(

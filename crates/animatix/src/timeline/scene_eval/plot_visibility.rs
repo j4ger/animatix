@@ -43,23 +43,9 @@ impl Timeline {
                 || ends[0].min(ends[1]) - pad > f64::from(frame.scene_dimensions.width))
     }
 
+    #[inline]
     fn can_cull_plot_ink(&self) -> bool {
-        if let Some(safe) = self.eval_caches.can_cull_plot_ink.get() {
-            return safe;
-        }
-        // These consumers may need offscreen ink or exact evaluated bounds elsewhere.
-        // Recompute on mutation, so an added annotation or filter invalidates the decision.
-        let safe = self.extensions.as_ref().is_none_or(|ext| ext.callable_descriptors().is_empty())
-            && self.primitive_registry.extension_entries().next().is_none()
-            && !self.world.tracks.iter().any(|(_, id)| {
-                let caps = self.world.caps(id);
-                caps.callout
-                    || caps.connector
-                    || caps.is_effect_scope()
-                    || self.world.geometry(id).projection.is_some()
-                    || self.world.style(id).extras().is_some_and(|e| e.blend.is_some())
-            });
-        self.eval_caches.can_cull_plot_ink.set(Some(safe));
-        safe
+        self.scene_capabilities()
+            .contains(crate::timeline::SceneCapabilities::CAN_CULL_PLOT_INK)
     }
 }

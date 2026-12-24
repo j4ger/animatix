@@ -627,20 +627,31 @@ impl Timeline {
             self.world.shape(node_id).is_some_and(|shape| shape.vector_paths.is_some())
                 || !self.world.bar_data_transitions(node_id).is_empty()
                 || self.world.procedural_plot(node_id).is_some();
+        let mut prebuilt_heatmap_commands = None;
         let evaluated_paths;
         let vector_paths: &[VelloPath] = if needs_vector_paths {
-            evaluated_paths = self.evaluate_node_vector_paths(
+            match self.evaluate_node_vector_paths(
                 node_id,
                 time_ms,
                 scene_dimensions,
                 overrides,
                 frame_env,
-            );
-            &evaluated_paths
+            ) {
+                super::actor_paths::EvaluatedNodePaths::Paths(paths) => {
+                    evaluated_paths = paths;
+                    &evaluated_paths
+                },
+                super::actor_paths::EvaluatedNodePaths::HeatmapCommands(commands) => {
+                    prebuilt_heatmap_commands = Some(commands);
+                    &[]
+                },
+            }
         } else {
             &[]
         };
-        let primitive_dispatch = if self.world.actor_type(node_id) == "Boolean"
+        let primitive_dispatch = if let Some(commands) = prebuilt_heatmap_commands {
+            Some(super::actor_behavior::EvaluatedNodeDraw::Commands(commands))
+        } else if self.world.actor_type(node_id) == "Boolean"
             && self.world.geometry(node_id).projection.is_none()
         {
             Some(super::actor_behavior::EvaluatedNodeDraw::Commands(

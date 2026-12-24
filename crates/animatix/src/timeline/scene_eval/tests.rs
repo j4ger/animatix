@@ -149,14 +149,14 @@ fn needs_filter_backend_memo_tracks_post_build_scope_changes() {
             .output;
 
     assert!(!timeline.needs_filter_backend());
-    assert_eq!(timeline.eval_caches.needs_filter_backend.get(), Some(false));
+    assert!(timeline.eval_caches.capabilities.get().is_some());
 
     timeline.spawn_entity("scope", "Filter");
-    assert_eq!(timeline.eval_caches.needs_filter_backend.get(), None);
+    assert_eq!(timeline.eval_caches.capabilities.get(), None);
     assert!(timeline.needs_filter_backend());
 
     timeline.world_mut().spawn_replacing("scope", "Mask");
-    assert_eq!(timeline.eval_caches.needs_filter_backend.get(), None);
+    assert_eq!(timeline.eval_caches.capabilities.get(), None);
     assert!(!timeline.needs_filter_backend());
 
     // Capability overrides can change backend admission without changing type.
@@ -167,21 +167,21 @@ fn needs_filter_backend_memo_tracks_post_build_scope_changes() {
         ..plain_caps
     };
     timeline.world_mut().set_caps(box_id, filter_caps);
-    assert_eq!(timeline.eval_caches.needs_filter_backend.get(), None);
+    assert_eq!(timeline.eval_caches.capabilities.get(), None);
     assert!(
         timeline.needs_filter_backend(),
         "a custom Filter capability must admit the backend"
     );
 
     timeline.world_mut().set_caps(box_id, plain_caps);
-    assert_eq!(timeline.eval_caches.needs_filter_backend.get(), None);
+    assert_eq!(timeline.eval_caches.capabilities.get(), None);
     assert!(
         !timeline.needs_filter_backend(),
         "restoring plain caps must drop backend admission"
     );
 
     let cloned = timeline.clone();
-    assert_eq!(cloned.eval_caches.needs_filter_backend.get(), None);
+    assert_eq!(cloned.eval_caches.capabilities.get(), None);
     assert!(!cloned.needs_filter_backend());
 }
 

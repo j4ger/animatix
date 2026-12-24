@@ -194,30 +194,98 @@ impl Timeline {
         })
     }
 
+    /// Return cached [`SceneCapabilities`], deriving all 9 scene-wide flags in one
+    /// single pass over `world.tracks` when unpopulated.
+    pub(crate) fn scene_capabilities(&self) -> SceneCapabilities {
+        if let Some(caps) = self.eval_caches.capabilities.get() {
+            return caps;
+        }
+        let mut bits = 0u16;
+        if self.camera.is_authored() || self.modifiers_address_camera {
+            bits |= SceneCapabilities::CAMERA_USED;
+        }
+        if self.modifiers_write_solo {
+            bits |= SceneCapabilities::SOLO_SCAN_NEEDED;
+        }
+        if !self.modifiers.is_empty() || !self.modifier_programs.is_empty() {
+            bits |= SceneCapabilities::NEEDS_FRAME_ENV;
+        }
+        let mut can_cull_plot =
+            self.extensions.as_ref().is_none_or(|ext| ext.callable_descriptors().is_empty())
+                && self.primitive_registry.extension_entries().next().is_none();
+        let solo_id = crate::timeline::property_registry::property_id("solo");
+
+        for (_, id) in self.world.tracks.iter() {
+            let actor_caps = self.world.caps(id);
+            if actor_caps.is_effect_scope() {
+                bits |= SceneCapabilities::NEEDS_FILTER_BACKEND;
+                can_cull_plot = false;
+            }
+            if actor_caps.callout || actor_caps.connector {
+                can_cull_plot = false;
+            }
+            if let Some(geom) = self.world.geometry.try_get(id)
+                && let Some(proj) = geom.projection.as_ref()
+            {
+                can_cull_plot = false;
+                if proj.is_space() {
+                    bits |= SceneCapabilities::HAS_SPATIAL_RASTER;
+                }
+                if proj.has_model_sampler() {
+                    bits |= SceneCapabilities::NEEDS_FRAME_ENV;
+                }
+            }
+            if let Some(style) = self.world.style.try_get(id)
+                && let Some(extras) = style.extras()
+            {
+                if extras.blend.is_some() {
+                    bits |= SceneCapabilities::BLEND_USED;
+                    can_cull_plot = false;
+                }
+                if extras.z_index.is_some() {
+                    bits |= SceneCapabilities::Z_INDEX_USED;
+                }
+            }
+            let meta = self.world.meta(id);
+            if !meta.camera_follow || meta.parallax != 1.0 {
+                bits |= SceneCapabilities::CAMERA_EXEMPT_PRESENT;
+            }
+            if (bits & SceneCapabilities::SOLO_SCAN_NEEDED) == 0
+                && self.track_declares_solo_resolved(id, solo_id, 0)
+            {
+                bits |= SceneCapabilities::SOLO_SCAN_NEEDED;
+            }
+            if (bits & SceneCapabilities::NEEDS_FRAME_ENV) == 0
+                && (self
+                    .world
+                    .procedural_plot(id)
+                    .is_some_and(|pp| pp.is_dynamic(&self.frame_written_vars))
+                    || !self.world.func_transitions(id).is_empty())
+            {
+                bits |= SceneCapabilities::NEEDS_FRAME_ENV;
+            }
+        }
+        if can_cull_plot {
+            bits |= SceneCapabilities::CAN_CULL_PLOT_INK;
+        }
+        let derived = SceneCapabilities::from_bits(bits);
+        self.eval_caches.capabilities.set(Some(derived));
+        derived
+    }
+
     /// Whether this timeline may need the GPU filter backend.
     ///
     /// This is based on capability scopes, not the effects' sampled values:
     /// disabled or identity stages may become active on a later frame.
+    #[inline]
     pub fn needs_filter_backend(&self) -> bool {
-        if let Some(needed) = self.eval_caches.needs_filter_backend.get() {
-            return needed;
-        }
-        let needed = self.world.tracks.iter().any(|(_, id)| self.world.caps(id).is_effect_scope());
-        self.eval_caches.needs_filter_backend.set(Some(needed));
-        needed
+        self.scene_capabilities().contains(SceneCapabilities::NEEDS_FILTER_BACKEND)
     }
 
-    /// Memoized [`Self::needs_frame_env`]: computing it walks every entity, so
-    /// the answer is cached until `invalidate_frame_cache`.
+    /// Memoized answer for whether per-frame environment evaluation is needed.
+    #[inline]
     pub(crate) fn needs_frame_env(&self) -> bool {
-        if let Some(cached) = self.eval_caches.needs_frame_env.get() {
-            return cached;
-        }
-        let needed = !self.modifiers.is_empty()
-            || !self.modifier_programs.is_empty()
-            || self.has_procedural_plots();
-        self.eval_caches.needs_frame_env.set(Some(needed));
-        needed
+        self.scene_capabilities().contains(SceneCapabilities::NEEDS_FRAME_ENV)
     }
 
     /// The build-fixed frame-env injection plan (see [`EnvInjectionPlan`]):
@@ -304,65 +372,36 @@ impl Timeline {
             .unwrap_or(crate::ast::beat_seconds(crate::ast::DEFAULT_BPM) * 1000.0)
     }
 
-    /// True once any track carries `blend:`. Lazily computed and reset in O(1)
-    /// by `invalidate_frame_cache`.
+    /// True once any track carries `blend:`.
+    #[inline]
     pub(crate) fn is_blend_used(&self) -> bool {
-        if let Some(used) = self.eval_caches.blend_used.get() {
-            return used;
-        }
-        let used = self
-            .world
-            .style
-            .iter()
-            .any(|(_, style)| style.extras().is_some_and(|e| e.blend.is_some()));
-        self.eval_caches.blend_used.set(Some(used));
-        used
+        self.scene_capabilities().contains(SceneCapabilities::BLEND_USED)
     }
 
-    /// True once any track carries `z_index:`. Lazily computed and reset in O(1)
-    /// by `invalidate_frame_cache`.
+    /// True once any track carries `z_index:`.
+    #[inline]
     pub(crate) fn is_z_index_used(&self) -> bool {
-        if let Some(used) = self.eval_caches.z_index_used.get() {
-            return used;
-        }
-        let used = self
-            .world
-            .style
-            .iter()
-            .any(|(_, style)| style.extras().is_some_and(|e| e.z_index.is_some()));
-        self.eval_caches.z_index_used.set(Some(used));
-        used
+        self.scene_capabilities().contains(SceneCapabilities::Z_INDEX_USED)
     }
 
     /// True once the camera is addressed from a keyframe **or** a modifier block.
-    /// Lazily computed and reset in O(1) by `invalidate_frame_cache`.
+    #[inline]
     pub(crate) fn is_camera_used(&self) -> bool {
-        if let Some(used) = self.eval_caches.camera_used.get() {
-            return used;
-        }
-        let used = self.camera.is_authored() || self.modifiers_address_camera;
-        self.eval_caches.camera_used.set(Some(used));
-        used
+        self.scene_capabilities().contains(SceneCapabilities::CAMERA_USED)
     }
 
-    /// Mark the camera as used (e.g. during build when a `camera.*` assignment is processed).
+    /// Mark the camera as used during build when a `camera.*` assignment is processed.
     pub(crate) fn mark_camera_used(&self) {
-        self.eval_caches.camera_used.set(Some(true));
+        if let Some(mut caps) = self.eval_caches.capabilities.get() {
+            caps.insert(SceneCapabilities::CAMERA_USED);
+            self.eval_caches.capabilities.set(Some(caps));
+        }
     }
 
     /// Whether **any** actor declares `camera_follow: false` or `parallax != 1.0`.
-    /// Lazily computed and reset in O(1) by `invalidate_frame_cache`.
+    #[inline]
     pub(crate) fn is_camera_exempt_present(&self) -> bool {
-        if let Some(present) = self.eval_caches.camera_exempt_present.get() {
-            return present;
-        }
-        let present = self
-            .world
-            .meta
-            .iter()
-            .any(|(_, meta)| !meta.camera_follow || meta.parallax != 1.0);
-        self.eval_caches.camera_exempt_present.set(Some(present));
-        present
+        self.scene_capabilities().contains(SceneCapabilities::CAMERA_EXEMPT_PRESENT)
     }
 
     pub(crate) fn stmts_address_camera(stmts: &[crate::ast::Stmt]) -> bool {
@@ -625,19 +664,9 @@ impl EvalCaches {
         self.hit_regions.borrow_mut().clear();
         // Flat-vec clear: no string keys to recycle (entity-id indexed table).
         self.precise_bounds.borrow_mut().clear_frame();
-        // O(1) lazy flag resets; derived on demand on next read.
-        self.blend_used.set(None);
-        self.z_index_used.set(None);
-        self.camera_used.set(None);
-        self.camera_exempt_present.set(None);
-        // The env-path answers are as build-fixed as the ones above.
-        self.needs_frame_env.set(None);
-        self.needs_filter_backend.set(None);
-        self.can_cull_plot_ink.set(None);
-        self.has_spatial_raster.set(None);
+        // O(1) capability bitmask reset; re-derived in a single pass on next read.
+        self.capabilities.set(None);
         *self.env_injection_plan.borrow_mut() = None;
-        // Mutations can add or remove `solo` (and modifiers), so the scan answer is stale.
-        self.solo_scan_needed.set(None);
     }
 
     /// Memoized `is_static_subtree_id` answer for `id`, when computed.
