@@ -150,18 +150,15 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
         let mut pending_vm: Vec<Stmt> = Vec::new();
         let mut pending_ast: Vec<Stmt> = Vec::new();
         let mut ast_defined_vars: HashSet<String> = HashSet::new();
-        let mut vm_defined_vars: HashSet<String> = HashSet::new();
         let mut vm_count = 0usize;
 
         let flush_vm = |pending: &mut Vec<Stmt>,
                         segments: &mut Vec<CompiledModifierSegment>,
-                        vm_count: &mut usize,
-                        vm_vars: &mut HashSet<String>| {
+                        vm_count: &mut usize| {
             if pending.is_empty() {
                 return;
             }
             let stmts = std::mem::take(pending);
-            vm_vars.clear();
             if let Ok(mut program) = compile_modifier_block(&stmts, &ctx)
                 && !writes_to_object_binding(timeline, &program)
             {
@@ -191,7 +188,7 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
                 crate::timeline::plan_value::referenced_statement_names(std::slice::from_ref(stmt));
             let depends_on_ast = referenced.iter().any(|n| ast_defined_vars.contains(n));
             let is_top_decl = matches!(stmt, Stmt::LetDecl { .. } | Stmt::StateDecl { .. });
-            let can_try_vm = !depends_on_ast && !is_top_decl && vm_defined_vars.is_empty();
+            let can_try_vm = !depends_on_ast && !is_top_decl;
             let single_ok = can_try_vm
                 && compile_modifier_block(std::slice::from_ref(stmt), &ctx).ok().is_some_and(
                     |mut p| {
@@ -206,14 +203,29 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<CompiledMod
                 flush_ast(&mut pending_ast, &mut segments);
                 pending_vm.push(stmt.clone());
             } else {
-                flush_vm(&mut pending_vm, &mut segments, &mut vm_count, &mut vm_defined_vars);
-                if let Stmt::LetDecl { name, .. } | Stmt::StateDecl { name, .. } = stmt {
-                    ast_defined_vars.insert(name.clone());
+                flush_vm(&mut pending_vm, &mut segments, &mut vm_count);
+                match stmt {
+                    Stmt::LetDecl { name, .. } | Stmt::StateDecl { name, .. } => {
+                        ast_defined_vars.insert(name.clone());
+                    },
+                    Stmt::Assignment { target, .. } | Stmt::ReactiveBinding { target, .. } => {
+                        if let Some(seg) = target.first() {
+                            match seg {
+                                crate::ast::TargetSegment::Static(name)
+                                | crate::ast::TargetSegment::Indexed { base: name, .. }
+                                | crate::ast::TargetSegment::Wildcard { base: name }
+                                | crate::ast::TargetSegment::Slice { base: name, .. } => {
+                                    ast_defined_vars.insert(name.clone());
+                                },
+                            }
+                        }
+                    },
+                    _ => {},
                 }
                 pending_ast.push(stmt.clone());
             }
         }
-        flush_vm(&mut pending_vm, &mut segments, &mut vm_count, &mut vm_defined_vars);
+        flush_vm(&mut pending_vm, &mut segments, &mut vm_count);
         flush_ast(&mut pending_ast, &mut segments);
 
         if vm_count > 0 {
@@ -562,8 +574,8 @@ fn has_unresolved_host_read(timeline: &Timeline, program: &CompiledProgram) -> b
             return false;
         }
         if object_path_resolves(timeline, &r.target, &r.property)
-            || timeline.env_base.contains_key(&r.target)
             || timeline.env_base.contains_key(&format!("{}.{}", r.target, r.property))
+            || (r.property.is_empty() && timeline.env_base.contains_key(&r.target))
             || timeline.variable_tracks.contains_key(&r.target)
         {
             return false;

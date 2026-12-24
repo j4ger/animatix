@@ -37,6 +37,8 @@ struct CachedModuleEnv {
     path: std::path::PathBuf,
     host_globals: Arc<HashMap<String, Value>>,
     callable_descriptors: Arc<HashMap<String, Arc<animatix_core::callable::CallableDescriptor>>>,
+    canvas_size: Option<(u32, u32)>,
+    spatial_domain: animatix_core::spatial::Domain,
     source_path: Option<Arc<std::path::PathBuf>>,
     base_map: Arc<crate::timeline::env::EnvMap>,
 }
@@ -250,6 +252,8 @@ fn function_module_environment(
         && !caller_env.has_baked_signals();
     let body_ptr = body.as_ptr() as usize;
     let body_len = body.len();
+    let canvas_size = caller_env.canvas_defaults.as_ref().map(|c| (c.width, c.height));
+    let spatial_domain = caller_env.spatial_domain;
     if cacheable {
         let cached = FUNCTION_MODULE_ENV_CACHE.with(|cell| {
             let cache = cell.borrow();
@@ -258,6 +262,8 @@ fn function_module_environment(
                 .find(|entry| {
                     entry.body_ptr == body_ptr
                         && entry.body_len == body_len
+                        && entry.canvas_size == canvas_size
+                        && entry.spatial_domain == spatial_domain
                         && Arc::ptr_eq(&entry.context, context)
                         && Arc::ptr_eq(&entry.host_globals, caller_env.host_globals_arc())
                         && Arc::ptr_eq(
@@ -335,6 +341,8 @@ fn function_module_environment(
                 path: path.to_path_buf(),
                 host_globals: Arc::clone(caller_env.host_globals_arc()),
                 callable_descriptors: Arc::clone(&caller_env.callable_descriptors),
+                canvas_size,
+                spatial_domain,
                 source_path: source_path.clone(),
                 base_map: Arc::clone(&base_map),
             });

@@ -78,6 +78,20 @@ pub fn run(args: CpuBudgetArgs) {
 }
 
 fn execute(args: CpuBudgetArgs) -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        if args.check_timing {
+            return Err(
+                "`--check-timing` requires a `--release` build (run `cargo run --release -p xtask -- cpu-budget --check-timing`)"
+                    .to_string(),
+            );
+        }
+        if args.update {
+            return Err(
+                "`--update` requires a `--release` build so reference timing ceilings are not overwritten with debug timings"
+                    .to_string(),
+            );
+        }
+    }
     let root = workspace_root();
     let policy_path = if args.policy.is_absolute() {
         args.policy
@@ -105,6 +119,7 @@ fn execute(args: CpuBudgetArgs) -> Result<(), String> {
 
     let mut failures = Vec::new();
     let mut measured_by_id = Vec::new();
+    let mut matched = 0usize;
 
     for entry in &entries {
         if let Some(ref filter) = args.filter
@@ -113,6 +128,7 @@ fn execute(args: CpuBudgetArgs) -> Result<(), String> {
         {
             continue;
         }
+        matched += 1;
         let m = measure_scene(&root, entry)?;
         println!(
             "{:<24} {:<10} {:<12} {:>6} {:>6} {:>9.2} {:>9.1} {:>9.1} {:>8.2}",
@@ -129,11 +145,17 @@ fn execute(args: CpuBudgetArgs) -> Result<(), String> {
         if args.update {
             measured_by_id.push((entry.id.clone(), m));
         } else {
-            let mut diffs = compare_budget(&entry.budget, &m, args.check_timing);
+            let diffs = compare_budget(&entry.budget, &m, args.check_timing);
             if !diffs.is_empty() {
-                failures.push((entry.id.clone(), std::mem::take(&mut diffs)));
+                failures.push((entry.id.clone(), diffs));
             }
         }
+    }
+
+    if let Some(ref filter) = args.filter
+        && matched == 0
+    {
+        return Err(format!("no scenes matched filter `{filter}`"));
     }
 
     if args.update {
@@ -215,12 +237,12 @@ fn percentile(samples: &mut [f64], p: f64) -> f64 {
         return 0.0;
     }
     samples.sort_by(|a, b| a.total_cmp(b));
-    let idx = ((samples.len() - 1) as f64 * p).round() as usize;
+    let idx = ((samples.len() - 1) as f64 * p.clamp(0.0, 1.0)).round() as usize;
     samples[idx.min(samples.len() - 1)]
 }
 
 fn build_synthetic_plain_rects(count: usize) -> Result<Timeline, String> {
-    let mut src = String::with_capacity(count * 48 + 128);
+    let mut src = String::with_capacity(count * 112 + 128);
     src.push_str("config { duration: 4 }\n#0s\n");
     for i in 0..count {
         let x = 40 + (i % 40) * 30;
@@ -241,6 +263,22 @@ fn build_synthetic_plain_rects(count: usize) -> Result<Timeline, String> {
     }
     let stmts = ast.ok_or_else(|| "synthetic AST missing".to_string())?;
     let report = Timeline::build_with_diagnostics(&stmts, &std::collections::HashMap::new());
+    if report.diagnostics.iter().any(|d| d.is_error()) {
+        let errs: Vec<String> = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.is_error())
+            .map(format_diagnostic)
+            .collect();
+        return Err(format!(
+            "synthetic plain_rects build errors:
+{}",
+            errs.join(
+                "
+"
+            )
+        ));
+    }
     Ok(report.output)
 }
 
@@ -259,7 +297,20 @@ fn build_scene_file(path: &Path) -> Result<Timeline, String> {
             .join("\n")
     })?;
     if type_diagnostics.iter().any(|d| d.is_error()) {
-        return Err(format!("typecheck errors in {}", path.display()));
+        let errs: Vec<String> = type_diagnostics
+            .iter()
+            .filter(|d| d.is_error())
+            .map(format_diagnostic)
+            .collect();
+        return Err(format!(
+            "typecheck errors in {}:
+{}",
+            path.display(),
+            errs.join(
+                "
+"
+            )
+        ));
     }
     let report = BuildTarget::build_with_options(
         &expanded.statements,
@@ -346,6 +397,9 @@ fn parse_entries(doc: &Value) -> Result<Vec<SceneEntry>, String> {
         let path = get_str(obj, "path")?;
         let warmup_times_s = get_f64_vec(obj, "warmup_times_s")?;
         let measure_times_s = get_f64_vec(obj, "measure_times_s")?;
+        if measure_times_s.is_empty() {
+            return Err(format!("scene `{id}` must specify at least one `measure_times_s` entry"));
+        }
         let b = obj
             .get("budget")
             .and_then(Value::as_object)
@@ -386,9 +440,9 @@ fn update_manifest(doc: &mut Value, measured: &[(String, MeasuredCpu)]) -> Resul
             "expected_modifier_mode": m.modifier_mode,
             "max_entities": m.entity_count,
             "max_draws": m.draw_count,
-            "max_build_ms": ((m.build_ms * 2.5).max(5.0) * 10.0).round() / 10.0,
-            "max_eval_us": ((m.eval_us_median * 2.5).max(50.0) * 10.0).round() / 10.0,
-            "max_clone_us": ((m.clone_us_median * 4.0).max(10.0) * 10.0).round() / 10.0,
+            "max_build_ms": ((m.build_ms * 2.5).max(5.0) * 10.0).ceil() / 10.0,
+            "max_eval_us": ((m.eval_us_median * 2.5).max(50.0) * 10.0).ceil() / 10.0,
+            "max_clone_us": ((m.clone_us_median * 4.0).max(10.0) * 10.0).ceil() / 10.0,
         });
         entry
             .as_object_mut()

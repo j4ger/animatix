@@ -176,11 +176,14 @@ impl Timeline {
         if self.modifier_programs.is_empty() {
             return "none";
         }
-        match self.compiled_modifiers.first() {
-            Some(crate::timeline::modifiers::CompiledModifierPlan::Full(_)) => "full_vm",
-            Some(crate::timeline::modifiers::CompiledModifierPlan::Mixed(_)) => "mixed_vm",
-            None => "ast_fallback",
+        if self.compiled_modifiers.is_empty() {
+            return "ast_fallback";
         }
+        let all_full = self.compiled_modifiers.len() >= self.modifier_programs.len()
+            && self.compiled_modifiers.iter().all(|plan| {
+                matches!(plan, crate::timeline::modifiers::CompiledModifierPlan::Full(_))
+            });
+        if all_full { "full_vm" } else { "mixed_vm" }
     }
 
     /// Duration of the authored animation in seconds, derived from the latest

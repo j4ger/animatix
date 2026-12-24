@@ -39,8 +39,8 @@ fn cached_canvas_defaults(width: u32, height: u32) -> Arc<CanvasBuiltinValues> {
 /// Precomputed logical canvas values for a fixed `(width, height)`.
 #[derive(Clone, Debug)]
 pub(crate) struct CanvasBuiltinValues {
-    width: u32,
-    height: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
     w: Value,
     h: Value,
     center: Value,

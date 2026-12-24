@@ -343,8 +343,15 @@ struct FrameClosureMemo {
     frame_time_bits: u64,
     env_base_ptr: usize,
     host_globals_ptr: usize,
+    canvas_size: Option<(u32, u32)>,
+    spatial_domain: animatix_core::spatial::Domain,
     purity: std::collections::HashMap<(usize, usize), bool>,
-    values: std::collections::HashMap<PureClosureKey, Value>,
+    // Retain `Arc<HashMap<String, Value>>` for each cached entry during the
+    // current frame so `captures_ptr` cannot be freed and ABA-reused mid-frame.
+    values: std::collections::HashMap<
+        PureClosureKey,
+        (Arc<std::collections::HashMap<String, Value>>, Value),
+    >,
 }
 
 impl FrameClosureMemo {
@@ -353,21 +360,33 @@ impl FrameClosureMemo {
             frame_time_bits: u64::MAX,
             env_base_ptr: 0,
             host_globals_ptr: 0,
+            canvas_size: None,
+            spatial_domain: animatix_core::spatial::Domain::default(),
             purity: std::collections::HashMap::with_capacity(32),
             values: std::collections::HashMap::with_capacity(64),
         }
     }
 
-    fn sync_frame(&mut self, frame_time_bits: u64, env_base_ptr: usize, host_globals_ptr: usize) {
-        if self.frame_time_bits != frame_time_bits
-            || self.env_base_ptr != env_base_ptr
+    fn sync_frame(
+        &mut self,
+        frame_time_bits: u64,
+        env_base_ptr: usize,
+        host_globals_ptr: usize,
+        canvas_size: Option<(u32, u32)>,
+        spatial_domain: animatix_core::spatial::Domain,
+    ) {
+        let env_changed = self.env_base_ptr != env_base_ptr
             || self.host_globals_ptr != host_globals_ptr
-        {
+            || self.canvas_size != canvas_size
+            || self.spatial_domain != spatial_domain;
+        if self.frame_time_bits != frame_time_bits || env_changed {
             self.frame_time_bits = frame_time_bits;
             self.env_base_ptr = env_base_ptr;
             self.host_globals_ptr = host_globals_ptr;
+            self.canvas_size = canvas_size;
+            self.spatial_domain = spatial_domain;
             self.values.clear();
-            if self.purity.len() > 256 {
+            if env_changed || self.purity.len() > 256 {
                 self.purity.clear();
             }
         }
@@ -439,6 +458,65 @@ fn stmt_is_host_independent(
     }
 }
 
+fn is_known_pure_builtin(name: &str) -> bool {
+    let bare = name.strip_prefix("std::").unwrap_or(name);
+    matches!(
+        bare,
+        "abs"
+            | "acos"
+            | "asin"
+            | "atan"
+            | "atan2"
+            | "ceil"
+            | "clamp"
+            | "cos"
+            | "cosh"
+            | "exp"
+            | "floor"
+            | "format"
+            | "fract"
+            | "hsl"
+            | "hsla"
+            | "hypot"
+            | "len"
+            | "lerp"
+            | "list_filter"
+            | "list_len"
+            | "list_map"
+            | "list_max"
+            | "list_min"
+            | "list_sum"
+            | "ln"
+            | "log"
+            | "log10"
+            | "log2"
+            | "max"
+            | "min"
+            | "mix"
+            | "mod"
+            | "num"
+            | "oklch"
+            | "pow"
+            | "range"
+            | "rem"
+            | "rgb"
+            | "rgba"
+            | "round"
+            | "sign"
+            | "sin"
+            | "sinh"
+            | "smoothstep"
+            | "sqrt"
+            | "str"
+            | "sum"
+            | "tan"
+            | "tanh"
+            | "vec2"
+            | "vec3"
+            | "vec4"
+    )
+}
+
 fn expr_is_host_independent(
     expr: &crate::ast::Expr,
     captures: &CapturedEnv,
@@ -456,8 +534,18 @@ fn expr_is_host_independent(
         | Expr::Bool(_)
         | Expr::Str(_)
         | Expr::Unit
-        | Expr::Color(_)
-        | Expr::Ident(_) => true,
+        | Expr::Color(_) => true,
+        Expr::Ident(name) => !matches!(
+            name.as_str(),
+            "t" | "time"
+                | "progress"
+                | "w"
+                | "h"
+                | "center"
+                | "scene_width"
+                | "scene_height"
+                | "scene"
+        ),
         Expr::Path(parts) => parts.len() <= 1,
         Expr::Tuple(xs) | Expr::List(xs) => {
             xs.iter().all(|e| expr_is_host_independent(e, captures, env, depth))
@@ -484,26 +572,38 @@ fn expr_is_host_independent(
             let Some(name) = callee.callable_name() else {
                 return false;
             };
-            if matches!(name.as_str(), "is_animating" | "rand" | "random") {
+            // Bail out if a host global shadows a non-captured callee.
+            if !captures.0.contains_key(&name) && env.has_host_global(&name) {
                 return false;
             }
-            let callee_val =
-                captures.0.get(&name).or_else(|| env.base.as_ref().and_then(|b| b.get(&name)));
+            // Resolve in actual lookup order (`captures` -> `overrides` -> `base`) so
+            // overridden closures/UserFns are checked instead of trusting a shadowed name.
+            let callee_val = captures
+                .0
+                .get(&name)
+                .or_else(|| env.overrides.get(&name))
+                .or_else(|| env.base.as_ref().and_then(|b| b.get(&name)));
             match callee_val {
                 Some(Value::Closure(_, body, sub_cap)) => {
                     expr_is_host_independent(body, sub_cap, env, depth + 1)
                 },
                 Some(Value::UserFn {
+                    params,
                     body,
                     component_scope,
                     ..
                 }) => {
                     component_scope.is_none()
+                        && params.iter().all(|p| {
+                            p.default.as_ref().is_none_or(|d| {
+                                expr_is_host_independent(d, captures, env, depth + 1)
+                            })
+                        })
                         && body
                             .iter()
                             .all(|s| stmt_is_host_independent(s, captures, env, depth + 1))
                 },
-                Some(Value::NativeFn(_)) | None => true,
+                Some(Value::NativeFn(_)) | None => is_known_pure_builtin(name.as_str()),
                 _ => false,
             }
         },
@@ -542,6 +642,9 @@ pub(crate) fn invoke_closure_value(
         && env.bindings[0].is_none()
         && env.bindings[1].is_none()
         && env.runtime_inputs.is_none()
+        // `closure_environment` starts with empty `let_scopes`, so caller
+        // `let` bindings cannot leak into closure evaluation.
+        && !env.has_baked_signals()
         && arg_values.len() <= 2
     {
         let scalar_bits = match arg_values.as_slice() {
@@ -557,6 +660,8 @@ pub(crate) fn invoke_closure_value(
             let captures_ptr = Arc::as_ptr(&captures.0) as usize;
             let env_base_ptr = env.base.as_ref().map_or(0, |b| Arc::as_ptr(b) as usize);
             let host_globals_ptr = Arc::as_ptr(env.host_globals_arc()) as usize;
+            let canvas_size = env.canvas_defaults.as_ref().map(|c| (c.width, c.height));
+            let spatial_domain = env.spatial_domain;
             let frame_time_bits = frame_time_s.to_bits();
             let key = PureClosureKey {
                 body_ptr,
@@ -567,13 +672,19 @@ pub(crate) fn invoke_closure_value(
             };
             let (is_pure, cached) = FRAME_CLOSURE_MEMO.with(|cell| {
                 let mut memo = cell.borrow_mut();
-                memo.sync_frame(frame_time_bits, env_base_ptr, host_globals_ptr);
+                memo.sync_frame(
+                    frame_time_bits,
+                    env_base_ptr,
+                    host_globals_ptr,
+                    canvas_size,
+                    spatial_domain,
+                );
                 let is_pure = *memo
                     .purity
                     .entry((body_ptr, captures_ptr))
                     .or_insert_with(|| expr_is_host_independent(body, captures, env, 0));
                 let hit = if is_pure {
-                    memo.values.get(&key).cloned()
+                    memo.values.get(&key).map(|(_, v)| v.clone())
                 } else {
                     None
                 };
@@ -583,7 +694,14 @@ pub(crate) fn invoke_closure_value(
                 return Ok(hit);
             }
             if is_pure {
-                Some((key, frame_time_bits, env_base_ptr, host_globals_ptr))
+                Some((
+                    key,
+                    frame_time_bits,
+                    env_base_ptr,
+                    host_globals_ptr,
+                    canvas_size,
+                    spatial_domain,
+                ))
             } else {
                 None
             }
@@ -617,15 +735,25 @@ pub(crate) fn invoke_closure_value(
     }
 
     let result = super::evaluate_expr_with_points(body, &child_env, points)?;
-    if let Some((key, frame_time_bits, env_base_ptr, host_globals_ptr)) = memo_key {
+    if let Some((
+        key,
+        frame_time_bits,
+        env_base_ptr,
+        host_globals_ptr,
+        canvas_size,
+        spatial_domain,
+    )) = memo_key
+    {
         FRAME_CLOSURE_MEMO.with(|cell| {
             let mut memo = cell.borrow_mut();
             if memo.frame_time_bits == frame_time_bits
                 && memo.env_base_ptr == env_base_ptr
                 && memo.host_globals_ptr == host_globals_ptr
+                && memo.canvas_size == canvas_size
+                && memo.spatial_domain == spatial_domain
                 && memo.values.len() < 128
             {
-                memo.values.insert(key, result.clone());
+                memo.values.insert(key, (Arc::clone(&captures.0), result.clone()));
             }
         });
     }
