@@ -1,4 +1,6 @@
 //! Rasterize depth-tested geometry in destination-aligned 2× tiles.
+#[path = "spatial_materials.rs"]
+mod materials;
 #[path = "spatial_mesh.rs"]
 mod mesh;
 #[path = "near_clip.rs"]
@@ -6,19 +8,20 @@ mod near_clip;
 #[path = "spatial_pipeline.rs"]
 mod setup;
 use super::spatial_grid::SpatialGrid;
-use animatix::scene::{
-    SpatialLayer, SpatialPatch, SpatialShape, SpatialTexture, SpatialTextureFilter,
-};
+use animatix::scene::{SpatialLayer, SpatialPatch, SpatialShape, SpatialTexture};
 use kurbo::Affine;
+use materials::{
+    MESH_SAMPLER_COUNT, attachment, create_crop_uniform_buffer, create_mesh_bind_group,
+    create_mesh_uniform_buffer, material, mesh_sampler, mesh_sampler_index,
+};
 use near_clip::{ClipDepth, QUAD_WORDS, SECTION_PLANES, emit_quad_instances, mesh_section_planes};
 use std::collections::HashMap;
-use std::num::NonZeroU64;
 use std::ops::Range;
 use wgpu::{Device, Queue, TextureView};
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
-const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
+pub(super) const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
 const MESH_UNIFORM_WORDS: usize = 44 + 4 * SECTION_PLANES;
-const MESH_UNIFORM_BYTES: u64 = (MESH_UNIFORM_WORDS * size_of::<f32>()) as u64;
+pub(super) const MESH_UNIFORM_BYTES: u64 = (MESH_UNIFORM_WORDS * size_of::<f32>()) as u64;
 const INITIAL_MESH_SLOTS: usize = 64;
 const INITIAL_CROP_SLOTS: usize = 64;
 const MAX_BIND_GROUPS: usize = 256;
@@ -91,7 +94,7 @@ pub(super) struct SpatialGpu {
     mesh_blank_group: wgpu::BindGroup,
     blank_view: TextureView,
     sampler: wgpu::Sampler,
-    mesh_samplers: [Option<wgpu::Sampler>; 36],
+    mesh_samplers: [Option<wgpu::Sampler>; MESH_SAMPLER_COUNT],
 
     // Bounded BindGroup caches keyed by texture view (+ sampler index for meshes).
     // Invalidated whenever the underlying dynamic uniform pool buffers grow.
@@ -118,100 +121,6 @@ pub(super) struct SpatialGpu {
     transient_msaa: Option<(TextureView, TextureView)>,
     slots: [Option<TextureView>; 4],
     resolve_outputs: [Option<TextureView>; 4],
-}
-
-fn attachment(
-    device: &Device,
-    width: u32,
-    height: u32,
-    depth: bool,
-    sample_count: u32,
-) -> TextureView {
-    let format = if depth {
-        wgpu::TextureFormat::Depth24Plus
-    } else {
-        wgpu::TextureFormat::Rgba8Unorm
-    };
-    let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
-    if !depth && sample_count == 1 {
-        usage |= wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::COPY_DST;
-    }
-    device
-        .create_texture(&wgpu::TextureDescriptor {
-            label: Some("Animatix spatial attachment"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage,
-            view_formats: &[],
-        })
-        .create_view(&Default::default())
-}
-
-fn create_mesh_uniform_buffer(device: &Device, slots: usize, stride: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("Spatial mesh uniform pool"),
-        size: (slots as u64) * stride,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
-}
-
-fn create_crop_uniform_buffer(device: &Device, slots: usize, stride: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("Spatial viewport clip pool"),
-        size: (slots as u64) * stride,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
-}
-
-fn create_mesh_bind_group(
-    device: &Device,
-    layout: &wgpu::BindGroupLayout,
-    uniform_buf: &wgpu::Buffer,
-    view: &TextureView,
-    sampler: &wgpu::Sampler,
-    crop_buf: &wgpu::Buffer,
-) -> wgpu::BindGroup {
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("Spatial mesh view"),
-        layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: uniform_buf,
-                    offset: 0,
-                    size: NonZeroU64::new(MESH_UNIFORM_BYTES),
-                }),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: crop_buf,
-                    offset: 0,
-                    size: NonZeroU64::new(CROP_BYTES),
-                }),
-            },
-        ],
-    })
 }
 
 impl SpatialGpu {
@@ -925,9 +834,7 @@ impl SpatialGpu {
         uniform[20..23].copy_from_slice(&light.unwrap_or_default());
         uniform[23] = f32::from(light.is_some());
         uniform[24] = f32::from(texture.is_some());
-        uniform[25] = f32::from(
-            texture.as_ref().is_some_and(|texture| texture.filter[0] != texture.filter[1]),
-        );
+        uniform[25] = 0.0;
         uniform[26] = f32::from(data.two_sided);
         uniform[27] = mat.metallic;
         uniform[28] = mat.roughness;
@@ -1003,254 +910,6 @@ impl SpatialGpu {
     }
 }
 
-fn mesh_sampler_index(texture: &SpatialTexture) -> u8 {
-    let [x, y] = texture.wrap.map(|mode| mode as usize);
-    let nearest = |filter| usize::from(filter == SpatialTextureFilter::Nearest);
-    ((x * 3 + y) * 4 + nearest(texture.filter[0]) * 2 + nearest(texture.filter[1])) as u8
-}
-
-fn mesh_sampler<'a>(
-    device: &Device,
-    samplers: &'a mut [Option<wgpu::Sampler>; 36],
-    texture: &SpatialTexture,
-) -> &'a wgpu::Sampler {
-    use wgpu::AddressMode;
-    let [u, v] = texture.wrap.map(|mode| match mode {
-        peniko::Extend::Pad => AddressMode::ClampToEdge,
-        peniko::Extend::Repeat => AddressMode::Repeat,
-        peniko::Extend::Reflect => AddressMode::MirrorRepeat,
-    });
-    let [min_filter, mag_filter] = texture.filter.map(|filter| match filter {
-        SpatialTextureFilter::Linear => wgpu::FilterMode::Linear,
-        SpatialTextureFilter::Nearest => wgpu::FilterMode::Nearest,
-    });
-    let index = usize::from(mesh_sampler_index(texture));
-    samplers[index].get_or_insert_with(|| {
-        device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: u,
-            address_mode_v: v,
-            min_filter,
-            mag_filter,
-            ..Default::default()
-        })
-    })
-}
-
-fn material(
-    device: &Device,
-    layout: &wgpu::BindGroupLayout,
-    sampler: &wgpu::Sampler,
-    view: &TextureView,
-    crop_buf: &wgpu::Buffer,
-) -> wgpu::BindGroup {
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("Spatial artwork"),
-        layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::Sampler(sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: crop_buf,
-                    offset: 0,
-                    size: NonZeroU64::new(CROP_BYTES),
-                }),
-            },
-        ],
-    })
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use kurbo::Rect;
-
-    #[test]
-    fn tiles_partition_odd_spatial_extents_without_gaps_or_overlap() {
-        let size = [2051, 1033];
-        let tiles = raster_tiles(size, 1024);
-        assert_eq!(tiles.len(), 6);
-        assert_eq!(
-            tiles.iter().map(|tile| tile.size[0] * tile.size[1]).sum::<u32>(),
-            size[0] * size[1]
-        );
-        for tile in &tiles {
-            assert!(tile.size[0] > 0 && tile.size[1] > 0);
-            assert!(tile.origin[0] + tile.size[0] <= size[0]);
-            assert!(tile.origin[1] + tile.size[1] <= size[1]);
-        }
-        for (index, a) in tiles.iter().enumerate() {
-            for b in &tiles[index + 1..] {
-                let overlaps_x =
-                    a.origin[0] < b.origin[0] + b.size[0] && b.origin[0] < a.origin[0] + a.size[0];
-                let overlaps_y =
-                    a.origin[1] < b.origin[1] + b.size[1] && b.origin[1] < a.origin[1] + a.size[1];
-                assert!(!(overlaps_x && overlaps_y), "overlapping tiles: {a:?}, {b:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn tile_projection_keeps_global_sample_positions_at_shared_edges() {
-        use kurbo::Affine;
-        #[cfg(test)]
-        use kurbo::Point;
-        let bounds = Rect::new(-13.25, 4.75, 2037.25, 1037.75);
-        let placement = Affine::translate((13.625, -4.4375));
-        let grid = SpatialGrid::new(bounds, placement, [3000, 2000], 1.).unwrap();
-        assert_eq!(grid.size(), [2051, 1034]);
-        for tile in raster_tiles(grid.size(), 1024) {
-            let projection = grid.clip(tile.origin, tile.size);
-            for x in [0.25, f64::from(tile.size[0]) - 0.25] {
-                for y in [0.75, f64::from(tile.size[1]) - 0.75] {
-                    let pixel =
-                        Point::new(x + f64::from(tile.origin[0]), y + f64::from(tile.origin[1]));
-                    let clip = projection * (placement.inverse() * pixel);
-                    assert!(((clip.x + 1.) * f64::from(tile.size[0]) / 2. - x).abs() < 1e-9);
-                    assert!(((1. - clip.y) * f64::from(tile.size[1]) / 2. - y).abs() < 1e-9);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn tile_resolve_samples_the_two_by_two_pixel_centres() {
-        let source_texel =
-            |tile_origin: f64, output_pixel_center: f64| (output_pixel_center - tile_origin) * 2.;
-        assert_eq!(source_texel(0., 0.5), 1.);
-        assert_eq!(source_texel(0., 1023.5), 2047.);
-        assert_eq!(source_texel(1024., 1024.5), 1.);
-        // Texture sampling subtracts half a texel, so coordinates 1 and
-        // 2047 average the two interior subpixels of the output pixel.
-        assert_eq!(source_texel(0., 0.5) - 0.5, 0.5);
-        assert_eq!(source_texel(1024., 1024.5) - 0.5, 0.5);
-    }
-
-    #[test]
-    fn crop_pool_deduplicates_within_frame_grows_and_invalidates_bind_groups() {
-        let Some((device, queue)) =
-            pollster::block_on(crate::test_support::create_headless_device("spatial crop pool"))
-        else {
-            return;
-        };
-        let mut spatial = SpatialGpu::new(&device);
-        let stride = spatial.crop_uniform_stride as u32;
-        assert_eq!(spatial.alloc_crop_offset(&device, &queue, None), 0);
-
-        let crop_a = [1., 0., 0., 1., 0., 1., 0., 0.];
-        let crop_b = [0.5, 0., 0., 1., 0., 0.5, 0., 0.];
-        let off_a = spatial.alloc_crop_offset(&device, &queue, Some(crop_a));
-        assert_eq!(off_a, stride);
-        // Same crop in the same frame reuses the slot without advancing cursor.
-        assert_eq!(spatial.alloc_crop_offset(&device, &queue, Some(crop_a)), off_a);
-        assert_eq!(spatial.crop_uniform_cursor, 2);
-        let off_b = spatial.alloc_crop_offset(&device, &queue, Some(crop_b));
-        assert_eq!(off_b, stride * 2);
-        assert_eq!(spatial.crop_uniform_cursor, 3);
-
-        // Populate bind group caches and verify growth invalidates them.
-        let view = attachment(&device, 4, 4, false, 1);
-        let qbg1 = spatial.quad_bind_group(&device, &view);
-        assert_eq!(spatial.quad_bind_group(&device, &view), qbg1);
-        let mbg1 = spatial.mesh_bind_group(&device, Some(&view), None).unwrap();
-        assert_eq!(spatial.mesh_bind_group(&device, Some(&view), None).unwrap(), mbg1);
-        assert_eq!(spatial.quad_bind_groups.len(), 1);
-        assert_eq!(spatial.mesh_bind_groups.len(), 1);
-
-        // Force crop_uniform_buf growth beyond INITIAL_CROP_SLOTS.
-        for i in 0..INITIAL_CROP_SLOTS {
-            let rows = [i as f32 + 2.0, 0., 0., 1., 0., 1., 0., 0.];
-            spatial.alloc_crop_offset(&device, &queue, Some(rows));
-        }
-        assert!(spatial.crop_uniform_buf.size() > (INITIAL_CROP_SLOTS as u64) * u64::from(stride));
-        assert!(spatial.quad_bind_groups.is_empty());
-        assert!(spatial.mesh_bind_groups.is_empty());
-        assert_ne!(spatial.quad_bind_group(&device, &view), qbg1);
-
-        // begin_frame resets crop pool cursor and per-frame dedup table.
-        spatial.begin_frame();
-        assert_eq!(spatial.crop_uniform_cursor, 1);
-        assert!(spatial.crop_frame_slots.is_empty());
-        assert_eq!(spatial.alloc_crop_offset(&device, &queue, Some(crop_a)), stride);
-    }
-
-    #[test]
-    fn textured_quads_coalesce_by_bind_group_and_kind() {
-        let Some((device, queue)) =
-            pollster::block_on(crate::test_support::create_headless_device("spatial quad batch"))
-        else {
-            return;
-        };
-        let mut spatial = SpatialGpu::new(&device);
-        let view_a = attachment(&device, 4, 4, false, 1);
-        let view_b = attachment(&device, 4, 4, false, 1);
-        let make_patch = |translucent: Option<bool>| SpatialPatch {
-            corners: [[0., 0., 0.], [10., 0., 0.], [0., 10., 0.], [10., 10., 0.]],
-            color: [1., 1., 1., 1.],
-            shape: SpatialShape::Face,
-            section_planes: Vec::new(),
-            clip_positions: [[0.; 3]; 4],
-            artwork: None,
-            translucent,
-        };
-        let layer = SpatialLayer {
-            bounds: Rect::new(0., 0., 64., 64.),
-            size: [64, 64],
-            quality: 1.0,
-            inverse_distance: 0.0,
-            patches: vec![
-                make_patch(None),
-                make_patch(None),
-                make_patch(None),
-                make_patch(Some(true)),
-                make_patch(Some(true)),
-            ],
-        };
-        let faces = vec![
-            Some(view_a.clone()),
-            Some(view_a.clone()),
-            Some(view_b.clone()),
-            Some(view_b.clone()),
-            Some(view_b.clone()),
-        ];
-        let grid = SpatialGrid::new(layer.bounds, Affine::IDENTITY, [64, 64], 1.0).unwrap();
-        let tile = RasterTile {
-            origin: [0, 0],
-            size: [64, 64],
-        };
-        let buf = spatial.batches(&device, &queue, &layer, &faces, grid, tile);
-        assert!(buf.is_some());
-        // Patches 0..2 share (kind=0, view_a), patch 2 is (kind=0, view_b),
-        // patches 3..5 share (kind=2, view_b) => 3 coalesced batches instead of 5.
-        assert_eq!(spatial.batches_scratch.len(), 3);
-        match &spatial.batches_scratch[0] {
-            Batch::Quads { range, kind, .. } => {
-                assert_eq!(*range, 0..2);
-                assert_eq!(*kind, 0);
-            },
-            _ => panic!("expected quad batch 0"),
-        }
-        match &spatial.batches_scratch[1] {
-            Batch::Quads { range, kind, .. } => {
-                assert_eq!(*range, 2..3);
-                assert_eq!(*kind, 0);
-            },
-            _ => panic!("expected quad batch 1"),
-        }
-        match &spatial.batches_scratch[2] {
-            Batch::Quads { range, kind, .. } => {
-                assert_eq!(*range, 3..5);
-                assert_eq!(*kind, 2);
-            },
-            _ => panic!("expected quad batch 2"),
-        }
-        assert_eq!(spatial.quad_bind_groups.len(), 2);
-    }
-}
+#[path = "spatial_tests.rs"]
+mod tests;

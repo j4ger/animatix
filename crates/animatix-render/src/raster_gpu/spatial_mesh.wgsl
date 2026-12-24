@@ -295,12 +295,6 @@ fn shade_material(
     let uv_fw = abs(uv_dx) + abs(uv_dy);
     let model_fw = length(fwidth(v.model_pos));
     let sec_fw = fwidth(v.section_distance);
-    var dx = vec2f(0.);
-    var dy = vec2f(0.);
-    if params.material.y > 0. {
-        dx = uv_dx;
-        dy = uv_dy;
-    }
     if crop.x.w != 0.0 {
         let pixel = vec3f(v.position.xy, 1.0);
         let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
@@ -326,12 +320,7 @@ fn shade_material(
     }
     var base = params.color.rgb;
     if params.material.x > 0. {
-        var texel: vec3f;
-        if params.material.y > 0. {
-            texel = textureSampleGrad(base_color, base_sampler, v.uv, dx, dy).rgb;
-        } else {
-            texel = textureSampleLevel(base_color, base_sampler, v.uv, 0.).rgb;
-        }
+        let texel = textureSampleGrad(base_color, base_sampler, v.uv, uv_dx, uv_dy).rgb;
         base = base * texel;
     }
     var wire_a = 0.0;

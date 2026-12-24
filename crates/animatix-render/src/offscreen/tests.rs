@@ -1244,3 +1244,100 @@ outer: Group, at: (180, 235), opacity: 0.5, isolate_opacity: true {
         );
     }
 }
+
+#[test]
+fn oblique_minified_textured_mesh_uses_mipmaps_to_suppress_aliasing() {
+    use animatix::timeline::{BuildOptions, SpatialDepthMode, assets::AssetCache};
+    use std::io::Cursor;
+    use std::sync::Arc;
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+
+    // Synthesize a 256x256 1-texel high-frequency black/white checkerboard PNG.
+    // Without mipmaps, minifying this onto an oblique 3D quad produces severe
+    // 0/255 moire aliasing; with trilinear + anisotropic mipmaps, interior
+    // pixels converge smoothly to ~128 mid-gray.
+    let mut img = image::RgbaImage::new(256, 256);
+    for (x, y, pixel) in img.enumerate_pixels_mut() {
+        let v = if (x + y) % 2 == 0 { 0u8 } else { 255u8 };
+        *pixel = image::Rgba([v, v, v, 255]);
+    }
+    let mut png_bytes = Vec::new();
+    img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .expect("encode checkerboard png");
+
+    let mut assets = AssetCache::new();
+    assets
+        .insert_model_bytes(
+            "dual-filter.glb",
+            include_bytes!("../../tests/fixtures/dual-filter.glb"),
+        )
+        .unwrap();
+    assets.insert_image_bytes("checker256.png", &png_bytes).unwrap();
+
+    let report = Timeline::build_with_options(
+        &common::parse(
+            r#"
+config { canvas_size:(320,200) }
+#0s
+scene.background_color = hex_color("000080")
+stage: Space3D, at:(160,100), view:ortho(azimuth_deg:28,pitch_deg:58) {
+    sample: Mesh3D, source:"dual-filter.glb", texture:"checker256.png", unit_scale:36, shade:"flat"
+}
+"#,
+        ),
+        &Default::default(),
+        BuildOptions::default().with_asset_cache(Arc::new(assets)),
+    );
+    assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+
+    let dims = SceneDimensions {
+        width: 320,
+        height: 200,
+    };
+    let frame = renderer
+        .render_canvas(
+            &report.output,
+            0.0,
+            dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Gpu,
+                ..Default::default()
+            },
+        )
+        .expect("render oblique checkerboard mesh");
+
+    // Collect interior mesh pixels (excluding dark-blue background [0, 0, 128]
+    // and antialiased silhouette edges where blue diverges from red/green).
+    let mut interior_luma = Vec::new();
+    for y in 40..160 {
+        for x in 40..280 {
+            let [r, g, b, a] = px(&frame, x, y);
+            if a == 255 && r.abs_diff(g) <= 2 && r.abs_diff(b) <= 2 {
+                interior_luma.push(r);
+            }
+        }
+    }
+    assert!(
+        interior_luma.len() >= 100,
+        "expected >= 100 interior mesh pixels, got {}",
+        interior_luma.len()
+    );
+    let mean =
+        interior_luma.iter().map(|&v| f64::from(v)).sum::<f64>() / interior_luma.len() as f64;
+    let max_dev = interior_luma
+        .iter()
+        .map(|&v| (f64::from(v) - mean).abs())
+        .fold(0.0f64, f64::max);
+    assert!(
+        (110.0..=146.0).contains(&mean),
+        "expected mipmapped checkerboard mean near 128, got {mean:.2} (n={})",
+        interior_luma.len()
+    );
+    assert!(
+        max_dev < 20.0,
+        "expected smooth mipmapped interior without moire speckles, got max_dev={max_dev:.2} around mean={mean:.2}"
+    );
+}
