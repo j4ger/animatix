@@ -47,7 +47,7 @@ impl Timeline {
         program_items: &mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
     ) {
         let first_draw = scene.draws().len();
-        let commands = match draw {
+        let (commands, memo_bounds) = match draw {
             super::actor_behavior::EvaluatedNodeDraw::DirectShape(direct) => {
                 self.draw_direct_shape(
                     node_id,
@@ -64,7 +64,10 @@ impl Timeline {
                 );
                 return;
             },
-            super::actor_behavior::EvaluatedNodeDraw::Commands(commands) => commands,
+            super::actor_behavior::EvaluatedNodeDraw::Commands {
+                commands,
+                memo_bounds,
+            } => (commands, memo_bounds),
         };
         if !omit_paint {
             for cmd in &commands {
@@ -73,13 +76,8 @@ impl Timeline {
         }
         // Shape memo hits reuse command-derived bounds, avoiding per-node Bézier unions.
         let caps = self.world.caps(node_id);
-        let memo_bounds = if caps.is_shape {
-            self.world.take_shape_command_bounds(node_id)
-        } else {
-            None
-        };
         let local_bounds: Option<kurbo::Rect> = match memo_bounds {
-            Some(bounds) => bounds,
+            Some(bounds) => Some(bounds),
             None => {
                 // Declaration bounds are valid for text only with the exact cached glyph
                 // allocation. Animated text, typography, or layout needs current commands;

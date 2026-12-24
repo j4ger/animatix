@@ -13,8 +13,9 @@ impl Timeline {
         options: BuildOptions<'_>,
     ) -> BuildReport<Self> {
         let _rebuild_stage = crate::perf::ScopedStage::new(crate::perf::stage::REBUILD);
-        // Clear expression evaluation cache at the start of each build.
+        // Clear expression evaluation and text anchor-shift caches at the start of each build.
         crate::timeline::utils::clear_eval_cache();
+        crate::primitives::clear_anchor_shift_cache();
 
         let font_context = options
             .font_context

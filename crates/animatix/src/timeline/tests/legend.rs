@@ -67,6 +67,7 @@ fn test_legend_wrapped_label_respects_max_width() {
         payload: None,
         target_resolver: None,
         legend: Some(&legend),
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
     let font_context = std::sync::Arc::new(crate::renderer::text::FontContext::new());
     let mut text_compiler = crate::renderer::text::TextCompiler::new();
@@ -210,6 +211,7 @@ fn test_legend_empty() {
         payload: None,
         target_resolver: None,
         legend: Some(&legend),
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
 
     let result = LEGEND.evaluate(&ctx, None).expect("evaluate should succeed");
@@ -431,6 +433,7 @@ fn test_legend_render_commands_produced() {
         payload: None,
         target_resolver: None,
         legend: Some(&legend),
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
 
     let font_context = std::sync::Arc::new(crate::renderer::text::FontContext::new());

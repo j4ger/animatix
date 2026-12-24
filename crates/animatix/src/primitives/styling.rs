@@ -416,7 +416,8 @@ impl World {
         shape: &crate::timeline::animation_track::ShapeTracks,
         stylize: Option<(super::stylize::StylizeSpec, u64)>,
         cacheable: bool,
-    ) -> Result<Vec<RenderCommand>, crate::renderer::error::RenderError> {
+    ) -> Result<(Vec<RenderCommand>, Option<kurbo::Rect>), crate::renderer::error::RenderError>
+    {
         let mut paths = render_fn(&RenderCtx {
             state,
             style,
@@ -473,8 +474,7 @@ impl World {
                 memo.clear();
             }
         }
-        self.offer_shape_command_bounds(id, bounds);
-        Ok(commands)
+        Ok((commands, bounds))
     }
 
     /// Return a consumed command `Vec` to the memo slot so the next frame's
@@ -487,26 +487,6 @@ impl World {
             && memo.commands.is_none()
         {
             memo.commands = Some(commands);
-        }
-    }
-
-    /// Clear the memo-bounds handoff slot (call before primitive evaluation —
-    /// a non-shape primitive must never observe the previous node's bounds).
-    pub(crate) fn begin_shape_commands(&self, _id: EntityId) {
-        self.pending_shape_bounds.set(None);
-    }
-
-    /// Memo hit: publish the build-time-computed local bounds.
-    pub(crate) fn offer_shape_command_bounds(&self, id: EntityId, bounds: Option<kurbo::Rect>) {
-        self.pending_shape_bounds.set(Some((id, bounds)));
-    }
-
-    /// Consume the memo-bounds handoff slot. `None` = no memo data this node;
-    /// compute the bounds from the commands as before.
-    pub(crate) fn take_shape_command_bounds(&self, id: EntityId) -> Option<Option<kurbo::Rect>> {
-        match self.pending_shape_bounds.take() {
-            Some((owner, bounds)) if owner == id => Some(bounds),
-            _ => None,
         }
     }
 }
@@ -537,10 +517,11 @@ pub(crate) fn evaluate_shape_render(
         return Ok(Some(morph_cmds));
     }
 
+    let world = ctx.world.expect("shape memo requires a world");
     let style_tracks = ctx.style;
     let style = sample_shape_style(style_tracks, ctx.caps, ctx.time_ms, ctx.overrides);
     let shape = ctx.shape.expect("shape styling requires shape component");
-    let epoch = ctx.world.map_or(0, |world| world.shape_epoch());
+    let epoch = world.shape_epoch();
 
     let (stroke_start, stroke_end) = sample_stroke_range(ctx);
     let is_trimmed = stroke_start > 0.0 || stroke_end < 1.0;
@@ -554,7 +535,7 @@ pub(crate) fn evaluate_shape_render(
     let bounds_changed =
         is_trimmed || shadow.is_some() || ((dash.is_some() || has_gradient) && stylize.is_some());
     let mut commands = if is_trimmed {
-        let built = ctx.world.expect("shape memo requires a world").build_shape_commands(
+        let (built, built_bounds) = world.build_shape_commands(
             ctx.id,
             epoch,
             style,
@@ -566,6 +547,7 @@ pub(crate) fn evaluate_shape_render(
             None,
             false,
         )?;
+        ctx.shape_bounds_hint.set(built_bounds);
         let mut trimmed = trim_shape_stroke_range(&built, type_name, stroke_start, stroke_end);
         if let Some((pattern, offset)) = dash {
             stamp_shape_dash(&mut trimmed, &pattern, offset);
@@ -579,14 +561,17 @@ pub(crate) fn evaluate_shape_render(
         // Cache settled (non-marching) decorated stylized paths to avoid re-running
         // stylize geometry generation on every static frame.
         let dash_settled = dash.as_ref().is_none_or(|(_, offset)| offset.abs() < 1e-6);
+        let dash_pattern: Option<smallvec::SmallVec<[f32; 4]>> =
+            dash.as_ref().map(|(pattern, _)| pattern.iter().copied().collect());
         let settled_cache_key = if stylize.is_some() && dash_settled && !has_gradient {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
+            world.instance_id.0.hash(&mut h);
             ctx.id.0.hash(&mut h);
             epoch.hash(&mut h);
             stylize_key.hash(&mut h);
             type_name.hash(&mut h);
-            if let Some((pattern, _)) = &dash {
+            if let Some(pattern) = &dash_pattern {
                 for &v in pattern {
                     v.to_bits().hash(&mut h);
                 }
@@ -596,11 +581,12 @@ pub(crate) fn evaluate_shape_render(
             None
         };
         if let Some(key) = settled_cache_key
-            && let Some(cached) = take_settled_decorated_cache(key, &style, state)
+            && let Some(cached) =
+                take_settled_decorated_cache(key, &style, state, dash_pattern.as_deref())
         {
             cached
         } else {
-            let mut built = ctx.world.expect("shape memo requires a world").build_shape_commands(
+            let (mut built, built_bounds) = world.build_shape_commands(
                 ctx.id,
                 epoch,
                 style,
@@ -612,6 +598,7 @@ pub(crate) fn evaluate_shape_render(
                 None,
                 false,
             )?;
+            ctx.shape_bounds_hint.set(built_bounds);
             if let Some((pattern, offset)) = dash {
                 stamp_shape_dash(&mut built, &pattern, offset);
             }
@@ -622,29 +609,23 @@ pub(crate) fn evaluate_shape_render(
                 super::stylize::apply_stylize_to_commands(&mut built, spec, ctx.time_ms);
             }
             if let Some(key) = settled_cache_key {
-                insert_settled_decorated_cache(key, &style, state, &built);
+                insert_settled_decorated_cache(key, &style, state, dash_pattern.as_ref(), &built);
             }
             built
         }
-    } else if let Some((commands, bounds)) = ctx
-        .world
-        .expect("shape memo requires a world")
-        .take_shape_commands(ctx.id, epoch, stylize_key, &style, state, type_name)
+    } else if let Some((commands, bounds)) =
+        world.take_shape_commands(ctx.id, epoch, stylize_key, &style, state, type_name)
     {
-        ctx.world
-            .expect("shape memo requires a world")
-            .offer_shape_command_bounds(ctx.id, bounds);
+        ctx.shape_bounds_hint.set(bounds);
         if shadow.is_some() {
             // The take emptied the memo. Restore its undecorated payload
             // before inserting a shadow; recycling the decorated Vec would
             // accumulate another shadow on every subsequent cache hit.
-            ctx.world
-                .expect("shape memo requires a world")
-                .recycle_shape_commands(ctx.id, commands.clone());
+            world.recycle_shape_commands(ctx.id, commands.clone());
         }
         commands
     } else {
-        let built = ctx.world.expect("shape memo requires a world").build_shape_commands(
+        let (built, built_bounds) = world.build_shape_commands(
             ctx.id,
             epoch,
             style,
@@ -656,12 +637,11 @@ pub(crate) fn evaluate_shape_render(
             stylize.map(|spec| (spec, stylize_key)),
             true,
         )?;
+        ctx.shape_bounds_hint.set(built_bounds);
         if shadow.is_some() {
             // Store the undecorated payload before inserting the shadow so
             // recycling the shadowed Vec drops cleanly and hits stay undecorated.
-            ctx.world
-                .expect("shape memo requires a world")
-                .recycle_shape_commands(ctx.id, built.clone());
+            world.recycle_shape_commands(ctx.id, built.clone());
         }
         built
     };
@@ -678,9 +658,7 @@ pub(crate) fn evaluate_shape_render(
             .iter()
             .filter_map(|cmd| cmd.local_bounds(None))
             .reduce(|a, b| a.union(b));
-        ctx.world
-            .expect("shape memo requires a world")
-            .offer_shape_command_bounds(ctx.id, bounds);
+        ctx.shape_bounds_hint.set(bounds);
     }
     Ok(Some(commands))
 }
@@ -1049,6 +1027,7 @@ fn trim_shape_stroke_range(
 struct DecoratedCacheEntry {
     style: VectorShapeStyle,
     state: VectorShapeState,
+    dash_pattern: Option<smallvec::SmallVec<[f32; 4]>>,
     commands: Vec<RenderCommand>,
 }
 
@@ -1061,12 +1040,17 @@ fn take_settled_decorated_cache(
     key: u64,
     style: &VectorShapeStyle,
     state: &VectorShapeState,
+    dash_pattern: Option<&[f32]>,
 ) -> Option<Vec<RenderCommand>> {
     SETTLED_DECORATED_CACHE.with(|cache| {
         let cache = cache.borrow();
         cache
             .get(&key)
-            .filter(|entry| entry.style == *style && entry.state == *state)
+            .filter(|entry| {
+                entry.style == *style
+                    && entry.state == *state
+                    && entry.dash_pattern.as_deref() == dash_pattern
+            })
             .map(|entry| entry.commands.clone())
     })
 }
@@ -1075,6 +1059,7 @@ fn insert_settled_decorated_cache(
     key: u64,
     style: &VectorShapeStyle,
     state: &VectorShapeState,
+    dash_pattern: Option<&smallvec::SmallVec<[f32; 4]>>,
     commands: &[RenderCommand],
 ) {
     SETTLED_DECORATED_CACHE.with(|cache| {
@@ -1087,8 +1072,66 @@ fn insert_settled_decorated_cache(
             DecoratedCacheEntry {
                 style: *style,
                 state: state.clone(),
+                dash_pattern: dash_pattern.cloned(),
                 commands: commands.to_vec(),
             },
         );
     });
+}
+
+#[cfg(test)]
+mod settled_cache_tests {
+    use super::*;
+    use std::hash::{Hash, Hasher};
+
+    fn cache_key(world: &World, id: EntityId, epoch: u64, dash: Option<&[f32]>) -> u64 {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        world.instance_id.0.hash(&mut h);
+        id.0.hash(&mut h);
+        epoch.hash(&mut h);
+        if let Some(pattern) = dash {
+            for &v in pattern {
+                v.to_bits().hash(&mut h);
+            }
+        }
+        h.finish()
+    }
+
+    #[test]
+    fn cloned_worlds_at_same_epoch_do_not_collide_in_settled_cache() {
+        let world_a = World::default();
+        let world_b = world_a.clone();
+        assert_ne!(
+            world_a.instance_id.0, world_b.instance_id.0,
+            "World::clone must allocate a fresh instance_id"
+        );
+        let id = EntityId(0);
+        let epoch = world_a.shape_epoch();
+        assert_eq!(epoch, world_b.shape_epoch());
+
+        let style = VectorShapeStyle::default();
+        let state = VectorShapeState::default();
+        let dash: smallvec::SmallVec<[f32; 4]> = smallvec::smallvec![4.0, 2.0];
+        let key_a = cache_key(&world_a, id, epoch, Some(&dash));
+        let key_b = cache_key(&world_b, id, epoch, Some(&dash));
+        assert_ne!(key_a, key_b);
+
+        insert_settled_decorated_cache(key_a, &style, &state, Some(&dash), &[]);
+        assert!(take_settled_decorated_cache(key_a, &style, &state, Some(&dash)).is_some());
+        assert!(take_settled_decorated_cache(key_b, &style, &state, Some(&dash)).is_none());
+    }
+
+    #[test]
+    fn settled_cache_rejects_mismatched_dash_pattern_on_hash_hit() {
+        let style = VectorShapeStyle::default();
+        let state = VectorShapeState::default();
+        let dash_a: smallvec::SmallVec<[f32; 4]> = smallvec::smallvec![6.0, 3.0];
+        let dash_b: smallvec::SmallVec<[f32; 4]> = smallvec::smallvec![2.0, 2.0];
+        let key = 0xDEAD_BEEF_CAFE_BABEu64;
+
+        insert_settled_decorated_cache(key, &style, &state, Some(&dash_a), &[]);
+        assert!(take_settled_decorated_cache(key, &style, &state, Some(&dash_a)).is_some());
+        assert!(take_settled_decorated_cache(key, &style, &state, Some(&dash_b)).is_none());
+        assert!(take_settled_decorated_cache(key, &style, &state, None).is_none());
+    }
 }

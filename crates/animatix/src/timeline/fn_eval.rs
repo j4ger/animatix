@@ -30,10 +30,18 @@ mod ident_refs;
 
 use ident_refs::{referenced_expr_names, referenced_names};
 
+/// Cached module base environment for user-function evaluation.
+///
+/// Safety invariant for `body_ptr`: `body` is a slice owned by the loaded
+/// `context: Arc<FunctionContext>`. Keeping a strong `Arc` clone inside each
+/// entry pins the allocation for the entry's lifetime, so `body_ptr` cannot be
+/// recycled for a different AST slice while the entry exists. `module_path`
+/// records the canonical module identity alongside `body_ptr` / `body_len`.
 struct CachedModuleEnv {
     context: Arc<crate::module::FunctionContext>,
     body_ptr: usize,
     body_len: usize,
+    module_path: String,
     path: std::path::PathBuf,
     host_globals: Arc<HashMap<String, Value>>,
     callable_descriptors: Arc<HashMap<String, Arc<animatix_core::callable::CallableDescriptor>>>,
@@ -252,6 +260,7 @@ fn function_module_environment(
         && !caller_env.has_baked_signals();
     let body_ptr = body.as_ptr() as usize;
     let body_len = body.len();
+    let module_path = path.to_string_lossy();
     let canvas_size = caller_env.canvas_defaults.as_ref().map(|c| (c.width, c.height));
     let spatial_domain = caller_env.spatial_domain;
     if cacheable {
@@ -262,6 +271,7 @@ fn function_module_environment(
                 .find(|entry| {
                     entry.body_ptr == body_ptr
                         && entry.body_len == body_len
+                        && entry.module_path == module_path.as_ref()
                         && entry.canvas_size == canvas_size
                         && entry.spatial_domain == spatial_domain
                         && Arc::ptr_eq(&entry.context, context)
@@ -338,6 +348,7 @@ fn function_module_environment(
                 context: Arc::clone(context),
                 body_ptr,
                 body_len,
+                module_path: module_path.into_owned(),
                 path: path.to_path_buf(),
                 host_globals: Arc::clone(caller_env.host_globals_arc()),
                 callable_descriptors: Arc::clone(&caller_env.callable_descriptors),

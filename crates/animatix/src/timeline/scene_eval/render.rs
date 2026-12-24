@@ -500,9 +500,10 @@ impl Timeline {
         let primitive_dispatch = if self.world.actor_type(node_id) == "Boolean"
             && self.world.geometry(node_id).projection.is_none()
         {
-            Some(super::actor_behavior::EvaluatedNodeDraw::Commands(
-                self.evaluate_2d_boolean_commands(node_id, frame, node_overrides),
-            ))
+            Some(super::actor_behavior::EvaluatedNodeDraw::Commands {
+                commands: self.evaluate_2d_boolean_commands(node_id, frame, node_overrides),
+                memo_bounds: None,
+            })
         } else {
             self.evaluate_behavior_commands(
                 node_id,
@@ -618,9 +619,6 @@ impl Timeline {
         } else {
             std::sync::Arc::new(Vec::new())
         };
-        if def.caps.is_shape {
-            self.world.begin_shape_commands(child_id);
-        }
         let payload = self.world.payload(child_id);
         let ctx = crate::primitives::EvaluateCtx {
             id: child_id,
@@ -645,6 +643,7 @@ impl Timeline {
             property_plan: self.world.property_plan(child_id),
             caps: self.world.caps(child_id),
             payload: payload.as_ref(),
+            shape_bounds_hint: std::cell::Cell::new(None),
         };
         let evaluated = if is_text_clip {
             let mut text_compiler = self.text_compiler.borrow_mut();
@@ -656,10 +655,6 @@ impl Timeline {
         } else {
             def.evaluate(&ctx, None).ok().flatten()
         };
-        if def.caps.is_shape {
-            // Consume the memo-bounds handoff so it can't leak into the next node.
-            let _ = self.world.take_shape_command_bounds(child_id);
-        }
         let commands = evaluated?;
         if commands.len() == 1
             && let crate::primitives::RenderCommand::Paths { paths } = &commands[0]

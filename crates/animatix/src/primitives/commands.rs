@@ -606,6 +606,9 @@ pub(super) fn path_stroke(path: &VelloPath, width: f32) -> kurbo::Stroke {
 // the source Arc, so a recycled allocation address cannot produce a hit.
 fn font_blob(bytes: &std::sync::Arc<[u8]>) -> peniko::Blob<u8> {
     use std::{cell::RefCell, collections::VecDeque, sync::Arc};
+    if bytes.is_empty() {
+        return peniko::Blob::new(Arc::new(Vec::new()));
+    }
     thread_local! {
         static FONTS: RefCell<VecDeque<(*const u8,peniko::WeakBlob<u8>)>> = const { RefCell::new(VecDeque::new()) };
     }

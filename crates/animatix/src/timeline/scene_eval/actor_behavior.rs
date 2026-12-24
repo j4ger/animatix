@@ -7,7 +7,10 @@ use super::*;
 
 /// Explicit behavior draw submission handed from evaluation to drawing without side-channels.
 pub(super) enum EvaluatedNodeDraw {
-    Commands(Vec<crate::primitives::RenderCommand>),
+    Commands {
+        commands: Vec<crate::primitives::RenderCommand>,
+        memo_bounds: Option<kurbo::Rect>,
+    },
     DirectShape(crate::timeline::caches::DirectShapeDraw),
 }
 
@@ -35,9 +38,6 @@ impl Timeline {
             frame,
         };
         self.behavior_for_node(node_id, time_ms).and_then(|def| {
-            if def.caps.is_shape {
-                self.world.begin_shape_commands(node_id);
-            }
             let ctx = crate::primitives::EvaluateCtx {
                 id: node_id,
                 label: node_label,
@@ -61,6 +61,7 @@ impl Timeline {
                 property_plan: self.world.property_plan(node_id),
                 caps: def.caps,
                 payload: None,
+                shape_bounds_hint: std::cell::Cell::new(None),
             };
             if !self.eval_caches.collecting_items.get()
                 && !self.eval_caches.force_slow_paths()
@@ -91,6 +92,11 @@ impl Timeline {
             };
             match eval_result {
                 Ok(commands) => commands.map(|mut commands| {
+                    let memo_bounds = if def.caps.is_shape {
+                        ctx.shape_bounds_hint.get()
+                    } else {
+                        None
+                    };
                     let dynamic_layout_half_size = if def.caps.layout_container
                         && crate::primitives::surface::is_enabled(&ctx)
                         && !node_overrides.is_some_and(|ov| ov.contains_key("size"))
@@ -111,7 +117,10 @@ impl Timeline {
                         dynamic_layout_half_size,
                         &mut commands,
                     );
-                    EvaluatedNodeDraw::Commands(commands)
+                    EvaluatedNodeDraw::Commands {
+                        commands,
+                        memo_bounds,
+                    }
                 }),
                 Err(e) => {
                     self.eval_caches.runtime_diagnostics.borrow_mut().push(

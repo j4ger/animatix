@@ -220,6 +220,7 @@ cnt.value = 100 [1s]
         payload: None,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
     // ... rest of the test remains the same
     let ctx0 = make_ctx(0);
@@ -311,6 +312,7 @@ label.color = (0.0, 1.0, 0.0, 1.0) [1s]
         payload: None,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
 
     // Evaluate at t=0 (red)
@@ -419,6 +421,7 @@ t: Text, text: "Hardware Stream", at: (300, 200), font_size: 32
         payload: None,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
 
     let cmds = timeline
@@ -549,6 +552,7 @@ highlight(target: t, blend: normal, duration: 1s)
         payload: None,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
 
     let behavior = timeline.behavior_for_node(track, 2000).expect("math behavior");
