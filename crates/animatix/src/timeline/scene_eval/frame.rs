@@ -544,7 +544,11 @@ impl Timeline {
                     let mut bounds_buf = entry.precise_bounds;
                     bounds_buf.clear();
                     *self.eval_caches.precise_bounds_buffer.borrow_mut() = bounds_buf;
-                    entry.program.scene.clone()
+                    std::sync::Arc::try_unwrap(entry.program)
+                        .map(|program| program.scene)
+                        .unwrap_or_else(|_| {
+                            self.eval_caches.scene_buffer.borrow_mut().take().unwrap_or_default()
+                        })
                 })
                 .unwrap_or_else(|| {
                     self.eval_caches.scene_buffer.borrow_mut().take().unwrap_or_default()

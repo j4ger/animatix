@@ -79,6 +79,9 @@ pub(crate) fn sample_stroke_range(ctx: &EvaluateCtx) -> (f64, f64) {
     use crate::timeline::property_engine::PropertyValue;
 
     let progress = sample_stroke_progress(ctx.style, ctx.time_ms, ctx.overrides);
+    if ctx.overrides.is_none() && ctx.property_plan.is_empty() {
+        return (0.0, progress);
+    }
     let ids = hot_property_ids();
     let sample_tagged = |name: &'static str,
                          id: Option<animatix_core::property::PropertyId>,
@@ -683,6 +686,9 @@ pub(crate) fn evaluate_shape_render(
 }
 
 pub(super) fn sample_shape_shadow(ctx: &EvaluateCtx) -> Option<([f32; 4], [f32; 4])> {
+    if ctx.overrides.is_none() && ctx.property_plan.is_empty() {
+        return None;
+    }
     use crate::timeline::ActorField;
     use crate::timeline::property_engine::PropertyValue;
     let params = ctx
@@ -879,6 +885,9 @@ pub(crate) fn stamp_stroke_decoration(commands: &mut [RenderCommand], ctx: &Eval
 }
 
 fn sample_dash(ctx: &EvaluateCtx) -> Option<(Vec<f32>, f32)> {
+    if ctx.overrides.is_none() && ctx.style.extras().is_none() {
+        return None;
+    }
     let pattern = ctx
         .overrides
         .and_then(|values| values.get("dash_pattern"))

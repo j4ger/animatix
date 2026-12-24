@@ -559,6 +559,12 @@ impl SpatialGpu {
         }
     }
 
+    pub(super) fn clear_attachments(&mut self) {
+        self.transient_msaa = None;
+        self.slots = Default::default();
+        self.resolve_outputs = Default::default();
+    }
+
     fn attachments(
         &mut self,
         device: &Device,
@@ -569,19 +575,44 @@ impl SpatialGpu {
         // retained passes. Filtering at an RGBA8 rounding boundary can change
         // when otherwise identical samples use different texture extents.
         let limit = device.limits().max_texture_dimension_2d;
-        let [w, h] = size.map(|n| (n.div_ceil(64) * 64).min(limit));
-        let (msaa_color, depth) = match &mut self.transient_msaa {
-            Some((mc, d)) if mc.texture().width() == w && mc.texture().height() == h => {
-                (mc.clone(), d.clone())
+        let [w, h] = size.map(|n| (n.div_ceil(128) * 128).min(limit));
+        // Grow pooled attachments monotonically (high-water mark) so orbiting 3D
+        // bounds shrinking across a 64px bucket boundary do not churn TextureViews
+        // and miss compositor bind-group caches. Keep MSAA, depth, and resolved
+        // color attachments identically sized for WebGPU render-pass validity.
+        // 4x MSAA Rgba8Unorm (16 B/px) + 4x MSAA Depth24Plus (>=16 B/px) = 32 B/px.
+        const MSAA_BYTES_PER_PIXEL: u64 = 32;
+        let (alloc_w, alloc_h, msaa_color, depth) = match &mut self.transient_msaa {
+            Some((mc, d))
+                if mc.texture().width() >= w
+                    && mc.texture().height() >= h
+                    && u64::from(mc.texture().width())
+                        * u64::from(mc.texture().height())
+                        * MSAA_BYTES_PER_PIXEL
+                        <= Self::ATTACHMENT_POOL_BUDGET_BYTES =>
+            {
+                (mc.texture().width(), mc.texture().height(), mc.clone(), d.clone())
             },
             slot_msaa => {
-                let pair = (attachment(device, w, h, false, 4), attachment(device, w, h, true, 4));
+                let (prev_w, prev_h) = slot_msaa
+                    .as_ref()
+                    .map_or((0, 0), |(mc, _)| (mc.texture().width(), mc.texture().height()));
+                let mut aw = prev_w.max(w).min(limit);
+                let mut ah = prev_h.max(h).min(limit);
+                if u64::from(aw) * u64::from(ah) * MSAA_BYTES_PER_PIXEL
+                    > Self::ATTACHMENT_POOL_BUDGET_BYTES
+                {
+                    aw = w;
+                    ah = h;
+                }
+                let pair =
+                    (attachment(device, aw, ah, false, 4), attachment(device, aw, ah, true, 4));
                 *slot_msaa = Some(pair.clone());
-                pair
+                (aw, ah, pair.0, pair.1)
             },
         };
         // Keep at most 64 MiB of reusable 1x resolved color attachments (4 B/px).
-        let color_bytes = u64::from(w) * u64::from(h) * 4;
+        let color_bytes = u64::from(alloc_w) * u64::from(alloc_h) * 4;
         let mut bytes = color_bytes;
         for (i, entry) in self.slots.iter_mut().enumerate() {
             if i != slot
@@ -597,13 +628,13 @@ impl SpatialGpu {
             }
         }
         let color = if let Some(entry) = self.slots.get_mut(slot) {
-            let view = entry.get_or_insert_with(|| attachment(device, w, h, false, 1));
-            if (view.texture().width(), view.texture().height()) != (w, h) {
-                *view = attachment(device, w, h, false, 1);
+            let view = entry.get_or_insert_with(|| attachment(device, alloc_w, alloc_h, false, 1));
+            if (view.texture().width(), view.texture().height()) != (alloc_w, alloc_h) {
+                *view = attachment(device, alloc_w, alloc_h, false, 1);
             }
             view.clone()
         } else {
-            attachment(device, w, h, false, 1)
+            attachment(device, alloc_w, alloc_h, false, 1)
         };
         (msaa_color, color, depth)
     }

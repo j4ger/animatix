@@ -180,3 +180,22 @@ fn generated_actor_list_staggers_in_list_order() {
         assert_eq!(opacity.get(start + 200, 0.0), 1.0);
     }
 }
+
+#[test]
+fn list_map_and_tabulate_do_not_leak_param_into_captured_closure_scope() {
+    use crate::timeline::TrackAccessor;
+    let timeline = build_clean(
+        r#"
+        config { canvas_size: (320, 180), duration: 2 }
+        let x = 100
+        let get_x = () => x
+        let mapped = list_map({1, 2, 3}, (x) => get_x())
+        let tabulated = std::tabulate(count: 3, function: (x) => get_x())
+        #0s
+        box_a: Rect, at: (mapped[0] + mapped[1] + mapped[2], tabulated[0] + tabulated[1] + tabulated[2]), size: (10, 10)
+        "#,
+    );
+    let id = timeline.world.tracks.get_id("box_a").unwrap();
+    let pos = timeline.world.geometry(id).position.get(0, [0.0, 0.0]);
+    assert_eq!(pos, [300.0, 300.0]);
+}

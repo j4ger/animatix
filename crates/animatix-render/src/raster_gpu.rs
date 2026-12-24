@@ -626,6 +626,9 @@ impl RasterGpu {
         if let Some(blend) = &self.sampled_blend {
             blend.clear_cached_textures();
         }
+        if let Some(spatial) = &mut self.spatial {
+            spatial.clear_attachments();
+        }
     }
 
     /// Release Vello GPU allocations and all uploaded images.

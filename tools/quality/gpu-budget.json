@@ -81,15 +81,15 @@
     },
     {
       "budget": {
-        "effect_mpx": 1.08,
+        "effect_mpx": 0.23,
         "effect_passes": 3,
         "face_cache_misses": 0,
         "queue_submits": 2,
         "spatial_mpx": 0.0,
         "spatial_passes": 0,
         "transient_gpu_objects": 0,
-        "upload_bytes": 848,
-        "vello_mpx": 0.72,
+        "upload_bytes": 800,
+        "vello_mpx": 0.44,
         "vello_passes": 2
       },
       "category": "effects",
@@ -113,7 +113,7 @@
         "queue_submits": 1,
         "spatial_mpx": 0.0803,
         "spatial_passes": 1,
-        "transient_gpu_objects": 1,
+        "transient_gpu_objects": 0,
         "upload_bytes": 96,
         "vello_mpx": 0.0,
         "vello_passes": 0
@@ -214,13 +214,13 @@
         "effect_mpx": 0.0,
         "effect_passes": 0,
         "face_cache_misses": 0,
-        "queue_submits": 2,
+        "queue_submits": 1,
         "spatial_mpx": 0.0,
         "spatial_passes": 0,
         "transient_gpu_objects": 0,
-        "upload_bytes": 48,
-        "vello_mpx": 0.72,
-        "vello_passes": 2
+        "upload_bytes": 0,
+        "vello_mpx": 0.36,
+        "vello_passes": 1
       },
       "category": "data_plot",
       "id": "plot_and_plane",

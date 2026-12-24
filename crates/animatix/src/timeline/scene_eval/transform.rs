@@ -106,6 +106,12 @@ impl Timeline {
         time_ms: u64,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> [f32; 2] {
+        let Some(parent_id) = self.world.hierarchy(id).parent else {
+            return raw_position;
+        };
+        let Some(frame) = self.world.coordinate_frame(parent_id) else {
+            return raw_position;
+        };
         let uses_data = if let Some(Value::Str(mode)) =
             overrides.get_by_id(&self.world, id).and_then(|ov| ov.get("coord"))
         {
@@ -116,12 +122,6 @@ impl Timeline {
         if !uses_data {
             return raw_position;
         }
-        let Some(parent_id) = self.world.hierarchy(id).parent else {
-            return raw_position;
-        };
-        let Some(frame) = self.world.coordinate_frame(parent_id) else {
-            return raw_position;
-        };
         let parent_size = self.world.geometry(parent_id).size.get(time_ms, [0.0, 0.0]);
         frame.map_data_to_screen(parent_size, [raw_position[0] as f64, raw_position[1] as f64])
     }

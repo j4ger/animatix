@@ -491,6 +491,7 @@ fn recycle_shape_commands_ignores_non_shapes_and_uninitialized_slots() {
 #0s
 label: Text, text: "hello", at: (100, 100)
 box: Rect, size: (80, 40), at: (200, 100)
+dot: Circle, radius: 24, at: (300, 100)
 "#,
     );
     let _ = timeline.evaluate(
@@ -502,6 +503,7 @@ box: Rect, size: (80, 40), at: (200, 100)
     );
     let text_id = timeline.world().get_id("label").expect("text id");
     let rect_id = timeline.world().get_id("box").expect("rect id");
+    let dot_id = timeline.world().get_id("dot").expect("circle id");
 
     // Non-shapes never allocate a boxed ShapeCommandMemo even if recycle is called directly.
     timeline.world().recycle_shape_commands(
@@ -513,14 +515,18 @@ box: Rect, size: (80, 40), at: (200, 100)
         "non-shape must not allocate or retain a shape command memo"
     );
     assert!(
-        timeline.world().shape_memos.get(rect_id).lock().is_some(),
-        "evaluated shape must populate its lazy command memo"
+        timeline.world().shape_memos.get(rect_id).lock().is_none(),
+        "direct-path Rect computes bounds analytically without allocating a shape command memo"
+    );
+    assert!(
+        timeline.world().shape_memos.get(dot_id).lock().is_some(),
+        "evaluated non-Rect shape must populate its lazy command memo"
     );
 
     // Cloning World resets shape command memos instead of cloning cached RenderCommands.
     let cloned_world = timeline.world().clone();
     assert!(
-        cloned_world.shape_memos.get(rect_id).lock().is_none(),
+        cloned_world.shape_memos.get(dot_id).lock().is_none(),
         "World::clone must reset shape_memos to None"
     );
 }

@@ -526,8 +526,9 @@ impl<'a> TrackFields<'a> {
             if name == "callout_place" {
                 return None;
             }
+            let plan = self.property_plan.filter(|plan| !plan.is_empty())?;
             return crate::timeline::property_registry::plan_slot_id_for_tagged(name)
-                .and_then(|id| self.property_plan?.get(id))
+                .and_then(|id| plan.get(id))
                 .and_then(|slot| slot.track.sample(time_ms));
         }
         self.field_ref(field).and_then(|f| f.evaluate_value(time_ms))

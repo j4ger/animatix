@@ -339,6 +339,9 @@ struct PureClosureKey {
     arg1_bits: u64,
 }
 
+type ClosureMemoEntry =
+    (Arc<std::collections::HashMap<String, Value>>, Option<Arc<[Value]>>, Value);
+
 struct FrameClosureMemo {
     frame_time_bits: u64,
     env_base_ptr: usize,
@@ -346,12 +349,11 @@ struct FrameClosureMemo {
     canvas_size: Option<(u32, u32)>,
     spatial_domain: animatix_core::spatial::Domain,
     purity: std::collections::HashMap<(usize, usize), bool>,
-    // Retain `Arc<HashMap<String, Value>>` for each cached entry during the
-    // current frame so `captures_ptr` cannot be freed and ABA-reused mid-frame.
-    values: std::collections::HashMap<
-        PureClosureKey,
-        (Arc<std::collections::HashMap<String, Value>>, Value),
-    >,
+    has_lambda: std::collections::HashMap<usize, bool>,
+    // Retain `Arc`s for each cached entry during the current frame so neither
+    // `captures_ptr` nor any `Value::List` argument pointer can be freed and
+    // ABA-reused mid-frame.
+    values: std::collections::HashMap<PureClosureKey, ClosureMemoEntry>,
 }
 
 impl FrameClosureMemo {
@@ -363,6 +365,7 @@ impl FrameClosureMemo {
             canvas_size: None,
             spatial_domain: animatix_core::spatial::Domain::default(),
             purity: std::collections::HashMap::with_capacity(32),
+            has_lambda: std::collections::HashMap::with_capacity(32),
             values: std::collections::HashMap::with_capacity(64),
         }
     }
@@ -388,6 +391,7 @@ impl FrameClosureMemo {
             self.values.clear();
             if env_changed || self.purity.len() > 256 {
                 self.purity.clear();
+                self.has_lambda.clear();
             }
         }
     }
@@ -636,7 +640,10 @@ pub(crate) fn invoke_closure_value(
     }
 
     // Frame-scoped memoization for host-independent pure closures called repeatedly
-    // with identical scalar arguments within the same frame (e.g. `all_vals(u)`).
+    // with identical scalar or `Arc`-backed list arguments within the same frame
+    // (e.g. `all_vals(u)`, `max_of(vals)`).
+    let body_ptr = body as *const crate::ast::Expr as usize;
+    let mut cached_has_lambda: Option<bool> = None;
     let memo_key = if env.is_frame_phase()
         && let Some(frame_time_s) = env.frame_time_seconds
         && env.bindings[0].is_none()
@@ -647,16 +654,21 @@ pub(crate) fn invoke_closure_value(
         && !env.has_baked_signals()
         && arg_values.len() <= 2
     {
-        let scalar_bits = match arg_values.as_slice() {
-            [] => Some((0u8, 0u64, 0u64)),
-            [Value::Num(a)] if a.is_finite() => Some((1u8, a.to_bits(), 0u64)),
+        let key_parts = match arg_values.as_slice() {
+            [] => Some((0u8, 0u64, 0u64, None)),
+            [Value::Num(a)] if a.is_finite() => Some((1u8, a.to_bits(), 0u64, None)),
             [Value::Num(a), Value::Num(b)] if a.is_finite() && b.is_finite() => {
-                Some((2u8, a.to_bits(), b.to_bits()))
+                Some((2u8, a.to_bits(), b.to_bits(), None))
             },
+            [Value::List(list)] => Some((
+                3u8,
+                Arc::as_ptr(list) as *const () as usize as u64,
+                list.len() as u64,
+                Some(Arc::clone(list)),
+            )),
             _ => None,
         };
-        if let Some((arg_count, arg0_bits, arg1_bits)) = scalar_bits {
-            let body_ptr = body as *const crate::ast::Expr as usize;
+        if let Some((arg_count, arg0_bits, arg1_bits, retained_list)) = key_parts {
             let captures_ptr = Arc::as_ptr(&captures.0) as usize;
             let env_base_ptr = env.base.as_ref().map_or(0, |b| Arc::as_ptr(b) as usize);
             let host_globals_ptr = Arc::as_ptr(env.host_globals_arc()) as usize;
@@ -670,7 +682,7 @@ pub(crate) fn invoke_closure_value(
                 arg0_bits,
                 arg1_bits,
             };
-            let (is_pure, cached) = FRAME_CLOSURE_MEMO.with(|cell| {
+            let (is_pure, has_lambda, cached) = FRAME_CLOSURE_MEMO.with(|cell| {
                 let mut memo = cell.borrow_mut();
                 memo.sync_frame(
                     frame_time_bits,
@@ -683,19 +695,21 @@ pub(crate) fn invoke_closure_value(
                     .purity
                     .entry((body_ptr, captures_ptr))
                     .or_insert_with(|| expr_is_host_independent(body, captures, env, 0));
-                let hit = if is_pure {
-                    memo.values.get(&key).map(|(_, v)| v.clone())
-                } else {
-                    None
-                };
-                (is_pure, hit)
+                if is_pure && let Some((_, _, v)) = memo.values.get(&key) {
+                    return (true, false, Some(v.clone()));
+                }
+                let has_lambda =
+                    *memo.has_lambda.entry(body_ptr).or_insert_with(|| expr_contains_lambda(body));
+                (is_pure, has_lambda, None)
             });
             if let Some(hit) = cached {
                 return Ok(hit);
             }
+            cached_has_lambda = Some(has_lambda);
             if is_pure {
                 Some((
                     key,
+                    retained_list,
                     frame_time_bits,
                     env_base_ptr,
                     host_globals_ptr,
@@ -722,7 +736,7 @@ pub(crate) fn invoke_closure_value(
         }
         *dst = src.clone();
     }
-    let use_stack_bindings = !expr_contains_lambda(body);
+    let use_stack_bindings = !cached_has_lambda.unwrap_or_else(|| expr_contains_lambda(body));
     for (param, val) in params.iter().zip(arg_values) {
         if use_stack_bindings
             && let Some(slot) = child_env.bindings.iter_mut().find(|s| s.is_none())
@@ -737,6 +751,7 @@ pub(crate) fn invoke_closure_value(
     let result = super::evaluate_expr_with_points(body, &child_env, points)?;
     if let Some((
         key,
+        retained_list,
         frame_time_bits,
         env_base_ptr,
         host_globals_ptr,
@@ -753,7 +768,8 @@ pub(crate) fn invoke_closure_value(
                 && memo.spatial_domain == spatial_domain
                 && memo.values.len() < 128
             {
-                memo.values.insert(key, (Arc::clone(&captures.0), result.clone()));
+                memo.values
+                    .insert(key, (Arc::clone(&captures.0), retained_list, result.clone()));
             }
         });
     }

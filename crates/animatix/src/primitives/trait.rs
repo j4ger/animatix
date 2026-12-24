@@ -112,7 +112,20 @@ pub(crate) fn text_frame_values(
     use crate::timeline::TrackAccessor;
 
     let style = ctx.style;
-    let mut content = text.text_content.get(ctx.time_ms, String::new());
+    let content_override_str = ctx
+        .overrides
+        .and_then(|ov| ov.get("text").or_else(|| ov.get("code")))
+        .and_then(|v| {
+            if let Value::Str(s) = v {
+                Some(s.as_str())
+            } else {
+                None
+            }
+        });
+    let content = match content_override_str {
+        Some(s) => s.to_owned(),
+        None => text.text_content.get(ctx.time_ms, String::new()),
+    };
     let mut font_family = text.font_family.get(ctx.time_ms, String::new());
     let mut font_size = text.font_size.get(ctx.time_ms, default_font_size);
     let mut font_weight = text.font_weight.get(ctx.time_ms, 400.0);
@@ -127,12 +140,8 @@ pub(crate) fn text_frame_values(
     let mut color = style.color.get(ctx.time_ms, DEFAULT_WHITE);
     let mut language = text.language.get(ctx.time_ms, String::new());
 
-    let mut content_override: Option<String> = None;
+    let content_override: Option<String> = content_override_str.map(str::to_owned);
     if let Some(ov) = ctx.overrides {
-        if let Some(Value::Str(s)) = ov.get("text").or_else(|| ov.get("code")) {
-            content_override = Some(s.clone());
-            content = s.clone();
-        }
         if let Some(Value::Str(s)) = ov.get("font_family") {
             font_family = s.clone();
         }
@@ -457,6 +466,20 @@ pub(crate) fn evaluate_text_paths_with_content(
     use crate::timeline::TrackAccessor;
 
     let text = ctx.text.expect("text primitive requires text component");
+    let geometry_changed = samples_text_geometry(ctx, text, kind);
+    if content.is_none()
+        && ctx.overrides.is_none()
+        && text.char_progress.is_none()
+        && !geometry_changed
+        && let Some(static_paths) = &text.static_paths
+        && text.text_content.as_ref().is_none_or(|track| {
+            track
+                .interpolation_segment(ctx.time_ms)
+                .is_none_or(|(_, prev, found, _, _)| prev == found)
+        })
+    {
+        return Ok((std::sync::Arc::clone(static_paths), None));
+    }
     let mut values = text_frame_values(ctx, text, default_font_size);
     if let Some(content) = content {
         values.content = content.to_owned();
@@ -466,7 +489,6 @@ pub(crate) fn evaluate_text_paths_with_content(
     if let Some(result) = crossfade_text_paths(ctx, text_ctx, kind, text, &values)? {
         return Ok(result);
     }
-    let geometry_changed = samples_text_geometry(ctx, text, kind);
     let override_matches_track = values
         .content_override
         .as_deref()
