@@ -80,20 +80,54 @@ pub fn find_topic(slug: &str) -> Option<&'static SpecTopic> {
 
 /// Query an embedded spec topic with an optional case-insensitive keyword filter
 /// and enforce [`MAX_SPEC_RESPONSE_BYTES`].
+///
+/// When a keyword filter finds no matches in the requested topic, falls back to
+/// searching the remaining embedded spec topics so agents do not stall on topic
+/// boundaries.
 pub fn query_spec(topic: &str, filter: Option<&str>) -> Result<String, String> {
     let entry = find_topic(topic).ok_or_else(|| {
         format!("unknown spec topic '{topic}'; available topics: {}", topic_slugs().join(", "))
     })?;
 
     let filtered = match filter.map(str::trim).filter(|f| !f.is_empty()) {
-        Some(needle) => filter_markdown(entry.content, needle),
+        Some(needle) => match filter_markdown(entry.content, needle) {
+            Some(hit) => hit,
+            None => fallback_cross_topic_search(entry.slug, needle),
+        },
         None => entry.content.to_string(),
     };
 
     Ok(cap_bytes(filtered, MAX_SPEC_RESPONSE_BYTES, entry.slug))
 }
 
-fn filter_markdown(content: &str, needle: &str) -> String {
+fn fallback_cross_topic_search(requested_slug: &str, needle: &str) -> String {
+    let mut hits: Vec<(&SpecTopic, String)> = Vec::new();
+    for other in SPEC_TOPICS {
+        if other.slug == requested_slug {
+            continue;
+        }
+        if let Some(matched) = filter_markdown(other.content, needle) {
+            hits.push((other, matched));
+        }
+    }
+
+    if hits.is_empty() {
+        return format!(
+            "No matches for '{needle}' in topic '{requested_slug}' or any other spec topic (available topics: {}).",
+            topic_slugs().join(", ")
+        );
+    }
+
+    let mut out = format!(
+        "No matches for '{needle}' in topic '{requested_slug}'. Found matches in other spec topics:\n"
+    );
+    for (other, matched) in hits {
+        out.push_str(&format!("\n## [topic: {}] {}\n{}", other.slug, other.title, matched));
+    }
+    out
+}
+
+fn filter_markdown(content: &str, needle: &str) -> Option<String> {
     let needle_lower = needle.to_ascii_lowercase();
     let lines: Vec<&str> = content.lines().collect();
     let mut matched_indices: Vec<usize> = Vec::new();
@@ -120,7 +154,7 @@ fn filter_markdown(content: &str, needle: &str) -> String {
     }
 
     if matched_indices.is_empty() {
-        return format!("No matches for '{needle}' in spec topic.");
+        return None;
     }
     matched_indices.sort_unstable();
 
@@ -136,7 +170,7 @@ fn filter_markdown(content: &str, needle: &str) -> String {
         out.push('\n');
         prev = Some(idx);
     }
-    out
+    Some(out)
 }
 
 fn cap_bytes(text: String, max_bytes: usize, slug: &str) -> String {
@@ -181,6 +215,18 @@ mod tests {
         let filtered = query_spec("properties", Some("opacity")).unwrap();
         assert!(filtered.to_ascii_lowercase().contains("opacity"));
         assert!(filtered.len() < full_props.len());
+    }
+
+    #[test]
+    fn falls_back_across_topics_when_filter_misses_primary_topic() {
+        let fallback = query_spec("effects", Some("fade_in")).unwrap();
+        assert!(fallback.contains("No matches for 'fade_in' in topic 'effects'"));
+        assert!(fallback.contains("[topic: syntax-card]"));
+        assert!(fallback.to_ascii_lowercase().contains("fade_in"));
+        assert!(fallback.len() <= MAX_SPEC_RESPONSE_BYTES);
+
+        let missing = query_spec("effects", Some("definitely_not_a_real_token_xyz")).unwrap();
+        assert!(missing.contains("available topics:"));
     }
 
     #[test]
