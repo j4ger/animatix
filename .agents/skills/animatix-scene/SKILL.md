@@ -1,13 +1,13 @@
 ---
 name: animatix-scene
-description: Write, revise, or verify Animatix AMX scenes from a settled brief or approved storyboard. Use for scene composition, cue timing, component integration and visual QA of a scene.
+description: Write, revise, or verify Animatix AMX scenes from a settled brief or approved storyboard. Use for scene composition, cue timing, component integration, motion choreography, and visual QA of a scene.
 metadata:
-  version: "0.12.0"
+  version: "0.14.0"
 ---
 
 # Animatix scene
 
-Preserve the approved claim, timing, format and unrelated behavior. This is a production state machine, not a manual: pick a template, edit, audit, visually inspect, repair, deliver.
+Preserve the approved claim, timing, format and unrelated behavior. This is a production state machine, not a manual: pick a template, craft motion & composition, edit, audit, visually inspect, polish, deliver.
 
 ## Routing
 
@@ -22,11 +22,12 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 
 Prefer the **built-in standard library** (`import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`; customize locally with `animatix eject std/<module>`).
 
-**Reference split (avoid duplicate reads):**
+**Reference split (avoid duplicate reads & pre-draft sprawl):**
 - **Syntax, actors, properties, `std/*`, colors, effects, stdlib & engine specs:**
-  - **MCP connected (default):** Call `lookup_spec()` once (default `topic: "syntax-card"`) and query other `lookup_spec` topics with a targeted `filter` only on demand. Do **not** also read the duplicate local `references/*-cheatsheet.md`, `colors.md`, or `engine-essentials.md` files.
+  - **MCP connected (default):** Call `lookup_spec()` once (default `topic: "syntax-card"`) and query other `lookup_spec` topics with a targeted `filter` only if a compile error or specific unshown primitive requires it. Do **not** chain 3+ speculative `lookup_spec` calls before your first `replace_scene`, and do **not** read the duplicate local `references/*-cheatsheet.md`, `colors.md`, or `engine-essentials.md` files.
   - **CLI-only (no MCP):** Read `references/components-cheatsheet.md` and `references/actors-cheatsheet.md`; open on demand `properties-cheatsheet.md`, `effects-cheatsheet.md`, `stdlib-cheatsheet.md`, `colors.md`, and `engine-essentials.md`.
-- **Workflow & visual craft guides (local `references/`, open on demand in both MCP and CLI modes):** `geometry-and-clearance.md` (attachments, icons, flat clearance), `3d-depth-and-clearance.md` (z separation, orbit-safe captions, linkage sweeps), `math-notation.md` (AsciiMath and `@term{...}`), `transition-overlap.md` (cross-dissolve midpoints), `layout-data-qa.md` (charts, readouts, state by color), `acceptance-card.md` (fragile claims).
+- **Workflow & visual craft guides (local `references/`, open on demand in both MCP and CLI modes):** `motion-and-aesthetics.md` (verified `std/fx` recipes, typography hierarchy, expressive motion choreography, progressive spotlighting & 3D paint order), `geometry-and-clearance.md` (attachments, icons, flat clearance), `3d-depth-and-clearance.md` (z separation, orbit-safe captions, linkage sweeps), `math-notation.md` (AsciiMath and `@term{...}`), `transition-overlap.md` (cross-dissolve midpoints), `layout-data-qa.md` (charts, readouts, state by color), `acceptance-card.md` (fragile claims).
+- **Pre-draft read budget:** Before writing your first draft, read **at most 1** matching template from `assets/templates/` plus **at most 1–2** relevant craft guides (`motion-and-aesthetics.md` and, if 3D/math/chart, its matching guide), call `lookup_spec()` once (`syntax-card`), then draft immediately via `replace_scene`. Do **not** batch-read extra files under `assets/` (`layout-kit.amx`, `attached-status.amx`, `nested-connector.amx`) unless solving a specific issue.
 
 **When to extract a component:** Hand off to `animatix-component` when an object will be reused across multiple scenes or needs its own public property/export contract; keep one-off helpers local inside the scene file.
 
@@ -34,15 +35,15 @@ Prefer the **built-in standard library** (`import "std/layout"`, `"std/diagram"`
 
 When the `animatix` MCP server is connected, keep the authoring, audit, and visual QA loop inside MCP; reserve CLI for heavy disk/delivery steps:
 
-- **Inspect state & specs (MCP):** Call `get_studio_state` first (if `is_dirty: true`, call `check_scene(include_source: true)` or read `animatix://studio/active-source` before patching so you never patch stale disk text). Call `lookup_spec()` once (`topic: "syntax-card"`) plus at most one matching template before writing your first draft.
-- **Edit safely (MCP):** Use `replace_scene` (creates or rewrites `.amx` files) or `apply_patch` for targeted edits—both enforce compile-before-commit, return compact `audit.brief` + `source_sha256`, protect narration anchors, and support single-step Ctrl+Z undo + auto-seek in Live Studio.
+- **Inspect state & specs (MCP):** Call `get_studio_state` first (if `is_dirty: true`, call `check_scene(include_source: true)` or read `animatix://studio/active-source` before patching so you never patch stale disk text). Call `lookup_spec()` once (`topic: "syntax-card"`) before writing your first draft.
+- **Edit safely via MCP (never generic file write/edit for `.amx`):** Always create or edit `.amx` files with `replace_scene` or `apply_patch` instead of generic host write/edit tools—both enforce compile-before-commit, return compact `audit.brief` + `source_sha256` in the same round-trip, protect narration anchors, and support single-step Ctrl+Z undo + auto-seek in Live Studio.
 - **Check & audit (MCP):** Call `check_scene()` directly when re-checking without editing (`candidates: true` for `Space3D`, `include_source: true` for unsaved Live Studio buffers, `scene: "<NAME>"` for single-chapter checks, or `entry_path: "<main.amx>"` after editing an imported module).
 - **Visual check (MCP):** Call `inspect_visual(mode: "storyboard")` (samples semantic beats automatically) and `inspect_visual(mode: "frame", time_sec: <key_t>, max_width: 1920)` for full-resolution key-frame verification (add `format: "png"` and `output_path` when a lossless PNG on disk is needed); use `seek_preview` to scrub Live Studio.
 - **CLI fallback & delivery:** Use CLI for `animatix audit --run-dir <dir> --format brief` (multi-round `best_round.source_snapshot` rollback and `crops/`), `--verify-frames <plan.json>`, `animatix storyboard --mode cuts|animatic`, `animatix narration`, `animatix init`/`eject`, `animatix fmt`, and final `animatix render` exports (MP4/GIF/PNG/SRT/M4A).
 
 ## Stage 0 — zero-probe start
 
-Do not idle-run `animatix doctor`, `animatix --help`, or read engine source. Pick the matching template by scene type and write the first `.amx` draft directly (`replace_scene` via MCP, or write file in CLI-only mode).
+Do not idle-run `animatix doctor`, `animatix --help`, or read engine source. Pick the matching template by scene type, follow `references/motion-and-aesthetics.md` for visual craft, and write the first `.amx` draft directly (`replace_scene` via MCP, or write file in CLI-only mode).
 - Run `animatix doctor --format json` only when a render step fails for a missing adapter or environment.
 - If a CLI flag or syntax version mismatch occurs, running `animatix --version` or `animatix <subcommand> --help` to verify installed capabilities is permitted.
 
@@ -70,17 +71,18 @@ animatix audit <scene.amx> --candidates --format brief
 
 Short-circuit static build errors first (`failed_stage == "build"`). Once static checks pass, inspect only the returned `storyboard.png` and, on demand, `crops/` from the returned paths.
 
-### 5-point visual QA self-check (apply on every visual pass)
-When inspecting `inspect_visual` frames or `storyboard.png`, judge the actual paint against the approved beat:
+### 6-point visual & aesthetic QA self-check (apply on every visual pass)
+When inspecting `inspect_visual` frames or `storyboard.png`, judge both technical clearance AND visual craft:
 1. **Text & connector clearance:** Zero clipped, truncated, or overlapping text; arrows and callouts leave clean padding around boxes and labels.
-2. **Margins & hierarchy:** Comfortable safe margins from canvas edges, clear visual hierarchy (title → focal diagram/subject → supporting annotation), and balanced whitespace.
-3. **Theme & contrast:** Consistent `theme.color.*` tokens and bare `roles::*` enums, strong foreground/background legibility, no clashing hardcoded RGB values.
-4. **3D framing & occlusion (`Space3D`):** Camera keeps the whole mechanism comfortably in frame with no unintended solid penetration, coplanar z-fighting, or 2D captions obscuring the active 3D focal point.
-5. **Pacing & resting frame:** Beats reveal cleanly without simultaneous clutter; the final resting frame (`t = rest_s`) is self-contained and readable on its own.
+2. **Margins & hierarchy:** Comfortable safe margins (`>= 6%`) from canvas edges, clear 3-tier typographic hierarchy (eyebrow → title → focal diagram/subject → footer note), and balanced negative space.
+3. **Theme & contrast:** Consistent `theme.color.*` tokens and bare `roles::*` enums, subtle inactive borders (`line_subtle`), unmistakable active highlights, high legibility, no clashing hardcoded RGB.
+4. **3D framing & occlusion (`Space3D`):** Camera keeps the whole mechanism comfortably in frame with `lighting: studio_pbr` or `cyber_rim`, no unintended solid penetration or coplanar z-fighting, and 2D captions/HUD cards declared *after* `Space3D` and outside the 3D silhouette across the whole orbit.
+5. **Motion choreography & pacing:** Distinct semantic entrances (`reveal_in` for titles, `draw_in` for arrows/curves, `wipe_in` with `left|right|top|bottom`, spring settle/scale for cards, progressive spotlighting) rather than monotonous plain `fade_in` everywhere; crisp staggered beats without clutter.
+6. **Resting-frame poster quality:** The final resting frame (`t = rest_s`) has atmospheric depth (`std/fx` `Backdrop`/`Atmosphere` declared inside `#0s`), crisp alignment, and stands on its own as a polished hero graphic.
 
 ## Stage 3 — repair, rollback and blind review
 
-- **Bounded repair:** Track each persistent finding by `(code, target)`. Allow at most 2 focused fix rounds per persistent issue; if it still fails, report it instead of thrashing.
+- **Bounded repair:** Track each persistent finding by `(code, target)`. Allow at most 2 focused fix rounds per persistent issue; if it still fails, report it instead of thrashing. After technical warnings are clean, allow 1 targeted aesthetic polish pass (`apply_patch`) if the visual self-check reveals flat/cramped composition or weak motion contrast.
 - **Rollback on regression:** Keep the best round. When `next_action` is `"rollback_best_round"` (or a new Error appears / total defects worsen versus `best_round`), restore from `best_round.source_snapshot`. Note that `best_round.source_snapshot` is a **directory** (`round-N/source_snapshot/`), so copy the `.amx` files back by their relative paths rather than treating it as a single file.
 - **No blind waivers:** Never insert `// layout: allow-overlap`, `// layout: allow-overflow`, or other `allow-*` waiver comments just to silence audit unless the overlap/overflow is visually verified as intentional and explicitly approved by the human.
 - **Blind review:** For a key explanatory frame, follow the First-look check protocol in `../animatix-explainer/references/internal-review.md` (fresh multimodal reviewer, rendered PNG(s) only, neutral question, record answer before comparing). If the runtime cannot spawn an isolated multimodal reviewer, report `blind review pass: skipped (no isolated multimodal reviewer)`.

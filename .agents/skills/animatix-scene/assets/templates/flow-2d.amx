@@ -1,27 +1,69 @@
-config { canvas: (960, 540), theme: "studio", duration: 5 }
+import "std/fx"
 
-component Step(label: Str, tone: Color) {
-  plate: Rect((208, 92)), color: theme.color.surface, stroke: tone, stroke_width: 2, corner_radius: 14
-  name: Text(label), font_size: 25, color: theme.color.ink
+config { canvas: (960, 540), theme: "studio", appearance: dark, duration: 6.2 }
+
+component Step(num: Str, label: Str, sub: Str, tone: Color) {
+  plate: Rect((216, 132)), color: theme.color.surface, stroke: theme.color.line_subtle, stroke_width: 1.5, corner_radius: 16
+  bar: Rect((44, 4)), at: (-68, -46), color: tone, corner_radius: 2
+  badge: Text(num), at: (76, -46), font_size: 13, color: tone
+  name: Text(label), at: (-88, -10), text_anchor: left, font_size: 24, color: theme.color.ink
+  desc: Text(sub), at: (-88, 24), text_anchor: left, font_size: 14, color: theme.color.ink_secondary
 }
 
-flow: Row, at: (480, 292), gap: 90, opacity: 1 {
-  discover: Step("Discover", theme.color.info)
-  design: Step("Design", theme.color.accent)
-  ship: Step("Ship", theme.color.ok)
-}
-to_design: Arrow, from: discover.right, to: design.left, stroke: theme.color.ink_muted, stroke_width: 3
-to_ship: Arrow, from: design.right, to: ship.left, stroke: theme.color.ink_muted, stroke_width: 3
-note: Text("Each step earns the next reveal."), at: (480, 450), font_size: 20, color: theme.color.ink_secondary
-
+// Declare Backdrop & Atmosphere inside #0s so they appear immediately with zero warnings
 #0s
-title: Text("From idea to release"), at: (480, 76), font_size: 38, color: theme.color.ink
+bg: Backdrop("dot_grid"), opacity: 0.22
+atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.16, vignette_amount: 0.35)
 
-#0.4s
-fade_in(discover) [350ms]
-#1s
-fade_in({to_design, design}) [350ms]
-#1.8s
-fade_in({to_ship, ship}) [350ms]
+eyebrow: Text("WORKFLOW ARCHITECTURE"), at: (480, 50), font_size: 13, color: theme.color.accent, opacity: 0
+title: Text("From Idea to Release"), at: (480, 88), font_size: 38, color: theme.color.ink, opacity: 0
+subtitle: Text("Three clean stages with clear handoffs"), at: (480, 122), font_size: 16, color: theme.color.ink_secondary, opacity: 0
+
+flow: Row, at: (480, 286), gap: 76, opacity: 1 {
+  discover: Step("01", "Discover", "Frame the user problem", theme.color.accent), opacity: 0, scale: 0.94
+  design: Step("02", "Design", "Validate the core flow", theme.color.accent_2), opacity: 0, scale: 0.94
+  ship: Step("03", "Ship", "Measure real impact", theme.color.ok), opacity: 0, scale: 0.94
+}
+
+to_design: Arrow, from: discover.right, to: design.left, stroke: theme.color.accent, stroke_width: 2.5, opacity: 0
+to_ship: Arrow, from: design.right, to: ship.left, stroke: theme.color.accent_2, stroke_width: 2.5, opacity: 0
+
+note_bg: Rect((640, 52)), at: (480, 466), color: theme.color.surface, stroke: theme.color.line_subtle, stroke_width: 1, corner_radius: 12, opacity: 0
+note_bar: Rect((4, 24)), at: (178, 466), color: theme.color.accent, corner_radius: 2, opacity: 0
+note: Text("Each stage earns the next reveal through explicit handoff contracts."), at: (488, 466), font_size: 15, color: theme.color.ink_secondary, opacity: 0
+
+#0.15s
+reveal_in(eyebrow) [0.4s, out]
+#+0.12s
+reveal_in(title) [0.55s, out]
+#+0.15s
+fade_in(subtitle) [0.4s, out]
+
+#1.0s
+fade_in(discover) [0.35s, out]
+discover.scale = 1.0 [0.45s, spring_snappy]
+
+#1.7s
+draw_in(to_design) [0.45s, out]
+#+0.25s
+fade_in(design) [0.35s, out]
+design.scale = 1.0 [0.45s, spring_snappy]
+
 #2.6s
-fade_in(note) [400ms]
+draw_in(to_ship) [0.45s, out]
+#+0.25s
+fade_in(ship) [0.35s, out]
+ship.scale = 1.0 [0.45s, spring_snappy]
+
+#3.6s
+// Progressive spotlight on the middle stage
+discover.opacity = 0.55 [0.3s, out]
+ship.opacity = 0.55 [0.3s, out]
+design.scale = 1.04 [0.35s, spring_snappy]
+
+#4.6s
+// Restore balanced resting state + footer takeaway
+discover.opacity = 1.0 [0.35s, out]
+ship.opacity = 1.0 [0.35s, out]
+design.scale = 1.0 [0.35s, out]
+fade_in({note_bg, note_bar, note}) [0.45s, out]
