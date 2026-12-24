@@ -117,7 +117,7 @@ fn shade_material(
     var r = clamp(roughness, 0.04, 1.);
 
     // Legacy pure-Lambertian path when all extended material parameters are at default.
-    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 {
+    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 && lighting_profile.shadow_ao.w < 0.5 {
         return vec4f(spatial_legacy_diffuse(base_srgb, n, light_dir, two_sided, shadow), 1.0);
     }
 
@@ -268,7 +268,7 @@ fn shade_material(
 
     let rim_w = clamp(rim, 0., 2.);
     let em = clamp(emissive, 0., 3.);
-    let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * rim_w;
+    let fresnel = pow(clamp(1. - ndv, 0., 1.), 4.0) * rim_w;
     let rim_tint = spatial_rim_tint(base_lin, select(0.45, 0.85, pat == 8 || pat == 9));
     let cut_glow = vec3f(1.0, 0.58, 0.16) * (section_edge * 0.75);
 
@@ -288,7 +288,7 @@ fn shade_material(
             metallic,
             r,
             rim_tint,
-            fresnel,
+            rim_w,
             em + pat_emissive_boost,
             1.0,
             shadow,
@@ -353,7 +353,14 @@ fn shade_material(
 
     let wn_len = length(v.world_normal);
     let wn = select(vec3f(0.0, 0.0, 1.0), v.world_normal / wn_len, wn_len > 1e-6);
-    let shadow = select(1.0, sample_shadow_pcf(v.world_pos, wn), params.light.w > 0.0);
+    var shadow = 1.0;
+    if params.light.w > 0.0 {
+        var shadow_n = wn;
+        if params.material.z > 0.0 && dot(shadow_n, -shadow_uniform.light_vp_z.xyz) < 0.0 {
+            shadow_n = -shadow_n;
+        }
+        shadow = sample_shadow_pcf(v.world_pos, shadow_n);
+    }
     if wire_a <= 0.0 {
         if params.light.w > 0. {
             let lit = shade_material(

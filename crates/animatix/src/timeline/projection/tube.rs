@@ -199,6 +199,7 @@ impl SweepBasis {
         let (end_index, tip) = self.reveal_tip(progress);
         if end_index == 0 {
             return Ok(Arc::new(SpatialMesh {
+                id: crate::scene::next_spatial_mesh_id(),
                 vertices: Vec::new(),
                 triangles: Vec::new(),
                 bounds: [[0.; 3]; 2],
@@ -496,6 +497,7 @@ fn build_mesh(
         }
     }
     SpatialMesh {
+        id: crate::scene::next_spatial_mesh_id(),
         vertices,
         triangles,
         bounds,

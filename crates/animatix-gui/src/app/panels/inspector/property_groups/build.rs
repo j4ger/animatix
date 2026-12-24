@@ -219,7 +219,10 @@ fn route_entry(
             buckets.geometry.push(entry)
         },
         ActorField::NoStorage
-            if matches!(entry.name.as_str(), "shade" | "light_dir" | "shadows" | "shadow_bias") =>
+            if matches!(
+                entry.name.as_str(),
+                "shade" | "lighting" | "light_dir" | "shadows" | "shadow_bias"
+            ) =>
         {
             buckets.style.push(entry)
         },

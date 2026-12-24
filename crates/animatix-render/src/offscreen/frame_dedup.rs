@@ -832,6 +832,7 @@ impl FnvHasher {
                 self.write_f32(cfg.bias);
             },
         }
+        self.write_u8(layer.lighting as u8);
         self.write_usize(layer.patches.len());
         for patch in &layer.patches {
             self.write_spatial_patch(patch);

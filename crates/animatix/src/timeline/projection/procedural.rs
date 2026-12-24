@@ -468,10 +468,12 @@ impl Timeline {
         let child_cap = self.world.hierarchy(id).children.len();
         let mut operands: Vec<CsgOperand> = Vec::with_capacity(child_cap);
         let mut styles: Vec<BooleanOperandStyle> = Vec::with_capacity(child_cap);
+        let lighting = parent_sample.lighting;
         self.collect_3d_boolean_children(
             id,
             Pose::ID,
             parent_style,
+            lighting,
             opacity,
             frame,
             &mut operands,
@@ -499,6 +501,7 @@ impl Timeline {
         parent_id: EntityId,
         parent_pose: Pose,
         parent_style: BooleanOperandStyle,
+        lighting: crate::scene::SpatialLightingPreset,
         opacity: f32,
         frame: &crate::primitives::RenderFrame<'_>,
         operands: &mut Vec<CsgOperand>,
@@ -516,7 +519,9 @@ impl Timeline {
             let Some(child_g) = self.world.geometry(child_id).projection.as_ref() else {
                 continue;
             };
-            let Some(child_sample) = self.model_sample(child_id, t, frame.overrides) else {
+            let Some(child_sample) =
+                self.model_sample_with_lighting(child_id, t, frame.overrides, lighting)
+            else {
                 continue;
             };
             let child_pose = child_sample.placed(child_g, parent_pose, None, neutral_cam);
@@ -536,6 +541,7 @@ impl Timeline {
                         child_id,
                         child_pose,
                         child_style,
+                        lighting,
                         opacity,
                         frame,
                         operands,

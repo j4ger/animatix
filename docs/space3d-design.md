@@ -92,7 +92,7 @@
 
 ![解析求交的数值对照](assets/space3d-solid-depth.png)
 
-盒与球默认采用 `shade:matte`。空间根的 `light_dir` 指向模型空间中的光源。设为 `shade:flat` 时，实体表面使用原色。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。
+盒与球默认采用 `shade:matte`。空间根支持容器级 `lighting` 预设枚举（`default | studio_pbr | cyber_rim | matte_draft`，裸标识符），为空间提供回退 `light_dir` 以及可被子实体继承的 `metallic`、`roughness`、`rim` 默认值；显式覆盖始终优先。空间根的 `light_dir` 指向模型空间中的光源。方向光阴影默认开启（`shadows: true | false`，默认 `true`），可用 `shadow_bias`（默认 `0.0015`，钳制到 `[0.0, 0.05]`）在阴影粉刺与悬浮（peter-panning）之间权衡。设为 `shade:flat` 时，实体表面使用原色，并只投射阴影而不接收阴影。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。
 
 `always { pin.at = block.faces.front.center }` 用投影后的 Vec2 定位画布上的标记。
 `block.faces.top` 指向随盒移动的顶面；名称由表达式决定时用 `block.face(name)`。

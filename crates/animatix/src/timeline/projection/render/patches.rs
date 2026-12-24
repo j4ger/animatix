@@ -167,9 +167,12 @@ pub(super) fn collect(
         let [w, h] = super::super::face_size(face, dims);
         let rect = Rect::from_center_size(Point::ORIGIN, (w, h));
         let base_rgb = [color[0], color[1], color[2]];
+        let profile = sample.lighting.profile();
         let (color, shadow_rgb) = if g.flat {
             (color, None)
-        } else if sample.material.is_legacy_diffuse() {
+        } else if sample.material.is_legacy_diffuse()
+            && sample.lighting == crate::scene::SpatialLightingPreset::Default
+        {
             let shade = diffuse(dot(face_pose.n, light));
             let shadow_shade = diffuse(0.0);
             let lit = [
@@ -185,20 +188,23 @@ pub(super) fn collect(
             ];
             (lit, Some(shadowed))
         } else {
-            let rgb = sample.material.shade_rgb(
+            let rgb = sample.material.shade_rgb_with_profile(
                 base_rgb,
                 face_pose.n.map(|v| v as f32),
                 light.map(|v| v as f32),
                 camera.eye.map(|v| v as f32),
                 false,
+                1.0,
+                profile,
             );
-            let shadowed = sample.material.shade_rgb_with_shadow(
+            let shadowed = sample.material.shade_rgb_with_profile(
                 base_rgb,
                 face_pose.n.map(|v| v as f32),
                 light.map(|v| v as f32),
                 camera.eye.map(|v| v as f32),
                 false,
                 0.0,
+                profile,
             );
             ([rgb[0], rgb[1], rgb[2], color[3]], Some(shadowed))
         };
@@ -312,6 +318,7 @@ fn unit_sphere_mesh() -> std::sync::Arc<SpatialMesh> {
             triangles.push([last + slice, south, last + next]);
         }
         std::sync::Arc::new(SpatialMesh {
+            id: crate::scene::next_spatial_mesh_id(),
             vertices,
             triangles,
             bounds: [[-1.; 3], [1.; 3]],
@@ -378,6 +385,7 @@ fn cylinder_mesh(radius: f64, half_height: f64) -> SpatialMesh {
         triangles.push([top_center, cap_top_start + side, cap_top_start + next]);
     }
     SpatialMesh {
+        id: crate::scene::next_spatial_mesh_id(),
         vertices,
         triangles,
         bounds: [
@@ -494,6 +502,7 @@ fn finalize_cap_mesh(vertices: Vec<[f64; 3]>, triangles: Vec<[usize; 3]>) -> Opt
     ];
     let buffer_origin = std::array::from_fn(|axis| (bounds[0][axis] + bounds[1][axis]) * 0.5);
     Some(SpatialMesh {
+        id: crate::scene::next_spatial_mesh_id(),
         vertices,
         triangles,
         bounds,
@@ -878,6 +887,7 @@ pub(super) fn layer(
         inverse_distance: camera.inverse_distance,
         patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink), camera, layer_bounds)?,
         shadows: items.shadows,
+        lighting: items.lighting,
     })
 }
 
@@ -925,6 +935,7 @@ pub(super) fn split_for_hidden_strokes(
         inverse_distance: layer.inverse_distance,
         patches: solids_patches,
         shadows: layer.shadows,
+        lighting: layer.lighting,
     });
     let foreground = (!foreground_patches.is_empty()).then(|| {
         occluder_patches.extend(foreground_patches);
@@ -935,6 +946,7 @@ pub(super) fn split_for_hidden_strokes(
             inverse_distance: layer.inverse_distance,
             patches: occluder_patches,
             shadows: None,
+            lighting: layer.lighting,
         }
     });
     (solids, foreground)

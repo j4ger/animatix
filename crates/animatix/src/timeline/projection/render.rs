@@ -146,6 +146,7 @@ struct Contents {
     opacity_scopes: Vec<blend::OpacityScope>,
     art_opacity: Option<blend::OpacityScope>,
     light: V3,
+    lighting: crate::scene::SpatialLightingPreset,
     shadows: Option<crate::scene::SpatialShadowConfig>,
     raster_scale: f64,
     pick_bounds: Option<Rect>,
@@ -230,6 +231,7 @@ impl Timeline {
             opacity_scopes: vec![],
             art_opacity: None,
             light: root_sample.light_dir,
+            lighting: root_sample.lighting,
             shadows: root_sample.shadows.then(|| crate::scene::SpatialShadowConfig {
                 light_dir: root_sample.light_dir.map(|v| v as f32),
                 bias: root_sample.shadow_bias,
@@ -611,7 +613,8 @@ impl Timeline {
         if opacity <= 0. {
             return;
         }
-        let Some(sample) = self.model_sample(id, t, frame.overrides) else {
+        let Some(sample) = self.model_sample_with_lighting(id, t, frame.overrides, items.lighting)
+        else {
             return;
         };
         let pose = sample.placed(g, parent, owner_size, cam);

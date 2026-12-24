@@ -1289,7 +1289,10 @@ Radius keyframes resize percentage-based artwork. A frame-time `always`
 radius override changes geometry and clipping, but not cap layout.
 
 Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, and Boolean support `color` and `shade: matte` (default) or `flat`.
+`Space3D` accepts a container-level `lighting` preset enum (`default | studio_pbr | cyber_rim | matte_draft`, bare identifier) that supplies a fallback `light_dir` and inheritable child `metallic`, `roughness`, and `rim` defaults; explicit `light_dir` on the space or material overrides on a child always win.
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
+Directional shadows on `Space3D` are enabled by default (`shadows: true | false`, default `true`), with light-space bias `shadow_bias` (default `0.0015`, clamped to `[0.0, 0.05]`) to prevent shadow acne or peter-panning.
+Solids with `shade: flat` cast shadows without receiving them.
 Alpha on a model color describes each surface. A closed transparent solid
 contributes its visible entry and exit surfaces. These surfaces, model strokes
 and Plane artwork are always composited in depth order. An opaque fragment

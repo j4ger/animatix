@@ -123,6 +123,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `coord` | `Enum(local, data)` | `Enum<local, data>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `shadows` | `Bool` | `Bool` | ✓ | ✓ | `Space3D` |
 | `shadow_bias` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `lighting` | `Enum(default, studio_pbr, cyber_rim, matte_draft)` | `Enum<default, studio_pbr, cyber_rim, matte_draft>` | — | — | `Space3D` |
 <!-- generated-property-table:geometry:end -->
 
 ## Style

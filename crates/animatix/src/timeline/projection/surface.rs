@@ -423,6 +423,7 @@ impl SurfacePlot {
         };
         let normals = smooth_vertex_normals(&vertices, &triangles);
         Ok(SurfaceMesh {
+            id: crate::scene::next_spatial_mesh_id(),
             prefix: None,
             buffer_origin: bounds[0],
             bounds,

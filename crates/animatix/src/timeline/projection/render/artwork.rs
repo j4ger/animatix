@@ -80,6 +80,7 @@ impl Projection {
             inverse_distance: self.camera.inverse_distance,
             patches: vec![patch],
             shadows: None,
+            lighting: crate::scene::SpatialLightingPreset::Default,
         });
         result
     }

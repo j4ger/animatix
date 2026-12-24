@@ -774,6 +774,7 @@ declare_property_descriptors! {
     "word_backdrop_transition" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "shadows" => (Applicable::Actors(&["Space3D"]), Bool) @ "geometry"; F::ASSIGNABLE_A,
     "shadow_bias" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "lighting" => (Applicable::Actors(&["Space3D"]), String, Enum(&["default", "studio_pbr", "cyber_rim", "matte_draft"])) @ "geometry"; F::INJECTABLE,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

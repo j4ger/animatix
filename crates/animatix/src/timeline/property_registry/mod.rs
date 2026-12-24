@@ -454,6 +454,13 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("lifetime", V::F32, NoStorage, val!(f32 2.0), ReadSource::None_),
     b!("light_dir", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!(
+        "lighting",
+        V::Enum(&["default", "studio_pbr", "cyber_rim", "matte_draft"]),
+        NoStorage,
+        val!(enum "default"),
+        ReadSource::None_
+    ),
+    b!(
         "line_cap",
         V::Enum(&animatix_core::property::LINE_CAPS),
         LineCap,

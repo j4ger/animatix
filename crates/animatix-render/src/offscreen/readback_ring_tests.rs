@@ -212,6 +212,7 @@ fn fingerprint_rejects_dynamic_textures_including_nested_and_tracks_static_revis
                 face_shadow: None,
             }],
             shadows: None,
+            lighting: animatix::scene::SpatialLightingPreset::Default,
         }),
         transform: Affine::IDENTITY,
     };

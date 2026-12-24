@@ -140,7 +140,10 @@ mod tests {
     use super::*;
 
     fn single_triangle_mesh(z: f64) -> Arc<SpatialMesh> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
         Arc::new(SpatialMesh {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             vertices: vec![[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]],
             normals: None,
             uv: None,

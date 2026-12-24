@@ -1,0 +1,328 @@
+//! WGPU pipeline, bind-group, and buffer setup helpers for [`super::ShadowGpu`].
+
+use animatix::scene::SpatialLightingPreset;
+use std::num::NonZeroU64;
+use wgpu::{Device, TextureView};
+
+use super::{
+    LIGHTING_PROFILE_BYTES, SHADOW_DRAW_UNIFORM_BYTES, SHADOW_MAP_SIZE,
+    SHADOW_SAMPLE_UNIFORM_BYTES, ShadowSlot,
+};
+
+pub(super) fn create_sample_bgl(device: &Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Animatix spatial shadow sample layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: NonZeroU64::new(SHADOW_SAMPLE_UNIFORM_BYTES),
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: NonZeroU64::new(LIGHTING_PROFILE_BYTES),
+                },
+                count: None,
+            },
+        ],
+    })
+}
+
+pub(super) fn create_draw_bgl(device: &Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Animatix spatial shadow draw layout"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: true,
+                min_binding_size: NonZeroU64::new(SHADOW_DRAW_UNIFORM_BYTES),
+            },
+            count: None,
+        }],
+    })
+}
+
+pub(super) fn create_shadow_pipelines(
+    device: &Device,
+    draw_bgl: &wgpu::BindGroupLayout,
+) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Animatix spatial shadow shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("spatial_shadow.wgsl").into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Animatix spatial shadow pipeline layout"),
+        bind_group_layouts: &[Some(draw_bgl)],
+        immediate_size: 0,
+    });
+    const VERTEX_ATTR: [wgpu::VertexAttribute; 2] =
+        wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
+    let make = |with_fragment: bool| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(if with_fragment {
+                "Animatix spatial shadow sectioned"
+            } else {
+                "Animatix spatial shadow fast"
+            }),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 32,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &VERTEX_ATTR,
+                })],
+            },
+            fragment: with_fragment.then(|| wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: Default::default(),
+                bias: wgpu::DepthBiasState {
+                    constant: 2,
+                    slope_scale: 2.0,
+                    clamp: 0.0,
+                },
+            }),
+            multisample: wgpu::MultisampleState {
+                count: 1,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    (make(false), make(true))
+}
+
+pub(super) fn create_depth_texture(device: &Device, width: u32, height: u32) -> TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("Animatix spatial shadow map"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth32Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
+}
+
+pub(super) fn create_lighting_profiles_buffer(device: &Device, stride: u64) -> wgpu::Buffer {
+    let size = (SpatialLightingPreset::ALL.len() as u64) * stride;
+    let buf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Animatix spatial lighting profiles"),
+        size,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: true,
+    });
+    {
+        let mut staging = vec![0u8; size as usize];
+        for preset in SpatialLightingPreset::ALL {
+            let offset = (preset.index() as u64 * stride) as usize;
+            let data = preset.profile().to_f32_array();
+            let bytes: &[u8] = bytemuck::cast_slice(&data);
+            staging[offset..offset + bytes.len()].copy_from_slice(bytes);
+        }
+        buf.slice(..)
+            .get_mapped_range_mut()
+            .expect("mapped lighting profiles buffer")
+            .copy_from_slice(&staging);
+    }
+    buf.unmap();
+    buf
+}
+
+pub(super) fn create_shadow_slot(
+    device: &Device,
+    sample_bgl: &wgpu::BindGroupLayout,
+    compare_sampler: &wgpu::Sampler,
+    lighting_profiles_buf: &wgpu::Buffer,
+) -> ShadowSlot {
+    let shadow_map_view = create_depth_texture(device, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    let shadow_sample_buf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Animatix spatial shadow sample uniform"),
+        size: SHADOW_SAMPLE_UNIFORM_BYTES,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let active_bg = create_sample_bg(
+        device,
+        sample_bgl,
+        &shadow_sample_buf,
+        &shadow_map_view,
+        compare_sampler,
+        lighting_profiles_buf,
+    );
+    ShadowSlot {
+        shadow_map_view,
+        shadow_sample_buf,
+        active_bg,
+        cache_key: None,
+        last_used_epoch: 0,
+    }
+}
+
+pub(super) fn create_sample_bg(
+    device: &Device,
+    layout: &wgpu::BindGroupLayout,
+    uniform_buf: &wgpu::Buffer,
+    depth_view: &TextureView,
+    sampler: &wgpu::Sampler,
+    lighting_profiles_buf: &wgpu::Buffer,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Animatix spatial shadow sample bind group"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: uniform_buf,
+                    offset: 0,
+                    size: NonZeroU64::new(SHADOW_SAMPLE_UNIFORM_BYTES),
+                }),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(depth_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: lighting_profiles_buf,
+                    offset: 0,
+                    size: NonZeroU64::new(LIGHTING_PROFILE_BYTES),
+                }),
+            },
+        ],
+    })
+}
+
+pub(super) fn create_draw_uniform_buffer(
+    device: &Device,
+    slots: usize,
+    stride: u64,
+) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Animatix spatial shadow draw uniform pool"),
+        size: (slots as u64) * stride,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+pub(super) fn create_draw_bg(
+    device: &Device,
+    layout: &wgpu::BindGroupLayout,
+    uniform_buf: &wgpu::Buffer,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Animatix spatial shadow draw bind group"),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: uniform_buf,
+                offset: 0,
+                size: NonZeroU64::new(SHADOW_DRAW_UNIFORM_BYTES),
+            }),
+        }],
+    })
+}
+
+pub(super) fn create_unit_sphere_buffer(device: &Device) -> (wgpu::Buffer, u32) {
+    use std::f32::consts::{PI, TAU};
+    const STACKS: usize = 12;
+    const SLICES: usize = 18;
+    let mut verts: Vec<f32> = Vec::with_capacity(STACKS * SLICES * 6 * 8);
+    let mut push = |p: [f32; 3]| {
+        verts.extend_from_slice(&[p[0], p[1], p[2], 0.0, 0.0, 0.0, 0.0, 0.0]);
+    };
+    let pt = |i: usize, j: usize| -> [f32; 3] {
+        let theta = (i as f32 / STACKS as f32) * PI;
+        let phi = (j as f32 / SLICES as f32) * TAU;
+        let (st, ct) = theta.sin_cos();
+        let (sp, cp) = phi.sin_cos();
+        [st * cp, st * sp, ct]
+    };
+    for i in 0..STACKS {
+        for j in 0..SLICES {
+            let p00 = pt(i, j);
+            let p10 = pt(i + 1, j);
+            let p01 = pt(i, j + 1);
+            let p11 = pt(i + 1, j + 1);
+            if i > 0 {
+                push(p00);
+                push(p10);
+                push(p01);
+            }
+            if i + 1 < STACKS {
+                push(p01);
+                push(p10);
+                push(p11);
+            }
+        }
+    }
+    let vert_count = (verts.len() / 8) as u32;
+    let bytes: &[u8] = bytemuck::cast_slice(&verts);
+    let buf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Animatix spatial shadow unit sphere"),
+        size: bytes.len() as u64,
+        usage: wgpu::BufferUsages::VERTEX,
+        mapped_at_creation: true,
+    });
+    buf.slice(..)
+        .get_mapped_range_mut()
+        .expect("mapped unit sphere buffer")
+        .copy_from_slice(bytes);
+    buf.unmap();
+    (buf, vert_count)
+}

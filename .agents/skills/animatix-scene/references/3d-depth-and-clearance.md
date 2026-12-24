@@ -36,3 +36,11 @@ In low-memory environments, auditing a 1280×720 3D scene can OOM on deep passes
 ## Camera azimuth & billboarded 3D labels
 
 Choose initial and resting camera azimuths at least `45°` away from the plane of your primary 3D vectors or triangle so components stay broadside rather than foreshortening onto each other. When revealing billboarded 3D labels (`Plane` holding a child `Text`), put `opacity: 0` and `fade_in(...)` on the child `Text` rather than on an unfilled `Plane` container (which triggers `entrance.not-visible`).
+
+## Lighting presets & directional shadows
+
+- **Presets over manual wiring:** Prefer setting `lighting: studio_pbr | cyber_rim | matte_draft` (or `default`) on `Space3D` instead of manually specifying `light_dir` plus per-child `metallic`/`roughness`/`rim` boilerplate. Explicit `light_dir` or child material properties always override the preset.
+- **Default-ON directional shadows:** Directional shadows are enabled by default (`shadows: true`). Set `shadows: false` on `Space3D` for flat, schematic, or orthographic diagrams where cast shadows add visual clutter.
+- **Bias tuning:** Adjust `shadow_bias` within `[0.0, 0.05]` (default `0.0015`) — nudge up slightly to clear shadow acne on grazing surfaces, or down if shadows detach from resting bases (peter-panning).
+- **Flat-shaded casters:** Solids with `shade: flat` preserve their unlit color while still casting shadows; they do not receive shadows.
+

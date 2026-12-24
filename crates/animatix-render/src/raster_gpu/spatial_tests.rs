@@ -200,6 +200,7 @@ fn textured_quads_coalesce_by_bind_group_and_kind() {
             make_patch(Some(true)),
         ],
         shadows: None,
+        lighting: animatix::scene::SpatialLightingPreset::Default,
     };
     let faces = vec![
         Some(view_a.clone()),
@@ -303,6 +304,7 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
         }),
     };
     let run_prepare = |spatial: &mut SpatialGpu, layer: &SpatialLayer| {
+        spatial.begin_frame();
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let _ =
             spatial
@@ -319,6 +321,7 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
         inverse_distance: 0.0,
         patches: vec![make_sphere([0., 0., 10.], [1., 0., 0.], [0., -1., 0.])],
         shadows: Some(cfg),
+        lighting: animatix::scene::SpatialLightingPreset::Default,
     };
     run_prepare(&mut spatial, &lone_layer);
     assert_eq!(
@@ -338,6 +341,7 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
             make_sphere([0., 0., 10.], [1., 0., 0.], [0., -1., 0.]),
         ],
         shadows: Some(cfg),
+        lighting: animatix::scene::SpatialLightingPreset::Default,
     };
     run_prepare(&mut spatial, &layer);
     assert_eq!(spatial.shadows.render_count(), 1);
@@ -371,4 +375,112 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
     });
     run_prepare(&mut spatial, &layer);
     assert_eq!(spatial.shadows.render_count(), 3, "light_dir change must re-render shadow map");
+}
+
+#[test]
+fn shadow_pool_isolates_multiple_spaces_in_same_frame() {
+    use animatix::scene::{
+        SpatialFaceShadow, SpatialLightingPreset, SpatialMaterial, SpatialShadowConfig,
+    };
+
+    let Some((device, queue)) =
+        pollster::block_on(crate::test_support::create_headless_device("spatial shadow pool"))
+    else {
+        return;
+    };
+    let mut spatial = SpatialGpu::new(&device);
+    let make_layer = |light_dir: [f32; 3], sphere_x: f64| SpatialLayer {
+        bounds: Rect::new(0., 0., 64., 64.),
+        size: [64, 64],
+        quality: 1.0,
+        inverse_distance: 0.0,
+        patches: vec![
+            SpatialPatch {
+                corners: [
+                    [0., 0., -20.],
+                    [60., 0., -20.],
+                    [0., 60., -20.],
+                    [60., 60., -20.],
+                ],
+                color: [0.85, 0.85, 0.85, 1.0],
+                shape: SpatialShape::Face,
+                section_planes: Vec::new(),
+                clip_positions: [[0.; 3]; 4],
+                artwork: None,
+                translucent: None,
+                face_shadow: Some(SpatialFaceShadow {
+                    world_corners: [
+                        [-40., -40., -15.],
+                        [40., -40., -15.],
+                        [-40., 40., -15.],
+                        [40., 40., -15.],
+                    ],
+                    world_normal: [0., 0., 1.],
+                    shadow_rgb: Some([0.2, 0.2, 0.2]),
+                }),
+            },
+            SpatialPatch {
+                corners: [
+                    [10., 10., 0.],
+                    [30., 10., 0.],
+                    [10., 30., 0.],
+                    [30., 30., 0.],
+                ],
+                color: [0.8, 0.3, 0.2, 1.0],
+                shape: SpatialShape::Sphere {
+                    radius: 10.0,
+                    light: Some(light_dir),
+                    material: SpatialMaterial::default(),
+                    world_center: [sphere_x, 0., 10.],
+                    camera_right: [1., 0., 0.],
+                    camera_down: [0., -1., 0.],
+                },
+                section_planes: Vec::new(),
+                clip_positions: [[0.; 3]; 4],
+                artwork: None,
+                translucent: None,
+                face_shadow: None,
+            },
+        ],
+        shadows: Some(SpatialShadowConfig {
+            light_dir,
+            bias: 0.0015,
+        }),
+        lighting: SpatialLightingPreset::Default,
+    };
+
+    let layer_a = make_layer([0.3, 0.2, 1.0], -6.0);
+    let layer_b = make_layer([-0.4, -0.2, 1.0], 6.0);
+    assert_eq!(spatial.shadows.slot_count(), 1);
+
+    // Prepare both layers in the SAME frame/encoder: pool must grow to 2 slots without evicting layer_a.
+    spatial.begin_frame();
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let bg_a = spatial
+        .shadows
+        .prepare(&device, &queue, &mut encoder, &layer_a, &mut spatial.geometry)
+        .clone();
+    let bg_b = spatial
+        .shadows
+        .prepare(&device, &queue, &mut encoder, &layer_b, &mut spatial.geometry)
+        .clone();
+    queue.submit(Some(encoder.finish()));
+
+    assert_eq!(spatial.shadows.slot_count(), 2);
+    assert_eq!(spatial.shadows.render_count(), 2);
+    assert_ne!(bg_a, bg_b);
+
+    // Next frame: both layers hit their cached slots without re-rendering!
+    spatial.begin_frame();
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let _ = spatial
+        .shadows
+        .prepare(&device, &queue, &mut encoder, &layer_a, &mut spatial.geometry);
+    let _ = spatial
+        .shadows
+        .prepare(&device, &queue, &mut encoder, &layer_b, &mut spatial.geometry);
+    queue.submit(Some(encoder.finish()));
+
+    assert_eq!(spatial.shadows.slot_count(), 2);
+    assert_eq!(spatial.shadows.render_count(), 2);
 }

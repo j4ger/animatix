@@ -128,7 +128,7 @@ pub(super) struct SpatialGpu {
 
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
-        const QUAD: [wgpu::VertexAttribute; 16] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Float32x4];
+        const QUAD: [wgpu::VertexAttribute; 16] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Float32x3];
         const MESH: [wgpu::VertexAttribute; 3] =
             wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
         let shadows = shadows::ShadowGpu::new(device);
@@ -246,6 +246,7 @@ impl SpatialGpu {
         self.crop_uniform_cursor = 1;
         self.crop_frame_slots.clear();
         self.mesh_uniform_cursor = 0;
+        self.shadows.begin_frame();
     }
 
     fn alloc_crop_offset(&mut self, device: &Device, queue: &Queue, crop: Option<[f32; 8]>) -> u32 {
@@ -373,6 +374,7 @@ impl SpatialGpu {
         };
         let shadow_bg =
             self.shadows.prepare(device, queue, encoder, layer, &mut self.geometry).clone();
+        let lighting_offset = self.shadows.lighting_offset(layer.lighting);
         for tile in raster_tiles(grid.size(), max_tile) {
             let extent = tile.size;
             let crop = grid.crop(layer.bounds, tile.origin, tile.size);
@@ -384,6 +386,7 @@ impl SpatialGpu {
                 &color,
                 &depth,
                 &shadow_bg,
+                lighting_offset,
                 extent,
                 buffer,
                 crop_dyn_offset,
@@ -430,6 +433,7 @@ impl SpatialGpu {
         resolve_color: &TextureView,
         depth: &TextureView,
         shadow_bg: &wgpu::BindGroup,
+        lighting_offset: u32,
         extent: [u32; 2],
         buffer: Option<(wgpu::Buffer, u64)>,
         crop_dyn_offset: u32,
@@ -457,7 +461,7 @@ impl SpatialGpu {
         });
         pass.set_viewport(0., 0., extent[0] as f32, extent[1] as f32, 0., 1.);
         pass.set_scissor_rect(0, 0, extent[0], extent[1]);
-        pass.set_bind_group(1, shadow_bg, &[]);
+        pass.set_bind_group(1, shadow_bg, &[lighting_offset]);
         let mut active_pipeline: Option<ActivePipeline> = None;
         let mut active_bind_group: Option<ActiveBindGroup<'_>> = None;
         let mut active_vertex_buffer: Option<(&wgpu::Buffer, u64)> = None;
