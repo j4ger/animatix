@@ -340,7 +340,8 @@ impl McpBackend for HeadlessBackend {
             None
         };
 
-        let mut payload = compile_report_json(&self.guard, &resolved, &report, audit_json);
+        let mut payload =
+            compile_report_json(&self.guard, &resolved, &report, audit_json, Some(&source));
         if let Some(obj) = payload.as_object_mut() {
             obj.insert(
                 "mode".into(),
@@ -436,7 +437,12 @@ impl McpBackend for HeadlessBackend {
                 "path": self.guard.relative_display(&resolved),
                 "error": "compile-before-commit rejected patch due to compilation errors (disk untouched)",
             });
-            insert_bounded_diagnostics(&mut err_payload, &report.errors, &report.warnings);
+            insert_bounded_diagnostics(
+                &mut err_payload,
+                &report.errors,
+                &report.warnings,
+                Some(&patch_outcome.patched),
+            );
             return Err(BackendError::ToolErrorJson(err_payload));
         }
 
@@ -454,7 +460,12 @@ impl McpBackend for HeadlessBackend {
             "dimensions": [report.dimensions.0, report.dimensions.1],
             "scenes": report.scenes,
         });
-        insert_bounded_diagnostics(&mut payload, &report.errors, &report.warnings);
+        insert_bounded_diagnostics(
+            &mut payload,
+            &report.errors,
+            &report.warnings,
+            Some(&patch_outcome.patched),
+        );
         if report.ok {
             attach_commit_audit(&mut payload, &resolved, &patch_outcome.patched);
         }
@@ -523,7 +534,12 @@ impl McpBackend for HeadlessBackend {
                 "path": self.guard.relative_display(&resolved),
                 "error": "compile-before-commit rejected scene due to compilation errors (disk untouched)",
             });
-            insert_bounded_diagnostics(&mut err_payload, &report.errors, &report.warnings);
+            insert_bounded_diagnostics(
+                &mut err_payload,
+                &report.errors,
+                &report.warnings,
+                Some(&normalized),
+            );
             return Err(BackendError::ToolErrorJson(err_payload));
         }
 
@@ -539,7 +555,12 @@ impl McpBackend for HeadlessBackend {
             "dimensions": [report.dimensions.0, report.dimensions.1],
             "scenes": report.scenes,
         });
-        insert_bounded_diagnostics(&mut payload, &report.errors, &report.warnings);
+        insert_bounded_diagnostics(
+            &mut payload,
+            &report.errors,
+            &report.warnings,
+            Some(&normalized),
+        );
         if report.ok {
             attach_commit_audit(&mut payload, &resolved, &normalized);
         }
@@ -641,6 +662,7 @@ fn compile_report_json(
     resolved: &Path,
     report: &CompileReport,
     audit: Option<Value>,
+    source: Option<&str>,
 ) -> Value {
     let mut obj = json!({
         "ok": report.ok,
@@ -650,7 +672,7 @@ fn compile_report_json(
         "scenes": report.scenes,
         "cues": report.cues,
     });
-    insert_bounded_diagnostics(&mut obj, &report.errors, &report.warnings);
+    insert_bounded_diagnostics(&mut obj, &report.errors, &report.warnings, source);
     if let Some(audit_val) = audit {
         obj["audit"] = audit_val;
     }
@@ -661,13 +683,22 @@ fn insert_bounded_diagnostics<E: serde::Serialize, W: serde::Serialize>(
     payload: &mut Value,
     errors: &[E],
     warnings: &[W],
+    source: Option<&str>,
 ) {
     let Some(obj) = payload.as_object_mut() else {
         return;
     };
-    let capped_errors = &errors[..errors.len().min(MAX_MCP_DIAGNOSTICS)];
+    let capped_errors: Vec<Value> = errors
+        .iter()
+        .take(MAX_MCP_DIAGNOSTICS)
+        .map(|entry| {
+            let mut val = json!(entry);
+            attach_diagnostic_hint(&mut val, source);
+            val
+        })
+        .collect();
     let omitted_errors = errors.len().saturating_sub(MAX_MCP_DIAGNOSTICS);
-    obj.insert("errors".into(), json!(capped_errors));
+    obj.insert("errors".into(), Value::Array(capped_errors));
     if omitted_errors > 0 {
         obj.insert("omitted_errors".into(), json!(omitted_errors));
     }
@@ -678,6 +709,72 @@ fn insert_bounded_diagnostics<E: serde::Serialize, W: serde::Serialize>(
     if omitted_warnings > 0 {
         obj.insert("omitted_warnings".into(), json!(omitted_warnings));
     }
+}
+
+fn attach_diagnostic_hint(entry: &mut Value, source: Option<&str>) {
+    let Some(obj) = entry.as_object_mut() else {
+        return;
+    };
+    if obj.contains_key("hint") {
+        return;
+    }
+    let code = obj.get("code").and_then(Value::as_str).unwrap_or("");
+    let message = obj.get("message").and_then(Value::as_str).unwrap_or("");
+    let line_num = obj.get("line").and_then(Value::as_u64).map(|n| n as usize);
+
+    let hint = match code {
+        "UnsupportedAssignmentProperty" => hint_for_unsupported_assignment(message),
+        "ParseError" => source
+            .and_then(|src| {
+                line_num.and_then(|ln| ln.checked_sub(1).and_then(|i| src.lines().nth(i)))
+            })
+            .and_then(hint_for_parse_error_line),
+        _ => None,
+    };
+
+    if let Some(hint_text) = hint {
+        obj.insert("hint".into(), json!(hint_text));
+    }
+}
+
+fn hint_for_unsupported_assignment(message: &str) -> Option<&'static str> {
+    // Message format: "Assignment property '<prop>' on '<actor>' is not part of..."
+    let rest = message.strip_prefix("Assignment property '")?;
+    let prop = rest.split('\'').next()?;
+    match prop {
+        "width" | "height" => Some(
+            "Animate `size = (w, h)` (or `scale`) instead of separate `width`/`height` properties.",
+        ),
+        "x" | "y" | "pos" | "position" => Some(
+            "Animate `at = (x, y)` (or `at += (dx, dy)`) instead of separate coordinate properties.",
+        ),
+        "fill" | "background" | "bg" | "text_color" => {
+            Some("Use `color` instead of `fill`/`background`/`text_color`.")
+        },
+        "alpha" => Some("Use `opacity` instead of `alpha`."),
+        "rotation" | "angle" | "rotate_deg" => {
+            Some("Use `rotate` (in radians, e.g. `pi / 4`) instead of `rotation`/`angle`.")
+        },
+        _ => None,
+    }
+}
+
+fn hint_for_parse_error_line(line: &str) -> Option<&'static str> {
+    // Detect `TypeName(prop: value, ...)` where named properties were placed inside parentheses.
+    let bytes = line.as_bytes();
+    for (idx, &b) in bytes.iter().enumerate() {
+        if b == b'(' {
+            let after = line[idx + 1..].trim_start();
+            let ident_len =
+                after.bytes().take_while(|c| c.is_ascii_alphanumeric() || *c == b'_').count();
+            if ident_len > 0 && after[ident_len..].trim_start().starts_with(':') {
+                return Some(
+                    "Named properties go outside parentheses with commas, e.g. `label: Arrow, from: (x1, y1), to: (x2, y2), stroke: ...` (or positional `Arrow((x1, y1), (x2, y2)), stroke: ...`).",
+                );
+            }
+        }
+    }
+    None
 }
 
 fn run_fast_audit(
@@ -1013,15 +1110,44 @@ mod dual_mode_tests {
         let errors: Vec<usize> = (0..35).collect();
         let warnings: Vec<usize> = (0..25).collect();
         let mut payload = json!({});
-        super::insert_bounded_diagnostics(&mut payload, &errors, &warnings);
+        super::insert_bounded_diagnostics(&mut payload, &errors, &warnings, None);
         assert_eq!(payload["errors"].as_array().unwrap().len(), super::MAX_MCP_DIAGNOSTICS);
         assert_eq!(payload["omitted_errors"], 15);
         assert_eq!(payload["warnings"].as_array().unwrap().len(), super::MAX_MCP_DIAGNOSTICS);
         assert_eq!(payload["omitted_warnings"], 5);
 
         let mut small = json!({});
-        super::insert_bounded_diagnostics(&mut small, &[1, 2], &[3]);
+        super::insert_bounded_diagnostics(&mut small, &[1, 2], &[3], None);
         assert!(small.get("omitted_errors").is_none());
         assert!(small.get("omitted_warnings").is_none());
+    }
+
+    #[test]
+    fn attaches_actionable_hints_for_common_dsl_mistakes() {
+        let errs = vec![
+            json!({
+                "code": "UnsupportedAssignmentProperty",
+                "message": "Assignment property 'width' on 'bar1' is not part of the current runtime assignment surface; ignoring this assignment.",
+                "severity": "error"
+            }),
+            json!({
+                "code": "ParseError",
+                "line": 2,
+                "column": 20,
+                "message": "unexpected '('",
+                "severity": "error"
+            }),
+        ];
+        let src = "config { canvas: (1280, 720) }\na: Arrow(from: (0, 0), to: (100, 100))\n";
+        let mut payload = json!({});
+        super::insert_bounded_diagnostics(
+            &mut payload,
+            &errs,
+            &Vec::<serde_json::Value>::new(),
+            Some(src),
+        );
+        let out_errs = payload["errors"].as_array().unwrap();
+        assert!(out_errs[0]["hint"].as_str().unwrap().contains("size = (w, h)"));
+        assert!(out_errs[1]["hint"].as_str().unwrap().contains("outside parentheses"));
     }
 }

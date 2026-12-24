@@ -160,9 +160,97 @@ fn filter_markdown(content: &str, needle: &str) -> Option<String> {
         return Some(all_hit);
     }
 
-    filter_markdown_by(content, |line_lower| {
-        tokens.iter().any(|tok| line_matches_token(line_lower, tok))
-    })
+    filter_markdown_ranked_by_section(content, &tokens)
+}
+
+fn filter_markdown_ranked_by_section(content: &str, tokens: &[String]) -> Option<String> {
+    // Split into `## ` sections (plus optional preamble) and rank sections by how many
+    // distinct query tokens they cover so high-relevance sections (e.g. `## Plotting & Graphs`
+    // for `x_domain y_domain tick plot`) surface before incidental single-token matches.
+    let lines: Vec<&str> = content.lines().collect();
+    let mut section_bounds: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0usize;
+    for (idx, line) in lines.iter().enumerate() {
+        if idx > 0 && line.starts_with("## ") {
+            section_bounds.push((start, idx));
+            start = idx;
+        }
+    }
+    if start < lines.len() {
+        section_bounds.push((start, lines.len()));
+    }
+
+    let mut ranked: Vec<(usize, usize, usize, String)> = Vec::new();
+    for (order, (sec_start, sec_end)) in section_bounds.into_iter().enumerate() {
+        let slice = &lines[sec_start..sec_end];
+        let mut distinct_hits = vec![false; tokens.len()];
+        let mut matched_lines: Vec<usize> = Vec::new();
+        let mut total_line_hits = 0usize;
+        let heading_idx = if slice.first().is_some_and(|l| l.starts_with('#')) {
+            Some(0usize)
+        } else {
+            None
+        };
+
+        for (rel_idx, line) in slice.iter().enumerate() {
+            let lower = line.to_ascii_lowercase();
+            let mut line_hit = false;
+            for (ti, tok) in tokens.iter().enumerate() {
+                if line_matches_token(&lower, tok) {
+                    distinct_hits[ti] = true;
+                    line_hit = true;
+                }
+            }
+            if line_hit {
+                total_line_hits += 1;
+                if let Some(h) = heading_idx
+                    && !matched_lines.contains(&h)
+                {
+                    matched_lines.push(h);
+                }
+                let ctx_start = rel_idx.saturating_sub(1);
+                let ctx_end = (rel_idx + 2).min(slice.len());
+                for i in ctx_start..ctx_end {
+                    if !matched_lines.contains(&i) {
+                        matched_lines.push(i);
+                    }
+                }
+            }
+        }
+
+        let distinct_count = distinct_hits.into_iter().filter(|&b| b).count();
+        if distinct_count == 0 || matched_lines.is_empty() {
+            continue;
+        }
+        matched_lines.sort_unstable();
+        let mut sec_out = String::new();
+        let mut prev: Option<usize> = None;
+        for idx in matched_lines {
+            if let Some(p) = prev
+                && idx > p + 1
+            {
+                sec_out.push_str("\n...\n");
+            }
+            sec_out.push_str(slice[idx]);
+            sec_out.push('\n');
+            prev = Some(idx);
+        }
+        ranked.push((distinct_count, total_line_hits, order, sec_out));
+    }
+
+    if ranked.is_empty() {
+        return None;
+    }
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.cmp(&b.2)));
+
+    let mut out = String::new();
+    for (idx, (_, _, _, sec_out)) in ranked.into_iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        out.push_str(&sec_out);
+    }
+    Some(out)
 }
 
 /// Match a normalized lowercase token against a lowercase line.
@@ -326,6 +414,21 @@ mod tests {
 
         let missing = query_spec("effects", Some("definitely_not_a_real_token_xyz")).unwrap();
         assert!(missing.contains("available topics:"));
+    }
+
+    #[test]
+    fn ranks_multi_keyword_sections_by_distinct_token_coverage() {
+        let ranked = query_spec("properties", Some("x_domain y_domain tick plot")).unwrap();
+        let plotting_pos =
+            ranked.find("## Plotting & Graphs").expect("expected Plotting & Graphs section");
+        if let Some(geom_pos) = ranked.find("## Geometry & Layout") {
+            assert!(
+                plotting_pos < geom_pos,
+                "expected Plotting & Graphs ({plotting_pos}) before Geometry & Layout ({geom_pos})"
+            );
+        }
+        assert!(ranked.contains("x_domain"));
+        assert!(ranked.contains("y_domain"));
     }
 
     #[test]

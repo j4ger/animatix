@@ -238,7 +238,7 @@ impl<B: McpBackend> McpServer<B> {
                     "name": "animatix-mcp",
                     "version": self.backend.server_version()
                 },
-                "instructions": "Use `lookup_spec` or `animatix://spec/syntax-card` before writing Animatix DSL. Use `apply_patch` for targeted edits and `inspect_visual` to verify frames."
+                "instructions": "Call `lookup_spec()` once (defaults to `syntax-card`, which covers most scenes) before writing Animatix DSL; avoid fetching all spec topics up front—only query another topic with a targeted `filter` if you need an unfamiliar actor/property or hit a compile error. Write directly with `replace_scene` or `apply_patch` (both compile-check and auto-audit on commit), then verify with `inspect_visual`."
             }),
         )
     }

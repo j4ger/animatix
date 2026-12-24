@@ -295,7 +295,7 @@ fn lookup_spec_tool() -> ToolDefinition {
     let topics: Vec<serde_json::Value> = topic_slugs().into_iter().map(Into::into).collect();
     ToolDefinition {
         name: "lookup_spec".into(),
-        description: "Read the binary-embedded Animatix DSL specification cheatsheets (always in sync with the installed version). Supports multi-keyword `filter` queries and automatic cross-topic fallback.".into(),
+        description: "Read the binary-embedded Animatix DSL specification cheatsheets (always in sync with the installed version). Start with default `syntax-card` once—it covers most scenes. Only query other topics with a targeted `filter` (multi-keyword supported, ranked by relevance, with cross-topic fallback) when you need an unfamiliar actor/property or hit a compile error; avoid dumping all topics up front.".into(),
         input_schema: json!({
             "type": "object",
             "properties": {
