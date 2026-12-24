@@ -22,7 +22,7 @@ card.at = (50%, 55%) [0.6s, spring_snappy]
 - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.
 - **Declarations**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`).
 - **Keyframes & cues**: `#0s`, `#+0.5s`, `#>` / `#>0.5s` (relative to previous block end), `#2b` (beats), `#voice@marker` (narration/actor sync).
-- **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(actor) [0.4s, out]`, `fade_in({a, b}) [0.4s, out]`, `wipe_in`, `draw_in`, `reveal_in`.
+- **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(a) [0.4s, out]`, `fade_in({a, b}) [0.4s, out]`, `draw_in(a) [0.8s, out]`, `wipe_in(a, direction: left) [0.5s, out]`, `reveal_in(title) [0.6s, out]`, `highlight(eq, term: "x", color: theme.color.accent) [0.4s]`.
 - **Bare-ident enums**: `appearance: dark | light | auto`, `ease: linear | in | out | in_out | spring_snappy | spring_smooth | spring_gentle | spring_bouncy`, `render_style: none | sketch | risograph | blueprint | ink | chalk`.
 - **Layouts**: `Row`, `Col`, `Grid`, `Stack`, `Group` (flat scene namespace — use unique child labels or `component`).
 - **Themes**: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`.
@@ -36,8 +36,8 @@ card.at = (50%, 55%) [0.6s, spring_snappy]
 - `Arrow((x1, y1), (x2, y2))` or `Arrow, from: a.right, to: b.left, stroke, stroke_width, head_size`
 - `Math("frac(P(B|A) P(A), P(B))")` — AsciiMath notation (`frac(a, b)`, `sqrt(x)`, `sigma(x)`, `e^-x`; supports `@name{...}` highlights)
 - `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`
-- `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (0, 1)` + `PlotCurve(func, t_domain)`
-- `BarChart` — `data`, `direction: horizontal | vertical`, `max_value`, `bar_colors`, `show_labels: true`
+- `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (-1.5, 1.5), grid: true, ticks: true { curve: PlotCurve(x => sin(x), (-6, 6)), color: theme.color.accent, stroke_width: 3 }`
+- `BarChart` (named props only, no positional args) — `BarChart, data: zip({"Q1", "Q2"}, {28, 45}), size: (w, h), direction: vertical | horizontal, max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`
 
 ## 4. Theme Color Tokens (`theme.color.*`)
 - **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`
@@ -48,6 +48,8 @@ card.at = (50%, 55%) [0.6s, spring_snappy]
 - **Size & position animations**: animate `actor.size = (w, h)` or `actor.scale` — **never** `actor.width = ...` / `actor.height = ...` (not assignable); animate `actor.at = (x, y)` — **never** `.x` / `.y`.
 - **Named properties outside parens**: write `a: Arrow, from: (0, 0), to: (100, 100), stroke: theme.color.accent` or `Arrow((0, 0), (100, 100)), stroke: ...` — never put `stroke:` inside `Arrow(...)`.
 - **Style names**: use `color` (not `fill`/`background`), `opacity` (not `alpha`), `rotate` in radians (not `rotation`/`angle`).
+- **Lists use `{...}`, NEVER `[...]`**: write `{"Q1", "Q2"}` and `bar_colors: {theme.color.ok, theme.color.accent}` — `[...]` is strictly reserved for animation timing/easing options like `[0.5s, out]`.
+- **`PlotCurve` takes a lambda**: write `PlotCurve(x => sin(x), (-6, 6))` — a bare expression like `PlotCurve(sin(x), ...)` will not render a curve.
 - **Math syntax**: `Math` parses AsciiMath (`frac(a, b)`), not LaTeX (`\frac`).
 - **Visibility & duration**: actors before `#0s` stay invisible unless revealed (`fade_in(...)` or `opacity: 1`); omit `duration` in `config` to auto-infer, or ensure `duration` >= last keyframe end.
 
