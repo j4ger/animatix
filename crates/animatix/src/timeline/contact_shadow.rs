@@ -125,7 +125,7 @@ impl Timeline {
         };
         match parse() {
             Ok(link) => {
-                self.world.contact_shadows.insert(id, link);
+                std::sync::Arc::make_mut(&mut self.world).contact_shadows.insert(id, link);
             },
             Err(message) => diagnostics.push(
                 Diagnostic::error(
@@ -189,7 +189,10 @@ impl Timeline {
                 );
                 continue;
             }
-            self.world.contact_casters.get_or_insert_with(receiver, Vec::new).push(caster);
+            std::sync::Arc::make_mut(&mut self.world)
+                .contact_casters
+                .get_or_insert_with(receiver, Vec::new)
+                .push(caster);
         }
     }
 

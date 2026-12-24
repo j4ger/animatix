@@ -63,7 +63,7 @@ pub(super) fn refresh_frame_written_vars(timeline: &mut Timeline) {
 /// so expressions (`state_var(s)`) can query them in O(1) without touching the bake cache.
 pub(super) fn refresh_baked_signals(timeline: &mut Timeline) {
     let mut signals = std::collections::HashMap::new();
-    for (name, track) in &timeline.variable_tracks {
+    for (name, track) in timeline.variable_tracks.iter() {
         if let Some(baked) = &track.baked {
             signals.insert(name.clone(), baked.clone());
         }
@@ -484,27 +484,50 @@ pub(super) fn lower_modifiers(
 /// doing nothing at frame time.
 fn validate_always_targets(timeline: &Timeline, diagnostics: &mut Vec<Diagnostic>) {
     let mut locals = std::collections::HashSet::new();
+    let mut undo = Vec::new();
     let mut reported = std::collections::HashSet::new();
     walk_always_target_checks(
         timeline,
         &timeline.modifiers,
         &mut locals,
+        &mut undo,
         &mut reported,
         diagnostics,
     );
+}
+
+fn push_scoped_local(
+    locals: &mut std::collections::HashSet<String>,
+    undo: &mut Vec<String>,
+    name: &str,
+) {
+    if locals.insert(name.to_owned()) {
+        undo.push(name.to_owned());
+    }
+}
+
+fn restore_scoped_locals(
+    locals: &mut std::collections::HashSet<String>,
+    undo: &mut Vec<String>,
+    mark: usize,
+) {
+    for name in undo.drain(mark..) {
+        locals.remove(&name);
+    }
 }
 
 fn walk_always_target_checks(
     timeline: &Timeline,
     stmts: &[Stmt],
     locals: &mut std::collections::HashSet<String>,
+    undo: &mut Vec<String>,
     reported: &mut std::collections::HashSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for stmt in stmts {
         match stmt {
             Stmt::LetDecl { name, .. } => {
-                locals.insert(name.clone());
+                push_scoped_local(locals, undo, name);
             },
             Stmt::Assignment {
                 target,
@@ -566,35 +589,34 @@ fn walk_always_target_checks(
                 else_branch,
                 ..
             } => {
-                let mut then_locals = locals.clone();
+                let mark = undo.len();
                 walk_always_target_checks(
                     timeline,
                     then_branch,
-                    &mut then_locals,
+                    locals,
+                    undo,
                     reported,
                     diagnostics,
                 );
+                restore_scoped_locals(locals, undo, mark);
                 if let Some(else_stmts) = else_branch {
-                    let mut else_locals = locals.clone();
+                    let mark = undo.len();
                     walk_always_target_checks(
                         timeline,
                         else_stmts,
-                        &mut else_locals,
+                        locals,
+                        undo,
                         reported,
                         diagnostics,
                     );
+                    restore_scoped_locals(locals, undo, mark);
                 }
             },
             Stmt::Match { arms, .. } => {
                 for (_, body) in arms {
-                    let mut arm_locals = locals.clone();
-                    walk_always_target_checks(
-                        timeline,
-                        body,
-                        &mut arm_locals,
-                        reported,
-                        diagnostics,
-                    );
+                    let mark = undo.len();
+                    walk_always_target_checks(timeline, body, locals, undo, reported, diagnostics);
+                    restore_scoped_locals(locals, undo, mark);
                 }
             },
             Stmt::ForLoop {
@@ -603,23 +625,27 @@ fn walk_always_target_checks(
                 body,
                 ..
             } => {
-                let mut loop_locals = locals.clone();
+                let mark = undo.len();
                 match var {
                     crate::ast::LoopPattern::Single(name) => {
-                        loop_locals.insert(name.clone());
+                        push_scoped_local(locals, undo, name);
                     },
                     crate::ast::LoopPattern::Tuple(names) => {
-                        loop_locals.extend(names.iter().cloned());
+                        for name in names {
+                            push_scoped_local(locals, undo, name);
+                        }
                     },
                 }
                 if let Some(idx) = index_var {
-                    loop_locals.insert(idx.clone());
+                    push_scoped_local(locals, undo, idx);
                 }
-                walk_always_target_checks(timeline, body, &mut loop_locals, reported, diagnostics);
+                walk_always_target_checks(timeline, body, locals, undo, reported, diagnostics);
+                restore_scoped_locals(locals, undo, mark);
             },
             Stmt::Block { body, .. } | Stmt::Always { body, .. } => {
-                let mut block_locals = locals.clone();
-                walk_always_target_checks(timeline, body, &mut block_locals, reported, diagnostics);
+                let mark = undo.len();
+                walk_always_target_checks(timeline, body, locals, undo, reported, diagnostics);
+                restore_scoped_locals(locals, undo, mark);
             },
             _ => {},
         }

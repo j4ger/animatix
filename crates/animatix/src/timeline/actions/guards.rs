@@ -185,8 +185,9 @@ pub(crate) fn lift_hidden_by_default_subtree(
 ) {
     let children: Vec<String> = timeline.child_labels(label).map(str::to_string).collect();
     if let Some(id) = timeline.world.get_id(label) {
-        let style = timeline.world.style.get_mut(id);
-        let meta = timeline.world.meta.get_mut(id);
+        let world = std::sync::Arc::make_mut(&mut timeline.world);
+        let style = world.style.get_mut(id);
+        let meta = world.meta.get_mut(id);
         lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
     }
     for child in children {

@@ -180,7 +180,7 @@ impl Timeline {
                 // Update the Object's field (immutable update via with_field)
                 let new_obj = current.with_field(property, eval_val);
                 self.variable_tracks_monotonic_ms = None;
-                self.variable_tracks
+                std::sync::Arc::make_mut(&mut self.variable_tracks)
                     .entry(var_name.to_string())
                     .or_default()
                     .keyframes

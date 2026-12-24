@@ -257,12 +257,26 @@ pub(crate) struct DeferredBuildState {
     pub(crate) next_anon_decl_id: usize,
 }
 
+/// Self-contained frame evaluation output for background lookahead workers and
+/// pipelined export producers: rendered scene, painted hit regions, and runtime
+/// diagnostics bundled together so callers never need to query mutable caches
+/// on the worker `Timeline`.
+#[derive(Clone)]
+pub struct EvaluatedFrame {
+    /// Encoded vector/image/effect scene for the evaluated frame.
+    pub scene: crate::scene::Scene,
+    /// Painted hit regions in front-to-back picking order (empty when disabled).
+    pub hit_regions: Vec<HitRegion<String>>,
+    /// Runtime diagnostics emitted while evaluating this frame.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
 /// Compiled animation package: scene graph, tracks, and evaluation state.
 pub struct Timeline {
     /// The ECS world. Post-build mutation must go through [`Self::entity_mut`] or
     /// [`Self::world_mut`] so the frame cache is invalidated; direct store access
     /// is for the build phase, which runs before any cached frame exists.
-    pub(crate) world: World,
+    pub(crate) world: Arc<World>,
     pub(crate) background_color: PropertyTrack<[f32; 4]>,
     pub(crate) env: Environment,
     /// Build-only lexical scopes: local names and the overrides they shadow.
@@ -389,7 +403,7 @@ pub struct Timeline {
     pub(crate) modifiers_write_solo: bool,
     /// Keyframe-scoped variable tracks: `let` inside keyframes becomes a
     /// piecewise-constant function of time injected into the frame environment.
-    pub(crate) variable_tracks: BTreeMap<String, VariableTrack>,
+    pub(crate) variable_tracks: Arc<BTreeMap<String, VariableTrack>>,
     /// Tracks the highest timestamp written to `variable_tracks` while all
     /// writes remain strictly non-decreasing and untweened. `None` once any
     /// out-of-order write or variable tween occurs.

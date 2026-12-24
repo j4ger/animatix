@@ -342,7 +342,7 @@ fn run_scale_preset(
         let Some(id) = timeline.world.get_id(target) else {
             continue;
         };
-        let geometry = timeline.world.geometry_mut(id);
+        let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id);
         let authored = authored_scale(geometry, t_start_ms);
         let half = half_extents(geometry, t_start_ms);
         let pivot = resolve_pivot(origin, half, target, action, diagnostics);

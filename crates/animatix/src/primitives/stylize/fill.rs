@@ -15,9 +15,15 @@ use super::geometry::{
 /// to bound Vello GPU tile/path tessellation cost.
 pub const MAX_FILL_ELEMENTS: usize = 180;
 
-/// Compute sorted scanline intersection chords `(x0, x1)` for a polygon list at scanline `y`.
-fn scanline_chords(rotated_polys: &[Vec<Point>], y: f64) -> Vec<(f64, f64)> {
-    let mut xs: Vec<f64> = Vec::new();
+/// Compute sorted scanline intersection chords `(x0, x1)` into reusable scratch buffers.
+fn scanline_chords(
+    rotated_polys: &[Vec<Point>],
+    y: f64,
+    xs: &mut Vec<f64>,
+    chords: &mut Vec<(f64, f64)>,
+) {
+    xs.clear();
+    chords.clear();
     for poly in rotated_polys {
         let n = poly.len();
         for i in 0..n {
@@ -31,17 +37,11 @@ fn scanline_chords(rotated_polys: &[Vec<Point>], y: f64) -> Vec<(f64, f64)> {
         }
     }
     xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    xs.as_chunks::<2>()
-        .0
-        .iter()
-        .filter_map(|&[x0, x1]| {
-            if (x1 - x0) > 1.0 {
-                Some((x0, x1))
-            } else {
-                None
-            }
-        })
-        .collect()
+    for &[x0, x1] in xs.as_chunks::<2>().0 {
+        if (x1 - x0) > 1.0 {
+            chords.push((x0, x1));
+        }
+    }
 }
 
 /// Build one scanline hachure pass with strict emitted-segment budget `max_segments`.
@@ -88,9 +88,12 @@ fn build_hachure_pass(
     let max_iters = max_segments.saturating_mul(8).max(64);
     let mut iters = 0usize;
 
+    let mut xs = Vec::new();
+    let mut chords = Vec::new();
     while y < max_y && emitted < max_segments && iters < max_iters {
         iters += 1;
-        for (x0, x1) in scanline_chords(&rotated_polys, y) {
+        scanline_chords(&rotated_polys, y, &mut xs, &mut chords);
+        for &(x0, x1) in &chords {
             if emitted >= max_segments {
                 break;
             }
@@ -197,9 +200,11 @@ pub fn build_zigzag_fill(path: &BezPath, roughness: f64, density: f64, seed: u64
     let max_iters = MAX_FILL_ELEMENTS.saturating_mul(8).max(64);
     let mut iters = 0usize;
 
+    let mut xs = Vec::new();
+    let mut chords = Vec::new();
     while y < max_y && emitted < MAX_FILL_ELEMENTS && iters < max_iters {
         iters += 1;
-        let chords = scanline_chords(&rotated_polys, y);
+        scanline_chords(&rotated_polys, y, &mut xs, &mut chords);
         if chords.len() == 1 {
             let (x0, x1) = chords[0];
             let (sx, ex) = if flip { (x1, x0) } else { (x0, x1) };
@@ -228,7 +233,7 @@ pub fn build_zigzag_fill(path: &BezPath, roughness: f64, density: f64, seed: u64
             emitted += 1;
         } else {
             prev_end = None;
-            for (x0, x1) in chords {
+            for &(x0, x1) in &chords {
                 if emitted >= MAX_FILL_ELEMENTS {
                     break;
                 }

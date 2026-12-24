@@ -317,6 +317,10 @@ pub(crate) fn evaluate_program_frame<'a>(
     dimensions: SceneDimensions,
     time_s: f64,
 ) -> Result<ProgramFrame<'a>, String> {
+    let debug = DebugRenderOptions {
+        spatial_depth: animatix::timeline::SpatialDepthMode::Gpu,
+        ..DebugRenderOptions::default()
+    };
     match resolve_frame_target(target, time_s)? {
         FrameTarget::Single { timeline } => Ok(ProgramFrame {
             scene: "main".to_string(),
@@ -324,12 +328,7 @@ pub(crate) fn evaluate_program_frame<'a>(
                 scene: "main".to_string(),
                 timeline,
                 local_time_s: time_s,
-                program: timeline.evaluate_program_with_debug(
-                    time_s,
-                    dimensions,
-                    DebugRenderOptions::default(),
-                    &mut None,
-                ),
+                program: timeline.evaluate_program_with_debug(time_s, dimensions, debug, &mut None),
             }],
         }),
         FrameTarget::Scene {
@@ -344,7 +343,7 @@ pub(crate) fn evaluate_program_frame<'a>(
                 program: scene.timeline.evaluate_program_with_debug(
                     local_time_s,
                     dimensions,
-                    DebugRenderOptions::default(),
+                    debug,
                     &mut None,
                 ),
             }],
@@ -359,7 +358,7 @@ pub(crate) fn evaluate_program_frame<'a>(
                     program: from.timeline.evaluate_program_with_debug(
                         blend.from_local,
                         dimensions,
-                        DebugRenderOptions::default(),
+                        debug,
                         &mut None,
                     ),
                 },
@@ -370,7 +369,7 @@ pub(crate) fn evaluate_program_frame<'a>(
                     program: to.timeline.evaluate_program_with_debug(
                         blend.to_local,
                         dimensions,
-                        DebugRenderOptions::default(),
+                        debug,
                         &mut None,
                     ),
                 },

@@ -186,6 +186,28 @@ impl PreviewSurface {
         }
     }
 
+    /// Paint a frame already evaluated on the background playback lookahead
+    /// worker without re-evaluating the timeline on the UI thread.
+    pub fn render_evaluated(
+        &mut self,
+        frame: animatix::timeline::EvaluatedFrame,
+        scene_name: Option<String>,
+    ) -> Result<(), String> {
+        let render_view = self
+            .render_view
+            .as_ref()
+            .ok_or_else(|| "Preview texture is not initialized".to_string())?;
+        self.renderer
+            .render_frame_into(&frame.scene, render_view, kurbo::Affine::IDENTITY)?;
+        let regions = PreviewHitRegions::from_regions(frame.hit_regions);
+        self.hit_regions = match scene_name {
+            Some(name) => regions.with_scenes(Some(name), None),
+            None => regions,
+        };
+        self.set_sample_source(SampleSource::Render);
+        Ok(())
+    }
+
     pub fn render(
         &mut self,
         timeline: &Timeline,

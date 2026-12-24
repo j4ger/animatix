@@ -64,6 +64,13 @@ impl eframe::App for AnimatixApp {
             .performance_metrics
             .set_stale(self.shell.document_store.snapshot_is_stale());
 
+        if self.shell.preview_store.preview.playback.is_playing {
+            let dt = ui.input(|i| i.stable_dt);
+            if dt.is_finite() && dt > 0.0 {
+                self.lookahead.observe_frame_delta(std::time::Duration::from_secs_f32(dt));
+            }
+        }
+
         // Prepare frame (hot reload, playback tick, pending rebuild)
         self.shell.prepare_frame();
 

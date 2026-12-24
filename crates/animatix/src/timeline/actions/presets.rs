@@ -83,14 +83,14 @@ fn run_preset(
         let was_hidden = timeline.world.meta(track_id).hidden_by_default;
         super::lift_hidden_by_default_subtree(timeline, &resolved, t_start_ms, t_end_ms, easing);
         if !was_hidden {
-            let style = timeline.world.style_mut(track_id);
+            let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(track_id);
             super::apply_fade_in_opacity(style, t_start_ms, t_end_ms, easing);
         }
 
         // Scale: ramp *relative to* the scale the actor already samples at the
         // entrance's start, so a preset never fights an authored transform.
         let authored = {
-            let geometry = timeline.world.geometry_mut(track_id);
+            let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
             let authored = geometry.scale.get(t_start_ms, 1.0);
             geometry.scale.ensure(1.0).add_keyframe(
                 t_start_ms,

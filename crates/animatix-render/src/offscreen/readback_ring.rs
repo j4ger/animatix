@@ -86,7 +86,8 @@ impl PendingGpuReadback {
     pub(super) fn complete(
         mut self,
         device: &wgpu::Device,
-        readback_buffer: &mut Option<Arc<Vec<u8>>>,
+        readback_pool: &mut Vec<Arc<Vec<u8>>>,
+        max_pool_slots: usize,
     ) -> Result<RenderedFrame, String> {
         let map_result = match self.rx.try_recv() {
             Ok(result) => result,
@@ -116,19 +117,19 @@ impl PendingGpuReadback {
             .checked_mul(dims.height as usize)
             .and_then(|px| px.checked_mul(4))
             .ok_or_else(|| "Readback frame buffer size overflow".to_string())?;
-        // Reuse the parked CPU allocation unless the previous frame is still held.
-        let mut rgba = match readback_buffer.take() {
-            Some(prev) if Arc::strong_count(&prev) == 1 => {
-                let mut prev = Arc::try_unwrap(prev).expect("count checked above");
-                prev.clear();
-                prev.resize(byte_len, 0);
-                Arc::new(prev)
-            },
-            _ => Arc::new(vec![0; byte_len]),
-        };
+        // Reuse any unreferenced CPU allocation from the bounded pool.
+        let mut rgba =
+            if let Some(idx) = readback_pool.iter().position(|buf| Arc::strong_count(buf) == 1) {
+                let mut prev = readback_pool.swap_remove(idx);
+                let vec = Arc::get_mut(&mut prev).expect("strong_count == 1 checked above");
+                vec.resize(byte_len, 0);
+                prev
+            } else {
+                Arc::new(vec![0; byte_len])
+            };
 
         {
-            let rgba_mut = Arc::make_mut(&mut rgba);
+            let rgba_mut = Arc::get_mut(&mut rgba).expect("unique allocation");
             let row_bytes = dims.width as usize * 4;
             let stride = self.bytes_per_row as usize;
             if stride == row_bytes {
@@ -147,8 +148,10 @@ impl PendingGpuReadback {
         self.in_flight.store(false, Ordering::Release);
         self.completed = true;
 
-        // Share the allocation with the returned frame until the next readback.
-        *readback_buffer = Some(Arc::clone(&rgba));
+        // Keep a bounded pool of recent allocations so pipelined consumers recycle buffers.
+        if readback_pool.len() < max_pool_slots {
+            readback_pool.push(Arc::clone(&rgba));
+        }
 
         Ok(RenderedFrame {
             width: dims.width,

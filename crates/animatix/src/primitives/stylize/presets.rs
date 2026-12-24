@@ -83,6 +83,7 @@ impl RenderStylePreset {
                 line_cap: 1,
                 line_join: 1,
                 blueprint_ticks: false,
+                phase_jitter: 0.0,
             },
             Self::Sketch => StylizeSpec {
                 preset: Self::Sketch,
@@ -98,6 +99,7 @@ impl RenderStylePreset {
                 line_cap: 1,
                 line_join: 1,
                 blueprint_ticks: false,
+                phase_jitter: 0.0,
             },
             Self::Risograph => StylizeSpec {
                 preset: Self::Risograph,
@@ -113,6 +115,7 @@ impl RenderStylePreset {
                 line_cap: 1,
                 line_join: 1,
                 blueprint_ticks: false,
+                phase_jitter: 0.0,
             },
             Self::Blueprint => StylizeSpec {
                 preset: Self::Blueprint,
@@ -128,6 +131,7 @@ impl RenderStylePreset {
                 line_cap: 0,
                 line_join: 0,
                 blueprint_ticks: true,
+                phase_jitter: 0.0,
             },
             Self::Ink => StylizeSpec {
                 preset: Self::Ink,
@@ -143,6 +147,7 @@ impl RenderStylePreset {
                 line_cap: 1,
                 line_join: 1,
                 blueprint_ticks: false,
+                phase_jitter: 0.0,
             },
             Self::Chalk => StylizeSpec {
                 preset: Self::Chalk,
@@ -158,6 +163,7 @@ impl RenderStylePreset {
                 line_cap: 1,
                 line_join: 1,
                 blueprint_ticks: false,
+                phase_jitter: 0.0,
             },
         }
     }

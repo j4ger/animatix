@@ -119,7 +119,7 @@ b: Rect, at: (160, 90), size: (40, 40), color: (0, 1, 0, 1), solo: true
 "#;
     let mut timeline = build_timeline(source);
     let b_id = timeline.world.tracks.get_id("b").expect("track b");
-    timeline.world.meta_mut(b_id).visible = false;
+    std::sync::Arc::make_mut(&mut timeline.world).meta_mut(b_id).visible = false;
     let dimensions = SceneDimensions {
         width: 320,
         height: 180,

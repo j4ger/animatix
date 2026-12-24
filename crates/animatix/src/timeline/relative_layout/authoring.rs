@@ -457,7 +457,7 @@ impl Timeline {
         t_end_ms: u64,
         easing: Easing,
     ) {
-        let geometry = self.world.geometry.get_mut(id);
+        let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(id);
         mark_track_manual_position(geometry, t_start_ms);
         if t_end_ms > t_start_ms {
             let start_binding =
@@ -531,7 +531,7 @@ impl Timeline {
                     item.easing,
                 );
             } else {
-                let geometry = self.world.geometry.get_mut(owner_id);
+                let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(owner_id);
                 preserve_discrete_position_state_before(geometry, item.t_start_ms);
                 set_track_position_binding(geometry, item.t_start_ms, binding);
                 mark_track_manual_position(geometry, item.t_start_ms);

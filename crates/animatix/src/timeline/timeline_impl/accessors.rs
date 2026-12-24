@@ -20,7 +20,7 @@ impl Timeline {
         let mut bg_track = PropertyTrack::new([0.0, 0.0, 0.0, 1.0]);
         bg_track.add_keyframe(0, [0.0, 0.0, 0.0, 1.0], Easing::Linear);
         Self {
-            world: World::new(),
+            world: Arc::new(World::new()),
             background_color: bg_track,
             env: Environment::new(),
             block_scope: Vec::new(),
@@ -76,7 +76,7 @@ impl Timeline {
             camera: camera::Camera::default(),
             modifiers_address_camera: false,
             modifiers_write_solo: false,
-            variable_tracks: BTreeMap::new(),
+            variable_tracks: Arc::new(BTreeMap::new()),
             variable_tracks_monotonic_ms: Some(0),
             runtime_input_names: Vec::new(),
             referenced_roots: None,
@@ -549,7 +549,7 @@ impl Timeline {
     pub fn child_order_mut(&mut self, container_label: &str) -> Option<&mut ChildOrderComponent> {
         self.invalidate_frame_cache();
         let id = self.world.get_id(container_label)?;
-        self.world.child_order.get_mut(id)
+        std::sync::Arc::make_mut(&mut self.world).child_order.get_mut(id)
     }
 
     /// Inserts or replaces a container's animated child-order track.
@@ -566,7 +566,9 @@ impl Timeline {
             tracing::warn!("child-order track for '{container_label}' dropped: no such actor");
             return false;
         };
-        self.world.child_order.insert(id, ChildOrderComponent { track });
+        std::sync::Arc::make_mut(&mut self.world)
+            .child_order
+            .insert(id, ChildOrderComponent { track });
         true
     }
 

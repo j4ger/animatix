@@ -35,7 +35,7 @@ pub(super) fn apply_scalar_motion(
         let Some(id) = timeline.world.get_id(target) else {
             continue;
         };
-        let geometry = timeline.world.geometry_mut(id);
+        let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id);
         let (track, default_value) = match motion {
             ScalarMotion::RotateBy(_) => (&mut geometry.rotation, 0.0),
             ScalarMotion::ScaleBy(_) => (&mut geometry.scale, 1.0),
@@ -82,7 +82,7 @@ pub(super) fn apply_motion_offset(
         let Some(track_id) = timeline.world.get_id(target) else {
             continue;
         };
-        let geometry = timeline.world.geometry_mut(track_id);
+        let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
         let prior_v = geometry
             .motion_offset
             .as_ref()

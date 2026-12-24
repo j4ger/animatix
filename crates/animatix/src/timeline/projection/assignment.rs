@@ -30,7 +30,11 @@ impl Timeline {
             .with_subject(subject)
             .with_ast_span(span)
         };
-        let Some(g) = self.world.geometry_mut(id).projection.as_deref_mut() else {
+        let Some(g) = std::sync::Arc::make_mut(&mut self.world)
+            .geometry_mut(id)
+            .projection
+            .as_deref_mut()
+        else {
             if spatial_key(n) && n != "radius" {
                 diag.push(issue(format!("{n} requires a spatial actor")));
                 return true;

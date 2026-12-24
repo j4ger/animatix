@@ -56,18 +56,21 @@ persist(row)
 #[test]
 fn carry_skips_plan_owned_subtrees_and_filters_order_references() {
     let mut source = Timeline::new();
-    let row = source.world.spawn("row", "Row");
-    let first = source.world.spawn("first", "Rect");
-    let private_group = source.world.spawn("plan_mount.local_group", "Row");
-    let private_rect = source.world.spawn("plan_mount.local_rect", "Rect");
-    let explicit_child = source.world.spawn("caller_persisted", "Rect");
-    let last = source.world.spawn("last", "Rect");
+    let row = std::sync::Arc::make_mut(&mut source.world).spawn("row", "Row");
+    let first = std::sync::Arc::make_mut(&mut source.world).spawn("first", "Rect");
+    let private_group =
+        std::sync::Arc::make_mut(&mut source.world).spawn("plan_mount.local_group", "Row");
+    let private_rect =
+        std::sync::Arc::make_mut(&mut source.world).spawn("plan_mount.local_rect", "Rect");
+    let explicit_child =
+        std::sync::Arc::make_mut(&mut source.world).spawn("caller_persisted", "Rect");
+    let last = std::sync::Arc::make_mut(&mut source.world).spawn("last", "Rect");
 
-    source.world.link(row, first);
-    source.world.link(row, private_group);
-    source.world.link(private_group, private_rect);
-    source.world.link(private_group, explicit_child);
-    source.world.link(row, last);
+    std::sync::Arc::make_mut(&mut source.world).link(row, first);
+    std::sync::Arc::make_mut(&mut source.world).link(row, private_group);
+    std::sync::Arc::make_mut(&mut source.world).link(private_group, private_rect);
+    std::sync::Arc::make_mut(&mut source.world).link(private_group, explicit_child);
+    std::sync::Arc::make_mut(&mut source.world).link(row, last);
 
     let owner = PlanOwnership::new(41);
     source.world_mut().view_mut(private_group).unwrap().set_plan_ownership(owner);

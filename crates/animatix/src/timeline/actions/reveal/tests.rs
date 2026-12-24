@@ -31,7 +31,7 @@ impl Primitive for TextExt {
         _modifiers: &[crate::ast::Modifier],
         _children: &[crate::ast::InlineItem],
     ) -> Result<(), Vec<Diagnostic>> {
-        ctx.timeline.world.spawn(label, "Rect");
+        std::sync::Arc::make_mut(&mut ctx.timeline.world).spawn(label, "Rect");
         Ok(())
     }
 }

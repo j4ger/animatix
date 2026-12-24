@@ -122,7 +122,9 @@ impl Timeline {
                 && self.world.decl_span.get(id).is_none()
                 && let Some(span) = decl_span
             {
-                self.world.decl_span.get_or_insert_with(id, || span);
+                std::sync::Arc::make_mut(&mut self.world)
+                    .decl_span
+                    .get_or_insert_with(id, || span);
             }
             return true;
         }
@@ -204,7 +206,9 @@ impl Timeline {
             if self.world.decl_span.get(id).is_none()
                 && let Some(span) = decl_span
             {
-                self.world.decl_span.get_or_insert_with(id, || span);
+                std::sync::Arc::make_mut(&mut self.world)
+                    .decl_span
+                    .get_or_insert_with(id, || span);
             }
             extension_id = Some(id);
         }
@@ -221,14 +225,14 @@ impl Timeline {
                 }
             }
             // Set World identity from registration so re-declaration cannot keep stale caps or plans.
-            self.world.set_identity(id, ty);
-            self.world.set_caps(id, caps);
+            std::sync::Arc::make_mut(&mut self.world).set_identity(id, ty);
+            std::sync::Arc::make_mut(&mut self.world).set_caps(id, caps);
             if let Some(def) = self.behavior_registry.find(ty) {
                 let behavior_id = def.id;
-                self.world.set_behavior(id, behavior_id);
+                std::sync::Arc::make_mut(&mut self.world).set_behavior(id, behavior_id);
             }
             // Set first-seen time: the extension build only creates the track, seeded at MAX.
-            self.world.record_first_seen(id, time_ms as u64);
+            std::sync::Arc::make_mut(&mut self.world).record_first_seen(id, time_ms as u64);
         }
         self.process_inline_items(time_ms, children, label, diagnostics);
         // Apply common position, opacity, and size so extensions match built-in actors.
@@ -369,8 +373,8 @@ impl Timeline {
         // Set parent identity before checking layout children. Do not create a
         // childless actor early; that would hide its first-declaration status.
         if !children.is_empty() {
-            let track_id = self.world.spawn(label, ty);
-            self.world.set_declared_identity(track_id, ty);
+            let track_id = std::sync::Arc::make_mut(&mut self.world).spawn(label, ty);
+            std::sync::Arc::make_mut(&mut self.world).set_declared_identity(track_id, ty);
         }
     }
 

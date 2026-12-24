@@ -17,7 +17,8 @@ impl Timeline {
         let default_pos = [0.0, 0.0];
         let default_binding = PositionBinding::Absolute;
         if plan.op.is_compound() {
-            let geometry = self.world.geometry.get_mut(plan.track_id);
+            let geometry =
+                std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(plan.track_id);
             let binding = geometry.position_binding.get(plan.t_start_ms, default_binding);
             if !matches!(binding, PositionBinding::Absolute) {
                 diagnostics.push(
@@ -104,7 +105,7 @@ impl Timeline {
                 .add_keyframe(plan.t_end_ms, new_pos, plan.easing);
             return;
         }
-        let geometry = self.world.geometry.get_mut(plan.track_id);
+        let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(plan.track_id);
         let base_pos =
             track_value_at_or_before(geometry.position.as_ref(), plan.t_start_ms, default_pos);
         let base_binding = geometry.position_binding.get(plan.t_start_ms, default_binding);
@@ -225,7 +226,7 @@ impl Timeline {
             return;
         }
         let default_binding = PositionBinding::Absolute;
-        let geometry = self.world.geometry.get_mut(plan.track_id);
+        let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(plan.track_id);
         let current = geometry.position_binding.get(plan.t_start_ms, default_binding);
         let rebased = match current {
             PositionBinding::SceneAnchor { anchor, .. } => PositionBinding::SceneAnchor {

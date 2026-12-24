@@ -7,17 +7,17 @@ fn make_minimal_timeline() -> Timeline {
     let mut timeline = Timeline::new();
 
     let id = spawn_seen(&mut timeline, "test_box", "Rect");
-    timeline.world.style_mut(id).color = Some({
+    std::sync::Arc::make_mut(&mut timeline.world).style_mut(id).color = Some({
         let mut t = PropertyTrack::new([1.0, 0.0, 0.0, 1.0]);
         t.add_keyframe(0, [1.0, 0.0, 0.0, 1.0], Easing::Linear);
         t
     });
-    timeline.world.geometry_mut(id).size = Some({
+    std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id).size = Some({
         let mut t = PropertyTrack::new([50.0, 50.0]);
         t.add_keyframe(0, [50.0, 50.0], Easing::Linear);
         t
     });
-    timeline.world.ensure_shape(id).shape_type = Some({
+    std::sync::Arc::make_mut(&mut timeline.world).ensure_shape(id).shape_type = Some({
         let mut t = PropertyTrack::new(ShapeType::Rect);
         t.add_keyframe(0, ShapeType::Rect, Easing::Linear);
         t
@@ -387,14 +387,14 @@ fn hit_regions_cover_actors_without_draw_commands() {
     let mut timeline = Timeline::new();
 
     let group_id = spawn_seen(&mut timeline, "grp", "Group");
-    timeline.world.geometry_mut(group_id).size = {
+    std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(group_id).size = {
         let mut t = PropertyTrack::new([40.0, 30.0]);
         t.add_keyframe(0, [40.0, 30.0], Easing::Linear);
         Some(t)
     };
 
     let empty_id = spawn_seen(&mut timeline, "empty", "Text");
-    timeline.world.geometry_mut(empty_id).size = {
+    std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(empty_id).size = {
         let mut t = PropertyTrack::new([60.0, 20.0]);
         t.add_keyframe(0, [60.0, 20.0], Easing::Linear);
         Some(t)
@@ -496,29 +496,29 @@ fn mask_clips_children_to_own_bounds() {
     let mut timeline = Timeline::new();
 
     let child_id = spawn_seen(&mut timeline, "child", "Rect");
-    timeline.world.style_mut(child_id).color = Some({
+    std::sync::Arc::make_mut(&mut timeline.world).style_mut(child_id).color = Some({
         let mut t = PropertyTrack::new([1.0, 0.0, 0.0, 1.0]);
         t.add_keyframe(0, [1.0, 0.0, 0.0, 1.0], Easing::Linear);
         t
     });
-    timeline.world.geometry_mut(child_id).size = Some({
+    std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(child_id).size = Some({
         let mut t = PropertyTrack::new([50.0, 50.0]);
         t.add_keyframe(0, [50.0, 50.0], Easing::Linear);
         t
     });
-    timeline.world.ensure_shape(child_id).shape_type = Some({
+    std::sync::Arc::make_mut(&mut timeline.world).ensure_shape(child_id).shape_type = Some({
         let mut t = PropertyTrack::new(ShapeType::Rect);
         t.add_keyframe(0, ShapeType::Rect, Easing::Linear);
         t
     });
 
     let mask_id = spawn_seen(&mut timeline, "mask", "Mask");
-    timeline.world.geometry_mut(mask_id).size = Some({
+    std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(mask_id).size = Some({
         let mut t = PropertyTrack::new([100.0, 100.0]);
         t.add_keyframe(0, [100.0, 100.0], Easing::Linear);
         t
     });
-    timeline.world.link(mask_id, child_id);
+    std::sync::Arc::make_mut(&mut timeline.world).link(mask_id, child_id);
 
     let dimensions = SceneDimensions {
         width: 800,
@@ -675,8 +675,8 @@ fn root_filter_post_composite_requires_last_root_node() {
 }
 
 fn spawn_seen(timeline: &mut Timeline, label: &str, actor_type: &str) -> EntityId {
-    let id = timeline.world.spawn(label, actor_type);
-    timeline.world.meta_mut(id).first_seen_ms = 0;
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, actor_type);
+    std::sync::Arc::make_mut(&mut timeline.world).meta_mut(id).first_seen_ms = 0;
     id
 }
 

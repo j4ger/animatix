@@ -285,6 +285,61 @@ fn crossfade_text_paths(
     Ok(Some((std::sync::Arc::from(crossfaded), clip)))
 }
 
+struct AnchorShiftEntry {
+    source: std::sync::Arc<[crate::renderer::types::TextPath]>,
+    anchor_code: u8,
+    shifted: std::sync::Arc<[crate::renderer::types::TextPath]>,
+}
+
+fn cached_anchor_shifted_paths(
+    compiled: &std::sync::Arc<[crate::renderer::types::TextPath]>,
+    anchor_code: u8,
+) -> std::sync::Arc<[crate::renderer::types::TextPath]> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    thread_local! {
+        static CACHE: RefCell<HashMap<(usize, u8), AnchorShiftEntry>> = RefCell::new(HashMap::new());
+    }
+    let key = (std::sync::Arc::as_ptr(compiled) as *const () as usize, anchor_code);
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(entry) = cache.get(&key)
+            && std::sync::Arc::ptr_eq(&entry.source, compiled)
+            && entry.anchor_code == anchor_code
+        {
+            return std::sync::Arc::clone(&entry.shifted);
+        }
+        let half_size = crate::renderer::text::measure_text_paths(compiled);
+        let anchor_offset_x = if anchor_code == 1 {
+            half_size[0]
+        } else {
+            -half_size[0]
+        };
+        let shifted: std::sync::Arc<[crate::renderer::types::TextPath]> = if anchor_offset_x == 0.0
+        {
+            std::sync::Arc::clone(compiled)
+        } else {
+            let mut paths_vec = compiled.to_vec();
+            for p in &mut paths_vec {
+                p.translate((anchor_offset_x as f64, 0.0));
+            }
+            std::sync::Arc::from(paths_vec)
+        };
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        cache.insert(
+            key,
+            AnchorShiftEntry {
+                source: std::sync::Arc::clone(compiled),
+                anchor_code,
+                shifted: std::sync::Arc::clone(&shifted),
+            },
+        );
+        shifted
+    })
+}
+
 /// Remaining frame-time compile paths, in the original priority order: cached
 /// glyphs, a fresh compile from the sampled content, then the track fallback.
 fn evaluate_uncached_text_paths(
@@ -342,17 +397,24 @@ fn evaluate_uncached_text_paths(
             overflow: &values.overflow,
         };
         let compiled = text_ctx.text_compiler.compile_request(&request, text_ctx.font_context)?;
-        let needs_anchor_shift = matches!(values.text_anchor.as_str(), "left" | "right");
-        if !needs_anchor_shift && text.char_progress.is_none() {
+        let anchor_code = match values.text_anchor.as_str() {
+            "left" => 1u8,
+            "right" => 2u8,
+            _ => 0u8,
+        };
+        if anchor_code == 0 && text.char_progress.is_none() {
             return Ok((compiled, None));
         }
+        if anchor_code != 0 && text.char_progress.is_none() {
+            return Ok((cached_anchor_shifted_paths(&compiled, anchor_code), None));
+        }
         let mut paths_vec = compiled.to_vec();
-        if needs_anchor_shift {
+        if anchor_code != 0 {
             let half_size = crate::renderer::text::measure_text_paths(&paths_vec);
-            let anchor_offset_x = match values.text_anchor.as_str() {
-                "left" => half_size[0],
-                "right" => -half_size[0],
-                _ => 0.0,
+            let anchor_offset_x = if anchor_code == 1 {
+                half_size[0]
+            } else {
+                -half_size[0]
             };
             if anchor_offset_x != 0.0 {
                 for p in &mut paths_vec {
@@ -405,7 +467,11 @@ pub(crate) fn evaluate_text_paths_with_content(
         return Ok(result);
     }
     let geometry_changed = samples_text_geometry(ctx, text, kind);
-    if values.content_override.is_none()
+    let override_matches_track = values
+        .content_override
+        .as_deref()
+        .is_some_and(|ov| ov == text.text_content.get(ctx.time_ms, String::new()));
+    if (values.content_override.is_none() || override_matches_track)
         && text.char_progress.is_none()
         && !geometry_changed
         && let Some(static_paths) = &text.static_paths

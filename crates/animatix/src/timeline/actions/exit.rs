@@ -12,7 +12,7 @@ pub(super) fn apply_fade_out_opacity(
     timing: &super::ActionTiming,
     seed_start: bool,
 ) {
-    let style = timeline.world.style_mut(id);
+    let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(id);
     let start_opacity = style.opacity.get(timing.t_start_ms, 1.0);
     if seed_start {
         style

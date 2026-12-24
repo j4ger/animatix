@@ -131,6 +131,7 @@ export const playbackMethods = {
   pause() {
     this._backendResumeRequested = false;
     this._playing = false;
+    for (const video of this._videos?.values() ?? []) video.pause?.();
     // Re-entering the viewport must not undo an explicit pause.
     this._pausedByVisibility = false;
     this._parkedFromPage = false;
@@ -503,8 +504,9 @@ export const playbackMethods = {
     try {
       if (current()) {
         const requests = player.video_frame_requests(time);
+        const playbackState = { playing: Boolean(this._playing), rate: this._rate ?? 1 };
         const frames = await Promise.all(requests.map(([id, sourceTime, beforeTrimEnd]) =>
-          videos.get(id).sample(sourceTime, beforeTrimEnd)));
+          videos.get(id).sample(sourceTime, beforeTrimEnd, playbackState)));
         if (current()) {
           presented = this._presentFrame(time, key, () => player.render_video_frame(time, frames));
         }

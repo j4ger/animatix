@@ -100,7 +100,7 @@ impl Timeline {
                     if let Ok(initial_val) = evaluate_expr(value, &init_env) {
                         init_env.set(name, initial_val.clone());
                         if *is_pub {
-                            self.variable_tracks.insert(
+                            std::sync::Arc::make_mut(&mut self.variable_tracks).insert(
                                 name.clone(),
                                 crate::timeline::VariableTrack::from_pending_evolve(
                                     from_ms,

@@ -287,7 +287,7 @@ impl Default for Timeline {
 impl Clone for Timeline {
     fn clone(&self) -> Self {
         Self {
-            world: self.world.clone(),
+            world: Arc::clone(&self.world),
             background_color: self.background_color.clone(),
             env: self.env.clone(),
             block_scope: self.block_scope.clone(),
@@ -343,7 +343,7 @@ impl Clone for Timeline {
             camera: self.camera.clone(),
             modifiers_address_camera: self.modifiers_address_camera,
             modifiers_write_solo: self.modifiers_write_solo,
-            variable_tracks: self.variable_tracks.clone(),
+            variable_tracks: Arc::clone(&self.variable_tracks),
             variable_tracks_monotonic_ms: self.variable_tracks_monotonic_ms,
             runtime_input_names: self.runtime_input_names.clone(),
             referenced_roots: self.referenced_roots.as_ref().map(Arc::clone),
@@ -358,5 +358,103 @@ impl Clone for Timeline {
             plot_path_cache: std::collections::HashMap::new(),
             modifier_cache: self.modifier_cache.clone(),
         }
+    }
+}
+
+impl Timeline {
+    /// Cheaply clone this compiled `Timeline` for read-only frame evaluation on
+    /// a background worker thread (continuous playback lookahead or pipelined
+    /// export).
+    ///
+    /// Shares the immutable compiled `Arc<World>` and `Arc<variable_tracks>`
+    /// (O(1) refcount bumps), starts with fresh thread-local `EvalCaches`, and
+    /// **preserves `TimelineInstanceId` and `content_epoch`** so GPU
+    /// `StaticSpanHint` and retained-layer caches stay warm across worker and
+    /// foreground evaluations.
+    pub fn clone_for_eval(&self) -> Self {
+        let mut cloned = self.clone();
+        cloned.eval_caches.instance_id = self.eval_caches.instance_id;
+        cloned.eval_caches.content_epoch.set(self.eval_caches.content_epoch.get());
+        cloned
+    }
+
+    /// Evaluate a single frame and return a self-contained [`EvaluatedFrame`]
+    /// carrying the encoded `Scene`, painted hit regions, and runtime
+    /// diagnostics.
+    pub fn evaluate_frame_bundle(
+        &self,
+        time_s: f64,
+        dimensions: crate::timeline::SceneDimensions,
+        debug_options: crate::timeline::DebugRenderOptions,
+        filter_backend: &mut Option<&mut dyn crate::timeline::effects::FilterBackend>,
+    ) -> crate::timeline::EvaluatedFrame {
+        let scene = self.evaluate_with_debug(time_s, dimensions, debug_options, filter_backend);
+        let hit_regions = if debug_options.compute_hit_regions {
+            self.painted_hit_regions()
+        } else {
+            Vec::new()
+        };
+        let diagnostics = self.runtime_diagnostics();
+        crate::timeline::EvaluatedFrame {
+            scene,
+            hit_regions,
+            diagnostics,
+        }
+    }
+}
+
+#[cfg(test)]
+mod clone_for_eval_tests {
+    use super::*;
+    use crate::timeline::{DebugRenderOptions, SceneDimensions};
+
+    #[test]
+    fn clone_for_eval_shares_arcs_preserves_instance_id_and_cow_detaches() {
+        let src = r#"
+let x = 10
+r: Rect { size: (40, 20), color: red }
+#1s
+x = 20
+r.at = (100, 0) [0.5s]
+"#;
+        let stmts = crate::test_support::parse(src);
+        let mut tl = Timeline::build(&stmts);
+
+        let worker = tl.clone_for_eval();
+        let regular_clone = tl.clone();
+
+        // Shares Arc<World> and Arc<variable_tracks>
+        assert!(Arc::ptr_eq(&tl.world, &worker.world));
+        assert!(Arc::ptr_eq(&tl.variable_tracks, &worker.variable_tracks));
+
+        // Preserves TimelineInstanceId & content_epoch on clone_for_eval,
+        // while regular clone gets a fresh instance_id.
+        assert_eq!(tl.eval_caches.instance_id, worker.eval_caches.instance_id);
+        assert_eq!(tl.content_epoch(), worker.content_epoch());
+        assert_ne!(tl.eval_caches.instance_id, regular_clone.eval_caches.instance_id);
+
+        // Evaluate bundle on worker matches main timeline
+        let dims = SceneDimensions {
+            width: 320,
+            height: 180,
+        };
+        let opts = DebugRenderOptions {
+            compute_hit_regions: true,
+            ..Default::default()
+        };
+        let mut fb1 = None;
+        let bundle = worker.evaluate_frame_bundle(0.5, dims, opts, &mut fb1);
+        let mut fb2 = None;
+        let main_scene = tl.evaluate_with_debug(0.5, dims, opts, &mut fb2);
+        assert_eq!(bundle.scene.draws().len(), main_scene.draws().len());
+        assert_eq!(bundle.hit_regions.len(), tl.painted_hit_regions().len());
+        assert!(bundle.diagnostics.is_empty());
+
+        // Mutating original via world_mut() CoW-detaches without affecting worker
+        let worker_count_before = worker.world().tracks.len();
+        let _ = tl.world_mut().spawn("extra", "Rect");
+        assert!(!Arc::ptr_eq(&tl.world, &worker.world));
+        assert_eq!(worker.world().tracks.len(), worker_count_before);
+        assert_eq!(tl.world().tracks.len(), worker_count_before + 1);
     }
 }

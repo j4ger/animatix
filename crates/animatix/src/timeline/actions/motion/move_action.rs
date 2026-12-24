@@ -140,7 +140,7 @@ fn run_move_along(
             Some(id) => id,
             None => continue,
         };
-        let geometry = timeline.world.geometry_mut(track_id);
+        let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
         // Positions are absolute scene coordinates: the route is drawn where the
         // actor should go, so the authored `at` only matters before it starts.
         // Intermediate samples are linear (equal arc-length spacing *is* the

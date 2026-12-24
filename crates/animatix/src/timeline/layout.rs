@@ -407,8 +407,9 @@ impl Timeline {
         let Some(child_id) = self.world.get_id(child_label) else {
             return;
         };
-        self.world.ensure_text(child_id);
-        let text = self.world.text.get_mut(child_id).expect("text component");
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        world.ensure_text(child_id);
+        let text = world.text.get_mut(child_id).expect("text component");
 
         // Clear static/hardware caches or playback will replay unwrapped glyphs.
         text.static_paths = None;
@@ -434,7 +435,7 @@ impl Timeline {
         text.text_paths
             .ensure(Vec::new())
             .add_keyframe(time_ms, paths_vec, Easing::Linear);
-        let geometry = self.world.geometry.get_mut(child_id);
+        let geometry = world.geometry.get_mut(child_id);
         geometry.size.ensure(crate::timeline::DEFAULT_LAYOUT_HALF_SIZE).add_keyframe(
             time_ms,
             new_half_size,
@@ -445,7 +446,7 @@ impl Timeline {
             .add_keyframe(time_ms, new_half_size, Easing::Linear);
         text.set_metrics(time_ms, compiled.ascent, compiled.descent, compiled.baseline_offset);
         // Invalidate declaration bounds so picking follows the wrapped glyphs.
-        self.world.local_bounds.reset_at(child_id);
+        std::sync::Arc::make_mut(&mut self.world).local_bounds.reset_at(child_id);
     }
 
     /// Compute available width for a text child based on container type.

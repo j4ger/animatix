@@ -84,7 +84,7 @@ impl OffscreenRenderer {
                 height: 0,
             },
             bytes_per_row: 0,
-            readback_buffer: None,
+            readback_pool: Vec::with_capacity(DEFAULT_READBACK_RING_SLOTS + 2),
         }
     }
 
@@ -443,7 +443,67 @@ impl OffscreenRenderer {
         super::timeline_render::check_frame_diagnostics(&program, self.strict_frame_errors)?;
         let probe_eval_ms = crate::probe::probe_ms(t_eval);
 
-        let dedup_decision = self.frame_dedup.check(mapping, &program.scene);
+        let pending =
+            self.submit_canvas_scene_with_mapping(&program.scene, mapping, t_eval, probe_eval_ms)?;
+        Ok((pending, program))
+    }
+
+    /// Whether runtime frame diagnostics fail the frame during export.
+    pub fn strict_frame_errors(&self) -> bool {
+        self.strict_frame_errors
+    }
+
+    /// Evaluate a single export frame on a CPU producer thread without touching
+    /// GPU resources. Produces the encoded `Scene` and logical canvas size to
+    /// pass into [`Self::begin_canvas_scene`].
+    pub(crate) fn evaluate_canvas_scene(
+        timeline: &Timeline,
+        time_s: f64,
+        output: SceneDimensions,
+        debug_options: DebugRenderOptions,
+        strict_frame_errors: bool,
+    ) -> Result<(animatix::scene::Scene, SceneDimensions), String> {
+        let logical = timeline.canvas_dimensions();
+        let mapping = CanvasMapping::new(logical, output);
+        timeline.set_raster_scale(mapping.transform.as_coeffs()[0]);
+        let debug_options = super::native_depth_options(debug_options);
+        let mut recorder = crate::frame_gpu::SceneRecorder;
+        let mut backend: Option<&mut dyn animatix::timeline::effects::FilterBackend> =
+            Some(&mut recorder);
+        let program = timeline.evaluate_program_with_paint_omissions(
+            time_s,
+            mapping.logical,
+            debug_options,
+            &mut backend,
+            &[],
+            &[],
+        );
+        super::timeline_render::check_frame_diagnostics(&program, strict_frame_errors)?;
+        Ok((program.scene, logical))
+    }
+
+    /// Queue GPU encoding and readback for a pre-evaluated [`animatix::scene::Scene`]
+    /// produced by a background CPU stage, preserving static-frame deduplication.
+    pub fn begin_canvas_scene(
+        &mut self,
+        scene: &animatix::scene::Scene,
+        logical: SceneDimensions,
+        output: SceneDimensions,
+    ) -> Result<PendingFrame, String> {
+        let mapping = CanvasMapping::new(logical, output);
+        self.prepare_canvas(mapping, false)?;
+        let t_render = crate::probe::timing_probe();
+        self.submit_canvas_scene_with_mapping(scene, mapping, t_render, 0.0)
+    }
+
+    fn submit_canvas_scene_with_mapping(
+        &mut self,
+        scene: &animatix::scene::Scene,
+        mapping: CanvasMapping,
+        t_eval: Option<std::time::Instant>,
+        probe_eval_ms: f64,
+    ) -> Result<PendingFrame, String> {
+        let dedup_decision = self.frame_dedup.check(mapping, scene);
         if let Some(render_id) = dedup_decision.hit_render_id() {
             if t_eval.is_some() {
                 tracing::debug!(
@@ -451,14 +511,14 @@ impl OffscreenRenderer {
                     probe_eval_ms,
                 );
             }
-            return Ok((PendingFrame::reused(render_id, mapping.output), program));
+            return Ok(PendingFrame::reused(render_id, mapping.output));
         }
 
         let output_view = self.canvas_views(mapping)?.output.clone();
 
         let mut commands = self.core.frame.begin_commands();
         let result = self.core.frame.encode_frame(
-            &program.scene,
+            scene,
             &output_view,
             mapping.transform,
             peniko::Color::BLACK,
@@ -472,7 +532,7 @@ impl OffscreenRenderer {
             dedup_decision.pending_render_id(),
         ) {
             Ok(pending) => {
-                self.frame_dedup.commit_submitted(dedup_decision, mapping, &program.scene);
+                self.frame_dedup.commit_submitted(dedup_decision, mapping, scene);
                 pending
             },
             Err(err) => {
@@ -488,7 +548,7 @@ impl OffscreenRenderer {
             );
         }
 
-        Ok((pending, program))
+        Ok(pending)
     }
 
     /// Queue a copy into the rotating readback ring. Use [`Self::wait_frame`]
@@ -625,7 +685,9 @@ impl OffscreenRenderer {
                 readback,
                 render_id,
             } => {
-                let frame = readback.complete(&self.device, &mut self.readback_buffer)?;
+                let max_pool_slots = self.readback_ring.capacity() + 2;
+                let frame =
+                    readback.complete(&self.device, &mut self.readback_pool, max_pool_slots)?;
                 if let Some(id) = render_id {
                     self.frame_dedup.record_completed(id, frame.clone());
                 }
@@ -672,6 +734,7 @@ impl OffscreenRenderer {
 
         self.dimensions = dimensions;
         self.bytes_per_row = bytes_per_row;
+        self.readback_pool.clear();
 
         let (output_texture, output_view) =
             create_rgba_target(&self.device, dimensions, "Animatix Offscreen Output Texture");

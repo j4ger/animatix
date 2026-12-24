@@ -108,14 +108,36 @@ export async function loadVideo(url, signal) {
     let context;
     let previous;
     let queue = Promise.resolve();
-    async function capture(time, beforeTrimEnd) {
+    const DRIFT_RESYNC_S = 0.1;
+    async function capture(time, beforeTrimEnd, playback) {
       if (lifetime.signal.aborted) throw cancellationError();
       // Browsers may round the next representable double back to the exact
       // trim boundary on their media clock. Keep a held sample inside it.
       const target = beforeTrimEnd ? Math.max(0, time - 0.000001) : time;
-      if (previous?.time === target) return previous.pixels;
-      if (video.seeking || video.currentTime !== target || video.readyState < 2) {
-        await seekVideo(video, target, lifetime.signal);
+      const continuous = Boolean(playback?.playing) && Number.isFinite(playback?.rate) && playback.rate > 0;
+      if (continuous) {
+        if (video.playbackRate !== playback.rate) {
+          video.playbackRate = playback.rate;
+        }
+        const drift = Math.abs(video.currentTime - target);
+        if (video.readyState < 2 || video.seeking || drift > DRIFT_RESYNC_S) {
+          if (!video.paused) video.pause?.();
+          await seekVideo(video, target, lifetime.signal);
+        }
+        if (lifetime.signal.aborted) throw cancellationError();
+        if (video.paused && !video.ended && target < duration) {
+          // Let the browser's native decoder advance smoothly between rAF ticks.
+          const playPromise = video.play?.();
+          if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch(() => {});
+          }
+        }
+      } else {
+        if (!video.paused) video.pause?.();
+        if (previous?.time === target) return previous.pixels;
+        if (video.seeking || video.currentTime !== target || video.readyState < 2) {
+          await seekVideo(video, target, lifetime.signal);
+        }
       }
       if (lifetime.signal.aborted) throw cancellationError();
       if (!context) {
@@ -132,12 +154,15 @@ export async function loadVideo(url, signal) {
     }
     return {
       metadata: { width, height, duration_s: duration },
-      sample(time, beforeTrimEnd) {
+      sample(time, beforeTrimEnd, playback) {
         // A source can appear more than once in a composite frame, and GPU
         // recovery reuses media from the previous player until it is replaced.
-        const next = queue.then(() => capture(time, beforeTrimEnd));
+        const next = queue.then(() => capture(time, beforeTrimEnd, playback));
         queue = next.catch(() => {});
         return next;
+      },
+      pause() {
+        if (!video.paused) video.pause?.();
       },
       release,
     };

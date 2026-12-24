@@ -38,11 +38,7 @@ fn grain_noise(coord: vec2<u32>, width: u32, size: f32, key: u32) -> f32 {
     return mix(top, bottom, t.y);
 }
 
-fn apply_grain(texel: vec4<f32>, coord: vec2<u32>, params: GrainParams, ctx: EffectContext) -> vec4<f32> {
-    let amount = clamp(params.amount, 0.0, 1.0);
-    if (amount <= 0.0) {
-        return texel;
-    }
+fn grain_delta(coord: vec2<u32>, params: GrainParams, ctx: EffectContext, amount: f32) -> vec3<f32> {
     let frame = select(0u, u32(ctx.time_ms * 0.06), params.animated != 0u);
     let salt = u32(params.seed * 4096.0);
     let width = ctx.tex_size.x;
@@ -52,6 +48,24 @@ fn apply_grain(texel: vec4<f32>, coord: vec2<u32>, params: GrainParams, ctx: Eff
         noise.g = grain_noise(coord, width, params.size, (frame << 13u) ^ (salt + 7919u));
         noise.b = grain_noise(coord, width, params.size, (frame << 14u) ^ (salt + 15485u));
     }
-    let rgb = texel.rgb + (noise - vec3<f32>(0.5)) * amount;
+    return (noise - vec3<f32>(0.5)) * amount;
+}
+
+fn apply_grain(texel: vec4<f32>, coord: vec2<u32>, params: GrainParams, ctx: EffectContext) -> vec4<f32> {
+    let amount = clamp(params.amount, 0.0, 1.0);
+    if (amount <= 0.0) {
+        return texel;
+    }
+    let rgb = texel.rgb + grain_delta(coord, params, ctx, amount);
     return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), texel.a);
+}
+
+fn apply_grain_premul(texel: vec4<f32>, coord: vec2<u32>, params: GrainParams, ctx: EffectContext) -> vec4<f32> {
+    let amount = clamp(params.amount, 0.0, 1.0);
+    if (amount <= 0.0 || texel.a <= 0.0) {
+        return texel;
+    }
+    // Scale noise delta by alpha and clamp to [0, a] to preserve premultiplied invariant.
+    let rgb = texel.rgb + grain_delta(coord, params, ctx, amount) * texel.a;
+    return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(texel.a)), texel.a);
 }

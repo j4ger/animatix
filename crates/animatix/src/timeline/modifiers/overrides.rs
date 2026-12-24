@@ -381,6 +381,16 @@ pub(crate) struct HotPropertyIds {
     pub(crate) half_size_mask: [u64; INLINE_MASK_WORDS],
     pub(crate) shape_style_mask: [u64; INLINE_MASK_WORDS],
     pub(crate) transform_mask: [u64; INLINE_MASK_WORDS],
+    pub(crate) stylize_mask: [u64; INLINE_MASK_WORDS],
+}
+
+pub(crate) fn is_stylize_property_id(id: PropertyId) -> bool {
+    let idx = id.0 as usize;
+    if idx >= INLINE_MASK_BITS {
+        return false;
+    }
+    let mask = hot_property_ids().stylize_mask;
+    (mask[idx >> 6] & (1u64 << (idx & 63))) != 0
 }
 
 fn mask_for_ids(ids: &[Option<PropertyId>]) -> [u64; INLINE_MASK_WORDS] {
@@ -475,6 +485,18 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             transform_mask: mask_for_ids(&[
                 at, position, shift, pivot, rotation, scale, scale_x, scale_y, opacity, size,
                 extent, radius, radius_x, radius_y, transform, elevation,
+            ]),
+            stylize_mask: mask_for_ids(&[
+                resolve_property_id("render_style"),
+                resolve_property_id("sketch_roughness"),
+                resolve_property_id("fill_style"),
+                resolve_property_id("sketch_seed"),
+                resolve_property_id("sketch_passes"),
+                resolve_property_id("boil_fps"),
+                resolve_property_id("stroke_brush"),
+                resolve_property_id("stroke_overshoot"),
+                resolve_property_id("fill_offset"),
+                resolve_property_id("fill_density"),
             ]),
         }
     })

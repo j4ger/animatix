@@ -25,7 +25,7 @@ impl Timeline {
         ) && let Some(id) = self.world.get_id(label)
         {
             let t_start_ms = time_ms as u64;
-            let geometry = self.world.geometry_mut(id);
+            let geometry = std::sync::Arc::make_mut(&mut self.world).geometry_mut(id);
             preserve_discrete_position_state_before(geometry, t_start_ms);
             set_track_position_binding(geometry, t_start_ms, binding);
             if let Some(bound_position) = bound_position {
@@ -46,11 +46,11 @@ impl Timeline {
                         super::evaluate_expr(&prop.value, &eval_env)
                         && let Some(id) = self.world.get_id(label)
                     {
-                        self.world.style_mut(id).opacity.ensure(1.0).add_keyframe(
-                            time_ms as u64,
-                            v.clamp(0.0, 1.0) as f32,
-                            Easing::Linear,
-                        );
+                        std::sync::Arc::make_mut(&mut self.world)
+                            .style_mut(id)
+                            .opacity
+                            .ensure(1.0)
+                            .add_keyframe(time_ms as u64, v.clamp(0.0, 1.0) as f32, Easing::Linear);
                     }
                 },
                 "size" => {
@@ -58,7 +58,7 @@ impl Timeline {
                         super::evaluate_expr(&prop.value, &eval_env)
                         && let Some(id) = self.world.get_id(label)
                     {
-                        let geometry = self.world.geometry_mut(id);
+                        let geometry = std::sync::Arc::make_mut(&mut self.world).geometry_mut(id);
                         geometry
                             .size
                             .ensure(crate::timeline::DEFAULT_LAYOUT_HALF_SIZE)
@@ -132,7 +132,7 @@ impl Timeline {
                         &subject,
                     )
                 {
-                    self.world.write_property_field(
+                    std::sync::Arc::make_mut(&mut self.world).write_property_field(
                         track_id,
                         schema.field_for_actor(&actor_caps, ty),
                         pv,
@@ -156,7 +156,7 @@ impl Timeline {
                 &subject,
             ) {
                 crate::timeline::property_engine::write_extension_property_slot(
-                    self.world.property_plan_mut(track_id),
+                    std::sync::Arc::make_mut(&mut self.world).property_plan_mut(track_id),
                     &ctx,
                     ty,
                     &prop.name,
@@ -443,7 +443,7 @@ impl Timeline {
         // Re-declare onto the entity already prepared by the prologue.
         let track_id = existing_track_id;
         // Plot-family declarations own the payload, including clearing it on re-declaration.
-        let payload = self.world.ensure_plot_payload(track_id);
+        let payload = std::sync::Arc::make_mut(&mut self.world).ensure_plot_payload(track_id);
         payload.procedural_plot = procedural_plot;
         payload.bar_layout = bar_layout;
         payload.bar_data = bar_data;
@@ -489,7 +489,7 @@ impl Timeline {
         );
 
         Self::insert_plot_decoration_keyframes(
-            self.world.style.get_mut(track_id),
+            std::sync::Arc::make_mut(&mut self.world).style.get_mut(track_id),
             props,
             &eval_env,
             label,
@@ -510,7 +510,7 @@ impl Timeline {
                 diagnostics,
                 &prop_subject,
             ) {
-                self.world.write_property_field(
+                std::sync::Arc::make_mut(&mut self.world).write_property_field(
                     track_id,
                     crate::timeline::ActorField::Tagged("overflow"),
                     pv,
@@ -536,7 +536,9 @@ impl Timeline {
             .map(|plot| plot.params.iter().map(|(n, v)| (n.clone(), *v)).collect())
             .unwrap_or_default();
         if !param_names.is_empty() {
-            let param_tracks = &mut self.world.ensure_plot_payload(track_id).plot_param_tracks;
+            let param_tracks = &mut std::sync::Arc::make_mut(&mut self.world)
+                .ensure_plot_payload(track_id)
+                .plot_param_tracks;
             for (name, default_val) in param_names {
                 param_tracks.entry(name).or_insert_with(|| {
                     let mut t = super::PropertyTrack::new(default_val);

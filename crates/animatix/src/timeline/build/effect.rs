@@ -156,7 +156,10 @@ impl Timeline {
             track.add_keyframe_eased(t_end_ms, parsed, easing);
         }
 
-        self.world.ensure_effects(parent_id).stages.push(stage);
+        std::sync::Arc::make_mut(&mut self.world)
+            .ensure_effects(parent_id)
+            .stages
+            .push(stage);
     }
 
     fn resolve_backdrop_input(
@@ -174,8 +177,8 @@ impl Timeline {
             "Declare a backdrop effect when first declaring this Filter to fix its input"
         } else {
             let caps = animatix_core::builtins::backdrop_filter_caps();
-            self.world.set_caps(id, caps);
-            self.world.ensure_shape(id);
+            std::sync::Arc::make_mut(&mut self.world).set_caps(id, caps);
+            std::sync::Arc::make_mut(&mut self.world).ensure_shape(id);
             return true;
         };
         diagnostics.push(

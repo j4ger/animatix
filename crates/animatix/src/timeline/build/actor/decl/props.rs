@@ -431,7 +431,7 @@ impl Timeline {
             ),
         ];
         for (field, pv) in defaults {
-            self.world.write_property_field(
+            std::sync::Arc::make_mut(&mut self.world).write_property_field(
                 track_id,
                 field,
                 pv,
@@ -455,9 +455,10 @@ impl Timeline {
         t_start_ms: u64,
         easing: Easing,
     ) {
-        self.world.ensure_shape(track_id);
-        let extras = self.world.geometry.get_mut(track_id).extras_mut();
-        let shape = self.world.shape.get_mut(track_id).expect("shape component");
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        world.ensure_shape(track_id);
+        let extras = world.geometry.get_mut(track_id).extras_mut();
+        let shape = world.shape.get_mut(track_id).expect("shape component");
         extras.connector_arrow.ensure(true).add_keyframe(t_start_ms, true, easing);
         extras
             .connector_routing
@@ -690,7 +691,7 @@ impl Timeline {
                             _ => None,
                         });
                     if let Some(target) = target_str {
-                        self.world.write_property_field(
+                        std::sync::Arc::make_mut(&mut self.world).write_property_field(
                             track_id,
                             field,
                             crate::timeline::property_engine::PropertyValue::String(target),
@@ -733,7 +734,7 @@ impl Timeline {
                             state.line_to = *v;
                         }
                     }
-                    self.world.write_property_field(
+                    std::sync::Arc::make_mut(&mut self.world).write_property_field(
                         track_id,
                         field,
                         pv,
@@ -805,7 +806,7 @@ impl Timeline {
             self.set_contact_shadow(track_id, prop, eval_env, diagnostics);
         }
         if let Some(color) = legend_color {
-            self.world.ensure_legend(track_id).color = Some(color);
+            std::sync::Arc::make_mut(&mut self.world).ensure_legend(track_id).color = Some(color);
         }
         if caps.callout {
             self.seed_callout_defaults(track_id, t_start_ms, t_end_ms, easing, diagnostics);
@@ -851,7 +852,7 @@ impl Timeline {
             state,
         );
         {
-            let geometry = self.world.geometry.get_mut(track_id);
+            let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(track_id);
             apply_size_spec(geometry, primitive, extracted.size_decl.as_ref(), label, diagnostics);
         }
     }

@@ -48,6 +48,7 @@ portable_shader!(LEVELS_FRAGMENT_WGSL, levels, "portable/levels.wgsl");
 portable_shader!(MOTION_BLUR_FRAGMENT_WGSL, motion_blur, "portable/motion_blur.wgsl");
 portable_shader!(OUTLINE_FRAGMENT_WGSL, outline, "portable/outline.wgsl");
 portable_shader!(PATTERN_FRAGMENT_WGSL, pattern, "portable/pattern.wgsl");
+portable_shader!(PATTERN_PREMUL_FRAGMENT_WGSL, pattern_premul, "portable/pattern_premul.wgsl");
 portable_shader!(PIXELATE_FRAGMENT_WGSL, pixelate, "portable/pixelate.wgsl");
 portable_shader!(POSTERIZE_FRAGMENT_WGSL, posterize, "portable/posterize.wgsl");
 portable_shader!(SHARPEN_FRAGMENT_WGSL, sharpen, "portable/sharpen.wgsl");

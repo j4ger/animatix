@@ -13,8 +13,8 @@ fn reorder_action_stores_ids() {
     let row_id = timeline.spawn_entity("row", "Row");
     let a = timeline.spawn_entity("a", "Rect");
     let b = timeline.spawn_entity("b", "Rect");
-    timeline.world.link(row_id, a);
-    timeline.world.link(row_id, b);
+    std::sync::Arc::make_mut(&mut timeline.world).link(row_id, a);
+    std::sync::Arc::make_mut(&mut timeline.world).link(row_id, b);
     assert!(timeline.set_container_layout(
         "row",
         ContainerMetadata {

@@ -82,6 +82,8 @@ pub struct StylizeSpec {
     pub line_join: u32,
     /// Whether overshoot uses crisp deterministic blueprint extension lengths.
     pub blueprint_ticks: bool,
+    /// Per-entity boil phase offset in `[0, 1)` applied only when `sketch_seed` is default.
+    pub phase_jitter: f64,
 }
 
 impl Default for StylizeSpec {
@@ -105,7 +107,7 @@ impl StylizeSpec {
     /// Deterministic frame seed, quantized to `boil_fps` buckets when `boil_fps > 0`.
     pub fn frame_seed(&self, time_ms: u64) -> u64 {
         let bucket = if self.boil_fps > 0.0 && self.boil_fps.is_finite() {
-            ((time_ms as f64 / 1000.0) * self.boil_fps).floor().max(0.0) as u64
+            ((time_ms as f64 / 1000.0) * self.boil_fps + self.phase_jitter).floor().max(0.0) as u64
         } else {
             0
         };

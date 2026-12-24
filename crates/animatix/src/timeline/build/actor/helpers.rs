@@ -84,7 +84,7 @@ impl Timeline {
         decl_span: Option<crate::ast::Span>,
     ) -> ActorDeclFrame {
         let is_first_decl = !self.world.tracks.contains_key(label);
-        let track_id = self.world.spawn(label, ty);
+        let track_id = std::sync::Arc::make_mut(&mut self.world).spawn(label, ty);
         let mount_id = self.build_plan_ownership.last().map(|owner| owner.mount_id());
         let method_table = self.env.bind_component_method_table(label, track_id, mount_id);
         if self.world.method_table_id(track_id) != method_table
@@ -96,21 +96,23 @@ impl Timeline {
                 entity.clear_method_table_id();
             }
         }
-        self.world.set_declared_identity(track_id, ty);
+        std::sync::Arc::make_mut(&mut self.world).set_declared_identity(track_id, ty);
         let caps = self.world.caps(track_id);
         if let Some(span) = decl_span
             && self.world.decl_span.get(track_id).is_none()
         {
-            self.world.decl_span.get_or_insert_with(track_id, || span);
+            std::sync::Arc::make_mut(&mut self.world)
+                .decl_span
+                .get_or_insert_with(track_id, || span);
         }
         let has_explicit_opacity = props.iter().any(|prop| prop.name == "opacity");
         if is_first_decl && !has_explicit_opacity && self.default_opacity != 1.0 {
-            self.world.meta_mut(track_id).hidden_by_default = true;
-            self.world.style_mut(track_id).opacity.ensure(1.0).add_keyframe(
-                0,
-                self.default_opacity,
-                Easing::Linear,
-            );
+            std::sync::Arc::make_mut(&mut self.world).meta_mut(track_id).hidden_by_default = true;
+            std::sync::Arc::make_mut(&mut self.world)
+                .style_mut(track_id)
+                .opacity
+                .ensure(1.0)
+                .add_keyframe(0, self.default_opacity, Easing::Linear);
         }
         ActorDeclFrame {
             track_id,
@@ -157,20 +159,22 @@ impl Timeline {
     ) {
         let is_redecl =
             !frame.is_first_decl && self.world.meta(frame.track_id).first_seen_ms != u64::MAX;
-        self.world.record_first_seen(frame.track_id, timing.t_start_ms);
+        std::sync::Arc::make_mut(&mut self.world)
+            .record_first_seen(frame.track_id, timing.t_start_ms);
         let needs_shape = frame.caps.is_shape
             || self.world.shape.contains(frame.track_id)
             || values.corner_radius != 0.0
             || !values.vello_paths.is_empty();
         if needs_shape {
-            self.world.ensure_shape(frame.track_id);
+            std::sync::Arc::make_mut(&mut self.world).ensure_shape(frame.track_id);
         }
         let size = values.size;
         let has_single_size_keyframe;
         {
-            let style = self.world.style.get_mut(frame.track_id);
-            let shape = self.world.shape.get_mut(frame.track_id);
-            let geometry = self.world.geometry.get_mut(frame.track_id);
+            let world = std::sync::Arc::make_mut(&mut self.world);
+            let style = world.style.get_mut(frame.track_id);
+            let shape = world.shape.get_mut(frame.track_id);
+            let geometry = world.geometry.get_mut(frame.track_id);
             let mut values = values;
             if let Some(bound) = apply_position_binding(
                 geometry,
@@ -190,9 +194,9 @@ impl Timeline {
         if frame.is_first_decl && frame.caps.is_shape && has_single_size_keyframe {
             let bounds =
                 kurbo::Rect::new(-size[0] as f64, -size[1] as f64, size[0] as f64, size[1] as f64);
-            self.world.set_local_bounds(frame.track_id, bounds);
+            std::sync::Arc::make_mut(&mut self.world).set_local_bounds(frame.track_id, bounds);
         } else {
-            self.world.local_bounds.remove(frame.track_id);
+            std::sync::Arc::make_mut(&mut self.world).local_bounds.remove(frame.track_id);
         }
     }
 
@@ -534,7 +538,7 @@ impl Timeline {
             if let Some(crate::timeline::property_engine::PropertyValue::Bool(follow)) = parsed
                 && let Some(id) = self.world.tracks.get_id(label)
             {
-                let meta = self.world.meta_mut(id);
+                let meta = std::sync::Arc::make_mut(&mut self.world).meta_mut(id);
                 meta.camera_follow = follow;
                 if !follow {
                     meta.parallax = 0.0;
@@ -554,7 +558,7 @@ impl Timeline {
             if let Some(crate::timeline::property_engine::PropertyValue::F32(p)) = parsed
                 && let Some(id) = self.world.tracks.get_id(label)
             {
-                self.world.meta_mut(id).parallax = p;
+                std::sync::Arc::make_mut(&mut self.world).meta_mut(id).parallax = p;
             }
         }
     }

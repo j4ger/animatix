@@ -58,7 +58,7 @@ impl BuiltinAction for Shake {
                 Some(id) => id,
                 None => continue,
             };
-            let geometry = timeline.world.geometry_mut(track_id);
+            let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
 
             // Get starting offset
             let start_offset = geometry.motion_offset.get(t_start_ms, [0.0, 0.0]);
@@ -131,7 +131,7 @@ impl BuiltinAction for Pulse {
                 Some(id) => id,
                 None => continue,
             };
-            let geometry = timeline.world.geometry_mut(track_id);
+            let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
 
             let start_scale = geometry.scale.get(t_start_ms, 1.0);
             let peak_scale = start_scale * (1.0 + intensity);
@@ -234,7 +234,7 @@ impl BuiltinAction for Bounce {
                 Some(id) => id,
                 None => continue,
             };
-            let geometry = timeline.world.geometry_mut(track_id);
+            let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
 
             let start_offset = geometry.motion_offset.get(t_start_ms, [0.0, 0.0]);
             add_offset(geometry, t_start_ms, start_offset, Easing::Linear);

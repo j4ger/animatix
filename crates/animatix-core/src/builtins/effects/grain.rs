@@ -25,8 +25,11 @@ pub const GRAIN_PARAMS: &[EffectParamSpec] = &[
 
 const GRAIN_FRAGMENT_WGSL: &str =
     concat!(include_str!("grain_common.wgsl"), include_str!("portable/grain.wgsl"),);
+const GRAIN_PREMUL_FRAGMENT_WGSL: &str =
+    concat!(include_str!("grain_common.wgsl"), include_str!("portable/grain_premul.wgsl"),);
 
 static GRAIN_FRAGMENT_SHADER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static GRAIN_PREMUL_FRAGMENT_SHADER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 const GRAIN_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("grain")];
 
@@ -51,6 +54,13 @@ impl Effect for Grain {
 
     fn fragment_shader(&self) -> Option<&'static str> {
         Some(super::portable::cached_shader(&GRAIN_FRAGMENT_SHADER, GRAIN_FRAGMENT_WGSL))
+    }
+
+    fn premultiplied_fragment_shader(&self) -> Option<&'static str> {
+        Some(super::portable::cached_shader(
+            &GRAIN_PREMUL_FRAGMENT_SHADER,
+            GRAIN_PREMUL_FRAGMENT_WGSL,
+        ))
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

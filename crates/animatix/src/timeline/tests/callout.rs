@@ -139,9 +139,9 @@ fn spawn_seen(
     actor_type: &str,
     geometry: GeometryTracks,
 ) -> crate::timeline::EntityId {
-    let id = timeline.world.spawn(label, actor_type);
-    *timeline.world.geometry_mut(id) = geometry;
-    timeline.world.meta_mut(id).first_seen_ms = 0;
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, actor_type);
+    *std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id) = geometry;
+    std::sync::Arc::make_mut(&mut timeline.world).meta_mut(id).first_seen_ms = 0;
     id
 }
 
@@ -577,7 +577,7 @@ fn test_callout_target_nested_child_world_bounds() {
     let parent_id = spawn_seen(&mut timeline, "parent", parent_type, parent_geometry);
     let (child_type, child_geometry) = make_target_track("child", [100.0, 0.0], [40.0, 20.0]);
     let child_id = spawn_seen(&mut timeline, "child", child_type, child_geometry);
-    timeline.world.link(parent_id, child_id);
+    std::sync::Arc::make_mut(&mut timeline.world).link(parent_id, child_id);
 
     let (callout_type, callout_geometry) = make_callout_track("note", "child");
     spawn_seen(&mut timeline, "note", callout_type, callout_geometry);

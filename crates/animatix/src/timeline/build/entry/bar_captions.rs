@@ -55,7 +55,9 @@ pub(super) fn prepare(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>
             })
             .collect();
         let entities = actors.by_key.values().flatten().map(|(id, _)| *id).collect();
-        timeline.world.ensure_plot_payload(id).bar_captions = Some(Box::new(BarCaptions {
+        std::sync::Arc::make_mut(&mut timeline.world)
+            .ensure_plot_payload(id)
+            .bar_captions = Some(Box::new(BarCaptions {
             entities,
             initial,
             transitions,
