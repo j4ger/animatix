@@ -10,9 +10,7 @@ use crate::ast::{
 };
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::timeline::Timeline;
-use crate::timeline::compiler::{
-    CompileContext, HirConst, HirTy, TypedList, UserFnDef, compile_evolve_step,
-};
+use crate::timeline::compiler::{CompileContext, HirConst, HirTy, UserFnDef, compile_evolve_step};
 use crate::timeline::env::{Environment, Value};
 use crate::timeline::utils;
 use crate::timeline::vm::CompiledProgram;

@@ -1,6 +1,5 @@
 //! Procedural plot data model and per-frame sampling.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};

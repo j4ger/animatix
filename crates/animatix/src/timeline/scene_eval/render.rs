@@ -20,8 +20,10 @@ impl Timeline {
         time_ms: u64,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> i32 {
-        if let Some(val) =
-            overrides.get_by_id(&self.world, node_id).and_then(|props| props.get("z_index"))
+        if overrides.has_z_index()
+            && let Some(val) = overrides.get_by_id(&self.world, node_id).and_then(|props| {
+                props.get_by_id(crate::timeline::modifiers::hot_property_ids().z_index, "z_index")
+            })
         {
             let num = val.as_num();
             if num.is_finite() {
@@ -50,7 +52,7 @@ impl Timeline {
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> std::borrow::Cow<'a, [EntityId]> {
         if siblings.len() <= 1
-            || (overrides.is_empty()
+            || (!overrides.has_z_index()
                 && (!self.is_z_index_used()
                     || !siblings.iter().any(|&id| self.has_z_index_track(id))))
             || siblings.iter().all(|&id| self.effective_z_index(id, time_ms, overrides) == 0)
@@ -65,6 +67,7 @@ impl Timeline {
     /// Check whether a filter actor can safely use zero-readback post-render compositing.
     /// This is only safe when the filter is the last child in every ancestor container
     /// (nothing renders after the filter in the scene graph).
+    #[cfg(test)]
     pub(crate) fn can_post_composite_filter(&self, node_id: EntityId) -> bool {
         self.can_post_composite_filter_at(
             node_id,
@@ -174,7 +177,7 @@ impl Timeline {
                 parent_transform,
                 parent_opacity,
                 layout_positions,
-                allow_pending_composites,
+                false,
                 frame,
                 out,
             );
@@ -191,7 +194,7 @@ impl Timeline {
                 parent_transform,
                 parent_opacity,
                 layout_positions,
-                allow_pending_composites,
+                false,
                 frame,
                 swapped,
             );
@@ -494,9 +497,7 @@ impl Timeline {
         } else {
             &[]
         };
-        let primitive_dispatch = if let Some(commands) = prebuilt_heatmap_commands {
-            Some(super::actor_behavior::EvaluatedNodeDraw::Commands(commands))
-        } else if self.world.actor_type(node_id) == "Boolean"
+        let primitive_dispatch = if self.world.actor_type(node_id) == "Boolean"
             && self.world.geometry(node_id).projection.is_none()
         {
             Some(super::actor_behavior::EvaluatedNodeDraw::Commands(
@@ -512,6 +513,7 @@ impl Timeline {
                 half_size,
                 node_overrides,
                 vector_paths,
+                prebuilt_heatmap_commands,
             )
         };
         if let Some(commands) = primitive_dispatch {

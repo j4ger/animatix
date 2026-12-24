@@ -177,8 +177,7 @@ impl Timeline {
         out
     }
 
-    /// Returns true if any actor has a procedural plot requiring per-frame
-    /// evaluation; static plots use cached build-time paths.
+    #[cfg(test)]
     pub(crate) fn has_procedural_plots(&self) -> bool {
         self.world.tracks.iter().any(|(_, id)| {
             self.world

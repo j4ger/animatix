@@ -346,13 +346,14 @@ struct FrameClosureMemo {
     frame_time_bits: u64,
     env_base_ptr: usize,
     host_globals_ptr: usize,
-    retained_env_base: Option<Arc<std::collections::HashMap<String, Value>>>,
-    retained_host_globals: Option<Arc<std::collections::HashMap<String, Value>>>,
+    retained_env_base: Option<Arc<dyn std::any::Any>>,
+    retained_host_globals: Option<Arc<dyn std::any::Any>>,
     canvas_size: Option<(u32, u32)>,
     spatial_domain: animatix_core::spatial::Domain,
     purity: std::collections::HashMap<(usize, usize), bool>,
     has_lambda: std::collections::HashMap<usize, bool>,
     retained_bodies: Vec<Arc<crate::ast::Expr>>,
+    retained_captures: Vec<Arc<std::collections::HashMap<String, Value>>>,
     // Retain `Arc`s for every pointer used in cache keys so neither `body_ptr`,
     // `env_base_ptr`, `host_globals_ptr`, `captures_ptr`, nor any `Value::List`
     // argument pointer can be freed and ABA-reused across frames or Timelines.
@@ -372,6 +373,7 @@ impl FrameClosureMemo {
             purity: std::collections::HashMap::with_capacity(32),
             has_lambda: std::collections::HashMap::with_capacity(32),
             retained_bodies: Vec::with_capacity(32),
+            retained_captures: Vec::with_capacity(32),
             values: std::collections::HashMap::with_capacity(64),
         }
     }
@@ -397,13 +399,16 @@ impl FrameClosureMemo {
             self.spatial_domain = spatial_domain;
             self.values.clear();
             if env_changed {
-                self.retained_env_base = env.base.as_ref().map(Arc::clone);
-                self.retained_host_globals = Some(Arc::clone(env.host_globals_arc()));
+                self.retained_env_base =
+                    env.base.as_ref().map(|b| Arc::clone(b) as Arc<dyn std::any::Any>);
+                self.retained_host_globals =
+                    Some(Arc::clone(env.host_globals_arc()) as Arc<dyn std::any::Any>);
             }
             if env_changed || self.purity.len() > 256 {
                 self.purity.clear();
                 self.has_lambda.clear();
                 self.retained_bodies.clear();
+                self.retained_captures.clear();
             }
         }
     }
@@ -704,10 +709,15 @@ pub(crate) fn invoke_closure_value(
                     canvas_size,
                     spatial_domain,
                 );
-                let is_pure = *memo
-                    .purity
-                    .entry((body_ptr, captures_ptr))
-                    .or_insert_with(|| expr_is_host_independent(body, captures, env, 0));
+                let mut retain_purity = false;
+                let is_pure = *memo.purity.entry((body_ptr, captures_ptr)).or_insert_with(|| {
+                    retain_purity = true;
+                    expr_is_host_independent(body, captures, env, 0)
+                });
+                if retain_purity {
+                    memo.retained_bodies.push(Arc::clone(body));
+                    memo.retained_captures.push(Arc::clone(&captures.0));
+                }
                 if is_pure && let Some((_, _, v)) = memo.values.get(&key) {
                     return (true, false, Some(v.clone()));
                 }

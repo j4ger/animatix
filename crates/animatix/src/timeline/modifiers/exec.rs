@@ -35,7 +35,7 @@ pub(crate) enum CompiledModifierSegment {
     Ast(Vec<Stmt>),
 }
 
-use super::host::{ModifierVmHost, list_to_typed_list, value_to_obj_val, write_value_to_f_regs};
+use super::host::{ModifierVmHost, value_to_obj_val, write_value_to_f_regs};
 use super::overrides::FrameOverrides;
 
 thread_local! {

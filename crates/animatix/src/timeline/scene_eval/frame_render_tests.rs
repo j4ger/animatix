@@ -396,13 +396,13 @@ fn filter_post_composite_respects_always_z_index_overrides_and_nested_container_
         fn records_scene_effects(&self) -> bool {
             true
         }
-        fn apply_filter(
+        fn render_scene_to_image_gpu_filtered(
             &mut self,
             _scene: &crate::scene::Scene,
             _dimensions: SceneDimensions,
             _region: Option<crate::timeline::effects::EffectRegion>,
             _chain: &crate::timeline::effects::EffectChain,
-        ) -> Result<peniko::ImageBrush, String> {
+        ) -> Result<crate::timeline::image::SceneImage, String> {
             Err("unused".into())
         }
     }

@@ -9,7 +9,6 @@ use crate::timeline::caches::{
     DeterministicHasher, RootSpanState, StaticRunEntry, StaticRunKey, affine_bits_norm,
     hash_entity_slice, norm_f32_bits, norm_f64_bits,
 };
-use crate::timeline::{ConnectorEndpoint, PositionBinding, TrackAccessor};
 
 #[derive(Clone, Copy)]
 enum StaticSpanKind {
@@ -446,10 +445,9 @@ impl Timeline {
         frame: &crate::primitives::RenderFrame<'_>,
         out: &mut crate::primitives::RenderOutputs<'_, '_>,
     ) {
-        // Deferred filters must be last; a late blit would otherwise cover
-        // later siblings. Use inline readback in that case.
-        let allow_pending =
-            self.can_post_composite_filter_at(root_id, frame.time_ms, frame.overrides);
+        // Deferred filters must be last; `render_filter_children` verifies ancestor/root
+        // tail order via `can_post_composite_filter_at` only when an actual Filter runs.
+        let allow_pending = backend_can_run;
         let can_unwrap_shell = allow_hints
             && (camera.is_none() || held || root_affine == kurbo::Affine::IDENTITY)
             && !(backend_can_run && self.world.caps(root_id).is_effect_scope())

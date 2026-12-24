@@ -27,6 +27,7 @@ impl Timeline {
         half_size: [f32; 2],
         node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
         vector_paths: &[VelloPath],
+        prebuilt_commands: Option<Vec<crate::primitives::RenderCommand>>,
     ) -> Option<EvaluatedNodeDraw> {
         let time_ms = frame.time_ms;
         let target_resolver = crate::timeline::callout_geometry::FrameTargetResolver {
@@ -76,7 +77,9 @@ impl Timeline {
                 || def.caps.legend_host
                 || def.name.as_ref() == "Colorbar"
                 || matches!(def.source, crate::timeline::behavior::BehaviorSource::Extension(_));
-            let eval_result = if needs_text_ctx {
+            let eval_result = if let Some(commands) = prebuilt_commands {
+                Ok(Some(commands))
+            } else if needs_text_ctx {
                 let mut text_compiler = self.text_compiler.borrow_mut();
                 let mut text_ctx = crate::primitives::TextCompileCtx {
                     text_compiler: &mut text_compiler,

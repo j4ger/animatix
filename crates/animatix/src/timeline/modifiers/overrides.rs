@@ -378,6 +378,7 @@ pub(crate) struct HotPropertyIds {
     pub(crate) inner_radius: Option<PropertyId>,
     pub(crate) corner_radius: Option<PropertyId>,
     pub(crate) commands: Option<PropertyId>,
+    pub(crate) z_index: Option<PropertyId>,
     pub(crate) half_size_mask: [u64; INLINE_MASK_WORDS],
     pub(crate) shape_style_mask: [u64; INLINE_MASK_WORDS],
     pub(crate) transform_mask: [u64; INLINE_MASK_WORDS],
@@ -439,6 +440,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let inner_radius = resolve_property_id("inner_radius");
         let corner_radius = resolve_property_id("corner_radius");
         let commands = resolve_property_id("commands");
+        let z_index = resolve_property_id("z_index");
 
         HotPropertyIds {
             at,
@@ -472,6 +474,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             inner_radius,
             corner_radius,
             commands,
+            z_index,
             half_size_mask: mask_for_ids(&[size, extent, radius, radius_x, radius_y]),
             shape_style_mask: mask_for_ids(&[
                 color,
@@ -531,6 +534,15 @@ impl<'a> FrameOverridesRef<'a> {
         }
     }
 
+    /// Return `true` when at least one entity has an active `z_index` override this frame.
+    #[inline(always)]
+    pub(crate) fn has_z_index(&self) -> bool {
+        match self {
+            Self::Empty => false,
+            Self::Typed(typed) => typed.has_z_index(),
+        }
+    }
+
     /// Return `true` if entity `id` has at least one active override.
     #[inline(always)]
     pub(crate) fn has_entity(&self, _world: &World, id: EntityId) -> bool {
@@ -573,6 +585,7 @@ pub struct FrameOverrides {
     dirty_entities: Vec<(EntityId, u32)>,
     extra_targets: Vec<ExtraTargetOverrides>,
     dirty_extra_targets: bool,
+    has_z_index: bool,
 }
 
 impl FrameOverrides {
@@ -597,6 +610,12 @@ impl FrameOverrides {
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
         self.dirty_entities.is_empty() && !self.dirty_extra_targets
+    }
+
+    /// Return `true` when at least one target received a `z_index` override this frame.
+    #[inline(always)]
+    pub(crate) fn has_z_index(&self) -> bool {
+        self.has_z_index
     }
 
     /// Number of targets (entities and non-entity targets) with active overrides.
@@ -641,6 +660,7 @@ impl FrameOverrides {
             }
             self.dirty_extra_targets = false;
         }
+        self.has_z_index = false;
     }
 
     /// Return `true` if `id` has at least one active override this frame (single bit test).
@@ -690,6 +710,12 @@ impl FrameOverrides {
             self.active_words[idx >> 6] |= 1u64 << (idx & 63);
             self.dirty_entities.push((id, slot));
         }
+        if match prop_id {
+            Some(pid) => Some(pid) == hot_property_ids().z_index,
+            None => prop_name == "z_index",
+        } {
+            self.has_z_index = true;
+        }
         entry.set(prop_id, prop_name, value);
     }
 
@@ -716,6 +742,9 @@ impl FrameOverrides {
     }
 
     pub(crate) fn set_extra_target(&mut self, label: &str, prop: &str, value: Value) {
+        if prop == "z_index" {
+            self.has_z_index = true;
+        }
         self.dirty_extra_targets = true;
         for target in &mut self.extra_targets {
             if target.label == label {
