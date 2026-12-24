@@ -8,12 +8,15 @@ pub(crate) use bounds::{node_local_bounds, transform_rect_bbox};
 mod actor_behavior;
 mod actor_draw;
 mod actor_paths;
+mod blend;
+mod boolean_2d;
 mod frame;
 mod frame_render;
 mod plot_visibility;
 mod render;
 mod snapshot;
 mod solo;
+mod static_eligibility;
 mod transform;
 mod validate_math;
 

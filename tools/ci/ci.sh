@@ -65,6 +65,7 @@ web-runtime-tests|nix|ubuntu-latest|nix|pr
 web-sdk-tests|nix|ubuntu-latest|nix|pr
 native-package-tests|nix|ubuntu-latest|nix|pr
 perf-policy-tests|nix|ubuntu-latest|nix|pr
+perf-budgets|nix|ubuntu-latest|nix|pr
 content-sync|none|ubuntu-latest|none|pr
 structure|none|ubuntu-latest|none|pr
 meta-version|nix|ubuntu-latest|nix|pr
@@ -130,7 +131,7 @@ Fast Checks|fmt site-build meta-version embed-build web-runtime-tests web-sdk-te
 Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ubuntu-latest|none|pr|docs-policy
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
 Check & Lint|lint renderer-dependencies doc theme-sync|nix|ubuntu-latest|nix|pr|check-lint
-Audits & Features|scene-audit|nix|ubuntu-latest|nix|pr|audits-features
+Audits & Features|scene-audit perf-budgets|nix|ubuntu-latest|nix|pr|audits-features
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
 Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
 Examples & Eparts|examples eparts feature-contracts|nix|ubuntu-latest|nix|pr|examples-eparts
@@ -591,6 +592,12 @@ gate_native_package_tests() {
 
 gate_perf_policy_tests() {
   python3 crates/animatix-render/tools/test-offscreen-blur-area.py
+}
+
+gate_perf_budgets() {
+  want_cargo
+  cargo xtask cpu-budget
+  cargo xtask gpu-budget
 }
 
 gate_web_build() {
