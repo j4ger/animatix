@@ -352,6 +352,41 @@ where
     )
 }
 
+/// Stream composition frames from a global frame offset with opaque background.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_frames_streaming_composition_range<F>(
+    composition: &Composition,
+    width: u32,
+    height: u32,
+    fps: u32,
+    first_frame: u32,
+    total_frames: u32,
+    num_threads: usize,
+    debug_options: DebugRenderOptions,
+    progress: Option<&AtomicU32>,
+    cancel: Option<&AtomicBool>,
+    process_frame: F,
+) -> Result<(), ExportError>
+where
+    F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
+{
+    render_frames_streaming_composition_range_with_transparency(
+        composition,
+        width,
+        height,
+        fps,
+        first_frame,
+        total_frames,
+        num_threads,
+        debug_options,
+        false,
+        progress,
+        cancel,
+        process_frame,
+    )
+}
+
 /// Stream composition frames from a global frame offset. The processing
 /// callback still receives clip-local frame indices, starting at zero.
 #[allow(clippy::too_many_arguments)]

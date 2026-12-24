@@ -77,7 +77,7 @@ impl Timeline {
         // Shape memo hits reuse command-derived bounds, avoiding per-node Bézier unions.
         let caps = self.world.caps(node_id);
         let local_bounds: Option<kurbo::Rect> = match memo_bounds {
-            Some(bounds) => Some(bounds),
+            Some(bounds) => bounds,
             None => {
                 // Declaration bounds are valid for text only with the exact cached glyph
                 // allocation. Animated text, typography, or layout needs current commands;

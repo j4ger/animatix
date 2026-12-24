@@ -195,5 +195,7 @@ impl World {
         self.pending_auto_color = None;
         self.pending_roots.clear();
         self.pending_roots_set.clear();
+        self.instance_id = super::component::WorldInstanceId::default();
+        self.bump_shape_epoch();
     }
 }

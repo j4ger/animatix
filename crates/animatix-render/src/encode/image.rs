@@ -196,22 +196,31 @@ pub fn render_image_composition_with_options_and_grayscale(
                     frame: 0,
                     message: format!("To scene '{}' not found in composition", blend.to_scene),
                 })?;
-        renderer
-            .render_canvas_transition(
-                &from_scene.timeline,
-                blend.from_local,
-                &to_scene.timeline,
-                blend.to_local,
-                blend.progress as f32,
-                blend.id.clone(),
-                blend.easing,
-                dims,
-                DebugRenderOptions::default(),
-            )
-            .map_err(|e| ExportError::FrameRender {
-                frame: 0,
-                message: e,
-            })?
+        let prev_from = from_scene.timeline.transparent_background();
+        let prev_to = to_scene.timeline.transparent_background();
+        if options.settings.transparent {
+            from_scene.timeline.set_transparent_background(true);
+            to_scene.timeline.set_transparent_background(true);
+        }
+        let trans_res = renderer.render_canvas_transition(
+            &from_scene.timeline,
+            blend.from_local,
+            &to_scene.timeline,
+            blend.to_local,
+            blend.progress as f32,
+            blend.id.clone(),
+            blend.easing,
+            dims,
+            DebugRenderOptions::default(),
+        );
+        if options.settings.transparent {
+            from_scene.timeline.set_transparent_background(prev_from);
+            to_scene.timeline.set_transparent_background(prev_to);
+        }
+        trans_res.map_err(|e| ExportError::FrameRender {
+            frame: 0,
+            message: e,
+        })?
     } else {
         let scene =
             composition.scenes.get(&scene_name).ok_or_else(|| ExportError::FrameRender {

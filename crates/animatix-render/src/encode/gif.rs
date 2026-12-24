@@ -138,6 +138,7 @@ struct DeltaGifWriter<W: std::io::Write> {
 }
 
 impl<W: std::io::Write> DeltaGifWriter<W> {
+    #[cfg(test)]
     fn new(writer: W, width: u32, height: u32) -> Result<Self, ExportError> {
         Self::new_with_transparency(writer, width, height, false)
     }
@@ -551,7 +552,7 @@ mod tests {
         let emitted = writer.finish().expect("finish");
         assert_eq!(emitted, 2);
 
-        let mut raw_dec = gif::DecodeOptions::new();
+        let raw_dec = gif::DecodeOptions::new();
         let mut raw_reader = raw_dec.read_info(Cursor::new(&buf)).expect("gif info");
         let mut disposals = Vec::new();
         while let Some(frame) = raw_reader.read_next_frame().expect("read frame") {

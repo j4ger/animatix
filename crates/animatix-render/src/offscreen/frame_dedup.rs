@@ -37,6 +37,7 @@ impl FrameFingerprint {
     /// Returns `None` if the frame is conservatively ineligible for static
     /// deduplication (any `NaN` float or any dynamic `Draw::Texture` with
     /// `static_revision: None`, including nested scopes).
+    #[cfg(test)]
     pub(crate) fn compute(mapping: CanvasMapping, scene: &Scene) -> Option<Self> {
         Self::compute_with_transparency(mapping, scene, false)
     }
@@ -1083,14 +1084,11 @@ mod tests {
 
     #[test]
     fn dedup_cache_distinguishes_opaque_and_transparent_frames() {
-        let mapping = CanvasMapping::fit(
-            SceneDimensions {
-                width: 320,
-                height: 240,
-            },
-            320,
-            240,
-        );
+        let dims = SceneDimensions {
+            width: 320,
+            height: 240,
+        };
+        let mapping = CanvasMapping::new(dims, dims);
         let scene = Scene::default();
 
         let fp_opaque =

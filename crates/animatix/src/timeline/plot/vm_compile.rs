@@ -265,6 +265,8 @@ fn is_f_rail_executable(prog: &CompiledProgram) -> bool {
         | Opcode::IndexListO
         | Opcode::ListLen
         | Opcode::SumList
+        | Opcode::ListMin
+        | Opcode::ListMax
         | Opcode::StrConcat
         | Opcode::StrEq
         | Opcode::StrNeq

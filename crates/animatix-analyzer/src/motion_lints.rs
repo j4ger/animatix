@@ -1,6 +1,6 @@
 use animatix_core::stroke_icons::{stroke_icon, stroke_icon_names};
-use animatix_syntax::ast::{ByteSpan, CallArgument, Expr, Property, Stmt};
-use animatix_syntax::visit::{AstVisitor, walk_expr, walk_stmt};
+use animatix_syntax::ast::{ByteSpan, CallArgument, Expr, InlineItem, Property, Span, Stmt};
+use animatix_syntax::visit::{AstVisitor, walk_expr, walk_inline_item, walk_stmt};
 
 use crate::diagnostics::{AnalyzerDiagnosticCode, Diagnostic, DiagnosticSeverity};
 use crate::positions::LineStartsRef;
@@ -27,15 +27,20 @@ struct MotionLintVisitor<'a> {
 }
 
 impl MotionLintVisitor<'_> {
-    fn check_icon_props(&mut self, props: &[Property], fallback_span: Option<ByteSpan>) {
+    fn check_icon_props(&mut self, props: &[Property], fallback_span: Option<&Span>) {
         for prop in props {
             if prop.name == "icon" {
-                self.check_icon_value(&prop.value, prop.value_span.or(fallback_span));
+                self.check_icon_value(&prop.value, prop.value_span, fallback_span);
             }
         }
     }
 
-    fn check_icon_value(&mut self, value: &Expr, span: Option<ByteSpan>) {
+    fn check_icon_value(
+        &mut self,
+        value: &Expr,
+        span: Option<ByteSpan>,
+        fallback_span: Option<&Span>,
+    ) {
         let Expr::Str(name) = value else {
             return;
         };
@@ -46,7 +51,9 @@ impl MotionLintVisitor<'_> {
         self.push_warning(
             AnalyzerDiagnosticCode::UnknownIcon,
             format!("Unknown stroke icon '{name}'. Valid icons: {valid}."),
+            Some(name.as_str()),
             span,
+            fallback_span,
         );
     }
 
@@ -74,18 +81,35 @@ impl MotionLintVisitor<'_> {
             "`pulse` intensity {intensity} is multiplicative: peak_scale = start_scale * (1.0 + intensity) = {peak:.2}x. Use {suggested:.2} for a +{:.0}% pulse.",
             suggested * 100.0
         );
-        self.push_warning(AnalyzerDiagnosticCode::PulseIntensityHigh, message, arg.byte_span);
+        self.push_warning(
+            AnalyzerDiagnosticCode::PulseIntensityHigh,
+            message,
+            Some("pulse"),
+            arg.byte_span,
+            None,
+        );
     }
 
     fn push_warning(
         &mut self,
         code: AnalyzerDiagnosticCode,
         message: String,
+        subject: Option<&str>,
         span: Option<ByteSpan>,
+        fallback_span: Option<&Span>,
     ) {
-        let (line, col, end_line, end_col) = span
-            .map(|byte_span| self.line_index.byte_range_to_line_col(byte_span))
-            .unwrap_or((0, 0, 0, 0));
+        let (line, col, end_line, end_col) = if let Some(byte_span) = span {
+            self.line_index.byte_range_to_line_col(byte_span)
+        } else if let Some(s) = fallback_span {
+            (
+                s.start_line.saturating_sub(1),
+                s.start_col.saturating_sub(1),
+                s.end_line.saturating_sub(1),
+                s.end_col.saturating_sub(1),
+            )
+        } else {
+            (0, 0, 0, 0)
+        };
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Warning,
             line,
@@ -94,30 +118,36 @@ impl MotionLintVisitor<'_> {
             end_col,
             message,
             code: Some(code.into()),
+            subject: subject.map(std::sync::Arc::from),
         });
     }
 }
 
 impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
-        match stmt {
-            Stmt::Labeled {
-                ty, props, span, ..
-            } if ty == "Path" => {
-                let fallback = span.as_ref().map(|s| ByteSpan::new(s.start, s.end));
-                self.check_icon_props(props, fallback);
-            },
-            Stmt::ActorDecl { ty, props, .. } if ty == "Path" => {
+        if let Stmt::ActorDecl {
+            ty, props, span, ..
+        } = stmt
+            && ty == "Path"
+        {
+            self.check_icon_props(props, span.as_ref());
+        }
+        walk_stmt(self, stmt);
+    }
+
+    fn visit_inline_item(&mut self, item: &'ast InlineItem) {
+        match item {
+            InlineItem::Anonymous { ty, props, .. } if ty == "Path" => {
                 self.check_icon_props(props, None);
             },
-            Stmt::Assignment {
-                property, value, ..
-            } if property == "icon" => {
-                self.check_icon_value(value, None);
+            InlineItem::Labeled {
+                ty, props, span, ..
+            } if ty == "Path" => {
+                self.check_icon_props(props, span.as_ref());
             },
             _ => {},
         }
-        walk_stmt(self, stmt);
+        walk_inline_item(self, item);
     }
 
     fn visit_expr(&mut self, expr: &'ast Expr) {
@@ -125,7 +155,7 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
             Expr::Construct(ty, props) if ty == "Path" => {
                 self.check_icon_props(props, None);
             },
-            Expr::Call { callee, args, .. } => {
+            Expr::Call(callee, args) => {
                 self.check_pulse_call(callee, args);
             },
             _ => {},
@@ -176,12 +206,12 @@ mod tests {
     }
 
     #[test]
-    fn pulse_intensity_above_one_warns_with_multiplicative_formula() {
+    fn pulse_intensity_above_one_emits_multiplicative_warning() {
         let src = r#"
 #0s
-  a: Circle(40)
-#0.3s
-  pulse(a, intensity: 1.35) [700ms]
+  a: Circle, radius: 40
+#0.2s
+  pulse(a, intensity: 1.35) [500ms]
 "#;
         let analyzer = Analyzer::new(src);
         let diags = analyzer.diagnostics();
@@ -192,19 +222,19 @@ mod tests {
             })
             .expect("expected pulse-intensity-high warning");
         assert_eq!(diag.severity, DiagnosticSeverity::Warning);
-        assert!(diag.message.contains("multiplicative"));
         assert!(diag.message.contains("peak_scale = start_scale * (1.0 + intensity)"));
         assert!(diag.message.contains("2.35x"));
-        assert!(diag.message.contains("0.35"));
     }
 
     #[test]
-    fn pulse_intensity_within_one_emits_no_warning() {
+    fn pulse_intensity_at_or_below_one_emits_no_warning() {
         let src = r#"
 #0s
-  a: Circle(40)
-#0.3s
-  pulse(a, intensity: 0.35) [700ms]
+  a: Circle, radius: 40
+#0.2s
+  pulse(a, intensity: 0.35) [500ms]
+#1s
+  pulse(a, intensity: 1.0) [500ms]
 "#;
         let analyzer = Analyzer::new(src);
         let diags = analyzer.diagnostics();

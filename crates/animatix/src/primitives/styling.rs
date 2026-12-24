@@ -535,7 +535,7 @@ pub(crate) fn evaluate_shape_render(
     let bounds_changed =
         is_trimmed || shadow.is_some() || ((dash.is_some() || has_gradient) && stylize.is_some());
     let mut commands = if is_trimmed {
-        let (built, built_bounds) = world.build_shape_commands(
+        let (built, _built_bounds) = world.build_shape_commands(
             ctx.id,
             epoch,
             style,
@@ -547,7 +547,6 @@ pub(crate) fn evaluate_shape_render(
             None,
             false,
         )?;
-        ctx.shape_bounds_hint.set(built_bounds);
         let mut trimmed = trim_shape_stroke_range(&built, type_name, stroke_start, stroke_end);
         if let Some((pattern, offset)) = dash {
             stamp_shape_dash(&mut trimmed, &pattern, offset);
@@ -598,7 +597,7 @@ pub(crate) fn evaluate_shape_render(
                 None,
                 false,
             )?;
-            ctx.shape_bounds_hint.set(built_bounds);
+            ctx.shape_bounds_hint.set(Some(built_bounds));
             if let Some((pattern, offset)) = dash {
                 stamp_shape_dash(&mut built, &pattern, offset);
             }
@@ -616,7 +615,7 @@ pub(crate) fn evaluate_shape_render(
     } else if let Some((commands, bounds)) =
         world.take_shape_commands(ctx.id, epoch, stylize_key, &style, state, type_name)
     {
-        ctx.shape_bounds_hint.set(bounds);
+        ctx.shape_bounds_hint.set(Some(bounds));
         if shadow.is_some() {
             // The take emptied the memo. Restore its undecorated payload
             // before inserting a shadow; recycling the decorated Vec would
@@ -637,7 +636,7 @@ pub(crate) fn evaluate_shape_render(
             stylize.map(|spec| (spec, stylize_key)),
             true,
         )?;
-        ctx.shape_bounds_hint.set(built_bounds);
+        ctx.shape_bounds_hint.set(Some(built_bounds));
         if shadow.is_some() {
             // Store the undecorated payload before inserting the shadow so
             // recycling the shadowed Vec drops cleanly and hits stay undecorated.
@@ -658,7 +657,7 @@ pub(crate) fn evaluate_shape_render(
             .iter()
             .filter_map(|cmd| cmd.local_bounds(None))
             .reduce(|a, b| a.union(b));
-        ctx.shape_bounds_hint.set(bounds);
+        ctx.shape_bounds_hint.set(Some(bounds));
     }
     Ok(Some(commands))
 }
@@ -1109,8 +1108,15 @@ mod settled_cache_tests {
         let epoch = world_a.shape_epoch();
         assert_eq!(epoch, world_b.shape_epoch());
 
-        let style = VectorShapeStyle::default();
-        let state = VectorShapeState::default();
+        let style = VectorShapeStyle {
+            color: [1.0, 1.0, 1.0, 1.0],
+            stroke_width: 0.0,
+            stroke_color: [1.0, 1.0, 1.0, 1.0],
+            fill_opacity: 1.0,
+            line_cap: 0,
+            line_join: 0,
+        };
+        let state = VectorShapeState::new(crate::timeline::ShapeType::Rect, [40.0, 20.0]);
         let dash: smallvec::SmallVec<[f32; 4]> = smallvec::smallvec![4.0, 2.0];
         let key_a = cache_key(&world_a, id, epoch, Some(&dash));
         let key_b = cache_key(&world_b, id, epoch, Some(&dash));
@@ -1123,8 +1129,15 @@ mod settled_cache_tests {
 
     #[test]
     fn settled_cache_rejects_mismatched_dash_pattern_on_hash_hit() {
-        let style = VectorShapeStyle::default();
-        let state = VectorShapeState::default();
+        let style = VectorShapeStyle {
+            color: [1.0, 1.0, 1.0, 1.0],
+            stroke_width: 0.0,
+            stroke_color: [1.0, 1.0, 1.0, 1.0],
+            fill_opacity: 1.0,
+            line_cap: 0,
+            line_join: 0,
+        };
+        let state = VectorShapeState::new(crate::timeline::ShapeType::Rect, [40.0, 20.0]);
         let dash_a: smallvec::SmallVec<[f32; 4]> = smallvec::smallvec![6.0, 3.0];
         let dash_b: smallvec::SmallVec<[f32; 4]> = smallvec::smallvec![2.0, 2.0];
         let key = 0xDEAD_BEEF_CAFE_BABEu64;

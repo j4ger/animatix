@@ -661,12 +661,16 @@ fn build_shape_commands_returns_commands_and_bounds() {
     let id = timeline.spawn_entity("box", "Rect");
     let world = timeline.world();
     let shape = world.shape_or_default(id);
-    let state = crate::timeline::VectorShapeState {
-        shape_type: crate::timeline::ShapeType::Rect,
-        size: [40.0, 20.0],
-        ..Default::default()
+    let state =
+        crate::timeline::VectorShapeState::new(crate::timeline::ShapeType::Rect, [40.0, 20.0]);
+    let style = crate::timeline::VectorShapeStyle {
+        color: [1.0, 1.0, 1.0, 1.0],
+        stroke_width: 0.0,
+        stroke_color: [1.0, 1.0, 1.0, 1.0],
+        fill_opacity: 1.0,
+        line_cap: 0,
+        line_join: 0,
     };
-    let style = crate::timeline::VectorShapeStyle::default();
     let (commands, bounds) = world
         .build_shape_commands(
             id,

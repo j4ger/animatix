@@ -487,7 +487,15 @@ box: Rect, size: (40, 40), stroke_width: 0, color: #ff5500, at: (160, 120)
     tl.set_transparent_background(true);
     assert!(tl.transparent_background());
     let transparent = tl.evaluate(0.0, dims);
-    assert_eq!(transparent.background[3], 0.0);
+    let transparent_prog = tl.evaluate_program_with_paint_omissions(
+        0.0,
+        dims,
+        DebugRenderOptions::default(),
+        &mut None,
+        &[],
+        &[],
+    );
+    assert_eq!(transparent_prog.background[3], 0.0);
     let trans_fills = transparent
         .draws()
         .iter()

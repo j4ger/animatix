@@ -933,15 +933,27 @@ fn run_gif(
     });
     if let Some(poster_path) = resolved_poster {
         let rest_time = poster_time.unwrap_or_else(|| (target.duration_s() - 0.1).max(0.0));
+        let poster_is_jpeg = poster_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg"));
+        let poster_options = export::ExportOptions::with_settings(export::ExportSettings {
+            max_render_threads: threads,
+            transparent: transparent && !poster_is_jpeg,
+            ..Default::default()
+        });
         let poster_res = match &target {
-            BuildTarget::MultiScene(comp) => export::render_image_composition_with_grayscale(
-                comp,
-                width,
-                height,
-                rest_time,
-                &poster_path,
-                false,
-            ),
+            BuildTarget::MultiScene(comp) => {
+                export::render_image_composition_with_options_and_grayscale(
+                    comp,
+                    width,
+                    height,
+                    rest_time,
+                    &poster_path,
+                    poster_options,
+                    false,
+                )
+            },
             BuildTarget::SingleScene(timeline) => {
                 export::render_image_timeline_with_options_and_grayscale(
                     timeline.clone(),
@@ -950,7 +962,7 @@ fn run_gif(
                     rest_time,
                     &poster_path,
                     debug_options,
-                    export::ExportOptions::default(),
+                    poster_options,
                     false,
                 )
             },

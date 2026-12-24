@@ -9,7 +9,7 @@ use super::*;
 pub(super) enum EvaluatedNodeDraw {
     Commands {
         commands: Vec<crate::primitives::RenderCommand>,
-        memo_bounds: Option<kurbo::Rect>,
+        memo_bounds: Option<Option<kurbo::Rect>>,
     },
     DirectShape(crate::timeline::caches::DirectShapeDraw),
 }

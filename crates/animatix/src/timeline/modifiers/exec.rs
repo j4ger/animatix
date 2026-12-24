@@ -248,13 +248,20 @@ fn collect_expr_free_idents(
             }
             true
         },
-        Expr::Path(parts) => {
+        Expr::Path(parts) | Expr::QualifiedPath(parts) => {
             if let Some(first) = parts.first()
                 && !bound.iter().any(|b| b == first)
             {
                 free.insert(first.clone());
             }
             true
+        },
+        Expr::Closure(params, body) => {
+            let saved = bound.len();
+            bound.extend(params.iter().cloned());
+            let ok = collect_expr_free_idents(body, bound, free);
+            bound.truncate(saved);
+            ok
         },
         Expr::Field(base, _) => collect_expr_free_idents(base, bound, free),
         Expr::Tuple(items) | Expr::List(items) => {
@@ -319,6 +326,45 @@ fn value_to_nested_const_list(val: &Value) -> Option<Vec<TypedList>> {
     Some(typed_rows)
 }
 
+fn captured_value_matches_env(captured: &Value, base: Option<&Value>) -> bool {
+    let Some(base) = base else {
+        return false;
+    };
+    match (captured, base) {
+        (Value::NativeFn(a), Value::NativeFn(b)) => Arc::ptr_eq(a, b),
+        (
+            Value::RegisteredFn {
+                name: na,
+                descriptor: da,
+                ..
+            },
+            Value::RegisteredFn {
+                name: nb,
+                descriptor: db,
+                ..
+            },
+        ) => na == nb && Arc::ptr_eq(da, db),
+        (Value::Closure(pa, ba, ca), Value::Closure(pb, bb, cb)) => {
+            pa == pb && Arc::ptr_eq(ba, bb) && Arc::ptr_eq(&ca.0, &cb.0)
+        },
+        (
+            Value::UserFn {
+                name: na,
+                params: pa,
+                body: ba,
+                ..
+            },
+            Value::UserFn {
+                name: nb,
+                params: pb,
+                body: bb,
+                ..
+            },
+        ) => na == nb && Arc::ptr_eq(pa, pb) && Arc::ptr_eq(ba, bb),
+        (a, b) => a == b,
+    }
+}
+
 fn value_to_user_fn_def(
     name: &str,
     val: &Value,
@@ -342,13 +388,23 @@ fn value_to_user_fn_def(
                     {
                         return None;
                     }
-                    if timeline.env_base.get(ident) != Some(captured_val) {
+                    let base_val = timeline
+                        .env_base
+                        .get(ident)
+                        .or_else(|| timeline.env.host_globals_arc().get(ident));
+                    if !captured_value_matches_env(captured_val, base_val) {
                         return None;
                     }
                     if let Some(c) = value_to_hir_const(captured_val) {
                         static_captures.push((ident.clone(), c));
                     } else if value_to_nested_const_list(captured_val).is_none()
-                        && !matches!(captured_val, Value::Closure(..) | Value::UserFn { .. })
+                        && !matches!(
+                            captured_val,
+                            Value::Closure(..)
+                                | Value::UserFn { .. }
+                                | Value::NativeFn(_)
+                                | Value::RegisteredFn { .. }
+                        )
                     {
                         return None;
                     }
@@ -377,8 +433,21 @@ fn value_to_user_fn_def(
             component_scope,
             ..
         } => {
-            if function_context.is_some() || definition_path.is_some() || component_scope.is_some()
-            {
+            if component_scope.is_some() {
+                return None;
+            }
+            let root_source = timeline.env.source_path();
+            let is_root_module = match (definition_path.as_deref(), root_source) {
+                (None, _) => true,
+                (Some(def_p), Some(root_p)) => def_p == root_p,
+                (Some(def_p), None) => {
+                    def_p == std::path::Path::new("<animatix-memory-root>")
+                        || function_context.as_ref().is_some_and(|fc| {
+                            fc.modules.len() == 1 && fc.modules.contains_key(def_p)
+                        })
+                },
+            };
+            if !is_root_module {
                 return None;
             }
             let mut typed_params = Vec::with_capacity(params.len());
@@ -398,12 +467,18 @@ fn value_to_user_fn_def(
                 Some(ann) => Some(type_annotation_to_hir_ty(ann)?),
                 None => None,
             };
+            let (fn_body, tail) = match body.last() {
+                Some(Stmt::Expr {
+                    expr, modifiers, ..
+                }) if modifiers.is_empty() => (body[..body.len() - 1].to_vec(), Some(expr.clone())),
+                _ => ((**body).clone(), None),
+            };
             let def = UserFnDef {
                 name: name.to_string(),
                 params: typed_params,
                 ret_ty: ret_ty.unwrap_or(HirTy::Scalar),
-                body: (**body).clone(),
-                tail: None,
+                body: fn_body,
+                tail,
             };
             let meta = UserFnMeta {
                 param_tys: meta_params,
@@ -843,6 +918,24 @@ let f = (u) => list_map({0.0, 1.0}, (k) => outer(u))
             env!("CARGO_MANIFEST_DIR"),
             "/../../examples/comparisons/remotion/bar-chart-race.amx"
         );
+        let mut graph = animatix_syntax::module::ModuleGraph::new();
+        let loaded = graph
+            .load_program(std::path::Path::new(path))
+            .expect("load bar-chart-race.amx via ModuleGraph");
+        let expanded = loaded.expand_components().expect("expand bar-chart-race.amx");
+        let disk_report = crate::timeline::Timeline::build_with_options(
+            &expanded.statements,
+            &loaded.namespaces,
+            crate::timeline::BuildOptions::default()
+                .with_function_context(&loaded.function_context)
+                .with_expanded(&expanded),
+        );
+        assert_eq!(
+            disk_report.output.compiled_modifier_mode(),
+            "full_vm",
+            "disk-loaded bar-chart-race.amx should compile to full_vm"
+        );
+
         let source = std::fs::read_to_string(path).expect("read bar-chart-race.amx");
         let timeline = build_timeline(&source);
         assert_eq!(
@@ -861,12 +954,19 @@ let f = (u) => list_map({0.0, 1.0}, (k) => outer(u))
             }
             let mut ast_ov = super::FrameOverrides::new();
             let mut ast_env = timeline.build_frame_env(ms, dims, &ast_ov);
-            super::super::fallback::execute_stmts_with_geometry(
-                &timeline.modifiers,
-                &mut ast_env,
-                &mut ast_ov,
-                None,
-            );
+            for prog in &timeline.modifier_programs {
+                super::super::fallback::execute_stmts_with_geometry(
+                    &prog.statements,
+                    &mut ast_env,
+                    &mut ast_ov,
+                    Some(super::ModifierGeometry {
+                        timeline: &timeline,
+                        time_ms: ms,
+                        dimensions: dims,
+                    }),
+                )
+                .expect("ast fallback execution succeeds");
+            }
             for i in 0..5 {
                 let target = format!("tick__{i}");
                 assert_values_close(
@@ -940,20 +1040,31 @@ let score = (vals) => sum(list_map(vals, (v) => v * 2.0))
 
     #[test]
     fn list_min_max_propagate_nan_and_handle_negatives() {
+        use super::{Arc, TypedList};
+        assert!(
+            TypedList::Scalar(Arc::from(vec![f64::NAN, 1.0]))
+                .min_scalar()
+                .is_some_and(f64::is_nan)
+        );
+        assert!(
+            TypedList::Scalar(Arc::from(vec![1.0, f64::NAN]))
+                .max_scalar()
+                .is_some_and(f64::is_nan)
+        );
         let source = r#"
 config { duration: 2s }
 let negs = {-5.0, -2.0, -9.0}
-let with_nan = {-1.0, 0.0 / 0.0, 3.0}
 #0s
   a: Circle, radius: 10, at: (0, 0), opacity: 1.0
   b: Circle, radius: 10, at: (0, 0), opacity: 1.0
   c: Circle, radius: 10, at: (0, 0), opacity: 1.0
   d: Circle, radius: 10, at: (0, 0), opacity: 1.0
   always {
+      let empty_vals = {}
       a.opacity = list_min(negs)
       b.opacity = list_max(negs)
-      c.opacity = list_min(with_nan)
-      d.opacity = list_max(with_nan)
+      c.opacity = list_min({-1.0, list_min(empty_vals), 3.0})
+      d.opacity = list_max({-1.0, list_max(empty_vals), 3.0})
   }
 "#;
         let timeline = build_timeline(source);

@@ -571,6 +571,7 @@ impl OffscreenRenderer {
         );
         let pending = match self.submit_canvas_readback_with_render_id(
             mapping,
+            transparent,
             alpha,
             commands,
             result,
@@ -615,23 +616,31 @@ impl OffscreenRenderer {
     pub(super) fn submit_canvas_readback(
         &mut self,
         mapping: CanvasMapping,
+        transparent: bool,
         alpha: ReadbackAlpha,
         commands: FrameCommands,
         render_result: Result<(), String>,
     ) -> Result<PendingFrame, String> {
-        self.submit_canvas_readback_with_render_id(mapping, alpha, commands, render_result, None)
+        self.submit_canvas_readback_with_render_id(
+            mapping,
+            transparent,
+            alpha,
+            commands,
+            render_result,
+            None,
+        )
     }
 
     fn submit_canvas_readback_with_render_id(
         &mut self,
         mapping: CanvasMapping,
+        transparent: bool,
         alpha: ReadbackAlpha,
         mut commands: FrameCommands,
         render_result: Result<(), String>,
         render_id: Option<u64>,
     ) -> Result<PendingFrame, String> {
         let acquired = self.readback_ring.acquire()?;
-        let transparent = matches!(alpha, ReadbackAlpha::MayBePremultiplied);
         let readback = render_result.and_then(|()| {
             let encoder = commands.encoder(&self.device);
             self.encode_canvas(mapping, transparent, encoder)?;

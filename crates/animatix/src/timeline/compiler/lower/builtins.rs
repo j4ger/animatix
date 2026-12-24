@@ -556,6 +556,16 @@ impl<'a> Lowerer<'a> {
                     actual: format!("{elem_ty:?}"),
                 });
             };
+            for &id in &mapped[1..] {
+                let ty = self.module.expr(id).ty;
+                if ty != elem_ty {
+                    return Err(CompileError::TypeMismatch {
+                        context: "list_map() homogeneous result".to_string(),
+                        expected: format!("{elem_ty:?}"),
+                        actual: format!("{ty:?}"),
+                    });
+                }
+            }
             return Ok(self.module.push_expr(
                 HirExpr::MakeList {
                     elem_ty,

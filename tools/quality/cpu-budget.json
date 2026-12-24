@@ -4,11 +4,11 @@
     {
       "budget": {
         "expected_modifier_mode": "full_vm",
-        "max_build_ms": 907.0,
+        "max_build_ms": 864.4,
         "max_clone_us": 10.0,
         "max_draws": 58,
         "max_entities": 35,
-        "max_eval_us": 2434.9
+        "max_eval_us": 168.5
       },
       "category": "reactive",
       "id": "bar_chart_race",

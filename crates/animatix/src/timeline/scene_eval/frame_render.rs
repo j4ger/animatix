@@ -296,7 +296,7 @@ impl Timeline {
             && !self.eval_caches.solo_active.get()
             && !self.eval_caches.capturing_subtree.get();
         self.eval_caches.begin_root_spans(allow_hints);
-        let mut bg_emitted = bg.components[3] == 0.0;
+        let mut bg_emitted = bg.components[3] <= 0.0;
         let mut idx = 0;
         while idx < roots.len() {
             let root_id = roots[idx];
@@ -586,7 +586,7 @@ impl Timeline {
 
         let mut run_scene = crate::scene::Scene::new();
         if let Some((bg, bg_rect)) = merged_bg
-            && bg.components[3] != 0.0
+            && bg.components[3] > 0.0
         {
             run_scene.fill_rect(peniko::Fill::NonZero, kurbo::Affine::IDENTITY, bg, None, bg_rect);
         }
