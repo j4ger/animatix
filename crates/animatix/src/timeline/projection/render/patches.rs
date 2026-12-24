@@ -45,7 +45,7 @@ pub(super) fn collect(
     let clip_planes = sections::gpu_clip_planes(sections, pose, 1.).unwrap_or_default();
     if g.kind == Kind::Sphere {
         let sectioned = sections.is_some_and(|planes| !planes.is_empty());
-        if camera.is_perspective() || sectioned {
+        if camera.is_perspective() || sectioned || sample.material.emissive > 0.0 {
             let (mut patch, _) = mesh(
                 owner,
                 unit_sphere_mesh(),
@@ -888,6 +888,7 @@ pub(super) fn layer(
         patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink), camera, layer_bounds)?,
         shadows: items.shadows,
         lighting: items.lighting,
+        point_lights: items.point_lights,
     })
 }
 
@@ -936,6 +937,7 @@ pub(super) fn split_for_hidden_strokes(
         patches: solids_patches,
         shadows: layer.shadows,
         lighting: layer.lighting,
+        point_lights: layer.point_lights,
     });
     let foreground = (!foreground_patches.is_empty()).then(|| {
         occluder_patches.extend(foreground_patches);
@@ -947,6 +949,7 @@ pub(super) fn split_for_hidden_strokes(
             patches: occluder_patches,
             shadows: None,
             lighting: layer.lighting,
+            point_lights: layer.point_lights,
         }
     });
     (solids, foreground)

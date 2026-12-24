@@ -22,6 +22,7 @@ pub(super) struct ModelSample {
     pub lighting: crate::scene::SpatialLightingPreset,
     pub shadows: bool,
     pub shadow_bias: f32,
+    pub point_lights: [crate::scene::SpatialPointLight; 2],
     pub section_normal: Option<V3>,
     pub section_offset: Option<f32>,
     pub material: crate::scene::SpatialMaterial,
@@ -122,6 +123,10 @@ impl ModelSample {
             ProjectionProp::Shadows(b) => self.shadows = b,
             ProjectionProp::ShadowBias(b) => self.shadow_bias = b,
             ProjectionProp::Lighting(l) => self.lighting = l,
+            ProjectionProp::PointLightPos(idx, p) => self.point_lights[idx].position = p,
+            ProjectionProp::PointLightColor(idx, c) => self.point_lights[idx].color = c,
+            ProjectionProp::PointLightRadius(idx, r) => self.point_lights[idx].radius = r,
+            ProjectionProp::PointLightIntensity(idx, i) => self.point_lights[idx].intensity = i,
             ProjectionProp::SectionNormal(normal) => {
                 if self.section_normal.is_none() {
                     return Err("invalid spatial override");

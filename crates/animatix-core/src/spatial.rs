@@ -151,9 +151,11 @@ impl Domain {
             (
                 Self::Model,
                 "at" | "position" | "offset" | "shift" | "anchor" | "above" | "below" | "left_of"
-                | "right_of" | "rotation" | "transform" | "scale" | "rotate_x" | "rotate_y"
-                | "elevation",
+                | "right_of" | "rotation" | "transform" | "rotate_x" | "rotate_y" | "elevation",
             ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
+            (Self::Model, "scale") => Some(
+                "Model-space actors are rigid bodies and cannot be scaled directly; animate geometry dimensions (radius, tube_radius, size, height) or scale the enclosing Space3D instead",
+            ),
             (Self::Model, "blend") => Some("Model-space blending is not implemented"),
             (Self::Canvas | Self::Surface, "hidden_stroke") => {
                 Some("hidden_stroke is available only on Line, Arrow, or PlotCurve in Space3D")
@@ -176,5 +178,14 @@ mod tests {
         assert!(Domain::Canvas.property_error("hidden_stroke").is_some());
         assert!(Domain::Surface.property_error("hidden_stroke").is_some());
         assert_eq!(Domain::Model.property_error("stroke"), None);
+    }
+
+    #[test]
+    fn model_scale_has_specific_rigid_body_diagnostic() {
+        let msg = Domain::Model
+            .property_error("scale")
+            .expect("scale should be rejected in Model domain");
+        assert!(msg.contains("rigid bodies"), "unexpected message: {msg}");
+        assert!(msg.contains("Space3D"), "unexpected message: {msg}");
     }
 }

@@ -54,25 +54,31 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
         if v.light.w > 0. {
             let n = vec3f(xy, z);
             var sphere_shadow = 1.0;
+            var world_pos = vec3f(0.0);
+            var world_n = vec3f(0.0, 0.0, 1.0);
+            var world_v = vec3f(0.0, 0.0, 1.0);
             if v.shadow_origin.w > 1.5 {
                 let cam_eye = cross(v.shadow_u.xyz, v.shadow_v);
-                let world_n = v.shadow_u.xyz * xy.x + v.shadow_v * xy.y + cam_eye * z;
-                let world_pos = v.shadow_origin.xyz + world_n * v.shadow_u.w;
+                world_n = v.shadow_u.xyz * xy.x + v.shadow_v * xy.y + cam_eye * z;
+                world_pos = v.shadow_origin.xyz + world_n * v.shadow_u.w;
+                world_v = cam_eye;
                 sphere_shadow = sample_shadow_pcf(world_pos, world_n);
             }
             let metallic = v.params.y;
             let roughness = v.params.z;
             let rim = v.params.w;
-            if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && lighting_profile.shadow_ao.w < 0.5 {
+            let has_pl = point_lights.color_power[0].w > 0.0 || point_lights.color_power[1].w > 0.0;
+            let out_a = spatial_glass_alpha(color.a, n, vec3f(0., 0., 1.), false, roughness, metallic);
+            if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && lighting_profile.shadow_ao.w < 0.5 && !has_pl {
                 let shaded = spatial_legacy_diffuse(color.rgb, n, v.light.xyz, false, sphere_shadow);
-                color = vec4f(floor(shaded * color.a * 255.) / 255., color.a);
+                color = vec4f(floor(shaded * out_a * 255.) / 255., out_a);
             } else {
                 let base_lin = pow(clamp(color.rgb, vec3f(0.), vec3f(1.)), vec3f(2.2));
                 let v_dir = vec3f(0., 0., 1.);
                 let ndv = z;
                 let rim_w = clamp(rim, 0., 2.);
                 let rim_tint = spatial_rim_tint(base_lin, 0.45);
-                let linear = spatial_pbr_linear(
+                var linear = spatial_pbr_linear(
                     base_lin,
                     n,
                     v.light.xyz,
@@ -87,8 +93,19 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
                     -1.0,
                     sphere_shadow,
                 );
+                if has_pl && v.shadow_origin.w > 1.5 {
+                    linear += spatial_eval_point_lights(
+                        base_lin,
+                        world_pos,
+                        world_n,
+                        world_v,
+                        false,
+                        metallic,
+                        roughness,
+                    );
+                }
                 let gamma = spatial_tonemap_srgb(linear);
-                color = vec4f(floor(gamma * color.a * 255.) / 255., color.a);
+                color = vec4f(floor(gamma * out_a * 255.) / 255., out_a);
             }
         } else {
             color = vec4f(color.rgb * color.a, color.a);
@@ -130,8 +147,24 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             let raw_n = cross(v.shadow_u.xyz, v.shadow_v);
             let n_len = length(raw_n);
             let world_n = select(vec3f(0.0, 0.0, 1.0), (raw_n / n_len) * v.shadow_u.w, n_len > 1e-6);
+            let albedo_lin = pow(clamp(face_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
             let face_shadow = sample_shadow_pcf(world_pos, world_n);
             face_rgb = mix(v.light.xyz, face_rgb, face_shadow);
+            if point_lights.color_power[0].w > 0.0 || point_lights.color_power[1].w > 0.0 {
+                let pl = spatial_eval_point_lights(
+                    albedo_lin,
+                    world_pos,
+                    world_n,
+                    world_n,
+                    false,
+                    0.0,
+                    1.0,
+                );
+                if any(pl > vec3f(0.0)) {
+                    let face_lin = pow(clamp(face_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
+                    face_rgb = spatial_tonemap_srgb(face_lin + pl);
+                }
+            }
         }
         color = ink + vec4f(face_rgb * color.a, color.a) * (1.-ink.a);
     }

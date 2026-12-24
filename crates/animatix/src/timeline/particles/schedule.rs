@@ -244,12 +244,17 @@ impl Schedule {
 
     /// Visit the half-open birth window (t - life, t]. Invert the integral
     /// inside each rate segment so a seek never enumerates earlier births.
+    pub fn rate_start_time(&self) -> f64 {
+        self.rates.first().map_or(0.0, |k| k.time)
+    }
+
     pub fn batches(
         &self,
         t: f64,
         life: f64,
         seed: u64,
         jitter: f64,
+        prewarm: bool,
     ) -> Result<Vec<Birth>, &'static str> {
         const MAX_CANDIDATES: u32 = 100_000;
         let mut remaining = MAX_CANDIDATES;
@@ -268,6 +273,28 @@ impl Schedule {
         } else {
             &self.rates
         };
+        if prewarm && let Some(first) = rates.first() {
+            let t_start = first.time;
+            let r0 = first.rate;
+            if r0 > 0.0 && t >= t_start && lo < t_start {
+                let min_n = ((t_start - t - jitter) * r0).floor().max(1.0) as u64;
+                let max_n = ((t_start - (lo - jitter)) * r0).ceil().max(0.0) as u64;
+                for n in min_n..=max_n {
+                    let nominal = t_start - (n as f64) / r0;
+                    let time = (nominal
+                        + (unit(seed, PREWARM_STREAM, n, 0, 0) * 2.0 - 1.0) * jitter)
+                        .min(t_start.next_down());
+                    if time > lo && time <= t && time < t_start {
+                        draw(Birth {
+                            time,
+                            track: PREWARM_STREAM,
+                            group: n,
+                            count: 1,
+                        })?;
+                    }
+                }
+            }
+        }
         let start = rates.partition_point(|k| k.time <= lo - jitter).saturating_sub(1);
         for i in start..rates.len() {
             let k = rates[i];
@@ -320,3 +347,4 @@ impl Schedule {
     }
 }
 const STREAM: u64 = 0xb08a4d9130ae781f;
+const PREWARM_STREAM: u64 = 0xc3d2e1f0a9b8c7d6;

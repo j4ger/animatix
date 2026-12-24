@@ -775,6 +775,16 @@ declare_property_descriptors! {
     "shadows" => (Applicable::Actors(&["Space3D"]), Bool) @ "geometry"; F::ASSIGNABLE_A,
     "shadow_bias" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
     "lighting" => (Applicable::Actors(&["Space3D"]), String, Enum(&["default", "studio_pbr", "cyber_rim", "matte_draft"])) @ "geometry"; F::INJECTABLE,
+    "spread_box" => (Applicable::Actors(&["Emitter"]), Vec2) @ "particles",
+    "prewarm" => (Applicable::Actors(&["Emitter"]), Bool) @ "particles",
+    "point_light_1_pos" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
+    "point_light_1_color" => (Applicable::Actors(&["Space3D"]), Vec4, Color) @ "geometry"; F::SPATIAL_AI,
+    "point_light_1_radius" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "point_light_1_intensity" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "point_light_2_pos" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
+    "point_light_2_color" => (Applicable::Actors(&["Space3D"]), Vec4, Color) @ "geometry"; F::SPATIAL_AI,
+    "point_light_2_radius" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "point_light_2_intensity" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

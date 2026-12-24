@@ -10255,6 +10255,86 @@
           "actors": [
             "Space3D"
           ]
+        },
+        {
+          "name": "point_light_1_pos",
+          "authored_type": "Vec3",
+          "runtime_kind": "Vec3",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_1_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_1_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_1_intensity",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_pos",
+          "authored_type": "Vec3",
+          "runtime_kind": "Vec3",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_intensity",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
         }
       ]
     },
@@ -12966,6 +13046,26 @@
         },
         {
           "name": "align_to_velocity",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Emitter"
+          ]
+        },
+        {
+          "name": "spread_box",
+          "authored_type": "Vec2",
+          "runtime_kind": "Vec2",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Emitter"
+          ]
+        },
+        {
+          "name": "prewarm",
           "authored_type": "Bool",
           "runtime_kind": "Bool",
           "animated": false,

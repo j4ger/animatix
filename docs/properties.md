@@ -124,6 +124,14 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `shadows` | `Bool` | `Bool` | ✓ | ✓ | `Space3D` |
 | `shadow_bias` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `lighting` | `Enum(default, studio_pbr, cyber_rim, matte_draft)` | `Enum<default, studio_pbr, cyber_rim, matte_draft>` | — | — | `Space3D` |
+| `point_light_1_pos` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
+| `point_light_1_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
+| `point_light_1_radius` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `point_light_1_intensity` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `point_light_2_pos` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
+| `point_light_2_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
+| `point_light_2_radius` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `point_light_2_intensity` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 <!-- generated-property-table:geometry:end -->
 
 ## Style
@@ -490,6 +498,8 @@ Audio actors support timing modifiers (`duration`, delay) for clip placement on 
 | `acceleration` | `Vec2` | `Vec2` | — | — | `Emitter` |
 | `drag` | `Num` | `F32` | — | — | `Emitter` |
 | `align_to_velocity` | `Bool` | `Bool` | — | — | `Emitter` |
+| `spread_box` | `Vec2` | `Vec2` | — | — | `Emitter` |
+| `prewarm` | `Bool` | `Bool` | — | — | `Emitter` |
 <!-- generated-property-table:particles:end -->
 
 Set the particle properties when declaring the emitter. Keyframes can also change `rate` in a step or a linear ramp. A rate of zero stops continuous births and lets the particles already in flight finish. Each particle samples `origin` at its birth time.

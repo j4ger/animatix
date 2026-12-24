@@ -85,6 +85,8 @@ pub(crate) fn build(
         acceleration: None,
         drag: 0.0,
         align_to_velocity: false,
+        spread_box: [0.0, 0.0],
+        prewarm: false,
     };
     if props.iter().any(|p| p.name == "particle_shape")
         && props
@@ -183,6 +185,22 @@ pub(crate) fn build(
                     Value::Bool(b) => e.align_to_velocity = b,
                     _ => return Err("align_to_velocity expects a boolean".into()),
                 },
+                "spread_box" => match parse()? {
+                    Value::Vec2([w, h])
+                        if w.is_finite() && h.is_finite() && w >= 0.0 && h >= 0.0 =>
+                    {
+                        e.spread_box = [w, h];
+                    },
+                    _ => {
+                        return Err(
+                            "spread_box expects a non-negative finite (width, height) pair".into(),
+                        );
+                    },
+                },
+                "prewarm" => match parse()? {
+                    Value::Bool(b) => e.prewarm = b,
+                    _ => return Err("prewarm expects a boolean".into()),
+                },
                 "particle_scale" => e.scale = Some(range(parse()?, 0.)?),
                 "motion" => {
                     e.motion =
@@ -250,6 +268,8 @@ pub(crate) fn set_rate(
             | "acceleration"
             | "drag"
             | "align_to_velocity"
+            | "spread_box"
+            | "prewarm"
     ) {
         return false;
     }

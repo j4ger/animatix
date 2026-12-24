@@ -833,6 +833,16 @@ impl FnvHasher {
             },
         }
         self.write_u8(layer.lighting as u8);
+        for light in &layer.point_lights {
+            for v in light.position {
+                self.write_f32(v);
+            }
+            self.write_f32(light.radius);
+            for v in light.color {
+                self.write_f32(v);
+            }
+            self.write_f32(light.intensity);
+        }
         self.write_usize(layer.patches.len());
         for patch in &layer.patches {
             self.write_spatial_patch(patch);

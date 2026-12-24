@@ -33,6 +33,8 @@ pub(crate) struct Emitter {
     acceleration: Option<[f64; 2]>,
     drag: f64,
     align_to_velocity: bool,
+    spread_box: [f64; 2],
+    prewarm: bool,
 }
 impl Emitter {
     /// Read the authored births-per-second value. The scheduler stores rates

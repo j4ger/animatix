@@ -81,6 +81,7 @@ impl Projection {
             patches: vec![patch],
             shadows: None,
             lighting: crate::scene::SpatialLightingPreset::Default,
+            point_lights: Default::default(),
         });
         result
     }

@@ -12,10 +12,15 @@ struct LightingProfile {
     rim_color_boost: vec4f, // [rim_r, rim_g, rim_b, rim_boost]
     shadow_ao: vec4f,       // [shadow_strength, pcf_radius_scale, hemi_ao_strength, use_profile_linear]
 }
+struct PointLightsUniform {
+    pos_radius: array<vec4f, 2>,   // [x, y, z, inv_radius_sq]
+    color_power: array<vec4f, 2>,  // [lin_r, lin_g, lin_b, intensity]
+}
 @group(1) @binding(0) var<uniform> shadow_uniform: ShadowUniform;
 @group(1) @binding(1) var shadow_map: texture_depth_2d;
 @group(1) @binding(2) var shadow_sampler: sampler_comparison;
 @group(1) @binding(3) var<uniform> lighting_profile: LightingProfile;
+@group(1) @binding(4) var<uniform> point_lights: PointLightsUniform;
 
 fn sample_shadow_pcf(world_pos: vec3f, world_normal: vec3f) -> f32 {
     if shadow_uniform.params.x < 0.5 {
@@ -139,8 +144,8 @@ fn spatial_pbr_linear(
         let refl_y = clamp((2. * ndv * n.y - v.y) * refl_y_sign, -1., 1.);
         let oh = 1. - abs(refl_y);
         let horizon = oh * oh * oh;
-        let env_sky = mix(vec3f(0.04, 0.06, 0.12), vec3f(0.65, 0.75, 0.92), smoothstep(-0.3, 0.85, refl_y))
-            + vec3f(0.06, 0.08, 0.12) * horizon;
+        let env_sky = mix(ground_tint * 0.18, sky_tint * 0.78, smoothstep(-0.3, 0.85, refl_y))
+            + sky_tint * (0.08 * horizon);
         env_term = base_lin * env_sky * env_scale;
     }
 
@@ -181,4 +186,93 @@ fn spatial_tonemap_srgb(linear: vec3f) -> vec3f {
         vec3f(1.),
     );
     return pow(mapped, vec3f(1. / 2.2));
+}
+
+fn spatial_glass_alpha(
+    base_a: f32,
+    n: vec3f,
+    view_dir: vec3f,
+    two_sided: bool,
+    roughness: f32,
+    metallic: f32,
+) -> f32 {
+    if base_a >= 0.99 || roughness >= 0.35 || metallic >= 0.1 {
+        return base_a;
+    }
+    let nlen = length(n);
+    let vlen = length(view_dir);
+    if nlen <= 1e-6 || vlen <= 1e-6 {
+        return base_a;
+    }
+    let ndv_raw = dot(n / nlen, view_dir / vlen);
+    let ndv = select(max(0.0, ndv_raw), abs(ndv_raw), two_sided);
+    let omv = clamp(1.0 - ndv, 0.0, 1.0);
+    let omv2 = omv * omv;
+    let fresnel = 0.04 + 0.96 * (omv2 * omv2 * omv);
+    return clamp(base_a + fresnel * (1.0 - base_a) * 0.65, 0.0, 1.0);
+}
+
+fn spatial_eval_point_lights(
+    base_lin: vec3f,
+    world_pos: vec3f,
+    world_normal: vec3f,
+    world_view_dir: vec3f,
+    two_sided: bool,
+    metallic: f32,
+    roughness: f32,
+) -> vec3f {
+    if point_lights.color_power[0].w <= 0.0 && point_lights.color_power[1].w <= 0.0 {
+        return vec3f(0.0);
+    }
+    let nlen = length(world_normal);
+    if nlen <= 1e-6 {
+        return vec3f(0.0);
+    }
+    let n = world_normal / nlen;
+    let vlen = max(length(world_view_dir), 1e-6);
+    let v = world_view_dir / vlen;
+    let m = clamp(metallic, 0.0, 1.0);
+    let r = clamp(roughness, 0.04, 1.0);
+    let smoothness = 1.0 - r;
+    let smooth2 = smoothness * smoothness;
+    let mode = lighting_profile.shadow_ao.w;
+    let shininess = select(
+        mix(mix(6.0, 56.0, smooth2), mix(16.0, 240.0, smooth2), m),
+        mix(mix(6.0, 48.0, smooth2), mix(16.0, 240.0, smooth2), m),
+        mode < 0.5,
+    );
+    let f0 = mix(vec3f(0.04), base_lin * 0.88 + vec3f(0.12), m);
+    let spec_energy = mix(0.32, 1.85, m) * smooth2 * lighting_profile.energy.w;
+    let diff_scale = mix(0.78, 0.28, m);
+
+    var total = vec3f(0.0);
+    for (var i = 0u; i < 2u; i = i + 1u) {
+        let pr = point_lights.pos_radius[i];
+        let cp = point_lights.color_power[i];
+        if cp.w <= 0.0 || pr.w <= 0.0 {
+            continue;
+        }
+        let to_l = pr.xyz - world_pos;
+        let dist_sq = dot(to_l, to_l);
+        let w = clamp(1.0 - dist_sq * pr.w, 0.0, 1.0);
+        if w <= 0.0 {
+            continue;
+        }
+        let atten = ((w * w) / (1.0 + dist_sq * pr.w * 2.0)) * cp.w;
+        let l = to_l / max(sqrt(dist_sq), 1e-6);
+        let ndl = dot(n, l);
+        let lit = select(max(0.0, ndl), abs(ndl), two_sided);
+        let h_raw = l + v;
+        let h = h_raw / max(length(h_raw), 1e-6);
+        let ndh_raw = dot(n, h);
+        let ndh = select(max(0.0, ndh_raw), abs(ndh_raw), two_sided);
+        let omh = clamp(1.0 - ndh, 0.0, 1.0);
+        let omh2 = omh * omh;
+        let spec_fresnel = f0 + (vec3f(1.0) - f0) * (omh2 * omh2 * omh);
+        let spec_gate = smoothstep(0.0, 0.12, lit);
+        let spec_lobe = pow(ndh, shininess) * spec_energy * spec_gate;
+        let lc = cp.rgb * atten;
+        total += base_lin * (lc * (diff_scale * lit)) + spec_fresnel * (spec_lobe * lc);
+    }
+    return total;
 }

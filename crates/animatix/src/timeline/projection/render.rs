@@ -148,6 +148,7 @@ struct Contents {
     light: V3,
     lighting: crate::scene::SpatialLightingPreset,
     shadows: Option<crate::scene::SpatialShadowConfig>,
+    point_lights: [crate::scene::SpatialPointLight; 2],
     raster_scale: f64,
     pick_bounds: Option<Rect>,
 }
@@ -236,6 +237,7 @@ impl Timeline {
                 light_dir: root_sample.light_dir.map(|v| v as f32),
                 bias: root_sample.shadow_bias,
             }),
+            point_lights: root_sample.point_lights,
             raster_scale: scale,
             pick_bounds,
         };

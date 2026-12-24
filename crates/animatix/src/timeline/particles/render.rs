@@ -81,7 +81,7 @@ pub(crate) fn evaluate(
     let bubble = e.style == Style::Bubble;
     let mut batches = e
         .schedule
-        .batches(ctx.time_s, e.life * e.clock_scale, e.seed, e.jitter * e.clock_scale)
+        .batches(ctx.time_s, e.life * e.clock_scale, e.seed, e.jitter * e.clock_scale, e.prewarm)
         .map_err(|msg| RenderError::FrameRender(msg.into()))?;
     batches.sort_unstable_by(|a, b| {
         a.time
@@ -105,11 +105,12 @@ pub(crate) fn evaluate(
     let body_color = color(if bubble { 0.18 } else { 1.0 });
     let outline = bubble.then(|| (color(0.94), 1.15));
     let glint_color = color(0.95);
+    let rate_start = e.schedule.rate_start_time();
     let mut last_birth = None;
     let mut last_origin = None;
     for batch in batches {
         let age = (ctx.time_s - batch.time) / e.clock_scale;
-        let ms = (batch.time * 1000.0).round() as u64;
+        let ms = (batch.time.max(rate_start).max(0.0) * 1000.0).round() as u64;
         if last_birth != Some(ms) {
             last_origin = resolver.particle_birth_point(anchor.0, anchor.1, ms);
             last_birth = Some(ms);
@@ -121,6 +122,14 @@ pub(crate) fn evaluate(
             if age >= life {
                 continue;
             }
+            let birth_base = if e.spread_box[0] > 0.0 || e.spread_box[1] > 0.0 {
+                kurbo::Point::new(
+                    base.x + (random(8) - 0.5) * e.spread_box[0],
+                    base.y + (random(9) - 0.5) * e.spread_box[1],
+                )
+            } else {
+                base
+            };
             let angle = (e.heading + (random(2) - 0.5) * e.spread).to_radians();
             let speed_i = e.speed * (0.65 + 0.65 * random(3));
             let accel = e.acceleration.unwrap_or(match motion {
@@ -129,7 +138,7 @@ pub(crate) fn evaluate(
                 _ => [0.0, 0.0],
             });
             let (x, y, vx, vy) = sample_kinematics(
-                base,
+                birth_base,
                 [angle.cos() * speed_i, angle.sin() * speed_i],
                 accel,
                 motion,

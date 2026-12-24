@@ -15,7 +15,7 @@ fn build(source: &str) -> Timeline {
 }
 fn births(s: &Schedule, t: f64, life: f64, seed: u64, jitter: f64) -> Vec<(f64, u64, u64, u32)> {
     let mut v: Vec<_> = s
-        .batches(t, life, seed, jitter)
+        .batches(t, life, seed, jitter, false)
         .unwrap()
         .into_iter()
         .map(|b| (b.time, b.track, b.group, b.count))
@@ -361,8 +361,8 @@ fn dense_pulse_fails_before_allocating_paths_and_recovers_after_the_window() {
             track: 7,
         })
         .unwrap();
-    assert!(schedule.batches(2., 2., 7, 0.).is_err());
-    assert!(schedule.batches(1003., 2., 7, 0.).unwrap().is_empty());
+    assert!(schedule.batches(2., 2., 7, 0., false).is_err());
+    assert!(schedule.batches(1003., 2., 7, 0., false).unwrap().is_empty());
 }
 
 fn loaded_particle_test(source: &str) -> crate::diagnostics::BuildReport<Timeline> {
@@ -736,4 +736,94 @@ always {
     let scene = checked_scene(source);
     let paths = particle_geometry(&scene, 1.5);
     assert!(!paths.is_empty(), "expected droplets from buoy.nozzle at t=1.5s");
+}
+
+#[test]
+fn spread_box_distributes_deterministically_and_validates_bounds() {
+    let source = r#"
+#0s
+  p: Emitter, at: (300, 200), spread_box: (160, 80), speed: 0,
+    particle_style: dust, particle_size: 2, particle_exit: none,
+    rate: 0, lifetime: 2s, seed: 11
+#0.5s
+  burst(target: p, count: 40, track: "box")
+#2s
+"#;
+    let scene = checked_scene(source);
+    let paths_a = particle_geometry(&scene, 0.6);
+    let paths_b = particle_geometry(&scene, 0.6);
+    assert_eq!(paths_a.len(), 40);
+    assert_eq!(paths_a.len(), paths_b.len());
+
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for (a, b) in paths_a.iter().zip(paths_b.iter()) {
+        let ba = a.bounding_box();
+        let bb = b.bounding_box();
+        assert!((ba.x0 - bb.x0).abs() < 1e-6);
+        assert!((ba.y0 - bb.y0).abs() < 1e-6);
+        let cx = 0.5 * (ba.x0 + ba.x1);
+        let cy = 0.5 * (ba.y0 + ba.y1);
+        assert!((220.0..=380.0).contains(&cx), "cx={cx} out of spread_box width");
+        assert!((160.0..=240.0).contains(&cy), "cy={cy} out of spread_box height");
+        min_x = min_x.min(cx);
+        max_x = max_x.max(cx);
+        min_y = min_y.min(cy);
+        max_y = max_y.max(cy);
+    }
+    assert!(max_x - min_x > 80.0, "expected spread across width, got {}", max_x - min_x);
+    assert!(max_y - min_y > 40.0, "expected spread across height, got {}", max_y - min_y);
+
+    let invalid = loaded_particle_test(
+        "#0s\np: Emitter, spread_box: (-10, 20), rate: 1, lifetime: 1s\n#1s\n",
+    );
+    assert!(
+        invalid
+            .diagnostics
+            .iter()
+            .any(|d| d.is_error() && d.message.contains("spread_box")),
+        "expected validation error for negative spread_box: {:?}",
+        invalid.diagnostics
+    );
+}
+
+#[test]
+fn prewarm_emits_in_flight_particles_at_t0_deterministically_and_bounds_candidates() {
+    let source = r#"
+#0s
+  p: Emitter, at: (300, 200), prewarm: true, rate: 10, lifetime: 2s,
+    speed: 60, heading: -90, spread: 0, particle_style: dust,
+    particle_size: 3, seed: 7, opacity: 1
+#4s
+"#;
+    let scene = checked_scene(source);
+    let at_zero_a = particle_geometry(&scene, 0.0);
+    let at_zero_b = particle_geometry(&scene, 0.0);
+    assert!(!at_zero_a.is_empty(), "prewarm: true should have live particles at t=0s");
+    assert_eq!(at_zero_a.len(), at_zero_b.len());
+    for (a, b) in at_zero_a.iter().zip(at_zero_b.iter()) {
+        assert!((a.bounding_box().x0 - b.bounding_box().x0).abs() < 1e-6);
+        assert!((a.bounding_box().y0 - b.bounding_box().y0).abs() < 1e-6);
+    }
+    // Particles born before t=0s should have already traveled upward (y < 200).
+    let any_in_flight = at_zero_a.iter().any(|p| p.bounding_box().center().y < 180.0);
+    assert!(any_in_flight, "expected prewarmed particles already in flight above origin");
+
+    // Prewarm also respects MAX_CANDIDATES (100,000).
+    let mut s = Schedule::default();
+    s.rate(0.0, 0.0, 10_000.0);
+    assert!(s.batches(0.0, 12.0, 1, 0.0, true).is_err());
+
+    // Prewarm stops doing work once t >= t_start + life.
+    let mut s2 = Schedule::default();
+    s2.rate(0.0, 0.0, 5.0);
+    s2.rate(2.0, 2.0, 0.0);
+    let later = s2.batches(4.0, 2.0, 1, 0.0, true).unwrap();
+    assert!(
+        later.is_empty(),
+        "expired prewarm births should not appear: len={}",
+        later.len()
+    );
 }
