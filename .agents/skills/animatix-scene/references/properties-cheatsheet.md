@@ -70,6 +70,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `scale_x`: `Num` [AS] — all except Anchor
 - `scale_y`: `Num` [AS] — all except Anchor
 - `coord`: `Enum(local, data)` [AS] — all except Anchor
+- `shadows`: `Bool` [AS] — Space3D
+- `shadow_bias`: `Num` [AS] — Space3D
 
 ## Style & Appearance
 

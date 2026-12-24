@@ -60,7 +60,9 @@ pub(super) fn spatial_quad_draw() -> Draw {
             ],
             artwork: None,
             translucent: None,
+            face_shadow: None,
         }],
+        shadows: None,
     };
     Draw::Spatial {
         layer: Arc::new(layer),

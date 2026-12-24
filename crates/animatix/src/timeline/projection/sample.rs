@@ -19,6 +19,8 @@ pub(super) struct ModelSample {
     pub look_at: V3,
     pub viewport_size: Option<[f64; 2]>,
     pub light_dir: V3,
+    pub shadows: bool,
+    pub shadow_bias: f32,
     pub section_normal: Option<V3>,
     pub section_offset: Option<f32>,
     pub material: crate::scene::SpatialMaterial,
@@ -116,6 +118,8 @@ impl ModelSample {
             ProjectionProp::ViewDistance(inv) => self.inverse_distance = inv,
             ProjectionProp::LookAt(a) => self.look_at = a,
             ProjectionProp::LightDir(dir) => self.light_dir = dir,
+            ProjectionProp::Shadows(b) => self.shadows = b,
+            ProjectionProp::ShadowBias(b) => self.shadow_bias = b,
             ProjectionProp::SectionNormal(normal) => {
                 if self.section_normal.is_none() {
                     return Err("invalid spatial override");

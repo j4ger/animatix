@@ -11,6 +11,9 @@ struct Params {
     sections: array<vec4f, 4>,
     extra: vec4f,
     wireframe_color: vec4f,
+    world_x: vec4f,
+    world_y: vec4f,
+    world_z: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var base_color: texture_2d<f32>;
@@ -28,6 +31,8 @@ struct Vertex {
     @location(1) uv: vec2f,
     @location(2) section_distance: vec4f,
     @location(3) model_pos: vec3f,
+    @location(4) world_pos: vec3f,
+    @location(5) world_normal: vec3f,
 }
 @vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Vertex {
     let p = vec4f(pos, 1.);
@@ -40,7 +45,9 @@ struct Vertex {
             dot(params.sections[1], p),
             dot(params.sections[2], p),
             dot(params.sections[3], p)),
-        pos);
+        pos,
+        vec3f(dot(params.world_x, p), dot(params.world_y, p), dot(params.world_z, p)),
+        vec3f(dot(params.world_x.xyz, normal), dot(params.world_y.xyz, normal), dot(params.world_z.xyz, normal)));
 }
 
 fn hash3(p: vec3f) -> f32 {
@@ -99,6 +106,7 @@ fn shade_material(
     section_edge: f32,
     uv_fw: vec2f,
     model_fw: f32,
+    shadow: f32,
 ) -> vec4f {
     let len = length(normal);
     if len <= 1e-6 {
@@ -110,7 +118,7 @@ fn shade_material(
 
     // Legacy pure-Lambertian path when all extended material parameters are at default.
     if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 {
-        return vec4f(spatial_legacy_diffuse(base_srgb, n, light_dir, two_sided), 1.0);
+        return vec4f(spatial_legacy_diffuse(base_srgb, n, light_dir, two_sided, shadow), 1.0);
     }
 
     // Procedural 3D surface texture & micro-bump perturbation (seamless in model space).
@@ -283,6 +291,7 @@ fn shade_material(
             fresnel,
             em + pat_emissive_boost,
             1.0,
+            shadow,
         ) + cut_glow;
     }
     return vec4f(spatial_tonemap_srgb(linear), pat_alpha);
@@ -342,6 +351,9 @@ fn shade_material(
         wire_a = clamp(params.wireframe_color.a * max(cov_u, cov_v), 0.0, 1.0);
     }
 
+    let wn_len = length(v.world_normal);
+    let wn = select(vec3f(0.0, 0.0, 1.0), v.world_normal / wn_len, wn_len > 1e-6);
+    let shadow = select(1.0, sample_shadow_pcf(v.world_pos, wn), params.light.w > 0.0);
     if wire_a <= 0.0 {
         if params.light.w > 0. {
             let lit = shade_material(
@@ -361,6 +373,7 @@ fn shade_material(
                 section_edge,
                 uv_fw,
                 model_fw,
+                shadow,
             );
             let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
             if out_a < 0.015 {
@@ -400,6 +413,7 @@ fn shade_material(
             section_edge,
             uv_fw,
             model_fw,
+            shadow,
         );
         fill_rgb = lit.rgb;
         fill_a = clamp(fill_a * lit.a, 0.0, 1.0);

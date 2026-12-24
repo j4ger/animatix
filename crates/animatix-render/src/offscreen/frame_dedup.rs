@@ -641,6 +641,9 @@ impl FnvHasher {
                 radius,
                 light,
                 material,
+                world_center,
+                camera_right,
+                camera_down,
             } => {
                 self.write_u8(1);
                 self.write_f32(*radius);
@@ -654,6 +657,15 @@ impl FnvHasher {
                     },
                 }
                 self.write_spatial_material(*material);
+                for v in world_center {
+                    self.write_f64(*v);
+                }
+                for v in camera_right {
+                    self.write_f32(*v);
+                }
+                for v in camera_down {
+                    self.write_f32(*v);
+                }
             },
             SpatialShape::Stroke { span } => {
                 self.write_u8(2);
@@ -689,6 +701,7 @@ impl FnvHasher {
             },
             SpatialShape::Mesh {
                 rows,
+                world_rows,
                 light,
                 view_dir,
                 material,
@@ -698,6 +711,11 @@ impl FnvHasher {
             } => {
                 self.write_u8(5);
                 for row in rows {
+                    for v in row {
+                        self.write_f64(*v);
+                    }
+                }
+                for row in world_rows {
                     for v in row {
                         self.write_f64(*v);
                     }
@@ -773,6 +791,29 @@ impl FnvHasher {
                 self.write_bool(flag);
             },
         }
+        match patch.face_shadow {
+            None => self.write_u8(0),
+            Some(fs) => {
+                self.write_u8(1);
+                for corner in fs.world_corners {
+                    for v in corner {
+                        self.write_f64(v);
+                    }
+                }
+                for v in fs.world_normal {
+                    self.write_f32(v);
+                }
+                match fs.shadow_rgb {
+                    None => self.write_u8(0),
+                    Some(rgb) => {
+                        self.write_u8(1);
+                        for v in rgb {
+                            self.write_f32(v);
+                        }
+                    },
+                }
+            },
+        }
     }
 
     fn write_spatial_layer(&mut self, layer: &SpatialLayer) {
@@ -781,6 +822,16 @@ impl FnvHasher {
         self.write_u32(layer.size[1]);
         self.write_f64(layer.quality);
         self.write_f64(layer.inverse_distance);
+        match layer.shadows {
+            None => self.write_u8(0),
+            Some(cfg) => {
+                self.write_u8(1);
+                for v in cfg.light_dir {
+                    self.write_f32(v);
+                }
+                self.write_f32(cfg.bias);
+            },
+        }
         self.write_usize(layer.patches.len());
         for patch in &layer.patches {
             self.write_spatial_patch(patch);

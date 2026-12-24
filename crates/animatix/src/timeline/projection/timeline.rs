@@ -182,6 +182,11 @@ impl Timeline {
             bevel: g.bevel.as_ref().map_or(0., |b| b.evaluate(t)),
             sweep_deg: g.sweep_deg.as_ref().map_or(360., |s| s.evaluate(t)),
             light_dir: normalize_dir(g.light.evaluate(t), default_light),
+            shadows: g.shadows,
+            shadow_bias: g
+                .shadow_bias
+                .as_ref()
+                .map_or(DEFAULT_SHADOW_BIAS, |track| track.evaluate(t).clamp(0.0, 0.05)),
             section_normal: g
                 .section
                 .as_ref()

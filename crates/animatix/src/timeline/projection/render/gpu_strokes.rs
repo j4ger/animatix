@@ -350,6 +350,7 @@ pub(super) fn attach_hidden_strokes(
             clip_positions: [[0.; 3]; 4],
             artwork: None,
             translucent: None,
+            face_shadow: None,
         };
         if !gpu_planes.is_empty() {
             let clip_positions = [
@@ -387,6 +388,7 @@ pub(super) fn attach_hidden_strokes(
                 clip_positions: patch.clip_positions,
                 artwork: Some(art),
                 translucent: None,
+                face_shadow: None,
             });
         }
         opaque.push(patch);

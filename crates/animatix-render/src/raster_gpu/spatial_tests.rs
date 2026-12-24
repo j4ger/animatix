@@ -185,6 +185,7 @@ fn textured_quads_coalesce_by_bind_group_and_kind() {
         clip_positions: [[0.; 3]; 4],
         artwork: None,
         translucent,
+        face_shadow: None,
     };
     let layer = SpatialLayer {
         bounds: Rect::new(0., 0., 64., 64.),
@@ -198,6 +199,7 @@ fn textured_quads_coalesce_by_bind_group_and_kind() {
             make_patch(Some(true)),
             make_patch(Some(true)),
         ],
+        shadows: None,
     };
     let faces = vec![
         Some(view_a.clone()),
@@ -238,4 +240,135 @@ fn textured_quads_coalesce_by_bind_group_and_kind() {
         _ => panic!("expected quad batch 2"),
     }
     assert_eq!(spatial.quad_bind_groups.len(), 2);
+}
+
+#[test]
+fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_solids() {
+    use animatix::scene::{SpatialFaceShadow, SpatialMaterial, SpatialShadowConfig};
+
+    let Some((device, queue)) =
+        pollster::block_on(crate::test_support::create_headless_device("spatial shadow cache"))
+    else {
+        return;
+    };
+    let mut spatial = SpatialGpu::new(&device);
+    let cfg = SpatialShadowConfig {
+        light_dir: [0.3, 0.2, 1.0],
+        bias: 0.0015,
+    };
+    let make_sphere = |world_center: [f64; 3], right: [f32; 3], down: [f32; 3]| SpatialPatch {
+        corners: [
+            [10., 10., 0.],
+            [30., 10., 0.],
+            [10., 30., 0.],
+            [30., 30., 0.],
+        ],
+        color: [0.8, 0.3, 0.2, 1.0],
+        shape: SpatialShape::Sphere {
+            radius: 10.0,
+            light: Some(cfg.light_dir),
+            material: SpatialMaterial::default(),
+            world_center,
+            camera_right: right,
+            camera_down: down,
+        },
+        section_planes: Vec::new(),
+        clip_positions: [[0.; 3]; 4],
+        artwork: None,
+        translucent: None,
+        face_shadow: None,
+    };
+    let make_floor = |screen_x: f64| SpatialPatch {
+        corners: [
+            [screen_x, 0., -20.],
+            [screen_x + 60., 0., -20.],
+            [screen_x, 60., -20.],
+            [screen_x + 60., 60., -20.],
+        ],
+        color: [0.85, 0.85, 0.85, 1.0],
+        shape: SpatialShape::Face,
+        section_planes: Vec::new(),
+        clip_positions: [[0.; 3]; 4],
+        artwork: None,
+        translucent: None,
+        face_shadow: Some(SpatialFaceShadow {
+            world_corners: [
+                [-40., -40., -15.],
+                [40., -40., -15.],
+                [-40., 40., -15.],
+                [40., 40., -15.],
+            ],
+            world_normal: [0., 0., 1.],
+            shadow_rgb: Some([0.2, 0.2, 0.2]),
+        }),
+    };
+    let run_prepare = |spatial: &mut SpatialGpu, layer: &SpatialLayer| {
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let _ =
+            spatial
+                .shadows
+                .prepare(&device, &queue, &mut encoder, layer, &mut spatial.geometry);
+        queue.submit(Some(encoder.finish()));
+    };
+
+    // 1. Lone convex sphere auto-skips shadow pass (0 renders).
+    let lone_layer = SpatialLayer {
+        bounds: Rect::new(0., 0., 64., 64.),
+        size: [64, 64],
+        quality: 1.0,
+        inverse_distance: 0.0,
+        patches: vec![make_sphere([0., 0., 10.], [1., 0., 0.], [0., -1., 0.])],
+        shadows: Some(cfg),
+    };
+    run_prepare(&mut spatial, &lone_layer);
+    assert_eq!(
+        spatial.shadows.render_count(),
+        0,
+        "lone convex sphere must auto-skip shadow map"
+    );
+
+    // 2. Sphere + lit floor renders shadow map once.
+    let mut layer = SpatialLayer {
+        bounds: Rect::new(0., 0., 64., 64.),
+        size: [64, 64],
+        quality: 1.0,
+        inverse_distance: 0.0,
+        patches: vec![
+            make_floor(0.0),
+            make_sphere([0., 0., 10.], [1., 0., 0.], [0., -1., 0.]),
+        ],
+        shadows: Some(cfg),
+    };
+    run_prepare(&mut spatial, &layer);
+    assert_eq!(spatial.shadows.render_count(), 1);
+
+    // 3. Camera orbit changes screen corners, camera basis, and bounds, but NOT world geometry:
+    // shadow cache must hit and skip re-rendering!
+    layer.bounds = Rect::new(4., 2., 70., 68.);
+    layer.patches = vec![
+        make_floor(12.0),
+        make_sphere([0., 0., 10.], [0.707, -0.707, 0.], [0.5, 0.5, -0.707]),
+    ];
+    run_prepare(&mut spatial, &layer);
+    assert_eq!(
+        spatial.shadows.render_count(),
+        1,
+        "camera-only orbit must reuse cached shadow map"
+    );
+
+    // 4. Moving the sphere in world space invalidates the cache.
+    layer.patches = vec![
+        make_floor(12.0),
+        make_sphere([5., 0., 10.], [0.707, -0.707, 0.], [0.5, 0.5, -0.707]),
+    ];
+    run_prepare(&mut spatial, &layer);
+    assert_eq!(spatial.shadows.render_count(), 2, "world motion must re-render shadow map");
+
+    // 5. Changing light_dir invalidates the cache.
+    layer.shadows = Some(SpatialShadowConfig {
+        light_dir: [-0.4, 0.3, 1.0],
+        bias: 0.0015,
+    });
+    run_prepare(&mut spatial, &layer);
+    assert_eq!(spatial.shadows.render_count(), 3, "light_dir change must re-render shadow map");
 }

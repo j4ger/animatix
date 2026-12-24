@@ -655,6 +655,8 @@ static BINDINGS: &[PropertyBinding] = &[
         Tagged,
         val!(enum "none")
     ),
+    b!("shadow_bias", V::F32, NoStorage, val!(f32 0.0015), ReadSource::None_),
+    b!("shadows", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     tagged!("sharpness", f32 0.5),
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::Bool, NoStorage, val!(bool true)),

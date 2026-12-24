@@ -71,6 +71,7 @@ impl Projection {
                 size,
             }),
             translucent: None,
+            face_shadow: None,
         };
         result.spatial_layer(SpatialLayer {
             bounds,
@@ -78,6 +79,7 @@ impl Projection {
             quality,
             inverse_distance: self.camera.inverse_distance,
             patches: vec![patch],
+            shadows: None,
         });
         result
     }

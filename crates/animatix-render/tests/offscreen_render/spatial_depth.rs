@@ -14,7 +14,7 @@ fn native_depth_export_matches_reference_through_camera_and_reveal_seeks() {
         r#"
 config { canvas_size:(160,100) }
 #0s
-stage: Space3D, at:(80,53), view:"iso" {
+stage: Space3D, at:(80,53), view:"iso", shadows:false {
   deck: Box3D, size:(80,56,6), xyz:(0,0,-23) {
     @top { ink: Rect, at:(12,8), size:(22,8), color:hex_color("ebd86a") }
   }
@@ -802,7 +802,7 @@ config { canvas_size:(96,80) }
             r#"
 config { canvas_size:(96,80) }
 #0s
-  stage: Space3D, at:(48,40), view:perspective(azimuth_deg:30, pitch_deg:24, distance:220), section_normal:(1,0,1), section_offset:-4, light_dir:(-0.45,0.55,0.85) {
+  stage: Space3D, at:(48,40), view:perspective(azimuth_deg:30, pitch_deg:24, distance:220), section_normal:(1,0,1), section_offset:-4, light_dir:(-0.45,0.55,0.85), shadows:false {
     orb: Sphere, radius:24, color:hex_color("00cdd6")
   }
 "#,
@@ -822,7 +822,7 @@ config { canvas_size:(96,80) }
             r#"
 config { canvas_size:(96,80) }
 #0s
-  stage: Space3D, at:(48,40), view:ortho(-28, 28), section_normal:(1,0,1), section_offset:-6, light_dir:(-0.45,0.55,0.85) {
+  stage: Space3D, at:(48,40), view:ortho(-28, 28), section_normal:(1,0,1), section_offset:-6, light_dir:(-0.45,0.55,0.85), shadows:false {
     inner: Group, section_normal:(0,1,0), section_offset:-4 {
       col: Cylinder, radius:22, height:48, color:hex_color("ffad08")
     }
