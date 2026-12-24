@@ -22,31 +22,32 @@ Import any module directly (`import "std/layout"`). To customize a module locall
 ### `std/layout` — responsive layout & portrait safe zones
 Helpers:
 - Scale & orientation: `unit()`, `content_width()`, `is_stacked()` (`w < 1.25 * h`), `is_portrait()` (`h > w`).
-- Portrait safe zones (auto-clear the Shorts/Reels `84%` right action rail and `86%` bottom chrome when `h > w`, while matching `content_width()` / `w / 2` on landscape): `safe_right_inset()`, `safe_bottom_inset()`, `safe_width()`, `safe_center_x()`, `footer_y()`, `stage_height()`, `stage_center_y()`.
+- Portrait safe zones (default to `theme.margin`; pass explicit `inset_right` / `inset_bottom` such as `max(theme.margin, w * 0.175)` and `max(theme.margin, h * 0.16)` as in `shorts.amx` to clear Shorts/Reels chrome): `safe_right_inset(inset_right = theme.margin)`, `safe_bottom_inset(inset_bottom = theme.margin)`, `safe_width(inset_right = theme.margin)`, `safe_center_x(inset_right = theme.margin)`, `footer_y(inset_bottom = theme.margin)`, `stage_height(inset_bottom = theme.margin)`, `stage_center_y(inset_bottom = theme.margin)`.
 - `Split` sub-pane dimensions: `primary_width(ratio = 0.56, gap = theme.gap, width = safe_width())`, `primary_height(ratio = 0.56, gap = theme.gap, height = stage_height())`, `secondary_width(...)`, `secondary_height(...)`.
 - Aspect-locked stage fitting (for 1:1 wave/polar fields, `Graph`, or `Space3D` viewports): `fit_width(avail_w, avail_h, aspect = 1)`, `fit_height(avail_w, avail_h, aspect = 1)`, `fit_size(avail_w, avail_h, aspect = 1) -> Vec2`.
 
 Components:
-- `Frame(eyebrow: Str = "", title: Str = "")` — editorial header, portrait-safe `@main` stage slot, and portrait-safe `@footer` slot
-- `Split(ratio: Num = 0.56, gap: Num = theme.gap, width: Num = safe_width(), height: Num = stage_height())` — side-by-side (`@primary` / `@secondary`) on wide viewports, vertically stacked on tall/square viewports
+- `Frame(eyebrow: Str = "", title: Str = "", eyebrow_color: Color = theme.color.ink_secondary, inset_right: Num = theme.margin, inset_bottom: Num = theme.margin)` — editorial header (quiet secondary eyebrow by default, overridable via `eyebrow_color`), portrait-safe `@main` stage slot, and portrait-safe `@footer` slot
+- `Split(ratio: Num = 0.56, gap: Num = theme.gap, inset_right: Num = theme.margin, inset_bottom: Num = theme.margin, width: Num = 0, height: Num = 0)` — side-by-side (`@primary` / `@secondary`) on wide viewports, vertically stacked on tall/square viewports (`width`/`height: 0` auto-fills `safe_width(inset_right)` / `stage_height(inset_bottom)`)
 - `Focus(inset: Num = theme.inset, face: Color = theme.color.surface, border: Color = theme.color.line_subtle, border_width: Num = unit(), raised: Bool = false)` — centered surface card with optional shadow (`@center`)
 - `GridStage(cols: Num = 3, compact_cols: Num = 2, gap: Num = theme.gap, padding: Num = theme.inset)` — padded responsive grid (`@items`)
 - `AdaptiveFlow(wide_cols: Num = 3, stacked_cols: Num = 1, gap: Num = theme.gap, padding: Num = 0)` — zero-padding responsive flow (`@items`) that flips between horizontal rows (`wide_cols: 3, stacked_cols: 1`) and vertical stacks, or flips a vertical landscape sidebar into a horizontal portrait strip (`wide_cols: 1, stacked_cols: 2`)
-- `Overlay(hud_inset: Num = theme.margin, scrim_height: Num = 128 * unit(), scrim_color: Color = theme.color.bg)` — full-bleed `@stage` with top-left `@hud_tl` row and portrait-safe `@caption` scrim
+- `Overlay(hud_inset: Num = theme.margin, scrim_height: Num = 128 * unit(), scrim_color: Color = theme.color.bg, inset_right: Num = theme.margin, inset_bottom: Num = theme.margin)` — full-bleed `@stage` with top-left `@hud_tl` row and portrait-safe `@caption` scrim
 
 ### `std/diagram` — diagrams & annotations
-- `Node(label: Str, sublabel: Str = "", width: Num = 210 * u(), height: Num = 84 * u(), face, border, accent, ink)` — labeled node with top accent stripe
+- `Node(label: Str, sublabel: Str = "", width: Num = 210 * u(), height: Num = 84 * u(), face, border, accent, ink)` — labeled surface node with hairline border, subtle shadow, and active fill/border tinting (`accent` falls back to `border` for legacy callers)
 - `Edge(from: Vec2 = (0, 0), to: Vec2 = (120, 0), label: Str = "", ink, width, head_size)` — directed arrow with optional midpoint pill label
 - `Badge(label: Str = "TAG", tint, face, border, ink)` — status/category pill with accent dot
 - `Callout(title: Str = "", body: Str = "", width: Num = 320 * u(), tint, face, border)` — annotated card with eyebrow title and body copy
+- `PlanarArrow3D(from: Vec3, to: Vec3, up: Vec3 = (0, 0, 1), color, width, head_len, head_w)` — flat 3D directional arrow built from planar polygons inside `Space3D`
 
-### `std/media` — framed media & formulas (auto-clamped to portrait safe width)
-- `CodeFrame(code: Str, language: Str = "rust", title: Str = "", width: Num = min(560 * u(), media_safe_width()), font_size: Num = 18 * u(), line_numbers: Bool = true, face, header_face, border)` — syntax-highlighted code window
+### `std/media` — framed media & formulas (auto-clamped to symmetric margin-safe width)
+- `CodeFrame(code: Str, language: Str = "rust", title: Str = "", width: Num = min(560 * u(), media_safe_width()), font_size: Num = 18 * u(), line_numbers: Bool = true, focus_lines: Vec2 = (0, 0), unfocused_opacity: Num = 0.5, face, header_face, border)` — syntax-highlighted code window with monochrome dots, hairline divider, and animatable `focus_lines` (`header_face` kept for compatibility)
 - `FormulaCard(formula: Str, caption: Str = "", width: Num = min(480 * u(), media_safe_width()), font_size: Num = 38 * u(), face, border, ink)` — elevated math display card
 - `SubtitleBar(text: Str, width: Num = media_safe_width(), face, border, ink)` — glass-backed lower-third/narration caption bar
-- `BrowserFrame(url: Str = "https://example.com", width: Num = min(640 * u(), media_safe_width()), face, header_face, border)` — browser chrome with traffic dots, URL pill bar, and `@slot` content stage
-- `TerminalFrame(title: Str = "terminal", width: Num = min(600 * u(), media_safe_width()), face, header_face, border)` — terminal prompt window wrapping `@slot` (`Code` or custom actors)
-- `WindowFrame(title: Str = "", width: Num = min(640 * u(), media_safe_width()), face, header_face, border)` — clean desktop application window chrome wrapping `@slot`
+- `BrowserFrame(url: Str = "https://example.com", width: Num = min(640 * u(), media_safe_width()), face, header_face, border)` — browser chrome with monochrome window dots, URL pill bar, hairline divider, and `@slot` content stage
+- `TerminalFrame(title: Str = "terminal", width: Num = min(600 * u(), media_safe_width()), face, header_face, border)` — terminal prompt window with monochrome dots and hairline divider wrapping `@slot` (`Code` or custom actors; `header_face` kept for compatibility)
+- `WindowFrame(title: Str = "", width: Num = min(640 * u(), media_safe_width()), face, header_face, border)` — clean desktop application window chrome with monochrome dots and hairline divider wrapping `@slot` (`header_face` kept for compatibility)
 - `SpotlightBox(label: Str = "", width: Num = 240 * u(), height: Num = 120 * u(), accent, scrim)` — accent callout highlight ring with optional label badge
 
 ### `std/fx` — atmosphere & glass

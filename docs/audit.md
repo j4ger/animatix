@@ -61,7 +61,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 | 命令 | 职责 | 关键 Flags |
 |---|---|---|
-| `init [DIR]` | 从内置模板或 Markdown 脚本创建新项目（默认 `minimal`，直接导入 `std/*` 模块） | `--template minimal\|article\|explainer\|code\|narrated\|launch`, `--from <SCRIPT.md>`, `--theme`, `--appearance` |
+| `init [DIR]` | 从内置模板或 Markdown 脚本创建新项目（默认 `minimal`，直接导入 `std/*` 模块） | `--template minimal\|article\|explainer\|algorithm\|architecture\|code\|derivation\|metrics\|mechanism-3d\|shorts\|narrated\|launch`, `--from <SCRIPT.md>`, `--theme`, `--appearance` |
 | `eject` | 将内置 `std/*` 标准库模块导出到项目以便本地定制 | `-o/--output` |
 | `doctor` | 诊断 GPU、字体、音频混流、视频编码器并管理托管 FFmpeg sidecar | `--format text\|json`, `--install`, `--reinstall`, `--remove`, `-y/--yes` |
 | `fmt [PATHS...]` | 原地格式化 `.amx` 源码（固定 2 空格缩进） | `--check` |

@@ -1,0 +1,76 @@
+import "std/layout"
+
+import "std/diagram"
+
+config { theme: "studio", canvas: (1280, 720), duration: 3.8 }
+
+let cell_w = 104 * unit()
+let cell_h = 92 * unit()
+let cell_gap = 18 * unit()
+let note_w = min(640 * unit(), safe_width() * 0.88)
+
+component Cell(value: Str, index: Str, width: Num = cell_w, height: Num = cell_h, tone: Color = theme.color.line_subtle) {
+  pub self.plate.stroke as tone
+  pub self.plate.color as fill
+  pub self.val.text as value
+  pub self.idx.text as index
+  shell: Col, gap: 8 * unit(), align: center {
+    box: Stack, align: center {
+      plate: Rect, size: (width, height), corner_radius: theme.radius, color: theme.color.surface_raised, stroke: tone, stroke_width: 2 * unit()
+      val: Text, text: value, role: roles::title, color: theme.color.ink
+    }
+    idx: Text, text: index, role: roles::note, color: theme.color.ink_muted
+  }
+}
+
+#0s
+  page: Frame, eyebrow: "ALGORITHM STEP-THROUGH", title: "Two-pointer target search" {
+    @main {
+      board: Col, gap: theme.gap * 1.05, align: center {
+        badges: Row, gap: theme.gap * 1.2, align: center {
+          target_badge: Badge, label: "TARGET = 13", tint: theme.color.ink_secondary
+          sum_badge: Badge, label: "SUM = 17 · TOO HIGH", tint: theme.color.warn
+        }
+        cells: Row, gap: cell_gap, align: center {
+          c0: Cell("2", "L = 0"), tone: theme.color.ink_secondary
+          c1: Cell("4", "1")
+          c2: Cell("7", "2")
+          c3: Cell("11", "3")
+          c4: Cell("15", "R = 4"), tone: theme.color.warn
+        }
+        note: Callout, title: "STEP 1", body: "2 + 15 = 17 > 13, so shift the right pointer inward.", width: note_w, tint: theme.color.warn
+      }
+    }
+    @footer {
+      complexity: Text("Sorted array · O(n) time · O(1) extra space"), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width()
+    }
+  }
+
+#0.25s
+  pulse(target: c0, intensity: 0.06) [0.35s]
+  pulse(target: c4, intensity: 0.06) [0.35s]
+
+#1.05s
+  pulse(target: c4, intensity: 0.04) [0.25s]
+
+#1.35s
+  c4.tone = theme.color.line_subtle [0.3s, ease: ease_in_out]
+  c4.opacity = 0.5 [0.3s, ease: ease_in_out]
+  c4.index = "4"
+  c3.index = "R = 3"
+  c3.tone = theme.color.ok [0.35s, ease: spring(10, 10)]
+  c3.fill = with_alpha(theme.color.ok, 0.14) [0.35s, ease: spring(10, 10)]
+  c0.tone = theme.color.ok [0.35s, ease: spring(10, 10)]
+  c0.fill = with_alpha(theme.color.ok, 0.14) [0.35s, ease: spring(10, 10)]
+  pulse(target: c0, intensity: 0.07) [0.35s]
+  pulse(target: c3, intensity: 0.07) [0.35s]
+  sum_badge.label = "SUM = 13 · FOUND"
+  sum_badge.tint = theme.color.ok [0.35s, ease: expo_out]
+  pulse(target: sum_badge, intensity: 0.07) [0.35s]
+  note.title = "STEP 2 · MATCH"
+  note.body = "2 + 11 = 13 hits target in 2 steps."
+  note.tint = theme.color.ok [0.35s, ease: expo_out]
+
+#2.2s
+  c1.opacity = 0.55 [0.4s, ease: ease_in_out]
+  c2.opacity = 0.55 [0.4s, ease: ease_in_out]

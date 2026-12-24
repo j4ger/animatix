@@ -108,7 +108,7 @@ optional **Curves** tab.
 Inspector fields, canvas transforms, object insertion, scene reordering and
 keyframe property editing are not writing channels. Their old commands, controls,
 handlers and insertion palette have been retired. Source editor changes and their
-undo/redo remain available. Change the scene `theme` (built-in `studio`, `paper`, `chalk`, `blueprint`, or custom themes discovered from `animatix.toml` / `themes/*.toml`) and `appearance` (`dark`, `light`, `auto`) in the source `config` block or via the toolbar palette switcher, which patches the in-memory editor buffer through an undoable source edit without writing directly to disk. Workspace root discovery recognizes `animatix.toml` and hot-reloads theme files on change (projects scaffolded with `animatix init --template minimal|article|explainer|code|narrated` also resolve built-in `std/*` virtual modules directly).
+undo/redo remain available. Change the scene `theme` (built-in `studio`, `paper`, `chalk`, `blueprint`, or custom themes discovered from `animatix.toml` / `themes/*.toml`) and `appearance` (`dark`, `light`, `auto`) in the source `config` block or via the toolbar palette switcher, which patches the in-memory editor buffer through an undoable source edit without writing directly to disk. Workspace root discovery recognizes `animatix.toml` and hot-reloads theme files on change (projects scaffolded with `animatix init --template minimal|article|explainer|algorithm|architecture|code|derivation|metrics|mechanism-3d|shorts|narrated|launch` also resolve built-in `std/*` virtual modules directly).
 The application theme is a separate preference.
 
 ## Settings

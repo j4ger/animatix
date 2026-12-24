@@ -1,0 +1,36 @@
+import "std/layout"
+
+config { theme: "paper", canvas: (1280, 720), duration: 4.2 }
+
+let eq_size = 44 * unit()
+let final_eq_size = 52 * unit()
+let hl_color = with_alpha(theme.color.accent, 0.24)
+let hl_soft = with_alpha(theme.color.accent, 0.12)
+let hl_pad = 6 * unit()
+
+#0s
+  page: Frame, eyebrow: "FORMULA DERIVATION", title: "Sum of the first n integers", eyebrow_color: theme.color.accent {
+    @main {
+      steps: Col, gap: theme.gap * 1.15, align: center {
+        setup: Math, text: "S = 1 + 2 + cdots + n", role: roles::formula, font_size: eq_size, color: theme.color.ink
+        rearranged: Math, text: "2S = @sum{(1 + n) + (2 + n - 1) + cdots + (n + 1)}", role: roles::formula, font_size: eq_size, color: theme.color.ink, opacity: 0
+        evaluated: Math, text: "S = frac(n(n + 1), 2)", role: roles::formula, font_size: final_eq_size, color: theme.color.accent, opacity: 0
+      }
+    }
+    @footer {
+      summary: Text("Pair the sequence with its reverse so every pair sums to n + 1."), role: roles::body, color: theme.color.ink_secondary, text_align: center, text_max_width: safe_width()
+    }
+  }
+
+#0.45s
+  rearranged.opacity = 1 [0.4s, ease: expo_out]
+  pulse(target: rearranged, intensity: 0.025) [0.35s]
+
+#1.2s
+  highlight(target: rearranged, term: "sum", color: hl_color, blend: normal, padding: hl_pad, radius: 5 * unit()) [0.55s]
+
+#2.2s
+  highlight(target: rearranged, term: "sum", color: hl_soft, blend: normal, padding: hl_pad, radius: 5 * unit()) [0.35s]
+  setup.opacity = 0.68 [0.4s, ease: ease_in_out]
+  evaluated.opacity = 1 [0.45s, ease: expo_out]
+  pulse(target: evaluated, intensity: 0.045) [0.35s]

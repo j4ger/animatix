@@ -3662,7 +3662,7 @@ For an entire composition, `animatix storyboard film.amx --mode cuts --fps 24 -o
 |---------|------|
 | `animatix check [PATHS...]` | Build/type/diagnostic gate (auto-discovers cascading `animatix.toml` `[lint]`) |
 | `animatix audit [INPUT]` | Structure, pixel, typography, and timing validation (`--format text\|brief\|json\|facts`, zero default `.animatix-runs/`) — see [`audit.md`](audit.md) |
-| `animatix init [DIR]` | Scaffold a project (`--template minimal\|article\|explainer\|code\|narrated\|launch` or `--from <SCRIPT.md>`, optional `--theme`, `--appearance`) |
+| `animatix init [DIR]` | Scaffold a project (`--template minimal\|article\|explainer\|algorithm\|architecture\|code\|derivation\|metrics\|mechanism-3d\|shorts\|narrated\|launch` or `--from <SCRIPT.md>`, optional `--theme`, `--appearance`) |
 | `animatix fmt [PATHS...] [--check]` | Format `.amx` source in place (always 2-space indent) |
 | `animatix eject std/<module>` | Copy a built-in virtual `std/*` module (`layout`, `diagram`, `media`, `fx`) into the project for local editing |
 | `animatix storyboard [INPUT]` | Contact sheet (`--mode beats\|plan\|animatic\|interactive\|cuts`) |

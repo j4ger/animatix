@@ -44,14 +44,24 @@ sidecar `ffmpeg` binary (`animatix doctor` checks availability).
 | `minimal` (default) | A zero-import minimal scene demonstrating the core animation loop (`main.amx`) |
 | `article` | An article companion layout with `article.md`, `shared/theme.amx`, `scenes/fig1_example.amx`, and `assets/` |
 | `explainer` | A math and science explainer with an animated graph, formula, and responsive split layout (`main.amx`) |
+| `algorithm` | A two-pointer array step-through with status badges and callout narration (`main.amx`) |
+| `architecture` | A 2D request-pipeline diagram with cache-hit highlight and dashed fallback path (`main.amx`) |
 | `code` | A synchronized code and state-diagram walkthrough (`main.amx`) |
+| `derivation` | A step-by-step formula derivation on warm paper with term highlighting (`main.amx`) |
+| `metrics` | An animated quarterly bar chart with single-accent peak callout (`main.amx`) |
+| `mechanism-3d` | An exploded 3D drive assembly with orbit camera, Z-axis lift, and 2D callout (`main.amx`) |
+| `shorts` | A 9:16 portrait explainer with platform safe-area insets and kinetic bar comparison (`main.amx`) |
 | `narrated` | An 11-second project with bundled narration (`narration.mp3`, `narration.speech.json`) and synchronized captions (`main.amx`) |
+| `launch` | A multi-chapter product launch video scaffold with narration cues (`main.amx`) |
 
 Both `animatix init` and Studio's **New project…** menu create self-contained
 projects that import built-in `std/*` modules (`std/layout`, `std/diagram`,
 `std/media`, `std/fx`) directly instead of copying a local `layout.amx`. Legacy
-template aliases (`math-explainer` → `explainer`, `metric-brief` /
-`atmospheric-showcase` → `minimal`) remain accepted for compatibility.
+and shorthand template aliases (`math-explainer` → `explainer`, `algo` → `algorithm`,
+`math-derivation` → `derivation`, `flow-2d` / `flow` / `arch` → `architecture`,
+`data-chart` / `chart` → `metrics`, `exploded-3d` / `3d` → `mechanism-3d`,
+`portrait-shorts` → `shorts`, `metric-brief` / `atmospheric-showcase` → `minimal`)
+remain accepted for compatibility.
 
 Select a theme and appearance mode at init or render time with `--theme`
 (`studio`, `paper`, `chalk`, `blueprint`, or a custom theme from `animatix.toml`
