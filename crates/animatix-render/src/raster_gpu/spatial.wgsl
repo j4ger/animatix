@@ -8,7 +8,7 @@ struct Vertex {
     @location(5) screen_uv_w: vec2f,
     @location(6) shadow_origin: vec4f,
     @location(7) shadow_u: vec4f,
-    @location(8) shadow_v: vec4f,
+    @location(8) shadow_v: vec3f,
 }
 @group(0) @binding(0) var face: texture_2d<f32>;
 @group(0) @binding(1) var face_sampler: sampler;
@@ -28,7 +28,7 @@ struct Crop {
               @location(11) sec_bl: vec4f, @location(12) sec_br: vec4f,
               @location(13) shadow_origin: vec4f,
               @location(14) shadow_u: vec4f,
-              @location(15) shadow_v: vec4f) -> Vertex {
+              @location(15) shadow_v: vec3f) -> Vertex {
     let corner = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u)[vertex];
     let position = array<vec4f, 4>(tl, tr, bl, br)[corner];
     let uv = array<vec2f, 4>(uv_top.xy, uv_top.zw, uv_bot.xy, uv_bot.zw)[corner];
@@ -55,8 +55,8 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             let n = vec3f(xy, z);
             var sphere_shadow = 1.0;
             if v.shadow_origin.w > 1.5 {
-                let cam_eye = cross(v.shadow_u.xyz, v.shadow_v.xyz);
-                let world_n = v.shadow_u.xyz * xy.x + v.shadow_v.xyz * xy.y + cam_eye * z;
+                let cam_eye = cross(v.shadow_u.xyz, v.shadow_v);
+                let world_n = v.shadow_u.xyz * xy.x + v.shadow_v * xy.y + cam_eye * z;
                 let world_pos = v.shadow_origin.xyz + world_n * v.shadow_u.w;
                 sphere_shadow = sample_shadow_pcf(world_pos, world_n);
             }
@@ -126,8 +126,8 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
         let ink = textureSampleLevel(face, face_sampler, v.uv, 0.);
         var face_rgb = color.rgb;
         if v.shadow_origin.w > 0.5 && v.light.w > 0.5 {
-            let world_pos = v.shadow_origin.xyz + v.shadow_u.xyz * v.uv.x + v.shadow_v.xyz * v.uv.y;
-            let raw_n = cross(v.shadow_u.xyz, v.shadow_v.xyz);
+            let world_pos = v.shadow_origin.xyz + v.shadow_u.xyz * v.uv.x + v.shadow_v * v.uv.y;
+            let raw_n = cross(v.shadow_u.xyz, v.shadow_v);
             let n_len = length(raw_n);
             let world_n = select(vec3f(0.0, 0.0, 1.0), (raw_n / n_len) * v.shadow_u.w, n_len > 1e-6);
             let face_shadow = sample_shadow_pcf(world_pos, world_n);

@@ -3,7 +3,8 @@
 use animatix::scene::{SPATIAL_NEAR_W, SpatialPatch, SpatialShape};
 use kurbo::Affine;
 
-pub(super) const QUAD_WORDS: usize = 64;
+// WebGL2 caps vertex buffer stride at 255 bytes; 63 * 4 = 252 bytes.
+pub(super) const QUAD_WORDS: usize = 63;
 pub(super) const SECTION_PLANES: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
@@ -221,9 +222,9 @@ fn push_quad_instance(
     for v in quad {
         out.extend(v.sec.map(|value| value as f32));
     }
-    for row in shadow_data {
-        out.extend(row);
-    }
+    out.extend(shadow_data[0]);
+    out.extend(shadow_data[1]);
+    out.extend(&shadow_data[2][..3]);
 }
 
 pub(super) fn emit_quad_instances(
