@@ -1,6 +1,7 @@
 config { theme: "studio", appearance: dark, canvas: (800, 450), ease: in_out, tail: 0.8s }
 #0s
   fx: Filter, at: center, size: (800, 450) {
+    Blur, radius: 14
     glow: Bloom, intensity: 0.15, threshold: 0.2
     orb: Circle(64), at: (-94, -5), color: theme.color.warn
     ring: Circle(64), at: (94, -5), color: theme.color.bg, stroke: theme.color.accent_2, stroke_width: 6

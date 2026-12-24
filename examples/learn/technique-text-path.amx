@@ -21,20 +21,20 @@ let ratio = 0.54
               font_size: 26, font_weight: 600, color: theme.color.accent,
               text_path: wave, path_align: center, path_offset: 0.0
             wave_caption: Text, text: "text_path: wave · path_align: center",
-              at: (0, 154), role: roles::note, color: theme.color.ink_muted
+              at: (0, 168), role: roles::note, color: theme.color.ink_muted
           }
         }
         @secondary {
           ring_demo: Group {
-            ring_guide: Ellipse, size: (196, 196),
+            ring_guide: Ellipse, size: (176, 176),
               stroke: theme.color.line_subtle, stroke_width: 2.2, fill_opacity: 0
-            ring: Ellipse, size: (238, 238),
+            ring: Ellipse, size: (216, 216),
               stroke: #00000000, stroke_width: 1.0, fill_opacity: 0
             orbit_text: Text, text: "ORBIT · TANGENT ·",
               font_size: 22, font_weight: 600, color: theme.color.warn,
               text_path: ring, path_align: start, path_offset: 0.0, path_upright: false
             ring_caption: Text, text: "path_upright: false (tangent)",
-              at: (0, 154), role: roles::note, color: theme.color.ink_muted
+              at: (0, 168), role: roles::note, color: theme.color.ink_muted
           }
         }
       }

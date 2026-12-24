@@ -14,7 +14,7 @@ let torus_point = (u, v) => (
     font_size:34, font_weight:700, color:theme.color.ink
   note: Text("(u, v) maps to a point in 3D"), at:(56,104), text_anchor:left,
     font_size:17, color:theme.color.ink_muted
-  model: Space3D, at:(432,270), scale:0.96,
+  model: Space3D, at:(456,258), scale:0.78,
     view:ortho(24, 24), light_dir:(-0.4,-0.5,0.8) {
     surface: SurfacePlot, func:torus_point,
       x_domain:(0,2*pi), y_domain:(0,2*pi), resolution:49,

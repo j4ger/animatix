@@ -162,7 +162,14 @@ pub fn stylize_vello_path(
         let fill_src: &BezPath = offset_path.as_ref().unwrap_or(vp.path.as_ref());
         let stroke_w = vp.stroke.map_or(2.0, |(_, w)| (w * 0.65).clamp(1.0, 4.0));
 
-        match spec.fill_style {
+        let fill_bbox = kurbo::Shape::bounding_box(fill_src);
+        let effective_fill_style =
+            if vp.stroke.is_none() && fill_bbox.width().max(fill_bbox.height()) <= 24.0 {
+                FillStyle::Solid
+            } else {
+                spec.fill_style
+            };
+        match effective_fill_style {
             FillStyle::Solid => {
                 let fill_path = if spec.roughness > 1e-4 {
                     wobble_bezpath(fill_src, spec.roughness * 0.7, hash_pair(base_seed, 101), true)

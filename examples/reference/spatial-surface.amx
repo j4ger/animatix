@@ -28,7 +28,7 @@ let deck_z = -57
   fall_note: Text("Y bends downward"), at:(102,253), text_anchor:left,
     font_size:17, color:paper
 
-  model: Space3D, at:(557,258), scale:1.29, view:ortho(26,34),
+  model: Space3D, at:(557,258), scale:1.29, view:ortho(42,42),
     light_dir:(-0.5,0.55,1) {
     grid: Plane, mount:top, xyz:(0,0,deck_z) {
       bed: Rect((274,274)), color:#262240, stroke:frame, stroke_width:1
@@ -54,4 +54,4 @@ let deck_z = -57
   model.along_y.stroke_progress = 1 [1.15s]
 
 #2.55s
-  model.view = ortho(123,30) [2.55s]
+  model.view = ortho(128,40) [2.55s]

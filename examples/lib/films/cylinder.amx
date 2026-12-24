@@ -29,6 +29,7 @@ component Housing {
   base: Box3D, xyz:(0,0,-84), size:(93,93,8), color:steel, shade:matte
   for side,i in {-1,1} {
     shoulder[i]: Box3D, xyz:(side*28,0,63), size:(34,92,8), color:steel, shade:matte
+    bridge[i]: Box3D, xyz:(0,side*28.5,63), size:(22,35,8), color:steel, shade:matte
   }
 }
 

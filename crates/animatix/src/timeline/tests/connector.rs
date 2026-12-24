@@ -874,8 +874,10 @@ ln: Line, from: a.right + (8, 0), to: b.left - (8, 0), stroke_width: 2, opacity:
             panic!("{label} shaft must start with MoveTo");
         };
         let end = if label == "arr" {
-            let kurbo::PathEl::MoveTo(tip) = elements[2] else {
-                panic!("arr arrowhead tip must be MoveTo at index 2");
+            assert_eq!(paths.len(), 2, "arr must emit separate shaft and arrowhead paths");
+            assert!(paths[1].stroke.is_none(), "arr arrowhead must be fill-only");
+            let kurbo::PathEl::MoveTo(tip) = paths[1].path.elements()[0] else {
+                panic!("arr arrowhead tip must be MoveTo at index 0 of head path");
             };
             tip
         } else {

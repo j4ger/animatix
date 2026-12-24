@@ -60,7 +60,7 @@ let wash_tint = lerp_color_oklab(theme.color.surface_raised, theme.color.accent,
     equation: Text("(x, y) → (x + ky, y)"), role: body
     shear: Row, align: center, gap: theme.gap * 0.35 {
       symbol: Text("k ="), role: body, color: theme.color.ink_secondary
-      amount: Counter, decimals: 2, role: metric, color: theme.color.warn
+      amount: Counter, decimals: 2, roll: false, role: metric, color: theme.color.warn
     }
     area: Text("Area = 1.00"), role: note, color: theme.color.ok, opacity: 0
   }

@@ -63,16 +63,82 @@ impl Timeline {
     /// reflect exactly what this frame drew. Nodes without recorded ink (pure
     /// containers, disabled effects) contribute nothing themselves; their
     /// subtrees are still walked.
-    pub(super) fn subtree_bounds_union(&self, label: &str, out: &mut Option<kurbo::Rect>) {
-        if let Some(rect) = self.precise_bounds_for(label) {
+    pub(crate) fn subtree_bounds_union(
+        &self,
+        label: &str,
+        time_ms: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        out: &mut Option<kurbo::Rect>,
+    ) {
+        self.subtree_bounds_union_scaled(label, time_ms, overrides, 1.0, out);
+    }
+
+    fn subtree_bounds_union_scaled(
+        &self,
+        label: &str,
+        time_ms: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        parent_scale: f64,
+        out: &mut Option<kurbo::Rect>,
+    ) {
+        let id = self.world.get_id(label);
+        let node_overrides = overrides.get(&self.world, label);
+        let local_scale = id
+            .and_then(|entity_id| {
+                node_overrides
+                    .and_then(|values| match values.get("scale") {
+                        Some(crate::timeline::Value::Num(s)) if s.is_finite() => Some(s.abs()),
+                        _ => None,
+                    })
+                    .or_else(|| {
+                        match self.world.read_property_value(
+                            entity_id,
+                            crate::timeline::property_registry::ActorField::Scale,
+                            time_ms,
+                        ) {
+                            Some(crate::timeline::PropertyValue::F32(s)) if s.is_finite() => {
+                                Some(f64::from(s.abs()))
+                            },
+                            _ => None,
+                        }
+                    })
+            })
+            .unwrap_or(1.0);
+        let effective_scale = parent_scale * local_scale;
+
+        if let Some(mut rect) = self.precise_bounds_for(label) {
+            if let Some(entity_id) = id {
+                let stroke_width = node_overrides
+                    .and_then(|values| match values.get("stroke_width") {
+                        Some(crate::timeline::Value::Num(w)) => Some(*w as f32),
+                        _ => None,
+                    })
+                    .or_else(|| {
+                        match self.world.read_property_value(
+                            entity_id,
+                            crate::timeline::property_registry::ActorField::StrokeWidth,
+                            time_ms,
+                        ) {
+                            Some(crate::timeline::PropertyValue::F32(w)) => Some(w),
+                            _ => None,
+                        }
+                    })
+                    .unwrap_or(0.0);
+                if stroke_width.is_finite() && stroke_width > 0.0 {
+                    let pad = f64::from(stroke_width) * 0.5 * effective_scale.max(1.0) + 1.0;
+                    if pad.is_finite() {
+                        rect = rect.inflate(pad, pad);
+                    }
+                }
+            }
             *out = Some(match out.take() {
                 Some(accumulated) => accumulated.union(rect),
                 None => rect,
             });
         }
-        if let Some(id) = self.world.get_id(label) {
-            for child in self.world.child_labels(id) {
-                self.subtree_bounds_union(child, out);
+        if let Some(entity_id) = id {
+            for child in self.world.child_labels(entity_id) {
+                self.subtree_bounds_union_scaled(child, time_ms, overrides, effective_scale, out);
             }
         }
     }

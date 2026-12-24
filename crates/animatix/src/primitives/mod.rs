@@ -95,7 +95,7 @@ mod line;
 pub use line::LINE;
 mod arrow;
 pub use arrow::ARROW;
-pub(crate) use arrow::build_arrow_path;
+pub(crate) use arrow::{build_arrow_parts, build_arrow_path};
 mod polygon;
 pub use polygon::POLYGON;
 mod path;

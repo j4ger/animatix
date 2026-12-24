@@ -1,8 +1,8 @@
 //! Shape family evaluation and render systems (Rect, Ellipse, Line, Arrow, Polygon, Path).
 
 use crate::primitives::{
-    EvaluateCtx, RenderCommand, RenderCtx, TextCompileCtx, build_arrow_path, evaluate_shape_render,
-    resolve_half_size,
+    EvaluateCtx, RenderCommand, RenderCtx, TextCompileCtx, build_arrow_parts,
+    evaluate_shape_render, resolve_half_size,
 };
 use crate::renderer::error::RenderError;
 use crate::timeline::actor_points::track::{PointValue, sample_point};
@@ -172,42 +172,52 @@ pub fn render_line(ctx: &RenderCtx) -> Option<Vec<VelloPath>> {
     )])
 }
 
-/// Render an `Arrow` shape into Vello paths.
+/// Render an `Arrow` shape into Vello paths (stroked shaft + filled arrowhead).
 pub fn render_arrow(ctx: &RenderCtx) -> Option<Vec<VelloPath>> {
     let VectorShapeState::Arrow(state) = ctx.state else {
         return None;
     };
-    let path = build_arrow_path(state.from, state.to, state.head_size);
-    Some(vec![VelloPath {
-        path: std::sync::Arc::new(path),
-        fill: Some(peniko::Color::from_rgba8(
-            (ctx.style.stroke_color[0] * 255.0) as u8,
-            (ctx.style.stroke_color[1] * 255.0) as u8,
-            (ctx.style.stroke_color[2] * 255.0) as u8,
-            (ctx.style.stroke_color[3] * 255.0) as u8,
-        )),
-        stroke: crate::timeline::shapes::shape_stroke(
-            ctx.style.stroke_color,
-            ctx.style.stroke_width,
-        )
-        .or_else(|| {
-            Some((
-                peniko::Color::from_rgba8(
-                    (ctx.style.stroke_color[0] * 255.0) as u8,
-                    (ctx.style.stroke_color[1] * 255.0) as u8,
-                    (ctx.style.stroke_color[2] * 255.0) as u8,
-                    (ctx.style.stroke_color[3] * 255.0) as u8,
-                ),
-                1.0,
-            ))
-        }),
+    let (shaft, head) = build_arrow_parts(state.from, state.to, state.head_size);
+    let head_color = peniko::Color::from_rgba8(
+        (ctx.style.stroke_color[0] * 255.0) as u8,
+        (ctx.style.stroke_color[1] * 255.0) as u8,
+        (ctx.style.stroke_color[2] * 255.0) as u8,
+        (ctx.style.stroke_color[3] * 255.0) as u8,
+    );
+    let shaft_stroke =
+        crate::timeline::shapes::shape_stroke(ctx.style.stroke_color, ctx.style.stroke_width)
+            .or(Some((head_color, 1.0)));
+
+    let mut paths = Vec::with_capacity(if head.is_some() { 2 } else { 1 });
+    paths.push(VelloPath {
+        path: std::sync::Arc::new(shaft),
+        fill: if head.is_none() {
+            Some(head_color)
+        } else {
+            None
+        },
+        stroke: shaft_stroke,
         line_cap: 0,
         line_join: 0,
         dash_pattern: None,
         dash_offset: 0.0,
         fill_gradient: None,
         stroke_gradient: None,
-    }])
+    });
+    if let Some(head_path) = head {
+        paths.push(VelloPath {
+            path: std::sync::Arc::new(head_path),
+            fill: Some(head_color),
+            stroke: None,
+            line_cap: 0,
+            line_join: 0,
+            dash_pattern: None,
+            dash_offset: 0.0,
+            fill_gradient: None,
+            stroke_gradient: None,
+        });
+    }
+    Some(paths)
 }
 
 /// Render a `Polygon` shape into Vello paths.

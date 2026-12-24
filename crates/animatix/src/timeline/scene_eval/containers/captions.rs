@@ -347,12 +347,12 @@ impl Timeline {
             let center = b.center();
             let global_transform =
                 global_transform * kurbo::Affine::translate((-center.x, -center.y));
-            let pop = active_bounds.map_or(kurbo::Affine::IDENTITY, |rect| {
+            let pop_for_rect = |rect: kurbo::Rect| {
                 let center = rect.center();
                 kurbo::Affine::translate((center.x, center.y))
                     * kurbo::Affine::scale(f64::from(pop_scale))
                     * kurbo::Affine::translate((-center.x, -center.y))
-            });
+            };
             if backdrop {
                 draw_caption_backdrop(
                     out,
@@ -365,24 +365,30 @@ impl Timeline {
                 );
             }
             let paint = styling::CaptionPaint::sample(property_plan, time_ms, paint_overrides);
+            let has_word_backdrop = paint.word_backdrop[3] > 0.0;
+            let raw_prev_bounds =
+                active_word_idx.filter(|&idx| idx > 0).and_then(|idx| word_bounds(idx - 1));
+            let active_elapsed_s =
+                active_word_idx.map_or(0.0, |idx| speech_time_s - cue.words[idx].start_s);
             if let Some(rect) = active_bounds
-                && paint.word_backdrop[3] > 0.0
+                && has_word_backdrop
             {
-                let glide_rect = active_word_idx
-                    .filter(|&idx| idx > 0 && paint.word_backdrop_transition > 0.0)
-                    .and_then(|idx| {
-                        let prev = word_bounds(idx - 1)?;
-                        let elapsed = speech_time_s - cue.words[idx].start_s;
-                        Some(interpolate_word_backdrop_bounds(
+                let glide_rect = raw_prev_bounds
+                    .filter(|_| {
+                        paint.word_backdrop_transition.is_finite()
+                            && paint.word_backdrop_transition > 0.0
+                    })
+                    .map(|prev| {
+                        interpolate_word_backdrop_bounds(
                             prev,
                             rect,
-                            elapsed,
+                            active_elapsed_s,
                             f64::from(paint.word_backdrop_transition),
-                        ))
+                        )
                     })
                     .unwrap_or(rect);
                 let transform = if caption_mode == "pop" {
-                    global_transform * pop
+                    global_transform * pop_for_rect(glide_rect)
                 } else {
                     global_transform
                 };
@@ -397,6 +403,18 @@ impl Timeline {
                 );
             }
 
+            let (glyph_active_word_idx, glyph_latest_started, glyph_active_bounds) =
+                resolve_gliding_active_word(
+                    active_word_idx,
+                    latest_started,
+                    active_bounds,
+                    raw_prev_bounds,
+                    active_elapsed_s,
+                    f64::from(paint.word_backdrop_transition),
+                    has_word_backdrop,
+                );
+            let glyph_pop = glyph_active_bounds.map_or(kurbo::Affine::IDENTITY, pop_for_rect);
+
             for g in glyphs {
                 let char_idx =
                     g.source_range.map_or(usize::from(g.char_idx), |range| range[0] as usize);
@@ -406,8 +424,8 @@ impl Timeline {
                     style_for_glyph(
                         &cue.word_char_ranges,
                         char_idx,
-                        active_word_idx,
-                        latest_started,
+                        glyph_active_word_idx,
+                        glyph_latest_started,
                         &word_style,
                     )
                 };
@@ -424,7 +442,7 @@ impl Timeline {
                 );
 
                 let glyph_transform = if (scale - 1.0).abs() > 0.001 {
-                    global_transform * pop
+                    global_transform * glyph_pop
                 } else {
                     global_transform
                 };
@@ -517,6 +535,48 @@ fn sweep_color(
     })
 }
 
+/// Whether two caption words sit on the same laid-out line.
+fn words_on_same_line(prev: kurbo::Rect, active: kurbo::Rect) -> bool {
+    (prev.center().y - active.center().y).abs() <= active.height().max(1.0) * 0.5
+}
+
+/// Resolve `(glyph_active_word_idx, glyph_latest_started, glyph_active_bounds)`
+/// during a word-backdrop glide so same-line glides hold `active_color` and
+/// `pop` on the previous word until the midpoint (`0.5 * transition_s`), while
+/// cross-line wraps snap immediately with the pill.
+pub(crate) fn resolve_gliding_active_word(
+    active_word_idx: Option<usize>,
+    latest_started: Option<usize>,
+    active_bounds: Option<kurbo::Rect>,
+    prev_word_bounds: Option<kurbo::Rect>,
+    elapsed_s: f64,
+    transition_s: f64,
+    has_word_backdrop: bool,
+) -> (Option<usize>, Option<usize>, Option<kurbo::Rect>) {
+    let same_line_prev = prev_word_bounds.filter(|&prev| {
+        has_word_backdrop
+            && transition_s.is_finite()
+            && transition_s > 0.0
+            && active_bounds.is_some_and(|active| words_on_same_line(prev, active))
+    });
+    if let Some(idx) = active_word_idx
+        && idx > 0
+        && same_line_prev.is_some()
+        && elapsed_s.is_finite()
+        && elapsed_s < 0.5 * transition_s
+    {
+        let prev_idx = Some(idx - 1);
+        let latest = if latest_started == active_word_idx {
+            prev_idx
+        } else {
+            latest_started
+        };
+        (prev_idx, latest, same_line_prev)
+    } else {
+        (active_word_idx, latest_started, active_bounds)
+    }
+}
+
 /// Interpolate word backdrop bounds from `prev` to `active` with cubic ease-out
 /// when both words sit on the same line; returns `active` directly across line breaks.
 pub(crate) fn interpolate_word_backdrop_bounds(
@@ -528,8 +588,7 @@ pub(crate) fn interpolate_word_backdrop_bounds(
     if !transition_s.is_finite() || !elapsed_s.is_finite() || transition_s <= 0.0 {
         return active;
     }
-    let same_line = (prev.center().y - active.center().y).abs() <= active.height().max(1.0) * 0.5;
-    if !same_line {
+    if !words_on_same_line(prev, active) {
         return active;
     }
     let u = (elapsed_s / transition_s).clamp(0.0, 1.0);

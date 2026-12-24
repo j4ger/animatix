@@ -36,14 +36,14 @@ for i in range(0, 3) {
   }
 }
 landmark: Group, at: (920, 519) {
-  mastBody: Rect((6, 294)), at: (0, -147), color: #3d5f56
+  mastBody: Rect((6, 352)), at: (0, -176), color: #3d5f56
   baseBlock: Rect((24, 8)), at: (0, -4), corner_radius: 2, color: #576e61
   amberBand: Rect((8, 14)), at: (0, -53), color: #f2ad4d
-  flagCloth: Path, commands: {move_to(3,-291), curve_to(29,-304,56,-277,80,-283), line_to(102,-287), quad_to(82,-263,58,-267), quad_to(29,-276,3,-263), close()}, color: #16675e
-  flagBand: Path, commands: {move_to(20,-295), line_to(29,-294), line_to(29,-271), line_to(20,-270), close()}, color: #f7c770
-  plaque: Rect((116, 36)), at: (0, -233), corner_radius: 6, color: #1a524d
+  flagCloth: Path, commands: {move_to(3,-349), curve_to(29,-362,56,-335,80,-341), line_to(102,-345), quad_to(82,-321,58,-325), quad_to(29,-334,3,-321), close()}, color: #16675e
+  flagBand: Path, commands: {move_to(20,-353), line_to(29,-352), line_to(29,-329), line_to(20,-328), close()}, color: #f7c770
+  plaque: Rect((116, 36)), at: (0, -295), corner_radius: 6, color: #1a524d
   // layout: allow-overflow - 路牌随跟拍进入与离开画面，是镜头参照物的有意移动
-  roadName: Text(rainCopy.roadName), font_size: 21, at: (0, -233), color: #faf5db
+  roadName: Text(rainCopy.roadName), font_size: 21, at: (0, -295), color: #faf5db
 }
 for i in range(0, 18) { puddle[i]: Ellipse, size: (22 + 12 * (i % 5), 2 + 2 * (i % 3)), color: #92b6ad }
 for i in range(0, 112) { rain[i]: Line((0, 0), (0, 12)), stroke: if i % 3 == 0 { #4d8387 } else { #73a1a1 }, stroke_width: if i % 3 == 0 { 2.0 } else { 1.3 } }
@@ -100,7 +100,7 @@ tiltTip: Circle(4.5), color: walker_orange, stroke: cream, stroke_width: 1.5, op
 bottomBand: Rect((1280, 126)), at: (640, 657), color: cream
 bandDivider: Line((0, 594), (1280, 594)), stroke: #cfdcd4, stroke_width: 2
 rainVec: Arrow, from: (876, 124), to: (876 + wind_speed * velocity_scale, 124), stroke: #0b5ba2, stroke_width: 4, head_size: 11
-rainSpeedText: Text(rainCopy.rainSpeed), font_size: 23, at: (876 + wind_speed * velocity_scale / 2, 100), color: #0b5ba2
+rainSpeedText: Text(rainCopy.rainSpeed), font_size: 23, at: (876 + wind_speed * velocity_scale / 2, 100), color: #0b5ba2, backdrop: true, backdrop_color: #e9f2ece8, backdrop_radius: 6, backdrop_padding: (10, 4)
 walkVec: Arrow, from: (0, 0), to: (1, 0), stroke: walker_orange, stroke_width: 4, head_size: 11, opacity: 0
 // layout: ignore - 零速点仅在 runtime_inputs.run_speed=0 时显示，默认片段不进入该状态
 walkVecStill: Circle(5), color: walker_orange, opacity: 0

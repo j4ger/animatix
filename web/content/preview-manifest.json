@@ -58,8 +58,8 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "809ee7172e87ac1f29e9c18fd1624a20b0bf9c35fb4e9b54f352180e1a5ce94c",
-      "poster_sha256": "7500b986cb130b7c5687aff318fe6457d2f43875a2e9b3c478f00989fcbb3d88"
+      "source_sha256": "9d4a194b54ee0ab7ebde631c78df9971eda081f3251eb457291873304aabc00b",
+      "poster_sha256": "7db00fc8dd44d32135632c1982fc61ceed8d5736ff2ba4df564d979eb6ee3f04"
     },
     {
       "id": "make-room",
@@ -240,8 +240,8 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "669ae4640644182762bd52e44a1d772542ff7a49f1514be7a3e4853ed89293b2",
-      "poster_sha256": "e31d99a334286ce52561610149432844bb91f0ad9f27e6e409c10e8965d33ccf"
+      "source_sha256": "284711b3c092942051af71b92fe831e89880f42b970be85aafa2dadf3e832142",
+      "poster_sha256": "9370fb181a0a111a5ee39aea7003d61fefa418bbbc1718e4d3c8187691aaadea"
     },
     {
       "id": "technique-data-coords",
@@ -291,8 +291,7 @@
   "source_modules": {
     "lib/layout.amx": "58918576026299d0561c0e0e71f7f9faa932b15feb3c79a1bca23ec8e33be317",
     "lib/films/carriage.amx": "ed173a4c91102d2785348610736ca9e6585df7fe18d6f4862347d410da3478ab",
-    "lib/films/cylinder.amx": "ca744ba96caec5149ddf968fc44b6aa5dc7fcc32af25304eaf6a1430f02ed141",
-    "lib/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",
+    "lib/films/cylinder.amx": "71060521e7f5b812cb3f7a939a32687397ebf7206cc8699fbd9d6db5adac8751",
     "lib/films/ticket.amx": "c0ca5b173af1a8a5751ec9efccba996db7dd020d9b96511f6c1fd859c39366b6",
     "scenes/wagon-wheel/camera.amx": "c75e181bb0ee790e70c89980f3e3b43fcfe7d8b777e312ecd2b7f657858985a0",
     "scenes/wagon-wheel/layout.amx": "de9e50472bd0c381260a5fe845123a210c0ea20c896af7c905acd2ac40189092",
@@ -302,7 +301,6 @@
     "scenes/locales/en/wheel.ftl": "0ac67f8735990621344ad065a50c50771e1859aa7b2d325a664f144d94fe3961",
     "scenes/locales/zh-Hans/units.ftl": "bb85f1a6587ce30cb4385e342e2ee0b9859b1b3af5ee05b4ec96df42a65105e9",
     "scenes/locales/zh-Hans/wheel.ftl": "fa02024f07b70b85c4fb4a39f34fdbf418c91624876338db194b796b9d223b53",
-    "lib/paper.amx": "5b594f6a6b69dba35f7fb29df5eee0ae6720ec32640f8c6c0d5764a58e62b36f",
     "scenes/locales/en/rain-umbrella.ftl": "bc6f1dd96b9ad047818e72eaffb931d9af18bff437764b7b33bfcd07019a5b14",
     "scenes/locales/zh-Hans/rain-umbrella.ftl": "359b101f321e5f8c1445b8117eafd2e1f12935c4d1a65978cd7b36fd2eb224b5",
     "scenes/locales/en/sideways-circle.ftl": "17680c72a5ec57e7ed64d11e17892c1af903f43fc35e07841204c0d343f401f2",
@@ -391,7 +389,7 @@
       "source": "scenes/piston-stroke.amx",
       "source_sha256": "680f65915791f3c4e6da0577deaa444af52a24dc40c4182d3dd8a256c7a23879",
       "poster": "posters/piston-stroke.webp",
-      "poster_sha256": "9d70c0be64ef8a40addf286df5f5ebc4b7631c5931a39d255c7a93dc2a216e16",
+      "poster_sha256": "e3b615aef14a9e7535efe788a221f712f5c49023f0b94b6ce549bb89e4c46845",
       "duration_seconds": 16.0,
       "poster_time_seconds": 14.6,
       "width": 800,
@@ -402,9 +400,9 @@
     {
       "id": "rain-umbrella",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "a93489c67cea39a832f532fdd7c79025bc8bf666659397671b70c9a20bc13f75",
+      "source_sha256": "3c4bbc951c0fcd173d048a095e65c4eda9ee3a41766b441c91daa45232fc9402",
       "poster": "posters/rain-umbrella.webp",
-      "poster_sha256": "1c8e7783209cb31d7a25141d812dd3148e5faa41796505bb21eb7a70f579bdf8",
+      "poster_sha256": "715e75737f802182677ac695b24d91db30eff319df703b4fd647f68a90738a97",
       "duration_seconds": 20.0,
       "poster_time_seconds": 18.0,
       "width": 1280,
@@ -415,9 +413,9 @@
     {
       "id": "rain-umbrella-zh-Hans",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "a93489c67cea39a832f532fdd7c79025bc8bf666659397671b70c9a20bc13f75",
+      "source_sha256": "3c4bbc951c0fcd173d048a095e65c4eda9ee3a41766b441c91daa45232fc9402",
       "poster": "posters/rain-umbrella-zh-Hans.webp",
-      "poster_sha256": "88c3a2c7481ae32043d0b9d12749330f8b9632905c5fd98ec2ede8a8ce247348",
+      "poster_sha256": "77b2a140142358168bac2bd9e686f80b723fb72b075fc74c72eec100286467d8",
       "duration_seconds": 20.0,
       "poster_time_seconds": 18.0,
       "width": 1280,
