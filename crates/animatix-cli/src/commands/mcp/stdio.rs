@@ -11,6 +11,8 @@ use std::path::Path;
 
 use serde_json::json;
 
+use super::ConfigFormat;
+
 /// Claim the process's original `stdout` (with `FD_CLOEXEC` so child processes
 /// never inherit the JSON-RPC pipe) and redirect fd 1 to `stderr` on Unix.
 #[cfg(unix)]
@@ -42,20 +44,71 @@ pub fn isolate_stdout_for_mcp() -> std::io::Result<Box<dyn Write + Send>> {
     Ok(Box::new(std::io::BufWriter::new(std::io::stdout())))
 }
 
-/// Format a ready-to-paste MCP client configuration snippet (Claude Code / Cursor / Codex).
-pub fn format_client_config(workspace: &Path) -> String {
+/// Format a ready-to-paste MCP client configuration snippet in JSON (`mcpServers`)
+/// or TOML (`[mcp_servers.animatix]`).
+pub fn format_client_config(
+    workspace: &Path,
+    studio_only: bool,
+    headless: bool,
+    format: ConfigFormat,
+) -> String {
     let exe = std::env::current_exe()
         .ok()
         .and_then(|p| p.to_str().map(str::to_string))
         .unwrap_or_else(|| "animatix".to_string());
     let ws = workspace.canonicalize().unwrap_or_else(|_| workspace.to_path_buf());
-    let payload = json!({
-        "mcpServers": {
-            "animatix": {
-                "command": exe,
-                "args": ["mcp", "--workspace", ws.display().to_string()]
-            }
-        }
-    });
-    serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".into())
+    let mut args = vec![
+        "mcp".to_string(),
+        "--workspace".to_string(),
+        ws.display().to_string(),
+    ];
+    if studio_only {
+        args.push("--studio-only".to_string());
+    } else if headless {
+        args.push("--headless".to_string());
+    }
+
+    match format {
+        ConfigFormat::Json => {
+            let payload = json!({
+                "mcpServers": {
+                    "animatix": {
+                        "command": exe,
+                        "args": args
+                    }
+                }
+            });
+            serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".into())
+        },
+        ConfigFormat::Toml => {
+            let cmd = serde_json::to_string(&exe).unwrap_or_else(|_| "\"animatix\"".into());
+            let encoded_args = args
+                .iter()
+                .map(|a| serde_json::to_string(a).unwrap_or_else(|_| "\"\"".into()))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("[mcp_servers.animatix]\ncommand = {cmd}\nargs = [{encoded_args}]")
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_client_config_preserves_flags_and_supports_toml() {
+        let dir = std::env::temp_dir();
+        let json_out = format_client_config(&dir, false, true, ConfigFormat::Json);
+        let parsed: serde_json::Value = serde_json::from_str(&json_out).expect("valid json");
+        let args = parsed["mcpServers"]["animatix"]["args"].as_array().unwrap();
+        assert!(args.iter().any(|v| v == "--headless"));
+
+        let toml_out = format_client_config(&dir, true, false, ConfigFormat::Toml);
+        assert!(toml_out.starts_with(
+            "[mcp_servers.animatix]
+"
+        ));
+        assert!(toml_out.contains("--studio-only"));
+    }
 }

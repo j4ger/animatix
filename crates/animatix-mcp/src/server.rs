@@ -31,6 +31,11 @@ pub trait McpBackend {
     /// Return current studio/workspace state as JSON.
     fn get_studio_state(&mut self) -> Result<Value, BackendError>;
 
+    /// Return the active live Studio document `(path, source, is_dirty)` if available.
+    fn get_active_source(&mut self) -> Result<Option<(String, String, bool)>, BackendError> {
+        Ok(None)
+    }
+
     /// Compile and analyze an `.amx` scene file.
     fn check_scene(&mut self, args: Value) -> Result<CallToolResult, BackendError>;
 
@@ -342,6 +347,31 @@ impl<B: McpBackend> McpServer<B> {
             };
         }
 
+        if uri == "animatix://studio/active-source" {
+            return match self.backend.get_active_source() {
+                Ok(Some((_path, source, _is_dirty))) => {
+                    let item = ResourceContents {
+                        uri: uri.to_string(),
+                        mime_type: "text/plain".into(),
+                        text: source,
+                    };
+                    JsonRpcResponse::ok(id, json!({ "contents": [item] }))
+                },
+                Ok(None) => JsonRpcResponse::err(
+                    id,
+                    error_codes::RESOURCE_NOT_FOUND,
+                    "no active Live Studio document available",
+                    None,
+                ),
+                Err(err) => JsonRpcResponse::err(
+                    id,
+                    error_codes::INTERNAL_ERROR,
+                    format!("failed to read active studio source: {err:?}"),
+                    None,
+                ),
+            };
+        }
+
         JsonRpcResponse::err(
             id,
             error_codes::RESOURCE_NOT_FOUND,
@@ -383,6 +413,17 @@ mod tests {
 
         fn get_studio_state(&mut self) -> Result<Value, BackendError> {
             Ok(json!({ "mode": "headless", "files": [] }))
+        }
+
+        fn get_active_source(&mut self) -> Result<Option<(String, String, bool)>, BackendError> {
+            Ok(Some((
+                "demo.amx".into(),
+                "#0s
+a: Circle(10)
+"
+                .into(),
+                true,
+            )))
         }
 
         fn check_scene(&mut self, _args: Value) -> Result<CallToolResult, BackendError> {
@@ -427,6 +468,8 @@ mod tests {
             "\n",
             r#"{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"animatix://spec/syntax-card"}}"#,
             "\n",
+            r#"{"jsonrpc":"2.0","id":55,"method":"resources/read","params":{"uri":"animatix://studio/active-source"}}"#,
+            "\n",
             r#"{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"animatix://spec/missing"}}"#,
             "\n",
             r#"{"jsonrpc":"2.0","id":7,"method":"unknown/method"}"#,
@@ -445,7 +488,7 @@ mod tests {
             .collect();
 
         // 11 responses total (notification produces no response).
-        assert_eq!(responses.len(), 11);
+        assert_eq!(responses.len(), 12);
         assert_eq!(responses[0].error.as_ref().unwrap().code, error_codes::INVALID_REQUEST); // pre-init
         assert_eq!(responses[1].error.as_ref().unwrap().code, error_codes::INVALID_REQUEST); // id: null
         assert_eq!(responses[2].error.as_ref().unwrap().code, error_codes::INVALID_REQUEST); // batch array
@@ -459,8 +502,14 @@ mod tests {
                 .unwrap()
                 .contains("Animatix DSL Syntax Card")
         );
-        assert_eq!(responses[8].error.as_ref().unwrap().code, error_codes::RESOURCE_NOT_FOUND);
-        assert_eq!(responses[9].error.as_ref().unwrap().code, error_codes::METHOD_NOT_FOUND);
-        assert_eq!(responses[10].error.as_ref().unwrap().code, error_codes::PARSE_ERROR);
+        assert!(
+            responses[8].result.as_ref().unwrap()["contents"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("Circle(10)")
+        );
+        assert_eq!(responses[9].error.as_ref().unwrap().code, error_codes::RESOURCE_NOT_FOUND);
+        assert_eq!(responses[10].error.as_ref().unwrap().code, error_codes::METHOD_NOT_FOUND);
+        assert_eq!(responses[11].error.as_ref().unwrap().code, error_codes::PARSE_ERROR);
     }
 }

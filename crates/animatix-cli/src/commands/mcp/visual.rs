@@ -18,7 +18,7 @@ use super::compile::compile_source;
 
 const DEFAULT_MAX_WIDTH: u32 = 768;
 const MIN_MAX_WIDTH: u32 = 128;
-const MAX_MAX_WIDTH: u32 = 1024;
+const MAX_MAX_WIDTH: u32 = 1920;
 const MAX_STORYBOARD_FRAMES: usize = 9;
 const JPEG_QUALITY: u8 = 85;
 
@@ -219,14 +219,13 @@ impl VisualEngine {
                 Ok((img, vec![t]))
             },
             "storyboard" => {
-                let sampled = resolve_storyboard_times(times, count, duration_sec)?;
+                let (sampled, labels) =
+                    resolve_storyboard_samples(target, times, count, duration_sec)?;
                 let mut frames = Vec::with_capacity(sampled.len());
-                let mut labels = Vec::with_capacity(sampled.len());
                 for &t in &sampled {
                     let obs = render_frame_observable(renderer, target, dimensions, t)
                         .map_err(BackendError::ToolError)?;
                     frames.push(obs.frame);
-                    labels.push(format!("t = {t:.2}s"));
                 }
                 let cols = match sampled.len() {
                     1 => 1,
@@ -315,6 +314,35 @@ fn validate_image_output_path(dest: &Path, raw: &str, format: &str) -> Result<()
     Ok(())
 }
 
+fn resolve_storyboard_samples(
+    target: &animatix::composition::BuildTarget,
+    times: Option<&[f64]>,
+    count: usize,
+    duration_sec: f64,
+) -> Result<(Vec<f64>, Vec<String>), BackendError> {
+    if times.is_none() {
+        let limit = count.clamp(1, MAX_STORYBOARD_FRAMES);
+        let mut beats =
+            crate::commands::storyboard::beats::extract_semantic_beats(target, Some(limit));
+        beats.truncate(limit);
+        if !beats.is_empty() {
+            let sampled: Vec<f64> =
+                beats.iter().map(|b| b.global_time_s.clamp(0.0, duration_sec)).collect();
+            let labels: Vec<String> = beats
+                .iter()
+                .map(|b| {
+                    let short = truncate_beat_label(&b.label, 20);
+                    format!("{short} ({:.2}s)", b.global_time_s.clamp(0.0, duration_sec))
+                })
+                .collect();
+            return Ok((sampled, labels));
+        }
+    }
+    let sampled = resolve_storyboard_times(times, count, duration_sec)?;
+    let labels = sampled.iter().map(|t| format!("t = {t:.2}s")).collect();
+    Ok((sampled, labels))
+}
+
 fn resolve_storyboard_times(
     explicit: Option<&[f64]>,
     count: usize,
@@ -387,5 +415,15 @@ fn same_canonical_path(a: &Path, b: &Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(ca), Ok(cb)) => ca == cb,
         _ => false,
+    }
+}
+
+fn truncate_beat_label(label: &str, max_chars: usize) -> String {
+    let mut chars = label.chars();
+    let prefix: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{prefix}...")
+    } else {
+        prefix
     }
 }

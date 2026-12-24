@@ -181,9 +181,10 @@ jobs:
           path: bundle
           merge-multiple: true
 
-      - name: Include installers and generate SHA256SUMS.txt
+      - name: Include installers, Agent Skills archive, and generate SHA256SUMS.txt
         env:
           ANIMATIX_BUNDLE_DIR: bundle
+          LABEL: ${{ inputs.release_label }}
         run: tools/ci/ci.sh gate dist-bundle-checksums
 
       - uses: actions/upload-artifact@v4

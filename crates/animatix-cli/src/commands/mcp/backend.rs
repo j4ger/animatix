@@ -13,7 +13,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use walkdir::WalkDir;
 
-use crate::review::{AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, run_review};
+use crate::review::{
+    AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, run_review_with_source,
+};
 
 use super::bridge_client::{BridgeClient, BridgeClientError};
 use super::compile::{CompileReport, compile_source};
@@ -39,7 +41,13 @@ struct CheckSceneArgs {
     #[serde(default)]
     path: Option<String>,
     #[serde(default)]
+    entry_path: Option<String>,
+    #[serde(default)]
     include_audit: bool,
+    #[serde(default)]
+    scene: Option<String>,
+    #[serde(default)]
+    candidates: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -264,12 +272,36 @@ impl McpBackend for HeadlessBackend {
         }))
     }
 
+    fn get_active_source(&mut self) -> Result<Option<(String, String, bool)>, BackendError> {
+        let Some((active_path, source, is_dirty)) = self.fetch_live_active_source()? else {
+            return Ok(None);
+        };
+        Ok(Some((self.guard.relative_display(&active_path), source, is_dirty)))
+    }
+
     fn check_scene(&mut self, raw_args: Value) -> Result<CallToolResult, BackendError> {
         let args: CheckSceneArgs = parse_args(raw_args)?;
         let active_source = self.fetch_live_active_source()?;
 
+        let mut dirty_submodule_warning: Option<String> = None;
+        if let (Some(raw_path), Some(_)) = (args.path.as_deref(), args.entry_path.as_deref()) {
+            let target_path = self
+                .guard
+                .resolve_existing(raw_path)
+                .map_err(|err| BackendError::ToolError(err.to_string()))?;
+            require_amx_extension(&target_path, raw_path)?;
+            if let Some((active_path, _, true)) = active_source.as_ref()
+                && same_canonical_path(&target_path, active_path)
+            {
+                dirty_submodule_warning = Some(format!(
+                    "`{raw_path}` has unsaved edits in Live Studio; `entry_path` reads imported modules from disk, so save `{raw_path}` first to validate those edits in entry context"
+                ));
+            }
+        }
+
+        let effective_path = args.entry_path.as_deref().or(args.path.as_deref());
         let (resolved, source, from_live_buffer, from_live_dirty) =
-            match (args.path.as_deref(), active_source) {
+            match (effective_path, active_source) {
                 (Some(raw_path), live_opt) => {
                     let resolved = self
                         .guard
@@ -310,13 +342,13 @@ impl McpBackend for HeadlessBackend {
                     "skipped": true,
                     "reason": "static audit skipped because scene compilation reported errors"
                 }))
-            } else if from_live_dirty {
-                Some(json!({
-                    "skipped": true,
-                    "reason": "static audit skipped for unsaved dirty live buffer; save the buffer to run disk-based audit"
-                }))
             } else {
-                Some(run_fast_audit(&resolved)?)
+                Some(run_fast_audit(
+                    &resolved,
+                    Some(&source),
+                    args.scene.as_deref(),
+                    args.candidates,
+                )?)
             }
         } else {
             None
@@ -334,6 +366,11 @@ impl McpBackend for HeadlessBackend {
             );
             obj.insert("from_live_buffer".into(), json!(from_live_buffer));
             obj.insert("is_dirty".into(), json!(from_live_dirty));
+            if let Some(note) = dirty_submodule_warning
+                && !from_live_buffer
+            {
+                obj.insert("note".into(), json!(note));
+            }
         }
         CallToolResult::json(&payload)
             .map_err(|err| BackendError::ToolError(format!("serialization error: {err}")))
@@ -604,6 +641,7 @@ fn compile_report_json(
         "duration_sec": report.duration_sec,
         "dimensions": [report.dimensions.0, report.dimensions.1],
         "scenes": report.scenes,
+        "cues": report.cues,
         "errors": report.errors,
         "warnings": report.warnings,
     });
@@ -613,9 +651,15 @@ fn compile_report_json(
     obj
 }
 
-fn run_fast_audit(resolved: &Path) -> Result<Value, BackendError> {
+fn run_fast_audit(
+    resolved: &Path,
+    source_override: Option<&str>,
+    scene: Option<&str>,
+    candidates: bool,
+) -> Result<Value, BackendError> {
+    const BRIEF_ANCHORS_LIMIT: usize = 10;
     let options = ReviewOptions {
-        scene: None,
+        scene: scene.map(str::to_string),
         policy: Policy::Default,
         samples: SampleSpec::Auto,
         max_frames: 8,
@@ -626,8 +670,8 @@ fn run_fast_audit(resolved: &Path) -> Result<Value, BackendError> {
         times: None,
         display_width: None,
         min_text_height: None,
-        anchors: 0,
-        candidates: false,
+        anchors: BRIEF_ANCHORS_LIMIT,
+        candidates,
         delta: None,
         budget: None,
         update_budget: false,
@@ -635,9 +679,9 @@ fn run_fast_audit(resolved: &Path) -> Result<Value, BackendError> {
         run_dir: None,
         verify_frames: None,
     };
-    let report = run_review(resolved, &[], &options, "audit", None)
+    let report = run_review_with_source(resolved, source_override, &[], &options, "audit", None)
         .map_err(|err| BackendError::ToolError(format!("fast audit failed: {err}")))?;
-    Ok(report.to_json(Detail::Summary))
+    Ok(report.to_brief_json(BRIEF_ANCHORS_LIMIT, candidates))
 }
 
 /// Atomically write `bytes` to `dest`, preserving existing file permissions when overwriting.
@@ -840,11 +884,36 @@ mod dual_mode_tests {
         assert_eq!(st_json["is_dirty"], true);
 
         // 2. Live dirty-buffer check_scene with omitted path sees >=1.5s duration from live buffer
-        let chk = animatix_mcp::McpBackend::check_scene(&mut backend, json!({})).unwrap();
+        //    and runs bounded brief audit directly on the unsaved in-memory buffer.
+        let chk =
+            animatix_mcp::McpBackend::check_scene(&mut backend, json!({ "include_audit": true }))
+                .unwrap();
         let chk_json = parse_text_json(&chk);
         assert_eq!(chk_json["ok"], true);
         assert_eq!(chk_json["path"], "active.amx");
         assert!(chk_json["duration_sec"].as_f64().unwrap() >= 1.5);
+        assert_eq!(chk_json["audit"]["kind"], "audit.brief");
+        assert!(chk_json["audit"].get("frames").is_none());
+        assert!(chk_json["audit"]["next_action"].is_string());
+
+        // 2b. get_active_source exposes live dirty buffer for animatix://studio/active-source
+        let (active_rel, active_src, active_dirty) =
+            animatix_mcp::McpBackend::get_active_source(&mut backend)
+                .unwrap()
+                .expect("active source present");
+        assert_eq!(active_rel, "active.amx");
+        assert!(active_src.contains("LiveDirtyVersion"));
+        assert!(active_dirty);
+
+        // 2c. entry_path compiles/checks in entry file context
+        let entry_chk = animatix_mcp::McpBackend::check_scene(
+            &mut backend,
+            json!({ "path": "other.amx", "entry_path": "active.amx" }),
+        )
+        .unwrap();
+        let entry_json = parse_text_json(&entry_chk);
+        assert_eq!(entry_json["path"], "active.amx");
+        assert!(entry_json["duration_sec"].as_f64().unwrap() >= 1.5);
 
         // 3. apply_patch on non-active file falls back to headless atomic disk write
         let patch = animatix_mcp::McpBackend::apply_patch(

@@ -8,7 +8,7 @@ use animatix::composition::BuildTarget;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 use animatix_syntax::module::ModuleGraph;
 
-use crate::build::{print_build_diagnostics, try_load_and_build_in};
+use crate::build::{print_build_diagnostics, try_load_and_build_in_with_source};
 
 use super::facts::{
     ReviewFacts, TargetFacts, collect_camera_shots, collect_facts, collect_target_scenes,
@@ -34,13 +34,29 @@ pub(crate) fn run_review(
     kind: &'static str,
     evidence_dir: Option<&Path>,
 ) -> Result<AuditReport, String> {
+    run_review_with_source(input, None, set, options, kind, evidence_dir)
+}
+
+/// Variant of [`run_review`] that accepts an in-memory `source_override` for
+/// the entry file (used by MCP Live Studio dirty-buffer auditing).
+pub(crate) fn run_review_with_source(
+    input: &Path,
+    source_override: Option<&str>,
+    set: &[(String, String)],
+    options: &ReviewOptions,
+    kind: &'static str,
+    evidence_dir: Option<&Path>,
+) -> Result<AuditReport, String> {
     let kind = if options.facts_only {
         "audit.facts"
     } else {
         kind
     };
-    let entry_source = std::fs::read_to_string(input)
-        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+    let entry_source = match source_override {
+        Some(src) => src.to_owned(),
+        None => std::fs::read_to_string(input)
+            .map_err(|error| format!("cannot read {}: {error}", input.display()))?,
+    };
     let mut workspace = RunWorkspace::prepare(input, options.run_dir.as_deref(), false)?;
 
     let mut pipeline = PipelineCounters {
@@ -48,7 +64,7 @@ pub(crate) fn run_review(
         ..PipelineCounters::default()
     };
     let mut graph = ModuleGraph::new();
-    let build = try_load_and_build_in(&mut graph, input, set);
+    let build = try_load_and_build_in_with_source(&mut graph, input, source_override, set);
     let loaded_paths: Vec<PathBuf> = graph.loaded_paths().map(Path::to_path_buf).collect();
     let (source_sha256, imports_sha256) =
         source_hashes(input, &entry_source, loaded_paths, &workspace)?;

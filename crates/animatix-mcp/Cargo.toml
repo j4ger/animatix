@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Pure-sync Model Context Protocol (MCP) server core, schemas, path sandbox, bridge IPC contract, and embedded DSL specs for Animatix"
 license = "MIT"
+repository = "https://github.com/j4ger/animatix"
+homepage = "https://amx.j4ger.dev"
 
 [dependencies]
 serde = { workspace = true }

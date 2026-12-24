@@ -16,6 +16,7 @@ const staticRoutes = [
   'docs/catalog/',
   'docs/reference/',
   'docs/web-sdk/',
+  'docs/mcp/',
 ];
 
 function escapeXml(value: string): string {

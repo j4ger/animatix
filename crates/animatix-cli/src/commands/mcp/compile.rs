@@ -29,6 +29,23 @@ pub struct McpDiagnostic {
     pub hint: Option<String>,
 }
 
+/// Outgoing transition edge summary for a scene in a multi-scene composition.
+#[derive(Debug, Clone, Serialize)]
+pub struct TransitionSummary {
+    pub to: String,
+    pub id: String,
+    pub duration_ms: u64,
+}
+
+/// Named timeline cue anchor (`#cue`) extracted from a compiled scene.
+#[derive(Debug, Clone, Serialize)]
+pub struct CueSummary {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene: Option<String>,
+    pub time_sec: f64,
+}
+
 /// Summary of one scene inside a compiled target.
 #[derive(Debug, Clone, Serialize)]
 pub struct SceneSummary {
@@ -36,6 +53,8 @@ pub struct SceneSummary {
     pub start_sec: f64,
     pub duration_sec: f64,
     pub actors: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transition: Option<TransitionSummary>,
 }
 
 /// Outcome of compiling and analyzing an `.amx` source string in memory.
@@ -46,6 +65,7 @@ pub struct CompileReport {
     pub duration_sec: f64,
     pub dimensions: (u32, u32),
     pub scenes: Vec<SceneSummary>,
+    pub cues: Vec<CueSummary>,
     pub target: Option<BuildTarget>,
 }
 
@@ -158,6 +178,7 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
     let duration_sec = report.output.duration_s();
     let dims = report.output.canvas_dimensions();
     let scenes = extract_scene_summaries(&report.output);
+    let cues = extract_cue_summaries(&report.output);
 
     CompileReport {
         ok,
@@ -166,6 +187,7 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
         duration_sec,
         dimensions: (dims.width, dims.height),
         scenes,
+        cues,
         target: Some(report.output),
     }
 }
@@ -200,6 +222,7 @@ fn failed_report(source: &str, diagnostics: &[Diagnostic]) -> CompileReport {
         duration_sec: 0.0,
         dimensions: (1280, 720),
         scenes: Vec::new(),
+        cues: Vec::new(),
         target: None,
     }
 }
@@ -256,6 +279,7 @@ fn extract_scene_summaries(target: &BuildTarget) -> Vec<SceneSummary> {
                 start_sec: 0.0,
                 duration_sec: timeline.duration_seconds(),
                 actors,
+                transition: None,
             }]
         },
         BuildTarget::MultiScene(composition) => {
@@ -278,14 +302,61 @@ fn extract_scene_summaries(target: &BuildTarget) -> Vec<SceneSummary> {
                         .unwrap_or_default();
                     actors.sort();
                     actors.dedup();
+                    let transition = summary.edges.iter().find(|(from, _, _, _)| from == name).map(
+                        |(_, to, id, duration_ms)| TransitionSummary {
+                            to: to.clone(),
+                            id: id.clone(),
+                            duration_ms: *duration_ms,
+                        },
+                    );
                     SceneSummary {
                         name: name.clone(),
                         start_sec: *start,
                         duration_sec: *duration,
                         actors,
+                        transition,
                     }
                 })
                 .collect()
         },
     }
+}
+
+fn extract_cue_summaries(target: &BuildTarget) -> Vec<CueSummary> {
+    let mut cues = match target {
+        BuildTarget::SingleScene(timeline) => timeline
+            .named_cues()
+            .map(|(name, time_sec)| CueSummary {
+                name: name.to_string(),
+                scene: None,
+                time_sec,
+            })
+            .collect::<Vec<_>>(),
+        BuildTarget::MultiScene(composition) => {
+            let mut out = Vec::new();
+            for scene_name in composition.playback_order() {
+                let Some(&start_s) = composition.scene_start_times.get(scene_name) else {
+                    continue;
+                };
+                let Some(scene) = composition.scenes.get(scene_name) else {
+                    continue;
+                };
+                for (name, local_s) in scene.timeline.named_cues() {
+                    out.push(CueSummary {
+                        name: name.to_string(),
+                        scene: Some(scene_name.clone()),
+                        time_sec: animatix::time::add_seconds(start_s, local_s),
+                    });
+                }
+            }
+            out
+        },
+    };
+    cues.sort_by(|a, b| {
+        a.time_sec
+            .total_cmp(&b.time_sec)
+            .then_with(|| a.scene.cmp(&b.scene))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    cues
 }

@@ -12,9 +12,19 @@ use std::io::{BufReader, Write};
 use std::path::PathBuf;
 
 use animatix_mcp::McpServer;
-use clap::Args as ClapArgs;
+use clap::{Args as ClapArgs, ValueEnum};
 
 use backend::{BackendMode, HeadlessBackend};
+
+/// Output format for `animatix mcp --print-config`.
+#[derive(ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConfigFormat {
+    /// Standard JSON (`mcpServers`) for Claude Code, Cursor, VS Code Copilot, Windsurf, Gemini CLI, and Claude Desktop.
+    #[default]
+    Json,
+    /// TOML (`[mcp_servers.animatix]`) for Codex CLI.
+    Toml,
+}
 
 /// CLI arguments for `animatix mcp`.
 #[derive(ClapArgs, Debug)]
@@ -31,16 +41,25 @@ pub struct McpArgs {
     #[arg(long, conflicts_with = "studio_only")]
     pub headless: bool,
 
-    /// Print a ready-to-paste MCP client configuration snippet (Claude Code / Cursor / Codex) and exit.
+    /// Print a ready-to-paste MCP client configuration snippet and exit.
     #[arg(long)]
     pub print_config: bool,
+
+    /// Output format used with `--print-config` (`json` or `toml`).
+    #[arg(long, value_enum, default_value_t = ConfigFormat::Json)]
+    pub format: ConfigFormat,
 }
 
 /// Run the `animatix mcp` subcommand using the isolated MCP stdout writer.
 pub fn run(args: McpArgs, version: &str, writer: Box<dyn Write + Send>) -> Result<(), String> {
     if args.print_config {
         let mut out = writer;
-        let snippet = stdio::format_client_config(&args.workspace);
+        let snippet = stdio::format_client_config(
+            &args.workspace,
+            args.studio_only,
+            args.headless,
+            args.format,
+        );
         out.write_all(snippet.as_bytes())
             .and_then(|()| out.write_all(b"\n"))
             .and_then(|()| out.flush())

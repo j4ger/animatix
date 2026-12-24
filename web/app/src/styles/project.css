@@ -736,16 +736,6 @@
   }
 }
 
-@media (min-width: 861px) {
-  .docs-links > a:first-child:nth-last-child(5) {
-    grid-column: span 2;
-  }
-}
-@media (min-width: 571px) and (max-width: 860px) {
-  .docs-links > a:first-child:nth-last-child(5) {
-    grid-column: 1 / -1;
-  }
-}
 /* ── Static Syntax Highlighting (Astro Shiki css-variables + AMX) ── */
 :root {
   --astro-code-color-text: var(--ink);

@@ -39,7 +39,7 @@ fn get_studio_state_tool() -> ToolDefinition {
 fn check_scene_tool() -> ToolDefinition {
     ToolDefinition {
         name: "check_scene".into(),
-        description: "Compile, typecheck, and semantically analyze an `.amx` file (zero-GPU). In `studio_live` mode, omitting `path` checks the active live editor buffer (including unsaved edits). Optionally runs static fast-tier layout/visibility audit.".into(),
+        description: "Compile, typecheck, and semantically analyze an `.amx` file (zero-GPU). In `studio_live` mode, omitting `path` checks the active live editor buffer (including unsaved edits). Optionally runs bounded brief static layout/visibility audit (including unsaved live buffers).".into(),
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -47,10 +47,23 @@ fn check_scene_tool() -> ToolDefinition {
                     "type": "string",
                     "description": "Path to the `.amx` file relative to the workspace root (optional in `studio_live` mode to check the active buffer)."
                 },
+                "entry_path": {
+                    "type": "string",
+                    "description": "Optional entry `.amx` file to compile and audit in full context (useful after editing an imported component or library module)."
+                },
                 "include_audit": {
                     "type": "boolean",
                     "default": false,
-                    "description": "When true, also run the zero-GPU fast-tier static audit."
+                    "description": "When true, also run the zero-GPU fast-tier static audit and return a bounded brief report with prioritized anchors and `next_action`."
+                },
+                "scene": {
+                    "type": "string",
+                    "description": "Optional scene name to scope static audit checks in multi-scene compositions."
+                },
+                "candidates": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When `include_audit` is true, also surface Info-level 3D penetration and coplanar-face candidate findings."
                 }
             },
             "additionalProperties": false
@@ -205,14 +218,14 @@ fn inspect_visual_tool() -> ToolDefinition {
                     "minimum": 1,
                     "maximum": 9,
                     "default": 4,
-                    "description": "Number of evenly spaced frames for `mode: \"storyboard\"` when `times` is omitted."
+                    "description": "Maximum number of frames for `mode: \"storyboard\"` when `times` is omitted (samples semantic beats first, falling back to evenly spaced frames)."
                 },
                 "max_width": {
                     "type": "integer",
                     "minimum": 128,
-                    "maximum": 1024,
+                    "maximum": 1920,
                     "default": 768,
-                    "description": "Maximum output image width in pixels (capped at 1024)."
+                    "description": "Maximum output image width in pixels (default 768, capped at 1920 for full-resolution delivery checks)."
                 },
                 "format": {
                     "type": "string",
@@ -320,6 +333,13 @@ pub fn resource_definitions() -> Vec<ResourceDefinition> {
         name: "Animatix Studio State".into(),
         description: "Live workspace and preview state snapshot in JSON format.".into(),
         mime_type: "application/json".into(),
+    });
+
+    resources.push(ResourceDefinition {
+        uri: "animatix://studio/active-source".into(),
+        name: "Animatix Studio Active Source".into(),
+        description: "Current in-memory `.amx` source code of the active Live Studio document (including unsaved edits).".into(),
+        mime_type: "text/plain".into(),
     });
 
     resources

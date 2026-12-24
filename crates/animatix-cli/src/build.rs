@@ -189,7 +189,16 @@ pub fn try_load_and_build_in(
     input: &Path,
     defines: &[(String, String)],
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
-    let (mut raw, program) = animatix::resource_paths::load(graph, input, None, None)
+    try_load_and_build_in_with_source(graph, input, None, defines)
+}
+
+pub fn try_load_and_build_in_with_source(
+    graph: &mut ModuleGraph,
+    input: &Path,
+    source_override: Option<&str>,
+    defines: &[(String, String)],
+) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
+    let (mut raw, program) = animatix::resource_paths::load(graph, input, source_override, None)
         .map_err(|e| format!("Error: {e}"))?;
     let (expanded, namespaces, function_context, type_diagnostics) = {
         let diagnostics = raw.typecheck();

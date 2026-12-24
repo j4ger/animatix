@@ -24,6 +24,16 @@ Prefer the **built-in standard library** (`import "std/layout"`, `"std/diagram"`
 
 **When to extract a component:** Hand off to `animatix-component` when an object will be reused across multiple scenes or needs its own public property/export contract; keep one-off helpers local inside the scene file.
 
+## Execution backend (MCP-first, CLI fallback)
+
+When the `animatix` MCP server is connected, keep the authoring and verification loop inside MCP and fall back to CLI only for heavy disk/delivery steps:
+
+- **Inspect state & specs:** Call `get_studio_state` first (if `is_dirty: true`, read `animatix://studio/active-source` before patching so you never patch stale disk text). Prefer `lookup_spec(topic, filter)` for version-synced DSL syntax; open local `references/` for workflow/craft guides (`geometry-and-clearance.md`, `3d-depth-and-clearance.md`, `transition-overlap.md`, `layout-data-qa.md`, `acceptance-card.md`).
+- **Edit safely:** Use `replace_scene` (also creates new `.amx` files) or `apply_patch` for targeted edits—both enforce compile-before-commit and narration-anchor protection, with single-step Ctrl+Z undo and auto-seek in Live Studio.
+- **Check & audit:** Call `check_scene(include_audit: true)` for zero-GPU compilation + bounded brief static audit (`next_action`, prioritized `anchors`, `cues`, `transition`); pass `candidates: true` for `Space3D` scenes, `scene: "<NAME>"` for single-chapter checks, or `entry_path: "<main.amx>"` after editing an imported module. Works on unsaved Live Studio buffers too.
+- **Visual check:** Call `inspect_visual(mode: "storyboard")` (samples semantic beats automatically) or `inspect_visual(mode: "frame", time_sec: <t>, max_width: 1920)` for full-resolution key-frame verification (add `format: "png"` and `output_path` when you need a lossless PNG for blind review); use `seek_preview` to scrub Live Studio.
+- **Use CLI when needed:** `animatix audit --run-dir <dir> --format brief` (multi-round `best_round.source_snapshot` rollback and `crops/`), `--verify-frames <plan.json>`, `animatix storyboard --mode cuts|animatic`, `animatix narration`, `animatix init`/`eject`, `animatix fmt`, and final `animatix render` exports.
+
 ## Stage 0 — zero-probe start
 
 Do not idle-run `animatix doctor`, `animatix --help`, or read engine source. Pick the matching template by scene type and write the first `.amx` draft directly.
