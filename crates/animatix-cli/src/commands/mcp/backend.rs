@@ -861,8 +861,29 @@ fn attach_commit_audit(payload: &mut Value, resolved: &Path, source: &str) {
     if !obj.contains_key("audit")
         && let Ok(audit) = run_fast_audit(resolved, Some(source), None, false)
     {
-        obj.insert("audit".into(), audit);
+        obj.insert("audit".into(), compact_commit_audit(audit));
     }
+}
+
+/// Trim boilerplate metadata from auto-attached write-tool audit summaries so small-model
+/// contexts stay compact while preserving all actionable fields (`passed`, `next_action`,
+/// `summary`, `anchors`, `omitted`). `check_scene` retains the full `audit.brief` schema.
+fn compact_commit_audit(audit: Value) -> Value {
+    let Some(obj) = audit.as_object() else {
+        return audit;
+    };
+    let mut compact = serde_json::Map::new();
+    for key in ["passed", "next_action", "summary", "anchors", "omitted"] {
+        if let Some(val) = obj.get(key) {
+            compact.insert(key.to_string(), val.clone());
+        }
+    }
+    if let Some(suppressed) = obj.get("suppressed_count").and_then(Value::as_u64)
+        && suppressed > 0
+    {
+        compact.insert("suppressed_count".to_string(), json!(suppressed));
+    }
+    Value::Object(compact)
 }
 
 #[cfg(test)]
@@ -1083,7 +1104,9 @@ mod dual_mode_tests {
         assert_eq!(patch_json["committed"], true);
         assert_eq!(patch_json["mode"], "headless");
         assert_eq!(patch_json["source_sha256"].as_str().map(str::len), Some(64));
-        assert_eq!(patch_json["audit"]["kind"], "audit.brief");
+        assert!(patch_json["audit"]["passed"].is_boolean());
+        assert!(patch_json["audit"]["next_action"].is_string());
+        assert!(patch_json["audit"].get("kind").is_none());
         assert!(std::fs::read_to_string(&other_file).unwrap().contains("OtherAfter"));
 
         // 4. Shut down mock Studio -> Auto smoothly degrades to Headless
@@ -1149,5 +1172,32 @@ mod dual_mode_tests {
         let out_errs = payload["errors"].as_array().unwrap();
         assert!(out_errs[0]["hint"].as_str().unwrap().contains("size = (w, h)"));
         assert!(out_errs[1]["hint"].as_str().unwrap().contains("outside parentheses"));
+    }
+
+    #[test]
+    fn compacts_commit_audit_while_preserving_actionable_fields() {
+        let full = json!({
+            "kind": "audit.brief",
+            "schema_version": 5,
+            "doc_hint": "docs/audit.md",
+            "pipeline": { "builds": 1, "gpu_renders": 0 },
+            "imports_sha256": {},
+            "source_sha256": "abc",
+            "passed": true,
+            "next_action": "done",
+            "summary": { "errors": 0, "warnings": 0 },
+            "anchors": [],
+            "omitted": 0,
+            "suppressed_count": 0
+        });
+        let compact = super::compact_commit_audit(full);
+        assert_eq!(compact["passed"], true);
+        assert_eq!(compact["next_action"], "done");
+        assert!(compact.get("summary").is_some());
+        assert!(compact.get("anchors").is_some());
+        assert!(compact.get("pipeline").is_none());
+        assert!(compact.get("schema_version").is_none());
+        assert!(compact.get("source_sha256").is_none());
+        assert!(compact.get("suppressed_count").is_none());
     }
 }

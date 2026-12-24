@@ -7,53 +7,57 @@ import "std/layout"
 config { canvas: (1280, 720), theme: "studio", appearance: dark }
 
 /// Optional narration paragraph (preserve verbatim when audio anchors exist)
-title: Text("Hello Animatix"), at: (50%, 35%), font_size: 48
-card: Rect((360, 120)), at: (50%, 60%), color: #3b82f6
+card: Rect((360, 120)), at: (50%, 60%), color: theme.color.surface, stroke: theme.color.accent, stroke_width: 2, corner_radius: 16
 
 #0s
-fade_in(title) [0.5s, out]
+title: Text("Hello Animatix"), at: (50%, 35%), font_size: 48, color: theme.color.ink
 
 #1.0s
-fade_in(card) [0.5s, in_out]
+fade_in(card) [0.5s, out]
 card.at = (50%, 55%) [0.6s, spring_snappy]
 ```
 
 ## 2. Core Syntax Rules
 - **2-space indentation** (`animatix fmt`).
 - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.
-- **Declarations**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default) and first-frame-visible actors inside `#0s`.
+- **Declarations**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`).
 - **Keyframes & cues**: `#0s`, `#+0.5s`, `#>` / `#>0.5s` (relative to previous block end), `#2b` (beats), `#voice@marker` (narration/actor sync).
-- **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(actor) [0.4s, out]`, `wipe_in`, `draw_in`, `reveal_in`.
+- **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(actor) [0.4s, out]`, `fade_in({a, b}) [0.4s, out]`, `wipe_in`, `draw_in`, `reveal_in`.
 - **Bare-ident enums**: `appearance: dark | light | auto`, `ease: linear | in | out | in_out | spring_snappy | spring_smooth | spring_gentle | spring_bouncy`, `render_style: none | sketch | risograph | blueprint | ink | chalk`.
 - **Layouts**: `Row`, `Col`, `Grid`, `Stack`, `Group` (flat scene namespace — use unique child labels or `component`).
 - **Themes**: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`.
 - **Narration safety**: `///` lines drive voice takes and `#narration@__narration_v2_*` anchors. Never delete or edit `///` prose unless explicitly asked.
 
-## 3. Actor & Property Groups
-- **legend-participation** (1 properties)
-- **legend-primitive** (3 properties)
-- **geometry** (55 properties)
-- **style** (33 properties)
-- **filter** (1 properties)
-- **shape-specific** (23 properties)
-- **text-math-code** (36 properties)
-- **split-text** (4 properties)
-- **captions-and-cues** (27 properties)
-- **counter** (6 properties)
-- **math-highlights** (4 properties)
-- **text-metrics-internal** (3 properties)
-- **retired-descriptors** (6 properties)
-- **media** (19 properties)
-- **particles** (20 properties)
-- **plotting** (38 properties)
-- **containers** (9 properties)
-- **scene** (5 properties)
+## 3. Common Actors & Shorthands
+- `Text("...")` — `at`, `font_size`, `color`, `text_anchor: left | center | right`, `text_max_width`
+- `Rect((w, h))` — `at`, `color`, `stroke`, `stroke_width`, `corner_radius`
+- `Circle(r)` / `Ellipse((rx, ry))` — `at`, `color`, `stroke`, `stroke_width`
+- `Line((x1, y1), (x2, y2))` or `Line, from: (x1, y1), to: (x2, y2), stroke, stroke_width`
+- `Arrow((x1, y1), (x2, y2))` or `Arrow, from: a.right, to: b.left, stroke, stroke_width, head_size`
+- `Math("frac(P(B|A) P(A), P(B))")` — AsciiMath notation (`frac(a, b)`, `sqrt(x)`, `sigma(x)`, `e^-x`; supports `@name{...}` highlights)
+- `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`
+- `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (0, 1)` + `PlotCurve(func, t_domain)`
+- `BarChart` — `data`, `direction: horizontal | vertical`, `max_value`, `bar_colors`, `show_labels: true`
 
-## 4. Deep-Dive Topics (via `lookup_spec`)
-- `actors`: full actor catalog, positional shorthands, and actor-exclusive properties
-- `properties`: complete property types, animatability, and defaults
-- `stdlib`: `std/*` components, helpers, and signatures
-- `effects`: visual effects, transitions, and shaders
+## 4. Theme Color Tokens (`theme.color.*`)
+- **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`
+- **Ink & lines**: `ink`, `ink_secondary`, `ink_muted`, `line`, `line_subtle`
+- **Accents & semantic**: `accent`, `accent_2`, `info`, `ok`, `warn`, `danger` (use `with_alpha(c, 0.5)` for translucent fills/strokes)
+
+## 5. Common Pitfalls (Avoid These)
+- **Size & position animations**: animate `actor.size = (w, h)` or `actor.scale` — **never** `actor.width = ...` / `actor.height = ...` (not assignable); animate `actor.at = (x, y)` — **never** `.x` / `.y`.
+- **Named properties outside parens**: write `a: Arrow, from: (0, 0), to: (100, 100), stroke: theme.color.accent` or `Arrow((0, 0), (100, 100)), stroke: ...` — never put `stroke:` inside `Arrow(...)`.
+- **Style names**: use `color` (not `fill`/`background`), `opacity` (not `alpha`), `rotate` in radians (not `rotation`/`angle`).
+- **Math syntax**: `Math` parses AsciiMath (`frac(a, b)`), not LaTeX (`\frac`).
+- **Visibility & duration**: actors before `#0s` stay invisible unless revealed (`fade_in(...)` or `opacity: 1`); omit `duration` in `config` to auto-infer, or ensure `duration` >= last keyframe end.
+
+## 6. Deep-Dive Topics (query via `lookup_spec` with `filter` only on demand)
+- `actors`: full 2D/3D actor catalog and actor-exclusive properties
+- `properties`: property types, enum variants, and `[AS]`/`[I]` animatability flags
+- `stdlib`: `std/*` modules, math/stats/curve helpers, and signatures
+- `effects`: `Filter` post-processing, backdrops, and transitions
 - `components`: reusable component & macro patterns
 - `engine`: config keys, keyframes, `evolve`, layout, and rendering semantics
-- `colors`: palette tokens, themes, and color expressions
+- `colors`: theme palettes, brand overrides, and color expressions
+
+_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (55), `style` (33), `filter` (1), `shape-specific` (23), `text-math-code` (36), `split-text` (4), `captions-and-cues` (27), `counter` (6), `math-highlights` (4), `media` (19), `particles` (20), `plotting` (38), `containers` (9), `scene` (5)_
