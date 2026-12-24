@@ -302,7 +302,7 @@ fn sectioned_mesh_and_box_cap_stay_on_gpu_and_match_reference_across_orbit() {
 config { canvas_size:(240,180) }
 #0s
 stage: Space3D, at:(120,90), view:ortho(azimuth_deg:270,pitch_deg:0),
-    light_dir:(0.3,-1,0.9), section_normal:(1,0,0), section_offset:0 {
+    light_dir:(0.3,-1,0.9), shadows:false, section_normal:(1,0,0), section_offset:0 {
     base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:hex_color("374d5a")
     model: Mesh3D, source:"avocado.glb", texture:"contours.png", unit_scale:2900
 }

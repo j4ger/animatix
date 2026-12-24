@@ -3,7 +3,7 @@
 use animatix::scene::{SPATIAL_NEAR_W, SpatialPatch, SpatialShape};
 use kurbo::Affine;
 
-pub(super) const QUAD_WORDS: usize = 52;
+pub(super) const QUAD_WORDS: usize = 64;
 pub(super) const SECTION_PLANES: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
@@ -190,6 +190,7 @@ fn push_quad_instance(
     color: [f32; 4],
     light: Option<[f32; 3]>,
     params: [f32; 4],
+    shadow_data: [[f32; 4]; 3],
 ) {
     let [a, b, c, d, tx, ty] = projection.as_coeffs();
     for v in quad {
@@ -220,6 +221,9 @@ fn push_quad_instance(
     for v in quad {
         out.extend(v.sec.map(|value| value as f32));
     }
+    for row in shadow_data {
+        out.extend(row);
+    }
 }
 
 pub(super) fn emit_quad_instances(
@@ -229,6 +233,7 @@ pub(super) fn emit_quad_instances(
     projection: Affine,
     light: Option<[f32; 3]>,
     params: [f32; 4],
+    shadow_data: [[f32; 4]; 3],
 ) -> u32 {
     let base_uv: [[f64; 2]; 4] = match patch.shape {
         SpatialShape::Plane {
@@ -252,12 +257,21 @@ pub(super) fn emit_quad_instances(
     let clip_near = depth.inverse_distance > 0.
         && matches!(patch.shape, SpatialShape::Face | SpatialShape::Plane { .. });
     if !clip_near {
-        push_quad_instance(out, corners, depth, projection, patch.color, light, params);
+        push_quad_instance(
+            out,
+            corners,
+            depth,
+            projection,
+            patch.color,
+            light,
+            params,
+            shadow_data,
+        );
         return 1;
     }
     let (quads, count) = clip_perspective_quad(corners, depth);
     for quad in quads.into_iter().flatten() {
-        push_quad_instance(out, quad, depth, projection, patch.color, light, params);
+        push_quad_instance(out, quad, depth, projection, patch.color, light, params, shadow_data);
     }
     count
 }
@@ -283,6 +297,7 @@ mod tests {
             ],
             artwork: None,
             translucent: Some(true),
+            face_shadow: None,
         }
     }
 
@@ -336,7 +351,15 @@ mod tests {
             [10., 10., 150.],
         ]);
         let mut out = Vec::new();
-        let count = emit_quad_instances(&mut out, &patch, &depth, Affine::IDENTITY, None, [0.; 4]);
+        let count = emit_quad_instances(
+            &mut out,
+            &patch,
+            &depth,
+            Affine::IDENTITY,
+            None,
+            [0.; 4],
+            [[0.; 4]; 3],
+        );
         assert_eq!(count, 0);
         assert!(out.is_empty());
     }
@@ -355,8 +378,15 @@ mod tests {
             [10., 10., 120.],
         ]);
         let mut out = Vec::new();
-        let count =
-            emit_quad_instances(&mut out, &tri_patch, &depth, Affine::IDENTITY, None, [0.; 4]);
+        let count = emit_quad_instances(
+            &mut out,
+            &tri_patch,
+            &depth,
+            Affine::IDENTITY,
+            None,
+            [0.; 4],
+            [[0.; 4]; 3],
+        );
         assert_eq!(count, 1);
         let c = instance_corners(&out, 0);
         assert_eq!(c[2], c[3], "3-vertex cut must collapse duplicate BL/BR slot");
@@ -380,8 +410,15 @@ mod tests {
             [10., 10., 120.],
         ]);
         out.clear();
-        let count =
-            emit_quad_instances(&mut out, &quad_patch, &depth, Affine::IDENTITY, None, [0.; 4]);
+        let count = emit_quad_instances(
+            &mut out,
+            &quad_patch,
+            &depth,
+            Affine::IDENTITY,
+            None,
+            [0.; 4],
+            [[0.; 4]; 3],
+        );
         assert_eq!(count, 1);
         let c = instance_corners(&out, 0);
         assert!(c.iter().all(|v| v[3] >= SPATIAL_NEAR_W as f32 - 1e-6));
@@ -395,8 +432,15 @@ mod tests {
         // 5-vertex cut: TL, TR, BL in front (z=0), only BR behind (z=120).
         let pent_patch = test_patch([[0., 0., 0.], [10., 0., 0.], [0., 10., 0.], [10., 10., 120.]]);
         out.clear();
-        let count =
-            emit_quad_instances(&mut out, &pent_patch, &depth, Affine::IDENTITY, None, [0.; 4]);
+        let count = emit_quad_instances(
+            &mut out,
+            &pent_patch,
+            &depth,
+            Affine::IDENTITY,
+            None,
+            [0.; 4],
+            [[0.; 4]; 3],
+        );
         assert_eq!(count, 2, "5-vertex cut must emit 2 watertight quad instances");
         let q0 = instance_corners(&out, 0);
         let q1 = instance_corners(&out, 1);

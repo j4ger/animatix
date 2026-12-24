@@ -190,6 +190,20 @@ impl SpatialMaterial {
         view_dir: [f32; 3],
         two_sided: bool,
     ) -> [f32; 3] {
+        self.shade_rgb_with_shadow(base, normal, light, view_dir, two_sided, 1.0)
+    }
+
+    /// Evaluates the surface material shading model with a directional shadow factor in `0..=1`.
+    pub fn shade_rgb_with_shadow(
+        self,
+        base: [f32; 3],
+        normal: [f32; 3],
+        light: [f32; 3],
+        view_dir: [f32; 3],
+        two_sided: bool,
+        shadow: f32,
+    ) -> [f32; 3] {
+        let shadow = shadow.clamp(0.0, 1.0);
         let nlen = dot3(normal, normal).sqrt();
         if nlen <= 1e-6 {
             return base;
@@ -199,7 +213,7 @@ impl SpatialMaterial {
         let lit = if two_sided { ndl.abs() } else { ndl.max(0.0) };
         if self.is_legacy_diffuse() {
             // Mirrors `spatial_legacy_diffuse` in `spatial_pbr.wgsl`.
-            let shade = (0.4 + 0.6 * lit).powf(1.0 / 2.2);
+            let shade = (0.4 + 0.6 * lit * shadow).powf(1.0 / 2.2);
             return base.map(|c| (c * shade * 255.0).floor() / 255.0);
         }
 
@@ -237,9 +251,10 @@ impl SpatialMaterial {
         let shininess = mix(mix(6.0, 48.0, smooth2), mix(16.0, 240.0, smooth2), m);
         let spec_gate = smoothstep(0.0, 0.12, lit);
         let spec_energy = mix(0.32, 1.85, m) * smooth2;
-        let spec_lobe = ndh.powf(shininess) * spec_energy * spec_gate;
+        let direct_lit = lit * shadow;
+        let spec_lobe = ndh.powf(shininess) * spec_energy * spec_gate * shadow;
 
-        let diff_weight = mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m);
+        let diff_weight = mix(0.20 + 0.78 * direct_lit, 0.06 + 0.28 * direct_lit, m);
         let fill_scale = fill_lit * mix(0.32, 0.14, m);
         let fill_bounce = [0.10 * fill_scale, 0.16 * fill_scale, 0.28 * fill_scale];
 
@@ -320,6 +335,7 @@ pub struct SpatialWireframe {
 
 /// Shape-specific inputs for a spatial draw.
 #[derive(Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum SpatialShape {
     /// Planar, opaque face or arrow head.
     Face,
@@ -331,6 +347,12 @@ pub enum SpatialShape {
         light: Option<[f32; 3]>,
         /// Surface material response.
         material: SpatialMaterial,
+        /// Sphere center in Space3D world coordinates (camera-independent).
+        world_center: [f64; 3],
+        /// Unit camera right vector in Space3D world space.
+        camera_right: [f32; 3],
+        /// Unit camera down vector in Space3D world space.
+        camera_down: [f32; 3],
     },
     /// Round-ended line. The span is measured in stroke radii.
     Stroke {
@@ -361,6 +383,8 @@ pub enum SpatialShape {
     Mesh {
         /// Affine transform into canvas coordinates and camera depth.
         rows: [[f64; 4]; 3],
+        /// Affine transform from model space into Space3D world coordinates (camera-independent).
+        world_rows: [[f64; 4]; 3],
         /// Unit lighting direction in the shape’s coordinate system.
         light: Option<[f32; 3]>,
         /// Unit camera view direction in the shape's model space.
@@ -400,6 +424,29 @@ pub struct SpatialPatch {
     /// Use alpha blending and test depth without writing it. The flag gives
     /// the comparison to use at equal depth with opaque geometry.
     pub translucent: Option<bool>,
+    /// World-space shadow geometry and shadowed surface color for planar faces (`Box3D`).
+    pub face_shadow: Option<SpatialFaceShadow>,
+}
+
+/// World-space shadow geometry and shadowed surface color for a planar face (`Box3D`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialFaceShadow {
+    /// Four quad corners in Space3D world space (TL, TR, BL, BR).
+    pub world_corners: [[f64; 3]; 4],
+    /// Outward unit face normal in Space3D world space.
+    pub world_normal: [f32; 3],
+    /// Straight surface RGB when fully in shadow (zero direct key light).
+    /// `None` for unlit (`shade: "flat"`) faces that cast shadows without receiving them.
+    pub shadow_rgb: Option<[f32; 3]>,
+}
+
+/// Directional shadow-map settings for a [`SpatialLayer`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialShadowConfig {
+    /// Unit directional light vector in Space3D world space (pointing toward the light).
+    pub light_dir: [f32; 3],
+    /// Depth bias in light-space `[0, 1]` depth units to prevent shadow acne.
+    pub bias: f32,
 }
 
 /// Face-local artwork in its own pixel grid. Camera motion reuses the texture.
@@ -427,6 +474,8 @@ pub struct SpatialLayer {
     pub inverse_distance: f64,
     /// Primitives in author order for equal depth.
     pub patches: Vec<SpatialPatch>,
+    /// Directional shadow-map configuration for this space, when enabled.
+    pub shadows: Option<SpatialShadowConfig>,
 }
 
 impl Scene {

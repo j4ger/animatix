@@ -10225,6 +10225,26 @@
             "Boolean",
             "Colorbar"
           ]
+        },
+        {
+          "name": "shadows",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "shadow_bias",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
         }
       ]
     },

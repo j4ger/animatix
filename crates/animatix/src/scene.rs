@@ -18,9 +18,9 @@ pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
 pub use spatial::{
-    FaceArtwork, SPATIAL_NEAR_W, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialMeshPrefix,
-    SpatialPatch, SpatialPattern, SpatialShape, SpatialTexture, SpatialTextureFilter,
-    SpatialWireframe,
+    FaceArtwork, SPATIAL_NEAR_W, SpatialFaceShadow, SpatialLayer, SpatialMaterial, SpatialMesh,
+    SpatialMeshPrefix, SpatialPatch, SpatialPattern, SpatialShadowConfig, SpatialShape,
+    SpatialTexture, SpatialTextureFilter, SpatialWireframe,
 };
 
 use crate::timeline::effects::{EffectChain, EffectRegion, PendingBackdrop};

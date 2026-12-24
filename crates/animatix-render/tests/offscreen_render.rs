@@ -17,6 +17,7 @@ mod frame_gpu_contract;
 mod paint_picking;
 mod plot_curve;
 mod spatial_depth;
+mod spatial_shadows;
 mod svg_import_rotation;
 
 use crate::common;

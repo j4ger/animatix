@@ -209,7 +209,9 @@ fn fingerprint_rejects_dynamic_textures_including_nested_and_tracks_static_revis
                     size: [32, 32],
                 }),
                 translucent: None,
+                face_shadow: None,
             }],
+            shadows: None,
         }),
         transform: Affine::IDENTITY,
     };

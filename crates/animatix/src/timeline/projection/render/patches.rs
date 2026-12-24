@@ -99,11 +99,15 @@ pub(super) fn collect(
                         [camera.right, camera.down, camera.eye].map(|axis| dot(axis, light) as f32)
                     }),
                     material: sample.material,
+                    world_center: pose.o,
+                    camera_right: camera.right.map(|v| v as f32),
+                    camera_down: camera.down.map(|v| v as f32),
                 },
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
                 translucent: (color[3] < 1.).then_some(true),
+                face_shadow: None,
             },
         };
         patch.ink.section_planes = clip_planes;
@@ -162,33 +166,52 @@ pub(super) fn collect(
         let transform = world * camera.surface_affine(face_pose);
         let [w, h] = super::super::face_size(face, dims);
         let rect = Rect::from_center_size(Point::ORIGIN, (w, h));
-        let color = if g.flat {
-            color
+        let base_rgb = [color[0], color[1], color[2]];
+        let (color, shadow_rgb) = if g.flat {
+            (color, None)
         } else if sample.material.is_legacy_diffuse() {
             let shade = diffuse(dot(face_pose.n, light));
-            [
-                (color[0] * shade * 255.).floor() / 255.,
-                (color[1] * shade * 255.).floor() / 255.,
-                (color[2] * shade * 255.).floor() / 255.,
+            let shadow_shade = diffuse(0.0);
+            let lit = [
+                (base_rgb[0] * shade * 255.).floor() / 255.,
+                (base_rgb[1] * shade * 255.).floor() / 255.,
+                (base_rgb[2] * shade * 255.).floor() / 255.,
                 color[3],
-            ]
+            ];
+            let shadowed = [
+                (base_rgb[0] * shadow_shade * 255.).floor() / 255.,
+                (base_rgb[1] * shadow_shade * 255.).floor() / 255.,
+                (base_rgb[2] * shadow_shade * 255.).floor() / 255.,
+            ];
+            (lit, Some(shadowed))
         } else {
             let rgb = sample.material.shade_rgb(
-                [color[0], color[1], color[2]],
+                base_rgb,
                 face_pose.n.map(|v| v as f32),
                 light.map(|v| v as f32),
                 camera.eye.map(|v| v as f32),
                 false,
             );
-            [rgb[0], rgb[1], rgb[2], color[3]]
+            let shadowed = sample.material.shade_rgb_with_shadow(
+                base_rgb,
+                face_pose.n.map(|v| v as f32),
+                light.map(|v| v as f32),
+                camera.eye.map(|v| v as f32),
+                false,
+                0.0,
+            );
+            ([rgb[0], rgb[1], rgb[2], color[3]], Some(shadowed))
         };
-        let clip_positions = [
+        let quad_offsets = [
             (-w * 0.5, -h * 0.5),
             (w * 0.5, -h * 0.5),
             (-w * 0.5, h * 0.5),
             (w * 0.5, h * 0.5),
-        ]
-        .map(|(x, y)| add(local.o, add(mul(local.u, x), mul(local.v, y))));
+        ];
+        let clip_positions =
+            quad_offsets.map(|(x, y)| add(local.o, add(mul(local.u, x), mul(local.v, y))));
+        let world_corners = quad_offsets
+            .map(|(x, y)| add(face_pose.o, add(mul(face_pose.u, x), mul(face_pose.v, y))));
         let mut patch = Patch {
             owner,
             face,
@@ -201,6 +224,11 @@ pub(super) fn collect(
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
                 translucent: (color[3] < 1.).then_some(false),
+                face_shadow: Some(crate::scene::SpatialFaceShadow {
+                    world_corners,
+                    world_normal: face_pose.n.map(|v| v as f32),
+                    shadow_rgb,
+                }),
             },
         };
         patch.ink.section_planes = clip_planes.clone();
@@ -849,6 +877,7 @@ pub(super) fn layer(
         quality,
         inverse_distance: camera.inverse_distance,
         patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink), camera, layer_bounds)?,
+        shadows: items.shadows,
     })
 }
 
@@ -882,6 +911,7 @@ pub(super) fn split_for_hidden_strokes(
                 clip_positions: patch.clip_positions,
                 artwork: Some(art),
                 translucent: None,
+                face_shadow: None,
             });
         }
         occluder_patches.push(depth_only_occluder(&patch));
@@ -894,6 +924,7 @@ pub(super) fn split_for_hidden_strokes(
         quality: layer.quality,
         inverse_distance: layer.inverse_distance,
         patches: solids_patches,
+        shadows: layer.shadows,
     });
     let foreground = (!foreground_patches.is_empty()).then(|| {
         occluder_patches.extend(foreground_patches);
@@ -903,6 +934,7 @@ pub(super) fn split_for_hidden_strokes(
             quality: layer.quality,
             inverse_distance: layer.inverse_distance,
             patches: occluder_patches,
+            shadows: None,
         }
     });
     (solids, foreground)
@@ -911,20 +943,30 @@ pub(super) fn split_for_hidden_strokes(
 fn depth_only_occluder(patch: &SpatialPatch) -> SpatialPatch {
     let shape = match &patch.shape {
         SpatialShape::Sphere {
-            radius, material, ..
+            radius,
+            material,
+            world_center,
+            camera_right,
+            camera_down,
+            ..
         } => SpatialShape::Sphere {
             radius: *radius,
             light: None,
             material: *material,
+            world_center: *world_center,
+            camera_right: *camera_right,
+            camera_down: *camera_down,
         },
         SpatialShape::Mesh {
             rows,
+            world_rows,
             view_dir,
             material,
             data,
             ..
         } => SpatialShape::Mesh {
             rows: *rows,
+            world_rows: *world_rows,
             light: None,
             view_dir: *view_dir,
             material: *material,
@@ -942,6 +984,7 @@ fn depth_only_occluder(patch: &SpatialPatch) -> SpatialPatch {
         clip_positions: patch.clip_positions,
         artwork: None,
         translucent: None,
+        face_shadow: None,
     }
 }
 
@@ -963,6 +1006,7 @@ pub(super) fn primitive(
             clip_positions: [[0.; 3]; 4],
             artwork: None,
             translucent: (color[3] < 1.).then_some(true),
+            face_shadow: None,
         },
     }
 }
@@ -1013,6 +1057,26 @@ pub(super) fn mesh(
         canvas_row(add(mul(cam.right, b), mul(cam.down, d)), ty),
         row(cam.eye, 0.),
     ];
+    let world_rows = [
+        [
+            pose.u[0] * scale,
+            pose.v[0] * scale,
+            pose.n[0] * scale,
+            pose.o[0],
+        ],
+        [
+            pose.u[1] * scale,
+            pose.v[1] * scale,
+            pose.n[1] * scale,
+            pose.o[1],
+        ],
+        [
+            pose.u[2] * scale,
+            pose.v[2] * scale,
+            pose.n[2] * scale,
+            pose.o[2],
+        ],
+    ];
     let ranges = rows.map(|r| {
         let mut min = r[3];
         let mut max = r[3];
@@ -1034,6 +1098,7 @@ pub(super) fn mesh(
         color,
         SpatialShape::Mesh {
             rows,
+            world_rows,
             light,
             view_dir,
             material,

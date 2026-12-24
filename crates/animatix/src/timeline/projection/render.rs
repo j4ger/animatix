@@ -146,6 +146,7 @@ struct Contents {
     opacity_scopes: Vec<blend::OpacityScope>,
     art_opacity: Option<blend::OpacityScope>,
     light: V3,
+    shadows: Option<crate::scene::SpatialShadowConfig>,
     raster_scale: f64,
     pick_bounds: Option<Rect>,
 }
@@ -229,6 +230,10 @@ impl Timeline {
             opacity_scopes: vec![],
             art_opacity: None,
             light: root_sample.light_dir,
+            shadows: root_sample.shadows.then(|| crate::scene::SpatialShadowConfig {
+                light_dir: root_sample.light_dir.map(|v| v as f32),
+                bias: root_sample.shadow_bias,
+            }),
             raster_scale: scale,
             pick_bounds,
         };

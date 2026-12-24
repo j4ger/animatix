@@ -772,6 +772,8 @@ declare_property_descriptors! {
     "fill_offset" => (Applicable::AllStrokePaths, Vec2) @ "style"; F::ASSIGNABLE_AI,
     "fill_density" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
     "word_backdrop_transition" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "shadows" => (Applicable::Actors(&["Space3D"]), Bool) @ "geometry"; F::ASSIGNABLE_A,
+    "shadow_bias" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

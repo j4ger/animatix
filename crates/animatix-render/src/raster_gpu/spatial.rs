@@ -7,6 +7,8 @@ mod mesh;
 mod near_clip;
 #[path = "spatial_pipeline.rs"]
 mod setup;
+#[path = "spatial_shadows.rs"]
+mod shadows;
 use super::spatial_grid::SpatialGrid;
 use animatix::scene::{SpatialLayer, SpatialPatch, SpatialShape, SpatialTexture};
 use kurbo::Affine;
@@ -20,7 +22,7 @@ use std::ops::Range;
 use wgpu::{Device, Queue, TextureView};
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
 pub(super) const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
-const MESH_UNIFORM_WORDS: usize = 44 + 4 * SECTION_PLANES;
+const MESH_UNIFORM_WORDS: usize = 56 + 4 * SECTION_PLANES;
 pub(super) const MESH_UNIFORM_BYTES: u64 = (MESH_UNIFORM_WORDS * size_of::<f32>()) as u64;
 const INITIAL_MESH_SLOTS: usize = 64;
 const INITIAL_CROP_SLOTS: usize = 64;
@@ -89,6 +91,7 @@ pub(super) struct SpatialGpu {
     quads: [wgpu::RenderPipeline; 4],
     mesh: wgpu::RenderPipeline,
     mesh_blend: wgpu::RenderPipeline,
+    shadows: shadows::ShadowGpu,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
     mesh_blank_group: wgpu::BindGroup,
@@ -125,13 +128,14 @@ pub(super) struct SpatialGpu {
 
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
-        const QUAD: [wgpu::VertexAttribute; 13] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4];
+        const QUAD: [wgpu::VertexAttribute; 16] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Float32x4];
         const MESH: [wgpu::VertexAttribute; 3] =
             wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
+        let shadows = shadows::ShadowGpu::new(device);
         let quad_bgl = setup::quad_bind_group_layout(device);
         let quad_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Animatix spatial quad pipeline layout"),
-            bind_group_layouts: &[Some(&quad_bgl)],
+            bind_group_layouts: &[Some(&quad_bgl), Some(&shadows.sample_bgl)],
             immediate_size: 0,
         });
         let quads = [
@@ -156,7 +160,7 @@ impl SpatialGpu {
         let mesh_bgl = setup::mesh_bind_group_layout(device, MESH_UNIFORM_BYTES);
         let mesh_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Animatix spatial mesh pipeline layout"),
-            bind_group_layouts: &[Some(&mesh_bgl)],
+            bind_group_layouts: &[Some(&mesh_bgl), Some(&shadows.sample_bgl)],
             immediate_size: 0,
         });
         let mesh_src = concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial_mesh.wgsl"));
@@ -210,6 +214,7 @@ impl SpatialGpu {
             quads,
             mesh,
             mesh_blend,
+            shadows,
             geometry: Default::default(),
             transient_msaa: None,
             slots: Default::default(),
@@ -366,6 +371,8 @@ impl SpatialGpu {
         } else {
             Some(self.resolve_output(device, [width, height], slot))
         };
+        let shadow_bg =
+            self.shadows.prepare(device, queue, encoder, layer, &mut self.geometry).clone();
         for tile in raster_tiles(grid.size(), max_tile) {
             let extent = tile.size;
             let crop = grid.crop(layer.bounds, tile.origin, tile.size);
@@ -376,6 +383,7 @@ impl SpatialGpu {
                 &msaa_color,
                 &color,
                 &depth,
+                &shadow_bg,
                 extent,
                 buffer,
                 crop_dyn_offset,
@@ -421,6 +429,7 @@ impl SpatialGpu {
         msaa_color: &TextureView,
         resolve_color: &TextureView,
         depth: &TextureView,
+        shadow_bg: &wgpu::BindGroup,
         extent: [u32; 2],
         buffer: Option<(wgpu::Buffer, u64)>,
         crop_dyn_offset: u32,
@@ -448,6 +457,7 @@ impl SpatialGpu {
         });
         pass.set_viewport(0., 0., extent[0] as f32, extent[1] as f32, 0., 1.);
         pass.set_scissor_rect(0, 0, extent[0], extent[1]);
+        pass.set_bind_group(1, shadow_bg, &[]);
         let mut active_pipeline: Option<ActivePipeline> = None;
         let mut active_bind_group: Option<ActiveBindGroup<'_>> = None;
         let mut active_vertex_buffer: Option<(&wgpu::Buffer, u64)> = None;
@@ -725,6 +735,7 @@ impl SpatialGpu {
     ) {
         let mut light = None;
         let mut params = [0., -1., 0., 0.];
+        let mut shadow_data = [[0.0f32; 4]; 3];
         let mut kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
         match &patch.shape {
             SpatialShape::Mesh { .. } => return,
@@ -736,12 +747,25 @@ impl SpatialGpu {
                 radius,
                 light: illumination,
                 material: mat,
+                world_center,
+                camera_right,
+                camera_down,
             } => {
                 params[0] = (f64::from(*radius) * depth.scale) as f32;
                 params[1] = mat.metallic;
                 params[2] = mat.roughness;
                 params[3] = mat.rim;
                 light = *illumination;
+                if illumination.is_some() {
+                    shadow_data[0] = [
+                        world_center[0] as f32,
+                        world_center[1] as f32,
+                        world_center[2] as f32,
+                        2.0,
+                    ];
+                    shadow_data[1] = [camera_right[0], camera_right[1], camera_right[2], *radius];
+                    shadow_data[2] = [camera_down[0], camera_down[1], camera_down[2], 0.0];
+                }
             },
             SpatialShape::Stroke { span } => {
                 params[1] = *span;
@@ -766,7 +790,36 @@ impl SpatialGpu {
                 }
                 light = Some([*dash_on, *dash_period, *phase]);
             },
-            SpatialShape::Face => {},
+            SpatialShape::Face => {
+                if let Some(fs) = patch.face_shadow
+                    && let Some(shadow_rgb) = fs.shadow_rgb
+                {
+                    let tl = fs.world_corners[0];
+                    let u = [
+                        (fs.world_corners[1][0] - tl[0]) as f32,
+                        (fs.world_corners[1][1] - tl[1]) as f32,
+                        (fs.world_corners[1][2] - tl[2]) as f32,
+                    ];
+                    let v = [
+                        (fs.world_corners[2][0] - tl[0]) as f32,
+                        (fs.world_corners[2][1] - tl[1]) as f32,
+                        (fs.world_corners[2][2] - tl[2]) as f32,
+                    ];
+                    let raw_n = [
+                        u[1] * v[2] - u[2] * v[1],
+                        u[2] * v[0] - u[0] * v[2],
+                        u[0] * v[1] - u[1] * v[0],
+                    ];
+                    let dot_n = raw_n[0] * fs.world_normal[0]
+                        + raw_n[1] * fs.world_normal[1]
+                        + raw_n[2] * fs.world_normal[2];
+                    let n_sign = if dot_n < 0.0 { -1.0 } else { 1.0 };
+                    light = Some(shadow_rgb);
+                    shadow_data[0] = [tl[0] as f32, tl[1] as f32, tl[2] as f32, 1.0];
+                    shadow_data[1] = [u[0], u[1], u[2], n_sign];
+                    shadow_data[2] = [v[0], v[1], v[2], 0.0];
+                }
+            },
         }
         let start = (self.quad_vertex_scratch.len() / QUAD_WORDS) as u32;
         let emitted = emit_quad_instances(
@@ -776,6 +829,7 @@ impl SpatialGpu {
             projection,
             light,
             params,
+            shadow_data,
         );
         if emitted == 0 {
             return;
@@ -813,6 +867,7 @@ impl SpatialGpu {
         let SpatialShape::Mesh {
             data,
             rows,
+            world_rows,
             light,
             view_dir,
             material: mat,
@@ -858,6 +913,13 @@ impl SpatialGpu {
             uniform[37 + 4 * SECTION_PLANES] = wf.width_px;
             uniform[38 + 4 * SECTION_PLANES] = wf.cells;
             uniform[40 + 4 * SECTION_PLANES..44 + 4 * SECTION_PLANES].copy_from_slice(&wf.color);
+        }
+        let shifted_world = shadows::shift_world_rows(*world_rows, model_origin);
+        let world_base = 44 + 4 * SECTION_PLANES;
+        for r in 0..3 {
+            for c in 0..4 {
+                uniform[world_base + r * 4 + c] = shifted_world[r][c] as f32;
+            }
         }
 
         let stride = self.mesh_uniform_stride as usize;

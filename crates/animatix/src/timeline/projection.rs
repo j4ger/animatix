@@ -104,9 +104,20 @@ pub(crate) struct ProjectedGeometry {
     viewport_size: Option<Box<PropertyTrack<[f32; 2]>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     clip_viewport: bool,
+    #[cfg_attr(feature = "serde", serde(default = "default_shadows_enabled"))]
+    shadows: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    shadow_bias: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
 }
+
+#[cfg(feature = "serde")]
+fn default_shadows_enabled() -> bool {
+    true
+}
+
+const DEFAULT_SHADOW_BIAS: f32 = 0.0015;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -245,6 +256,8 @@ fn spatial_key(n: &str) -> bool {
             | "pattern_phase"
             | "taper"
             | "light_dir"
+            | "shadows"
+            | "shadow_bias"
             | "look_at"
             | "clip_viewport"
             | "radius"
@@ -453,6 +466,9 @@ impl ProjectedGeometry {
             },
             "look_at" if self.kind == Kind::Space => self.look_at.as_deref().map(ModelTrack::Vec3),
             "light_dir" if self.kind == Kind::Space => Some(ModelTrack::Vec3(&self.light)),
+            "shadow_bias" if self.kind == Kind::Space => {
+                self.shadow_bias.as_deref().map(ModelTrack::Scalar)
+            },
             "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Vec3(&self.section.as_ref()?.normal))
             },
@@ -505,6 +521,8 @@ impl ProjectedGeometry {
         Some(match (n, self.kind) {
             ("look_at", Kind::Space) => Value::Vec3([0.; 3]),
             ("clip_viewport", Kind::Space) => Value::Bool(self.clip_viewport),
+            ("shadows", Kind::Space) => Value::Bool(self.shadows),
+            ("shadow_bias", Kind::Space) => Value::Num(f64::from(DEFAULT_SHADOW_BIAS)),
             ("shade", k) if is_shaded_solid(k) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
@@ -591,6 +609,8 @@ impl ProjectedGeometry {
             look_at: None,
             viewport_size: None,
             clip_viewport: false,
+            shadows: true,
+            shadow_bias: None,
             mount: "top".into(),
             double_sided: true,
             flat: false,
@@ -740,6 +760,12 @@ impl ProjectedGeometry {
             ProjectionProp::Mount(s) => self.mount = s.to_string(),
             ProjectionProp::DoubleSided(b) => self.double_sided = b,
             ProjectionProp::ClipViewport(b) => self.clip_viewport = b,
+            ProjectionProp::Shadows(b) => self.shadows = b,
+            ProjectionProp::ShadowBias(b) => {
+                let bias =
+                    self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
+                write(bias, b, start, end, e);
+            },
             ProjectionProp::FlatShade(f) => self.flat = f,
         }
         Ok(())
@@ -798,6 +824,8 @@ enum ProjectionProp<'a> {
     Mount(&'a str),
     DoubleSided(bool),
     ClipViewport(bool),
+    Shadows(bool),
+    ShadowBias(f32),
     FlatShade(bool),
 }
 
@@ -985,6 +1013,19 @@ impl<'a> ProjectionProp<'a> {
             },
             "clip_viewport" => match value {
                 Value::Bool(b) if kind == Kind::Space => Ok(Self::ClipViewport(*b)),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "shadows" => match value {
+                Value::Bool(b) if kind == Kind::Space => Ok(Self::Shadows(*b)),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "shadow_bias" => match value {
+                Value::Num(b) if kind == Kind::Space && finite_f32(*b) && *b >= 0. => {
+                    Ok(Self::ShadowBias((*b as f32).clamp(0.0, 0.05)))
+                },
+                _ if kind == Kind::Space => Err(PropError::Both(
+                    "shadow_bias must be a finite non-negative number",
+                )),
                 _ => Err(PropError::IgnoreApply),
             },
             "shade" => match value {
