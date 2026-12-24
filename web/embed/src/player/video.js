@@ -121,7 +121,7 @@ export async function loadVideo(url, signal) {
         }
         const drift = Math.abs(video.currentTime - target);
         if (video.readyState < 2 || video.seeking || drift > DRIFT_RESYNC_S) {
-          if (!video.paused) video.pause();
+          if (!video.paused) video.pause?.();
           await seekVideo(video, target, lifetime.signal);
         }
         if (lifetime.signal.aborted) throw cancellationError();
@@ -133,7 +133,7 @@ export async function loadVideo(url, signal) {
           }
         }
       } else {
-        if (!video.paused) video.pause();
+        if (!video.paused) video.pause?.();
         if (previous?.time === target) return previous.pixels;
         if (video.seeking || video.currentTime !== target || video.readyState < 2) {
           await seekVideo(video, target, lifetime.signal);
@@ -162,7 +162,7 @@ export async function loadVideo(url, signal) {
         return next;
       },
       pause() {
-        if (!video.paused) video.pause();
+        if (!video.paused) video.pause?.();
       },
       release,
     };
