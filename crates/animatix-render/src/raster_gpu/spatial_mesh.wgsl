@@ -89,6 +89,113 @@ fn fbm3(p: vec3f) -> f32 {
     return v;
 }
 
+struct ArchPatternOut {
+    albedo: vec3f,
+    normal: vec3f,
+    roughness: f32,
+    metallic: f32,
+}
+
+fn eval_arch_pattern(
+    pat: i32,
+    model_pos: vec3f,
+    n_in: vec3f,
+    base_lin: vec3f,
+    roughness: f32,
+    metallic: f32,
+    model_fw: f32,
+    phase: f32,
+) -> ArchPatternOut {
+    let an = abs(n_in);
+    var uv2 = model_pos.xy;
+    var t_axis = vec3f(1.0, 0.0, 0.0);
+    var b_axis = vec3f(0.0, 1.0, 0.0);
+    if an.x >= an.y && an.x >= an.z {
+        uv2 = model_pos.yz;
+        t_axis = vec3f(0.0, 1.0, 0.0);
+        b_axis = vec3f(0.0, 0.0, 1.0);
+    } else if an.y >= an.z {
+        uv2 = model_pos.xz;
+        t_axis = vec3f(1.0, 0.0, 0.0);
+        b_axis = vec3f(0.0, 0.0, 1.0);
+    }
+
+    var albedo = base_lin;
+    var n = n_in;
+    var r = roughness;
+    var metal = metallic;
+
+    if pat == 10 {
+        // Wet asphalt: high-frequency aggregate grain + animated low-frequency puddle mask.
+        let hi_fade = clamp(1.0 - model_fw * 0.45, 0.0, 1.0);
+        let grain = noise3(model_pos * 0.42);
+        let puddle_raw = fbm3(model_pos * 0.022 + vec3f(phase * 0.04, 0.0, 0.0));
+        let puddle = smoothstep(0.46, 0.64, puddle_raw);
+        let grain_mod = mix(0.84, 1.08, grain);
+        albedo = albedo * mix(1.0, grain_mod, hi_fade * (1.0 - puddle * 0.75));
+        albedo = albedo * mix(1.0, 0.72, puddle);
+        let dry_r = max(r, 0.72);
+        r = mix(dry_r, 0.07, puddle);
+        let e = 0.25;
+        let gx = noise3(model_pos * 0.42 + vec3f(e, 0.0, 0.0)) - noise3(model_pos * 0.42 - vec3f(e, 0.0, 0.0));
+        let gy = noise3(model_pos * 0.42 + vec3f(0.0, e, 0.0)) - noise3(model_pos * 0.42 - vec3f(0.0, e, 0.0));
+        let gz = noise3(model_pos * 0.42 + vec3f(0.0, 0.0, e)) - noise3(model_pos * 0.42 - vec3f(0.0, 0.0, e));
+        let bump_w = 0.22 * hi_fade * (1.0 - puddle * 0.92);
+        n = normalize(n + vec3f(gx, gy, gz) * bump_w);
+    } else if pat == 11 {
+        // Architectural tile: dominant-axis 2D grid, AA grout seams, per-tile tone variation & bevel.
+        let scale = 0.06;
+        let tc = uv2 * scale;
+        let cell = floor(tc);
+        let f = fract(tc);
+        let tile_fw = max(model_fw * scale, 1e-4);
+        let grout_w = 0.06;
+        let dx = min(f.x, 1.0 - f.x);
+        let dy = min(f.y, 1.0 - f.y);
+        let edge = min(dx, dy);
+        let grout = 1.0 - smoothstep(max(0.0, grout_w - tile_fw * 0.75), grout_w + tile_fw * 0.75, edge);
+        let tile_hash = hash3(vec3f(cell, 1.7));
+        let tile_var = mix(0.93, 1.05, tile_hash);
+        albedo = mix(albedo * tile_var, albedo * 0.36, grout);
+        r = mix(clamp(r, 0.14, 0.92), 0.94, grout);
+        let bevel_w = 0.045;
+        let bevel_aa = clamp(1.0 - tile_fw * 4.0, 0.0, 1.0);
+        let bx = (1.0 - smoothstep(grout_w, grout_w + bevel_w, dx)) * select(1.0, -1.0, f.x < 0.5);
+        let by = (1.0 - smoothstep(grout_w, grout_w + bevel_w, dy)) * select(1.0, -1.0, f.y < 0.5);
+        n = normalize(n + (t_axis * bx + b_axis * by) * (0.28 * bevel_aa * (1.0 - grout * 0.5)));
+    } else if pat == 12 {
+        // Animated concentric raindrop ripples across 4 tiled layers on dominant 2D plane.
+        let aa_fade = clamp(1.0 - model_fw * 0.08, 0.0, 1.0);
+        var grad = vec2f(0.0, 0.0);
+        var crest_sum = 0.0;
+        for (var i = 0; i < 4; i = i + 1) {
+            let fi = f32(i);
+            let freq_grid = 0.045 + fi * 0.013;
+            let p = uv2 * freq_grid + vec2f(fi * 3.17, fi * 5.41);
+            let cell = floor(p);
+            let local = fract(p) - 0.5;
+            let h1 = hash3(vec3f(cell, fi * 13.7 + 1.3));
+            let h2 = hash3(vec3f(cell, fi * 7.9 + 5.1));
+            let h3 = hash3(vec3f(cell, fi * 19.3 + 9.7));
+            let center = vec2f((h1 - 0.5) * 0.45, (h2 - 0.5) * 0.45);
+            let delta = local - center;
+            let d = length(delta);
+            let life = fract(phase * (0.35 + fi * 0.08) + h3);
+            let ring_r = life * 0.46;
+            let env = (1.0 - life) * smoothstep(0.0, 0.08, life) * exp(-abs(d - ring_r) * 14.0);
+            let wave_arg = (d - ring_r) * 52.0;
+            let dir = delta / max(d, 1e-4);
+            grad = grad + dir * (cos(wave_arg) * env);
+            crest_sum = crest_sum + max(0.0, sin(wave_arg)) * env;
+        }
+        n = normalize(n + (t_axis * grad.x + b_axis * grad.y) * (0.28 * aa_fade));
+        r = min(r, 0.14);
+        albedo = albedo * (1.0 + clamp(crest_sum * 0.14 * aa_fade, 0.0, 0.18));
+    }
+
+    return ArchPatternOut(albedo, n, r, metal);
+}
+
 fn shade_material(
     base: vec3f,
     normal: vec3f,
@@ -110,6 +217,8 @@ fn shade_material(
     uv_fw: vec2f,
     model_fw: f32,
     shadow: f32,
+    frag_depth: f32,
+    inv_w: f32,
 ) -> vec4f {
     let len = length(normal);
     if len <= 1e-6 {
@@ -119,9 +228,10 @@ fn shade_material(
     var base_srgb = clamp(base, vec3f(0.), vec3f(1.));
     var r = clamp(roughness, 0.04, 1.);
 
-    let has_pl = point_lights.color_power[0].w > 0.0 || point_lights.color_power[1].w > 0.0;
+    let has_pl = spatial_has_point_lights();
+    let has_fog = spatial_has_fog();
     // Legacy pure-Lambertian path when all extended material parameters are at default.
-    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 && lighting_profile.shadow_ao.w < 0.5 && !has_pl {
+    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 && lighting_profile.shadow_ao.w < 0.5 && !has_pl && !has_fog {
         return vec4f(spatial_legacy_diffuse(base_srgb, n, light_dir, two_sided, shadow), 1.0);
     }
 
@@ -264,7 +374,15 @@ fn shade_material(
         return vec4f(0.0, 0.0, 0.0, 0.0);
     }
 
-    let base_lin = pow(base_srgb, vec3f(2.2));
+    var base_lin = pow(base_srgb, vec3f(2.2));
+    var metal = metallic;
+    if pat >= 10 {
+        let arch = eval_arch_pattern(pat, model_pos, n, base_lin, r, metal, model_fw, pattern_phase);
+        base_lin = arch.albedo;
+        n = arch.normal;
+        r = arch.roughness;
+        metal = arch.metallic;
+    }
     let vlen = max(length(view_dir), 1e-6);
     let v = view_dir / vlen;
     let ndv_raw = dot(n, v);
@@ -289,7 +407,7 @@ fn shade_material(
             v,
             ndv,
             two_sided,
-            metallic,
+            metal,
             r,
             rim_tint,
             rim_w,
@@ -302,9 +420,12 @@ fn shade_material(
             world_normal,
             world_view_dir,
             two_sided,
-            metallic,
+            metal,
             r,
         ) + cut_glow;
+    }
+    if has_fog {
+        linear = spatial_apply_fog(linear, frag_depth, inv_w, em + pat_emissive_boost);
     }
     return vec4f(spatial_tonemap_srgb(linear), pat_alpha);
 }
@@ -401,6 +522,8 @@ fn shade_material(
                 uv_fw,
                 model_fw,
                 shadow,
+                v.position.z,
+                v.position.w,
             );
             let base_a = clamp(params.color.a * lit.a, 0.0, 1.0);
             let out_a = spatial_glass_alpha(
@@ -452,6 +575,8 @@ fn shade_material(
             uv_fw,
             model_fw,
             shadow,
+            v.position.z,
+            v.position.w,
         );
         fill_rgb = lit.rgb;
         fill_a = spatial_glass_alpha(

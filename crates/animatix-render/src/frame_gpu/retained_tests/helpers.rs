@@ -65,6 +65,7 @@ pub(super) fn spatial_quad_draw() -> Draw {
         shadows: None,
         lighting: animatix::scene::SpatialLightingPreset::Default,
         point_lights: Default::default(),
+        fog: Default::default(),
     };
     Draw::Spatial {
         layer: Arc::new(layer),

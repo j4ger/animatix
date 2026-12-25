@@ -176,8 +176,12 @@ impl<'a> Actor<'a> {
         match operation {
             Operation::Property(name, access) => {
                 let canonical = crate::builtins::canonical_property_alias(self.ty, name);
-                if let Some(message) =
-                    self.domain.and_then(|domain| domain.property_error(canonical))
+                let group_scale = canonical == "scale"
+                    && (self.ty == "Group3D"
+                        || (self.ty == "Group" && self.domain == Some(Domain::Model)));
+                if !group_scale
+                    && let Some(message) =
+                        self.domain.and_then(|domain| domain.property_error(canonical))
                 {
                     return Support::Denied(Restriction::Spatial(message));
                 }
@@ -198,7 +202,11 @@ impl<'a> Actor<'a> {
 
     pub fn properties(self, access: Access) -> impl Iterator<Item = &'static PropertyDescriptor> {
         PROPERTY_DESCRIPTORS.iter().filter(move |property| {
-            self.domain.is_none_or(|domain| domain.property_error(property.name).is_none())
+            let group_scale = property.name == "scale"
+                && (self.ty == "Group3D"
+                    || (self.ty == "Group" && self.domain == Some(Domain::Model)));
+            (group_scale
+                || self.domain.is_none_or(|domain| domain.property_error(property.name).is_none()))
                 && self.property_support(property, access) == Support::Allowed
         })
     }
@@ -210,7 +218,9 @@ impl<'a> Actor<'a> {
         if !property.applies_to(&caps, self.ty) {
             return Support::Denied(Restriction::MissingMember);
         }
-        if self.ty == "Group" && matches!(property.name, "section_normal" | "section_offset") {
+        if matches!(self.ty, "Group" | "Group3D")
+            && matches!(property.name, "section_normal" | "section_offset")
+        {
             match self.domain {
                 Some(Domain::Model) => {},
                 Some(_) => {
@@ -222,6 +232,7 @@ impl<'a> Actor<'a> {
             }
         }
         if self.domain.is_none()
+            && !(self.ty == "Group3D" && property.name == "scale")
             && [Domain::Canvas, Domain::Model]
                 .iter()
                 .any(|domain| domain.property_error(property.name).is_some())

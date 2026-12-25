@@ -485,6 +485,38 @@ pub static SPACE3D: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A model space with an orthographic or perspective view on the 2D canvas.")
 .with_spatial(SpatialRole::Space);
+pub static GROUP3D: PrimitiveInfo = PrimitiveInfo::new(
+    "Group3D",
+    "Group3D",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    GROUP_CAPS,
+)
+.with_doc("A 3D local coordinate hierarchy container with uniform scale inside Space3D.")
+.with_spatial(SpatialRole::Group3D);
+const LIGHT_CAPS: crate::caps::PrimitiveCapabilities = crate::caps::PrimitiveCapabilities {
+    has_visual_content: true,
+    is_container: false,
+    ..GROUP_CAPS
+};
+pub static POINT_LIGHT: PrimitiveInfo = PrimitiveInfo::new(
+    "PointLight",
+    "PointLight",
+    icon_glyphs::GRADIENT,
+    ActorCategory::Shape,
+    LIGHT_CAPS,
+)
+.with_doc("An unshadowed omnidirectional local point light inside Space3D.")
+.with_spatial(SpatialRole::PointLight);
+pub static SPOT_LIGHT: PrimitiveInfo = PrimitiveInfo::new(
+    "SpotLight",
+    "SpotLight",
+    icon_glyphs::GRADIENT,
+    ActorCategory::Shape,
+    LIGHT_CAPS,
+)
+.with_doc("An unshadowed directional cone spotlight inside Space3D.")
+.with_spatial(SpatialRole::SpotLight);
 pub static PLANE: PrimitiveInfo =
     PrimitiveInfo::new("Plane", "Plane", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
         .with_doc("A flat drawing surface in model coordinates.")
@@ -794,6 +826,9 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &EMITTER,
     &SNAPSHOT,
     &SPACE3D,
+    &GROUP3D,
+    &POINT_LIGHT,
+    &SPOT_LIGHT,
     &PLANE,
     &BOX3D,
     &SPHERE,

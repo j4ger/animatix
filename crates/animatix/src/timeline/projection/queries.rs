@@ -262,16 +262,26 @@ impl Timeline {
             Kind::Mesh | Kind::HeightField | Kind::Extrude | Kind::Lathe | Kind::Boolean => "mesh",
             Kind::Torus => "torus",
             Kind::Tube => "tube",
-            Kind::Space | Kind::Group | Kind::Anchor | Kind::Line | Kind::Arrow | Kind::Curve => {
+            Kind::Space
+            | Kind::Group
+            | Kind::Anchor
+            | Kind::Line
+            | Kind::Arrow
+            | Kind::Curve
+            | Kind::PointLight => {
                 return None;
             },
         };
         let (space_id, _) = self.enclosing_model(id)?;
         let space = self.world.label(space_id)?.to_string();
-        let (camera, pose, _) =
-            self.model_pose_at(id, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)?;
-        let sample =
-            self.model_sample(id, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)?;
+        let (camera, pose, _, scale) = self.model_pose_and_scale_at(
+            id,
+            time_ms,
+            crate::timeline::modifiers::FrameOverridesRef::Empty,
+        )?;
+        let sample = self
+            .model_sample(id, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)?
+            .with_scale(scale);
         let (model_min, model_max, depth_min, depth_max) = match g.kind {
             Kind::Sphere => {
                 let radius = f64::from(sample.radius).abs();
@@ -295,7 +305,12 @@ impl Timeline {
             Kind::Mesh => {
                 let mesh = g.mesh.as_deref()?;
                 let [lower, upper] = mesh.scaled_bounds();
-                self.spatial_local_bounds_box(pose, lower, upper, camera)
+                self.spatial_local_bounds_box(
+                    pose,
+                    lower.map(|v| v * scale),
+                    upper.map(|v| v * scale),
+                    camera,
+                )
             },
             Kind::Torus => {
                 let outer = f64::from(sample.radius).abs() + f64::from(sample.tube_radius).abs();

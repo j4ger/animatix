@@ -41,6 +41,7 @@ pub(super) fn collect(
     light: V3,
     color: [f32; 4],
     sections: Option<&[SectionPlane]>,
+    has_face_children: bool,
 ) {
     let clip_planes = sections::gpu_clip_planes(sections, pose, 1.).unwrap_or_default();
     if g.kind == Kind::Sphere {
@@ -155,7 +156,83 @@ pub(super) fn collect(
         }
         return;
     }
+    collect_box_patches(
+        patches,
+        owner,
+        sample,
+        g,
+        pose,
+        camera,
+        world,
+        light,
+        color,
+        sections,
+        &clip_planes,
+        has_face_children,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_box_patches(
+    patches: &mut Vec<Patch>,
+    owner: EntityId,
+    sample: ModelSample,
+    g: &ProjectedGeometry,
+    pose: Pose,
+    camera: Camera,
+    world: Affine,
+    light: V3,
+    color: [f32; 4],
+    sections: Option<&[SectionPlane]>,
+    clip_planes: &[[f64; 4]],
+    has_face_children: bool,
+) {
     let dims = sample.dimensions.map(f64::from);
+    let wants_mesh =
+        sample.bevel > 0.0 || sample.material.pattern != crate::scene::SpatialPattern::None;
+    if wants_mesh && !has_face_children {
+        let box_mesh = if sample.bevel > 0.0 {
+            super::super::procedural::cached_beveled_box_mesh(dims, f64::from(sample.bevel))
+        } else {
+            super::super::procedural::cached_box_mesh(sample.dimensions)
+        };
+        let (mut patch, _) = mesh(
+            owner,
+            box_mesh,
+            pose,
+            camera,
+            world,
+            color,
+            (!g.flat).then_some(light),
+            sample.material,
+            1.,
+            None,
+            sections,
+        );
+        patch.face = "";
+        patches.push(patch);
+        if let Some(sections) = sections.filter(|planes| !planes.is_empty())
+            && let Some(cap) = box_cap_mesh(
+                dims,
+                clip_planes,
+                [pose.u, pose.v, pose.n].map(|axis| dot(axis, camera.eye)),
+            )
+        {
+            push_section_cap(
+                patches,
+                owner,
+                cap,
+                pose,
+                camera,
+                world,
+                color,
+                (!g.flat).then_some(light),
+                sample.material,
+                Some(sections),
+            );
+        }
+        return;
+    }
     for face in animatix_core::spatial::FACES {
         let mut local = Pose::face(face).expect("catalog box face");
         local.o = std::array::from_fn(|i| local.n[i] * dims[i] * 0.5);
@@ -237,14 +314,14 @@ pub(super) fn collect(
                 }),
             },
         };
-        patch.ink.section_planes = clip_planes.clone();
+        patch.ink.section_planes = clip_planes.to_vec();
         patch.ink.clip_positions = clip_positions;
         patches.push(patch);
     }
     if let Some(sections) = sections.filter(|planes| !planes.is_empty())
         && let Some(cap) = box_cap_mesh(
             dims,
-            &clip_planes,
+            clip_planes,
             [pose.u, pose.v, pose.n].map(|axis| dot(axis, camera.eye)),
         )
     {
@@ -889,6 +966,7 @@ pub(super) fn layer(
         shadows: items.shadows,
         lighting: items.lighting,
         point_lights: items.point_lights,
+        fog: items.fog,
     })
 }
 
@@ -938,6 +1016,7 @@ pub(super) fn split_for_hidden_strokes(
         shadows: layer.shadows,
         lighting: layer.lighting,
         point_lights: layer.point_lights,
+        fog: layer.fog,
     });
     let foreground = (!foreground_patches.is_empty()).then(|| {
         occluder_patches.extend(foreground_patches);
@@ -950,6 +1029,7 @@ pub(super) fn split_for_hidden_strokes(
             shadows: None,
             lighting: layer.lighting,
             point_lights: layer.point_lights,
+            fog: layer.fog,
         }
     });
     (solids, foreground)

@@ -10,6 +10,9 @@ mod assignment;
 mod authoring;
 pub(super) use authoring::{face_size, face_slots, register};
 mod contact;
+mod lighting;
+mod props;
+use props::ProjectionProp;
 mod math;
 mod model;
 mod plot;
@@ -49,11 +52,40 @@ enum Kind {
     Extrude,
     Lathe,
     Boolean,
+    PointLight,
 }
 
 impl Kind {
     fn has_faces(self) -> bool {
         matches!(self, Self::Box | Self::Cylinder)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) enum AnchorZ {
+    #[default]
+    Center,
+    Bottom,
+    Top,
+}
+
+impl AnchorZ {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "center" => Some(Self::Center),
+            "bottom" => Some(Self::Bottom),
+            "top" => Some(Self::Top),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Center => "center",
+            Self::Bottom => "bottom",
+            Self::Top => "top",
+        }
     }
 }
 
@@ -70,6 +102,10 @@ pub(crate) struct ProjectedGeometry {
     mount: String,
     double_sided: bool,
     flat: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    anchor_z: AnchorZ,
+    #[cfg_attr(feature = "serde", serde(default))]
+    scale: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     light: Option<Box<PropertyTrack<[f32; 3]>>>,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -114,6 +150,10 @@ pub(crate) struct ProjectedGeometry {
     #[cfg_attr(feature = "serde", serde(default))]
     point_lights: Option<Box<[PointLightTracks; 2]>>,
     #[cfg_attr(feature = "serde", serde(default))]
+    fog: Option<Box<lighting::FogTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    local_light: Option<Box<lighting::LocalLightTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
 }
 
@@ -142,6 +182,7 @@ impl PointLightTracks {
             color: self.color.evaluate(t),
             radius: self.radius.evaluate(t).max(0.0),
             intensity: self.intensity.evaluate(t).max(0.0),
+            ..Default::default()
         }
     }
 
@@ -236,6 +277,9 @@ impl MaterialTracks {
             7 => crate::scene::SpatialPattern::Pulse,
             8 => crate::scene::SpatialPattern::Star,
             9 => crate::scene::SpatialPattern::Magma,
+            10 => crate::scene::SpatialPattern::WetAsphalt,
+            11 => crate::scene::SpatialPattern::Tile,
+            12 => crate::scene::SpatialPattern::Ripple,
             _ => crate::scene::SpatialPattern::None,
         }
     }
@@ -360,6 +404,15 @@ fn spatial_key(n: &str) -> bool {
             | "sweep_deg"
             | "section_normal"
             | "section_offset"
+            | "anchor_z"
+            | "intensity"
+            | "spot_dir"
+            | "cone_deg"
+            | "penumbra"
+            | "fog_color"
+            | "fog_density"
+            | "fog_near"
+            | "fog_far"
     )
 }
 pub(super) fn ordinary_props<'a>(
@@ -375,6 +428,8 @@ pub(super) fn ordinary_props<'a>(
                     !(spatial_key(&p.name)
                         || matches!(plot, SpatialRole::Box | SpatialRole::Space)
                             && p.name == "size"
+                        || matches!(plot, SpatialRole::Group | SpatialRole::Group3D)
+                            && p.name == "scale"
                         || plot == SpatialRole::Cylinder && p.name == "height"
                         || plot == SpatialRole::Mesh && model::declaration_property(&p.name)
                         || plot::model_path_property(plot, &p.name)
@@ -397,13 +452,18 @@ fn finite_f32(v: f64) -> bool {
 }
 
 fn valid_radius(kind: Kind, radius: f64) -> bool {
-    matches!(kind, Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus)
-        && positive_length(radius)
+    matches!(
+        kind,
+        Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::PointLight
+    ) && positive_length(radius)
         && (kind != Kind::Cylinder || positive_length(2. * radius))
 }
 
 fn owns_dimension(kind: Kind, name: &str) -> bool {
-    matches!((kind, name), (Kind::Box | Kind::Space, "size") | (Kind::Cylinder, "height"))
+    matches!(
+        (kind, name),
+        (Kind::Box | Kind::Space, "size") | (Kind::Cylinder, "height") | (Kind::Group, "scale")
+    )
 }
 
 fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
@@ -467,6 +527,7 @@ impl ProjectedGeometry {
             || self.depth.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.bevel.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.sweep_deg.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.scale.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.azimuth_deg.keyframes.len() > 1
             || self.pitch_deg.keyframes.len() > 1
             || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
@@ -479,6 +540,8 @@ impl ProjectedGeometry {
                 .point_lights
                 .as_ref()
                 .is_some_and(|lights| lights[0].animated() || lights[1].animated())
+            || self.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
+            || self.local_light.as_ref().is_some_and(|ll| ll.has_keyframes())
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
             })
@@ -498,6 +561,9 @@ impl ProjectedGeometry {
         self.angles = track(self.angles.evaluate(t));
         self.dimensions = track(self.dimensions.evaluate(t));
         self.radius = track(self.radius.evaluate(t));
+        if let Some(scale) = &mut self.scale {
+            **scale = track(scale.evaluate(t));
+        }
         if let Some(height) = &mut self.height {
             **height = track(height.evaluate(t));
         }
@@ -542,6 +608,12 @@ impl ProjectedGeometry {
         if let Some(point_lights) = &mut self.point_lights {
             point_lights[0].freeze(t);
             point_lights[1].freeze(t);
+        }
+        if let Some(fog) = &mut self.fog {
+            fog.freeze(t);
+        }
+        if let Some(ll) = &mut self.local_light {
+            ll.freeze(t);
         }
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
@@ -618,6 +690,27 @@ impl ProjectedGeometry {
             "point_light_2_intensity" if self.kind == Kind::Space => {
                 Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[1].intensity))
             },
+            "fog_density" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.fog.as_ref()?.density))
+            },
+            "fog_near" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.fog.as_ref()?.near))
+            },
+            "fog_far" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.fog.as_ref()?.far))
+            },
+            "spot_dir" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Vec3(&self.local_light.as_ref()?.direction))
+            },
+            "cone_deg" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.cone_deg))
+            },
+            "penumbra" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.penumbra))
+            },
+            "intensity" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.intensity))
+            },
             "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Vec3(&self.section.as_ref()?.normal))
             },
@@ -627,7 +720,7 @@ impl ProjectedGeometry {
             "radius"
                 if matches!(
                     self.kind,
-                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus
+                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::PointLight
                 ) =>
             {
                 Some(ModelTrack::Scalar(&self.radius))
@@ -642,7 +735,10 @@ impl ProjectedGeometry {
                 self.segments.as_deref().map(ModelTrack::Scalar)
             },
             "depth" if self.kind == Kind::Extrude => self.depth.as_deref().map(ModelTrack::Scalar),
-            "bevel" if self.kind == Kind::Extrude => self.bevel.as_deref().map(ModelTrack::Scalar),
+            "bevel" if matches!(self.kind, Kind::Extrude | Kind::Box) => {
+                self.bevel.as_deref().map(ModelTrack::Scalar)
+            },
+            "scale" if self.kind == Kind::Group => self.scale.as_deref().map(ModelTrack::Scalar),
             "sweep_deg" if self.kind == Kind::Lathe => {
                 self.sweep_deg.as_deref().map(ModelTrack::Scalar)
             },
@@ -682,9 +778,18 @@ impl ProjectedGeometry {
                 "point_light_1_radius"
                 | "point_light_2_radius"
                 | "point_light_1_intensity"
-                | "point_light_2_intensity",
+                | "point_light_2_intensity"
+                | "fog_density"
+                | "fog_near"
+                | "fog_far",
                 Kind::Space,
             ) => Value::Num(0.0),
+            ("fog_color", Kind::Space) => Value::Color(
+                self.fog.as_ref().map_or([0.0; 4], |f| f.color.evaluate(t).map(f64::from)),
+            ),
+            ("spot_dir", Kind::PointLight) => Value::Vec3([0.0, 0.0, -1.0]),
+            ("cone_deg" | "penumbra", Kind::PointLight) => Value::Num(0.0),
+            ("intensity", Kind::PointLight) => Value::Num(1.0),
             ("shade", k) if is_shaded_solid(k) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
@@ -692,6 +797,8 @@ impl ProjectedGeometry {
                 Value::Num(0.0)
             },
             ("roughness", k) if is_shaded_solid(k) => Value::Num(1.0),
+            ("scale", Kind::Group) => Value::Num(1.0),
+            ("anchor_z", k) if supports_anchor_z(k) => Value::Str(self.anchor_z.as_str().into()),
             ("taper", Kind::Tube) => Value::Num(0.0),
             ("top_radius", Kind::Cylinder) => Value::Num(self.radius.evaluate(t) as f64),
             ("surface_pattern", k) if is_shaded_solid(k) => Value::Str(
@@ -728,9 +835,32 @@ impl ProjectedGeometry {
             self.shadow_bias.as_ref().and_then(|t| t.last_keyframe_time()),
             self.point_lights.as_ref().and_then(|l| l[0].latest()),
             self.point_lights.as_ref().and_then(|l| l[1].latest()),
+            self.fog.as_ref().and_then(|f| {
+                [
+                    f.color.last_keyframe_time(),
+                    f.density.last_keyframe_time(),
+                    f.near.last_keyframe_time(),
+                    f.far.last_keyframe_time(),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+            }),
+            self.local_light.as_ref().and_then(|ll| {
+                [
+                    ll.direction.last_keyframe_time(),
+                    ll.cone_deg.last_keyframe_time(),
+                    ll.penumbra.last_keyframe_time(),
+                    ll.intensity.last_keyframe_time(),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+            }),
             self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
+            self.scale.as_ref().and_then(|t| t.last_keyframe_time()),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
             self.top_radius.as_ref().and_then(|t| t.last_keyframe_time()),
             self.tube_radius.as_ref().and_then(|t| t.last_keyframe_time()),
@@ -760,13 +890,19 @@ impl ProjectedGeometry {
             xyz: track([0.; 3]),
             angles: track([0.; 3]),
             dimensions: track([1.; 3]),
-            radius: track(if kind == Kind::Torus { 60. } else { 1. }),
+            radius: track(if kind == Kind::Torus {
+                60.
+            } else if kind == Kind::PointLight {
+                200.
+            } else {
+                1.
+            }),
             height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
             top_radius: None,
             tube_radius: (kind == Kind::Torus).then(|| Box::new(track(18.))),
             segments: matches!(kind, Kind::Torus | Kind::Lathe).then(|| Box::new(track(48.))),
             depth: (kind == Kind::Extrude).then(|| Box::new(track(40.))),
-            bevel: (kind == Kind::Extrude).then(|| Box::new(track(0.))),
+            bevel: matches!(kind, Kind::Extrude | Kind::Box).then(|| Box::new(track(0.))),
             sweep_deg: (kind == Kind::Lathe).then(|| Box::new(track(360.))),
             mesh: None,
             azimuth_deg: track(ISO[0]),
@@ -778,9 +914,13 @@ impl ProjectedGeometry {
             shadows: None,
             shadow_bias: None,
             point_lights: None,
+            fog: None,
+            local_light: None,
             mount: "top".into(),
             double_sided: true,
             flat: false,
+            anchor_z: AnchorZ::Center,
+            scale: (kind == Kind::Group).then(|| Box::new(track(1.))),
             light: None,
             lighting: 0,
             section: None,
@@ -969,10 +1109,62 @@ impl ProjectedGeometry {
                 });
                 write(&mut lights[idx].intensity, i, start, end, e);
             },
+            ProjectionProp::FogColor(c) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.color, c, start, end, e);
+            },
+            ProjectionProp::FogDensity(d) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.density, d, start, end, e);
+            },
+            ProjectionProp::FogNear(n) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.near, n, start, end, e);
+            },
+            ProjectionProp::FogFar(f) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.far, f, start, end, e);
+            },
+            ProjectionProp::SpotDir(d) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.direction, d, start, end, e);
+            },
+            ProjectionProp::ConeDeg(c) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.cone_deg, c, start, end, e);
+            },
+            ProjectionProp::Penumbra(p) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.penumbra, p, start, end, e);
+            },
+            ProjectionProp::Intensity(i) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.intensity, i, start, end, e);
+            },
             ProjectionProp::FlatShade(f) => self.flat = f,
+            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
+            ProjectionProp::Scale(s) => {
+                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
+                write(scale.as_mut(), s, start, end, e);
+            },
         }
         Ok(())
     }
+}
+
+fn supports_anchor_z(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Box | Kind::Cylinder | Kind::Sphere | Kind::Torus | Kind::Extrude | Kind::Mesh
+    )
 }
 
 fn is_shaded_solid(kind: Kind) -> bool {
@@ -989,376 +1181,4 @@ fn is_shaded_solid(kind: Kind) -> bool {
             | Kind::Lathe
             | Kind::Boolean
     )
-}
-
-#[derive(Clone, Copy)]
-enum ProjectionProp<'a> {
-    Xyz([f64; 3]),
-    RotateDeg([f64; 3]),
-    BoxSize([f32; 3]),
-    ViewportSize([f64; 2]),
-    Radius(f32),
-    Height(f32),
-    TopRadius(f32),
-    TubeRadius(f32),
-    Segments(f32),
-    Depth(f32),
-    Bevel(f32),
-    SweepDeg(f32),
-    View {
-        view: [f32; 2],
-        inverse: f32,
-        preset: bool,
-    },
-    ViewAzimuthDeg(f32),
-    ViewPitchDeg(f32),
-    ViewDistance(f32),
-    LookAt([f64; 3]),
-    LightDir(V3),
-    Lighting(crate::scene::SpatialLightingPreset),
-    SectionNormal(V3),
-    SectionOffset(f32),
-    Metallic(f32),
-    Roughness(f32),
-    Rim(f32),
-    Emissive(f32),
-    PatternPhase(f32),
-    Taper(f32),
-    SurfacePattern(crate::scene::SpatialPattern),
-    Mount(&'a str),
-    DoubleSided(bool),
-    ClipViewport(bool),
-    Shadows(bool),
-    ShadowBias(f32),
-    PointLightPos(usize, [f32; 3]),
-    PointLightColor(usize, [f32; 3]),
-    PointLightRadius(usize, f32),
-    PointLightIntensity(usize, f32),
-    FlatShade(bool),
-}
-
-#[derive(Clone, Copy)]
-enum PropError {
-    Both(&'static str),
-    Apply(&'static str),
-    Split {
-        set: &'static str,
-        apply: &'static str,
-    },
-    SetOnly(&'static str),
-    IgnoreApply,
-}
-
-impl PropError {
-    fn into_set_error(self, key: &str, kind: Kind) -> String {
-        match self {
-            Self::Both(msg) | Self::Split { set: msg, .. } | Self::SetOnly(msg) => msg.into(),
-            Self::Apply(_) | Self::IgnoreApply => {
-                format!("invalid {key} for {kind:?} in this coordinate space")
-            },
-        }
-    }
-
-    fn into_apply_result(self) -> Result<(), &'static str> {
-        match self {
-            Self::Both(msg) | Self::Apply(msg) | Self::Split { apply: msg, .. } => Err(msg),
-            Self::SetOnly(_) | Self::IgnoreApply => Ok(()),
-        }
-    }
-}
-
-impl<'a> ProjectionProp<'a> {
-    fn parse(kind: Kind, key: &str, value: &'a Value) -> Result<Self, PropError> {
-        const INVALID_OVERRIDE: PropError = PropError::Apply("invalid spatial override");
-        match key {
-            "xyz" => match value {
-                Value::Vec3(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
-                    Ok(Self::Xyz(*a))
-                },
-                _ => Err(INVALID_OVERRIDE),
-            },
-            "rotate_deg" => match value {
-                Value::Vec3(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
-                    Ok(Self::RotateDeg(*a))
-                },
-                _ => Err(INVALID_OVERRIDE),
-            },
-            "size" => match (kind, value) {
-                (Kind::Box, Value::Vec3(a)) if a.iter().all(|v| positive_length(*v)) => {
-                    Ok(Self::BoxSize(a.map(|v| v as f32)))
-                },
-                (Kind::Box, _) => Err(PropError::Apply("expected positive finite box dimensions")),
-                (Kind::Space, Value::Vec2(a)) if a.iter().all(|v| positive_length(*v)) => {
-                    Ok(Self::ViewportSize(*a))
-                },
-                (Kind::Space, _) => {
-                    Err(PropError::Apply("expected positive finite Space3D viewport size"))
-                },
-                (_, Value::Vec3(a)) if a.iter().all(|v| positive_length(*v)) => {
-                    Err(PropError::SetOnly("size requires a box"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "radius" => match value {
-                Value::Num(r) if valid_radius(kind, *r) => Ok(Self::Radius(*r as f32)),
-                _ => Err(INVALID_OVERRIDE),
-            },
-            "height" => match (kind, value) {
-                (Kind::Cylinder, Value::Num(h)) if positive_length(*h) => {
-                    Ok(Self::Height(*h as f32))
-                },
-                (Kind::Cylinder, _) => Err(PropError::Apply("expected positive finite height")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "top_radius" | "tube_radius" | "segments" | "depth" | "bevel" | "sweep_deg" => {
-                Self::parse_procedural(kind, key, value)
-            },
-            "view" if kind == Kind::Space => {
-                let (view, inverse) = view_value(value).map_err(PropError::Both)?;
-                Ok(Self::View {
-                    view,
-                    inverse,
-                    preset: matches!(value, Value::Str(_)),
-                })
-            },
-            "view.azimuth_deg" if kind == Kind::Space => match value {
-                Value::Num(a) if finite_f32(*a) => Ok(Self::ViewAzimuthDeg(*a as f32)),
-                _ => Err(PropError::Both("azimuth_deg must be a finite number")),
-            },
-            "view.pitch_deg" if kind == Kind::Space => match value {
-                Value::Num(p) if finite_f32(*p) && p.abs() <= 90. => {
-                    Ok(Self::ViewPitchDeg(*p as f32))
-                },
-                _ => Err(PropError::Both("pitch_deg must be a finite number within -90..90")),
-            },
-            "view.distance" if kind == Kind::Space => match value {
-                Value::Num(d) => view::inverse_distance(*d)
-                    .map(Self::ViewDistance)
-                    .ok_or(PropError::Both("perspective distance must be positive and finite")),
-                _ => Err(PropError::Both("perspective distance must be positive and finite")),
-            },
-            "view" | "view.azimuth_deg" | "view.pitch_deg" | "view.distance" => {
-                Err(INVALID_OVERRIDE)
-            },
-            "look_at" => match value {
-                Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
-                    Ok(Self::LookAt(*a))
-                },
-                _ => Err(INVALID_OVERRIDE),
-            },
-            "light_dir" => match value {
-                Value::Vec3(a)
-                    if kind == Kind::Space
-                        && math::dot(*a, *a).is_finite()
-                        && math::dot(*a, *a) > 0. =>
-                {
-                    Ok(Self::LightDir(math::unit(*a)))
-                },
-                _ => Err(INVALID_OVERRIDE),
-            },
-            "lighting" => match value {
-                Value::Str(s) if kind == Kind::Space => {
-                    crate::scene::SpatialLightingPreset::from_str_opt(s)
-                        .map(Self::Lighting)
-                        .ok_or(PropError::Split {
-                            set: "lighting must be one of default, studio_pbr, cyber_rim, or matte_draft",
-                            apply: "invalid spatial override",
-                        })
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "section_normal" => match value {
-                Value::Vec3(a)
-                    if matches!(kind, Kind::Space | Kind::Group)
-                        && a.iter().all(|n| n.is_finite())
-                        && a.iter().any(|component| *component != 0.) =>
-                {
-                    // Scaling first keeps the normalization valid across the full
-                    // finite input range, including very small direction vectors.
-                    let largest = a.iter().fold(0_f64, |m, n| m.max(n.abs()));
-                    Ok(Self::SectionNormal(math::unit(a.map(|n| n / largest))))
-                },
-                _ => Err(INVALID_OVERRIDE),
-            },
-            "section_offset" => match value {
-                Value::Num(offset)
-                    if matches!(kind, Kind::Space | Kind::Group) && finite_f32(*offset) =>
-                {
-                    Ok(Self::SectionOffset(*offset as f32))
-                },
-                _ => Err(INVALID_OVERRIDE),
-            },
-            "metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "taper" => {
-                match value {
-                    Value::Num(val)
-                        if (key != "taper" || kind == Kind::Tube)
-                            && is_shaded_solid(kind)
-                            && finite_f32(*val) =>
-                    {
-                        let v = *val as f32;
-                        Ok(match key {
-                            "metallic" => Self::Metallic(v.clamp(0.0, 1.0)),
-                            "roughness" => Self::Roughness(v.clamp(0.0, 1.0)),
-                            "rim" => Self::Rim(v.clamp(0.0, 2.0)),
-                            "emissive" => Self::Emissive(v.clamp(0.0, 3.0)),
-                            "pattern_phase" => Self::PatternPhase(v),
-                            "taper" => Self::Taper(v.clamp(0.0, 1.0)),
-                            _ => unreachable!(),
-                        })
-                    },
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "surface_pattern" => match value {
-                Value::Str(s) if is_shaded_solid(kind) => crate::scene::SpatialPattern::parse(s)
-                    .map(Self::SurfacePattern)
-                    .ok_or(PropError::Split {
-                        set: "surface_pattern must be one of none, brushed, grain, grid, marble, trail, dashed, pulse, star, or magma",
-                        apply: "invalid spatial override",
-                    }),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "mount" => match value {
-                Value::Str(s)
-                    if kind == Kind::Plane && (s == "camera" || Pose::face(s).is_some()) =>
-                {
-                    Ok(Self::Mount(s))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "double_sided" => match value {
-                Value::Bool(b) if kind == Kind::Plane => Ok(Self::DoubleSided(*b)),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "clip_viewport" => match value {
-                Value::Bool(b) if kind == Kind::Space => Ok(Self::ClipViewport(*b)),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "shadows" => match value {
-                Value::Bool(b) if kind == Kind::Space => Ok(Self::Shadows(*b)),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "shadow_bias" => match value {
-                Value::Num(b) if kind == Kind::Space && finite_f32(*b) && *b >= 0. => {
-                    Ok(Self::ShadowBias((*b as f32).clamp(0.0, 0.05)))
-                },
-                _ if kind == Kind::Space => Err(PropError::Both(
-                    "shadow_bias must be a finite non-negative number",
-                )),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "point_light_1_pos" | "point_light_2_pos" => {
-                let idx = usize::from(key == "point_light_2_pos");
-                match value {
-                    Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
-                        Ok(Self::PointLightPos(idx, a.map(|v| v as f32)))
-                    },
-                    _ if kind == Kind::Space => {
-                        Err(PropError::Both("point light position must be a finite Vec3"))
-                    },
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "point_light_1_color" | "point_light_2_color" => {
-                let idx = usize::from(key == "point_light_2_color");
-                match value {
-                    Value::Color(c) if kind == Kind::Space && c.iter().all(|v| v.is_finite()) => {
-                        Ok(Self::PointLightColor(idx, [c[0] as f32, c[1] as f32, c[2] as f32]))
-                    },
-                    Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
-                        Ok(Self::PointLightColor(idx, a.map(|v| v as f32)))
-                    },
-                    _ if kind == Kind::Space => {
-                        Err(PropError::Both("point light color must be a valid Color"))
-                    },
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "point_light_1_radius" | "point_light_2_radius" => {
-                let idx = usize::from(key == "point_light_2_radius");
-                match value {
-                    Value::Num(r) if kind == Kind::Space && finite_f32(*r) && *r >= 0. => {
-                        Ok(Self::PointLightRadius(idx, *r as f32))
-                    },
-                    _ if kind == Kind::Space => Err(PropError::Both(
-                        "point light radius must be a finite non-negative number",
-                    )),
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "point_light_1_intensity" | "point_light_2_intensity" => {
-                let idx = usize::from(key == "point_light_2_intensity");
-                match value {
-                    Value::Num(i) if kind == Kind::Space && finite_f32(*i) && *i >= 0. => {
-                        Ok(Self::PointLightIntensity(idx, *i as f32))
-                    },
-                    _ if kind == Kind::Space => Err(PropError::Both(
-                        "point light intensity must be a finite non-negative number",
-                    )),
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "shade" => match value {
-                Value::Str(s)
-                    if is_shaded_solid(kind) && matches!(s.as_str(), "flat" | "matte") =>
-                {
-                    Ok(Self::FlatShade(s == "flat"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            _ => Err(PropError::IgnoreApply),
-        }
-    }
-
-    fn parse_procedural(kind: Kind, key: &str, value: &'a Value) -> Result<Self, PropError> {
-        match key {
-            "top_radius" => match (kind, value) {
-                (Kind::Cylinder, Value::Num(r))
-                    if finite_f32(*r) && finite_f32(2. * *r) && (*r as f32) >= 0. =>
-                {
-                    Ok(Self::TopRadius(*r as f32))
-                },
-                (Kind::Cylinder, _) => {
-                    Err(PropError::Apply("expected finite non-negative top_radius"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "tube_radius" => match (kind, value) {
-                (Kind::Torus, Value::Num(r)) if positive_length(*r) => {
-                    Ok(Self::TubeRadius(*r as f32))
-                },
-                (Kind::Torus, _) => Err(PropError::Apply("expected positive finite tube_radius")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "segments" => match (kind, value) {
-                (Kind::Torus | Kind::Lathe, Value::Num(s)) if finite_f32(*s) && *s >= 3. => {
-                    Ok(Self::Segments((*s as f32).clamp(3., 256.)))
-                },
-                (Kind::Torus | Kind::Lathe, _) => {
-                    Err(PropError::Apply("expected finite segments >= 3"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "depth" => match (kind, value) {
-                (Kind::Extrude, Value::Num(d)) if positive_length(*d) => Ok(Self::Depth(*d as f32)),
-                (Kind::Extrude, _) => Err(PropError::Apply("expected positive finite depth")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "bevel" => match (kind, value) {
-                (Kind::Extrude, Value::Num(b)) if finite_f32(*b) && (*b as f32) >= 0. => {
-                    Ok(Self::Bevel(*b as f32))
-                },
-                (Kind::Extrude, _) => Err(PropError::Apply("expected finite non-negative bevel")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "sweep_deg" => match (kind, value) {
-                (Kind::Lathe, Value::Num(deg)) if finite_f32(*deg) && *deg > 0. && *deg <= 360. => {
-                    Ok(Self::SweepDeg(*deg as f32))
-                },
-                (Kind::Lathe, _) => Err(PropError::Apply("expected finite sweep_deg in (0, 360]")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            _ => Err(PropError::IgnoreApply),
-        }
-    }
 }

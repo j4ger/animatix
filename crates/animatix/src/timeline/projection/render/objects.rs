@@ -44,6 +44,16 @@ impl Timeline {
         let Some(cut) = classify_solid_cut(cut_planes, g, sample, pose, mesh.as_deref()) else {
             return;
         };
+        let has_face_children = g.kind == Kind::Box
+            && self.world.hierarchy(id).children.iter().any(|&child| {
+                !self.world.hierarchy(child).children.is_empty()
+                    && self
+                        .world
+                        .geometry(child)
+                        .projection
+                        .as_ref()
+                        .is_some_and(|pg| pg.kind == Kind::Plane)
+            });
         configure_gpu_solid_patches(
             items,
             id,
@@ -56,6 +66,7 @@ impl Timeline {
             cuts,
             cut,
             mesh.is_some(),
+            has_face_children,
         );
         let surface_wireframe = g.surface.as_ref().and_then(|surface| {
             let style = sample_shape_style(tracks, self.world.caps(id), t, overrides);
@@ -167,6 +178,7 @@ impl Timeline {
                     cam,
                     pose,
                     world,
+                    f64::from(sample.scale),
                     color,
                     g.flat,
                     sample.material,
@@ -179,6 +191,7 @@ impl Timeline {
                     cam,
                     pose,
                     world,
+                    f64::from(sample.scale),
                     color,
                     g.flat,
                     light,
@@ -527,7 +540,9 @@ fn classify_solid_cut(
         }
         sections::classify_mesh(cut_planes, pose, mesh.bounds)
     } else if let Some((instance, planes)) = g.mesh.as_deref().zip(cut_planes) {
-        sections::classify_mesh(Some(planes), pose, instance.scaled_bounds())
+        let s = f64::from(sample.scale);
+        let bounds = instance.scaled_bounds().map(|p| p.map(|v| v * s));
+        sections::classify_mesh(Some(planes), pose, bounds)
     } else {
         classify_analytic(cut_planes, g.kind, sample, pose)
     };
@@ -602,6 +617,7 @@ fn configure_gpu_solid_patches(
     cuts: Option<&Arc<[SectionPlane]>>,
     cut: Cut,
     has_mesh: bool,
+    has_face_children: bool,
 ) {
     let sectioned_gpu_supported = cut != Cut::Intersects
         || (matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
@@ -612,7 +628,10 @@ fn configure_gpu_solid_patches(
             && cuts.is_some_and(|planes| {
                 let scale = match geometry.kind {
                     Kind::Sphere => f64::from(sample.radius),
-                    _ => geometry.mesh.as_ref().map_or(1., |instance| instance.scale),
+                    _ => geometry
+                        .mesh
+                        .as_ref()
+                        .map_or(1., |instance| instance.scale * f64::from(sample.scale)),
                 };
                 sections::gpu_clip_planes(Some(planes.as_ref()), pose, scale).is_some()
             });
@@ -635,6 +654,7 @@ fn configure_gpu_solid_patches(
             items.light,
             color,
             cuts.filter(|_| cut == Cut::Intersects).map(|planes| planes.as_ref()),
+            has_face_children,
         );
         if patches.len() > patches::MAX_PATCHES {
             items.patches = None;
@@ -816,24 +836,26 @@ fn submit_imported_mesh(
     camera: Camera,
     pose: Pose,
     world: Affine,
+    extra_scale: f64,
     color: [f32; 4],
     flat: bool,
     material: crate::scene::SpatialMaterial,
     sections: Option<Arc<[SectionPlane]>>,
     items: &mut Contents,
 ) -> Option<Rect> {
+    let scale = instance.scale * extra_scale;
     instance
         .draw_parts()
         .map(|(part, mesh)| {
             DeferredMesh {
                 mesh: mesh.clone(),
-                pose: part_pose(instance, part, pose),
+                pose: part_pose(instance, part, pose, extra_scale),
                 color: mesh_tint(color, part.color),
                 flat,
                 material,
                 order: items.serial,
                 id,
-                scale: instance.scale,
+                scale,
                 texture: instance
                     .replacement
                     .as_ref()
@@ -853,6 +875,7 @@ fn collect_imported_mesh(
     camera: Camera,
     pose: Pose,
     world: Affine,
+    extra_scale: f64,
     color: [f32; 4],
     flat: bool,
     light: V3,
@@ -861,16 +884,17 @@ fn collect_imported_mesh(
     add_geometry: &mut impl FnMut((Geometry, Rect), SolidPaint),
 ) {
     let raster = Affine::scale(2. * raster_scale) * world;
+    let scale = instance.scale * extra_scale;
     for (part, mesh) in instance.draw_parts() {
         let tint = mesh_tint(color, part.color);
         let texture = instance.replacement.as_ref().or(part.texture.as_ref());
-        let pose = part_pose(instance, part, pose);
+        let pose = part_pose(instance, part, pose, extra_scale);
         collect_mesh(
             mesh,
             camera,
             pose,
             world,
-            instance.scale,
+            scale,
             clip_bounds,
             &mut |piece, triangle, weights| {
                 let paint = mesh_paint(
@@ -886,6 +910,7 @@ fn part_pose(
     instance: &MeshInstance,
     part: &crate::timeline::model_asset::ModelPart,
     pose: Pose,
+    extra_scale: f64,
 ) -> Pose {
     if instance.node.is_some() {
         return pose;
@@ -893,8 +918,9 @@ fn part_pose(
     let Some(node) = part.node_pose else {
         return pose;
     };
+    let scale = instance.scale * extra_scale;
     pose.compose(Pose {
-        o: node.origin.map(|value| value * instance.scale),
+        o: node.origin.map(|value| value * scale),
         u: node.u,
         v: node.v,
         n: node.n,

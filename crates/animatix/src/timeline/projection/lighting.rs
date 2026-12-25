@@ -1,0 +1,169 @@
+//! Declarative local point/spot lights and Space3D atmospheric fog tracks and evaluation.
+use super::math::{Pose, V3};
+use super::{PropertyTrack, track};
+use crate::scene::{SpatialFog, SpatialPointLight};
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) struct FogTracks {
+    pub color: PropertyTrack<[f32; 4]>,
+    pub density: PropertyTrack<f32>,
+    pub near: PropertyTrack<f32>,
+    pub far: PropertyTrack<f32>,
+}
+
+impl FogTracks {
+    pub(super) fn new() -> Self {
+        Self {
+            color: track([0.0; 4]),
+            density: track(0.0),
+            near: track(0.0),
+            far: track(0.0),
+        }
+    }
+
+    pub(super) fn freeze(&mut self, t: u64) {
+        let c = self.color.evaluate(t);
+        let d = self.density.evaluate(t);
+        let n = self.near.evaluate(t);
+        let f = self.far.evaluate(t);
+        self.color = track(c);
+        self.density = track(d);
+        self.near = track(n);
+        self.far = track(f);
+    }
+
+    pub(super) fn evaluate(&self, t: u64) -> SpatialFog {
+        SpatialFog {
+            color: self.color.evaluate(t),
+            density: self.density.evaluate(t).max(0.0),
+            near: self.near.evaluate(t),
+            far: self.far.evaluate(t),
+        }
+    }
+
+    pub(super) fn has_keyframes(&self) -> bool {
+        self.color.keyframes.len() > 1
+            || self.density.keyframes.len() > 1
+            || self.near.keyframes.len() > 1
+            || self.far.keyframes.len() > 1
+    }
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) struct LocalLightTracks {
+    pub direction: PropertyTrack<[f32; 3]>,
+    pub cone_deg: PropertyTrack<f32>,
+    pub penumbra: PropertyTrack<f32>,
+    pub intensity: PropertyTrack<f32>,
+}
+
+impl LocalLightTracks {
+    pub(super) fn new(is_spot: bool) -> Self {
+        Self {
+            direction: track([0.0, 0.0, -1.0]),
+            cone_deg: track(if is_spot { 45.0 } else { 0.0 }),
+            penumbra: track(if is_spot { 0.3 } else { 0.0 }),
+            intensity: track(1.0),
+        }
+    }
+
+    pub(super) fn freeze(&mut self, t: u64) {
+        let dir = self.direction.evaluate(t);
+        let cone = self.cone_deg.evaluate(t);
+        let pen = self.penumbra.evaluate(t);
+        let int = self.intensity.evaluate(t);
+        self.direction = track(dir);
+        self.cone_deg = track(cone);
+        self.penumbra = track(pen);
+        self.intensity = track(int);
+    }
+
+    pub(super) fn has_keyframes(&self) -> bool {
+        self.direction.keyframes.len() > 1
+            || self.cone_deg.keyframes.len() > 1
+            || self.penumbra.keyframes.len() > 1
+            || self.intensity.keyframes.len() > 1
+    }
+}
+
+/// Transform a local-space direction vector by `pose` rotation basis and normalize.
+pub(super) fn world_direction(pose: Pose, local_dir: [f32; 3]) -> [f32; 3] {
+    let dx = f64::from(local_dir[0]);
+    let dy = f64::from(local_dir[1]);
+    let dz = f64::from(local_dir[2]);
+    let wx = pose.u[0] * dx + pose.v[0] * dy + pose.n[0] * dz;
+    let wy = pose.u[1] * dx + pose.v[1] * dy + pose.n[1] * dz;
+    let wz = pose.u[2] * dx + pose.v[2] * dy + pose.n[2] * dz;
+    let len = (wx * wx + wy * wy + wz * wz).sqrt();
+    if len.is_finite() && len > 1e-6 {
+        [(wx / len) as f32, (wy / len) as f32, (wz / len) as f32]
+    } else {
+        [0.0, 0.0, -1.0]
+    }
+}
+
+/// Convert cone outer half-angle (degrees) and penumbra (`0..=1`) into `(cos_outer, cos_inner)`.
+pub(super) fn spot_cone_cosines(cone_deg: f32, penumbra: f32) -> (f32, f32) {
+    if !cone_deg.is_finite() || cone_deg <= 0.0 || cone_deg >= 179.9 {
+        return (-2.0, -2.0);
+    }
+    let outer_deg = cone_deg.clamp(0.1, 179.0);
+    let pen = penumbra.clamp(0.0, 1.0);
+    let inner_deg = outer_deg * (1.0 - pen);
+    (outer_deg.to_radians().cos(), inner_deg.to_radians().cos())
+}
+
+/// Build a world-space [`SpatialPointLight`] from a declarative light node's posed sample.
+pub(super) fn build_local_light(
+    pose: Pose,
+    radius: f32,
+    color_srgb: [f32; 3],
+    intensity: f32,
+    local_dir: [f32; 3],
+    cone_deg: f32,
+    penumbra: f32,
+    opacity: f32,
+) -> SpatialPointLight {
+    let (cos_outer, cos_inner) = spot_cone_cosines(cone_deg, penumbra);
+    SpatialPointLight {
+        position: pose.o.map(|v| v as f32),
+        radius: radius.max(0.0),
+        color: color_srgb,
+        intensity: (intensity * opacity).max(0.0),
+        direction: world_direction(pose, local_dir),
+        cos_outer,
+        cos_inner,
+    }
+}
+
+/// Append `light` into the first free slot up to 4 total lights.
+pub(super) fn push_local_light(slots: &mut [SpatialPointLight; 4], light: SpatialPointLight) {
+    if !light.is_active() {
+        return;
+    }
+    if let Some(slot) = slots.iter_mut().find(|s| !s.is_active()) {
+        *slot = light;
+    }
+}
+
+/// Merge legacy `Space3D.point_light_{1,2}_*` slots (shifted into `root_pose` world space)
+/// after any declarative light nodes collected in tree order, up to 4 lights total.
+pub(super) fn merge_legacy_lights(
+    slots: &mut [SpatialPointLight; 4],
+    legacy: [SpatialPointLight; 2],
+    root_offset: V3,
+) {
+    for mut light in legacy {
+        if !light.is_active() {
+            continue;
+        }
+        light.position = [
+            light.position[0] + root_offset[0] as f32,
+            light.position[1] + root_offset[1] as f32,
+            light.position[2] + root_offset[2] as f32,
+        ];
+        push_local_light(slots, light);
+    }
+}

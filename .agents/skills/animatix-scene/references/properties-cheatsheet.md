@@ -26,7 +26,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `position`: `Vec2` [AS] — all 2D actors except Anchor
 - `rotation`: `Num` [AS] — all 2D actors except Anchor
 - `scale`: `Num` [AS] — all 2D actors except Anchor
-- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Group3D, PointLight, SpotLight, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
 - `size`: `Vec3` [AS] — Box3D
 - `transform`: `Vec2 | Vec4 | (Num, Num, Num, Num, Num, Num)` [AS] — all 2D actors except Anchor
 - `width`: `Num` [A] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
@@ -35,29 +35,29 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `rotate_y`: `Num` [AS] — all 2D actors except Anchor
 - `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
-- `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `rotate_deg`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Group3D, PointLight, SpotLight, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `rotate_deg`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Group3D, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `view`: `Enum(iso, front, back, left, right, top, bottom) | Vec2 | Vec3` [AS] — Space3D
 - `mount`: `Enum(front, back, left, right, top, bottom, camera)` [I] — Plane
-- `radius`: `Num` [AS] — Ellipse, Sphere, Cylinder, Tube, Torus
+- `radius`: `Num` [AS] — Ellipse, PointLight, SpotLight, Sphere, Cylinder, Tube, Torus
 - `top_radius`: `Num` [AS] — Cylinder
 - `tube_radius`: `Num` [AS] — Torus
 - `segments`: `Num` [AS] — Torus, Lathe
 - `depth`: `Num` [AS] — Extrude
-- `bevel`: `Num` [AS] — Extrude
+- `bevel`: `Num` [AS] — Box3D, Extrude
 - `sweep_deg`: `Num` [AS] — Lathe
 - `shade`: `Enum(matte, flat)` [I] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `metallic`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `roughness`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `rim`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `emissive`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `surface_pattern`: `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma)` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `surface_pattern`: `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `pattern_phase`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `taper`: `Num` [AS] — Tube
 - `light_dir`: `Vec3` [AS] — Space3D
 - `double_sided`: `Bool` [I] — Plane
-- `section_normal`: `Vec3` [AS] — Group, Space3D
-- `section_offset`: `Num` [AS] — Group, Space3D
+- `section_normal`: `Vec3` [AS] — Group, Space3D, Group3D
+- `section_offset`: `Num` [AS] — Group, Space3D, Group3D
 - `unit_scale`: `Num` [I] — Mesh3D
 - `above`: `Actor(Actor)` [AS] — all 2D actors
 - `below`: `Actor(Actor)` [AS] — all 2D actors
@@ -81,10 +81,19 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `point_light_2_color`: `Color` [AS] — Space3D
 - `point_light_2_radius`: `Num` [AS] — Space3D
 - `point_light_2_intensity`: `Num` [AS] — Space3D
+- `anchor_z`: `Enum(center, bottom, top)` [I] — Box3D, Sphere, Cylinder, Mesh3D, Torus, Extrude
+- `intensity`: `Num` [AS] — PointLight, SpotLight
+- `spot_dir`: `Vec3` [AS] — PointLight, SpotLight
+- `cone_deg`: `Num` [AS] — PointLight, SpotLight
+- `penumbra`: `Num` [AS] — PointLight, SpotLight
+- `fog_color`: `Color` [AS] — Space3D
+- `fog_density`: `Num` [AS] — Space3D
+- `fog_near`: `Num` [AS] — Space3D
+- `fog_far`: `Num` [AS] — Space3D
 
 ## Style & Appearance
 
-- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, PointLight, SpotLight, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
 - `fill_opacity`: `Num` [AS] — Rect, Ellipse, Arrow, Polygon, Path, PlotCurve, ScatterPlot, Boolean
 - `opacity`: `Num` [AS] — all except Anchor
 - `solo`: `Bool` [S] — all except Anchor

@@ -372,10 +372,34 @@ impl SpatialGpu {
         } else {
             Some(self.resolve_output(device, [width, height], slot))
         };
-        // Allocate point-lights slot BEFORE prepare() so any buffer growth
+        // Allocate point-lights/fog slot BEFORE prepare() so any buffer growth
         // rebuilds shadow bind groups before shadow_bg is cloned.
-        let point_lights_offset =
-            self.shadows.alloc_point_lights_offset(device, queue, layer.point_lights);
+        let (depth_decode, ref_z) = if layer.fog.is_active() {
+            let mut near = f64::NEG_INFINITY;
+            let mut far = f64::INFINITY;
+            for patch in &layer.patches {
+                for p in patch.corners {
+                    near = near.max(
+                        p[2] + match patch.shape {
+                            SpatialShape::Sphere { radius, .. } => f64::from(radius),
+                            _ => 0.,
+                        },
+                    );
+                    far = far.min(p[2]);
+                }
+            }
+            ClipDepth::new(layer.inverse_distance, near, far).fog_decode_params()
+        } else {
+            ([0.0; 4], 0.0)
+        };
+        let point_lights_offset = self.shadows.alloc_point_lights_offset(
+            device,
+            queue,
+            layer.point_lights,
+            layer.fog,
+            depth_decode,
+            ref_z,
+        );
         let shadow_bg =
             self.shadows.prepare(device, queue, encoder, layer, &mut self.geometry).clone();
         let lighting_offset = self.shadows.lighting_offset(layer.lighting);

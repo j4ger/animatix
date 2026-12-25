@@ -148,7 +148,8 @@ struct Contents {
     light: V3,
     lighting: crate::scene::SpatialLightingPreset,
     shadows: Option<crate::scene::SpatialShadowConfig>,
-    point_lights: [crate::scene::SpatialPointLight; 2],
+    point_lights: [crate::scene::SpatialPointLight; 4],
+    fog: crate::scene::SpatialFog,
     raster_scale: f64,
     pick_bounds: Option<Rect>,
 }
@@ -237,7 +238,8 @@ impl Timeline {
                 light_dir: root_sample.light_dir.map(|v| v as f32),
                 bias: root_sample.shadow_bias,
             }),
-            point_lights: root_sample.point_lights,
+            point_lights: Default::default(),
+            fog: root_sample.fog,
             raster_scale: scale,
             pick_bounds,
         };
@@ -252,11 +254,17 @@ impl Timeline {
                 None,
                 root_sections.clone(),
                 1.,
+                1.,
                 frame,
                 out,
                 &mut items,
             );
         }
+        super::lighting::merge_legacy_lights(
+            &mut items.point_lights,
+            root_sample.point_lights,
+            root_pose.o,
+        );
         let Some(bounds) = items.bounds else { return };
         let opacity = if items.opacity_scopes.is_empty() {
             opacity
@@ -586,6 +594,7 @@ impl Timeline {
         owner_size: Option<[f32; 3]>,
         inherited_sections: Option<Arc<[SectionPlane]>>,
         parent_opacity: f32,
+        parent_scale: f64,
         frame: &RenderFrame,
         out: &mut RenderOutputs,
         items: &mut Contents,
@@ -619,8 +628,19 @@ impl Timeline {
         else {
             return;
         };
-        let pose = sample.placed(g, parent, owner_size, cam);
-        let sections = section_planes(g, sample, pose, cam, inherited_sections);
+        let pose = sample.placed(g, parent, owner_size, cam, parent_scale);
+        let accumulated_scale = parent_scale
+            * if g.kind == Kind::Group {
+                f64::from(sample.scale)
+            } else {
+                1.
+            };
+        let scaled_sample = if (accumulated_scale - 1.).abs() > 1e-12 {
+            sample.with_scale(accumulated_scale)
+        } else {
+            sample
+        };
+        let sections = section_planes(g, scaled_sample, pose, cam, inherited_sections);
         let depth_scope = (items.patches.is_none() && opacity < 1. && g.kind != Kind::Plane)
             .then_some(items.serial + 1);
         let layer_opacity = opacity;
@@ -647,7 +667,7 @@ impl Timeline {
                 self.collect_solid(
                     id,
                     g,
-                    sample,
+                    scaled_sample,
                     world,
                     cam,
                     pose,
@@ -660,10 +680,36 @@ impl Timeline {
             },
             Kind::Plane => {
                 self.collect_plane(
-                    id, world, cam, pose, owner_size, opacity, frame, out, items, sections,
+                    id,
+                    world,
+                    cam,
+                    pose,
+                    owner_size,
+                    opacity,
+                    accumulated_scale,
+                    frame,
+                    out,
+                    items,
+                    sections,
                 );
                 return;
             },
+            Kind::PointLight if draws_self => {
+                let (color, _) = self.model_colors(id, t, false, 1.0, overrides);
+                let light = super::lighting::build_local_light(
+                    pose,
+                    scaled_sample.radius,
+                    [color[0], color[1], color[2]],
+                    scaled_sample.intensity,
+                    scaled_sample.spot_dir,
+                    scaled_sample.cone_deg,
+                    scaled_sample.penumbra,
+                    opacity,
+                );
+                super::lighting::push_local_light(&mut items.point_lights, light);
+                return;
+            },
+            Kind::PointLight => return,
             Kind::Group
             | Kind::Anchor
             | Kind::Box
@@ -688,9 +734,10 @@ impl Timeline {
                     world,
                     cam,
                     pose,
-                    sample.face_owner(g.kind),
+                    scaled_sample.face_owner(g.kind),
                     sections.clone(),
                     opacity,
+                    accumulated_scale,
                     frame,
                     out,
                     items,
@@ -713,6 +760,7 @@ impl Timeline {
         pose: Pose,
         owner_size: Option<[f32; 3]>,
         opacity: f32,
+        scale: f64,
         frame: &RenderFrame,
         out: &mut RenderOutputs,
         items: &mut Contents,
@@ -726,7 +774,12 @@ impl Timeline {
         if front.abs() < 1e-10 || (!g.double_sided && front < 0.) {
             return;
         }
-        let transform = world * cam.surface_affine(pose);
+        let surface_transform = world * cam.surface_affine(pose);
+        let transform = if (scale - 1.).abs() > 1e-12 {
+            surface_transform * Affine::scale(scale)
+        } else {
+            surface_transform
+        };
         let mut scene = Scene::new();
         let parent_id = self.world.hierarchy(id).parent;
         let owner = parent_id
@@ -744,7 +797,7 @@ impl Timeline {
             }
         });
         if let Some(path) = &clip_path {
-            scene.push_clip(peniko::Fill::NonZero, transform, path);
+            scene.push_clip(peniko::Fill::NonZero, surface_transform, path);
         }
         let hit_start = out.hit_regions.len();
         let hits = if frame.debug_options.compute_hit_regions {

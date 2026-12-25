@@ -107,10 +107,16 @@ pub enum SpatialPattern {
     Star = 8,
     /// Charred volcanic crust fractured by incandescent magma fissures.
     Magma = 9,
+    /// Glossy dark wet asphalt with micro-aggregate speckle and puddle reflection.
+    WetAsphalt = 10,
+    /// Crisp architectural ceramic/slate tile grid with recessed grout seams.
+    Tile = 11,
+    /// Concentric animated water/surface ripples.
+    Ripple = 12,
 }
 
 impl SpatialPattern {
-    /// Parse a surface pattern name (`none`, `brushed`, `grain`, `grid`, `marble`).
+    /// Parse a surface pattern name (`none`, `brushed`, `grain`, `grid`, `marble`, `wet_asphalt`, `tile`, `ripple`, ...).
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "" | "none" => Some(Self::None),
@@ -123,6 +129,9 @@ impl SpatialPattern {
             "pulse" => Some(Self::Pulse),
             "star" => Some(Self::Star),
             "magma" => Some(Self::Magma),
+            "wet_asphalt" => Some(Self::WetAsphalt),
+            "tile" => Some(Self::Tile),
+            "ripple" => Some(Self::Ripple),
             _ => None,
         }
     }
@@ -140,6 +149,9 @@ impl SpatialPattern {
             Self::Pulse => "pulse",
             Self::Star => "star",
             Self::Magma => "magma",
+            Self::WetAsphalt => "wet_asphalt",
+            Self::Tile => "tile",
+            Self::Ripple => "ripple",
         }
     }
 }
@@ -312,7 +324,7 @@ impl LightingProfile {
     }
 }
 
-/// Unshadowed local point light in Space3D world space.
+/// Unshadowed local point light or cone spotlight in Space3D world space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialPointLight {
     /// World-space `[x, y, z]` position.
@@ -323,6 +335,12 @@ pub struct SpatialPointLight {
     pub color: [f32; 3],
     /// Intensity multiplier (`<= 0` disables the light).
     pub intensity: f32,
+    /// Normalized world-space aim direction for spotlights.
+    pub direction: [f32; 3],
+    /// Cosine of outer cone half-angle (`<= -1.0` for omnidirectional point light).
+    pub cos_outer: f32,
+    /// Cosine of inner cone half-angle (`<= -1.0` for omnidirectional point light).
+    pub cos_inner: f32,
 }
 
 impl Default for SpatialPointLight {
@@ -332,6 +350,9 @@ impl Default for SpatialPointLight {
             radius: 0.0,
             color: [1.0; 3],
             intensity: 0.0,
+            direction: [0.0, 0.0, -1.0],
+            cos_outer: -2.0,
+            cos_inner: -2.0,
         }
     }
 }
@@ -347,23 +368,99 @@ impl SpatialPointLight {
     }
 }
 
-/// GPU/CPU shared 64-byte uniform packing up to 2 unshadowed local point lights.
+/// Lightweight atmospheric fog packed into the shared 256-byte local-lights/fog GPU uniform.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialFog {
+    /// Straight sRGB `[r, g, b, a]` fog tint.
+    pub color: [f32; 4],
+    /// Exponential-squared density (`> 0` enables exp2 fog when `far <= near`).
+    pub density: f32,
+    /// Linear fog start distance in camera-relative world units.
+    pub near: f32,
+    /// Linear fog end distance (`> near` enables linear fog).
+    pub far: f32,
+}
+
+impl Default for SpatialFog {
+    fn default() -> Self {
+        Self {
+            color: [0.0; 4],
+            density: 0.0,
+            near: 0.0,
+            far: 0.0,
+        }
+    }
+}
+
+impl SpatialFog {
+    /// Returns true when linear (`far > near`) or exponential-squared (`density > 0`) fog is active.
+    #[inline]
+    pub fn is_active(self) -> bool {
+        (self.far.is_finite() && self.near.is_finite() && self.far > self.near)
+            || (self.density.is_finite() && self.density > 0.0)
+    }
+
+    /// Mode discriminant matching WGSL `fog_range_mode.z`: `0 = off`, `1 = linear`, `2 = exp2`.
+    #[inline]
+    pub fn mode(self) -> f32 {
+        if self.far.is_finite() && self.near.is_finite() && self.far > self.near {
+            1.0
+        } else if self.density.is_finite() && self.density > 0.0 {
+            2.0
+        } else {
+            0.0
+        }
+    }
+}
+
+/// GPU/CPU shared 256-byte uniform packing up to 4 unshadowed local lights + atmospheric fog.
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SpatialPointLightsUniform {
     /// `[x, y, z, inv_radius_sq]` per light (`w == 0` disables).
-    pub pos_radius: [[f32; 4]; 2],
+    pub pos_radius: [[f32; 4]; 4],
     /// `[lin_r, lin_g, lin_b, intensity]` per light (`w == 0` disables).
-    pub color_power: [[f32; 4]; 2],
+    pub color_power: [[f32; 4]; 4],
+    /// `[dir_x, dir_y, dir_z, cos_outer]` per light (`cos_outer <= -1` = omni).
+    pub spot_dir_outer: [[f32; 4]; 4],
+    /// `[cos_inner_0, cos_inner_1, cos_inner_2, cos_inner_3]`.
+    pub spot_inner: [f32; 4],
+    /// `[lin_r, lin_g, lin_b, density]`.
+    pub fog_color_density: [f32; 4],
+    /// `[near, far, mode (0=off,1=linear,2=exp2), ref_z]`.
+    pub fog_range_mode: [f32; 4],
+    /// `[clip_near, inv_clip_scale, clip_bias, inverse_distance]`.
+    pub fog_depth_decode: [f32; 4],
 }
 
 impl SpatialPointLightsUniform {
-    /// Pack up to two world-space point lights into the 64-byte GPU uniform representation.
-    pub fn from_lights(lights: [SpatialPointLight; 2]) -> Self {
+    /// Pack up to four world-space lights with fog disabled.
+    pub fn from_lights(lights: [SpatialPointLight; 4]) -> Self {
+        Self::from_lights_and_fog(lights, SpatialFog::default(), [0.0; 4], 0.0)
+    }
+
+    /// Pack up to four world-space lights plus atmospheric fog and clip-depth decode parameters.
+    pub fn from_lights_and_fog(
+        lights: [SpatialPointLight; 4],
+        fog: SpatialFog,
+        depth_decode: [f32; 4],
+        ref_z: f32,
+    ) -> Self {
         let mut out = Self::default();
         for (i, light) in lights.into_iter().enumerate() {
             if light.is_active() {
                 let inv_r_sq = 1.0 / (light.radius * light.radius);
                 let lin = light.color.map(|c| c.clamp(0.0, 1.0).powf(2.2));
+                let dlen = dot3(light.direction, light.direction).sqrt();
+                let dir = if dlen.is_finite() && dlen > 1e-6 {
+                    [
+                        light.direction[0] / dlen,
+                        light.direction[1] / dlen,
+                        light.direction[2] / dlen,
+                    ]
+                } else {
+                    [0.0, 0.0, -1.0]
+                };
                 out.pos_radius[i] = [
                     light.position[0],
                     light.position[1],
@@ -371,31 +468,40 @@ impl SpatialPointLightsUniform {
                     inv_r_sq,
                 ];
                 out.color_power[i] = [lin[0], lin[1], lin[2], light.intensity];
+                out.spot_dir_outer[i] = [dir[0], dir[1], dir[2], light.cos_outer];
+                out.spot_inner[i] = light.cos_inner;
+            } else {
+                out.spot_dir_outer[i] = [0.0, 0.0, -1.0, -2.0];
+                out.spot_inner[i] = -2.0;
             }
+        }
+        let fog_mode = fog.mode();
+        if fog_mode > 0.5 {
+            let lin = [
+                fog.color[0].clamp(0.0, 1.0).powf(2.2),
+                fog.color[1].clamp(0.0, 1.0).powf(2.2),
+                fog.color[2].clamp(0.0, 1.0).powf(2.2),
+            ];
+            out.fog_color_density = [lin[0], lin[1], lin[2], fog.density.max(0.0)];
+            out.fog_range_mode = [fog.near, fog.far, fog_mode, ref_z];
+            out.fog_depth_decode = depth_decode;
         }
         out
     }
 
-    /// Flatten into 16 `f32` values matching the `@group(1) @binding(4)` WGSL layout.
-    pub const fn to_f32_array(self) -> [f32; 16] {
-        [
-            self.pos_radius[0][0],
-            self.pos_radius[0][1],
-            self.pos_radius[0][2],
-            self.pos_radius[0][3],
-            self.pos_radius[1][0],
-            self.pos_radius[1][1],
-            self.pos_radius[1][2],
-            self.pos_radius[1][3],
-            self.color_power[0][0],
-            self.color_power[0][1],
-            self.color_power[0][2],
-            self.color_power[0][3],
-            self.color_power[1][0],
-            self.color_power[1][1],
-            self.color_power[1][2],
-            self.color_power[1][3],
-        ]
+    /// Flatten into 64 `f32` values matching the 256-byte `@group(1) @binding(4)` WGSL layout.
+    pub fn to_f32_array(self) -> [f32; 64] {
+        let mut out = [0.0_f32; 64];
+        for i in 0..4 {
+            out[i * 4..i * 4 + 4].copy_from_slice(&self.pos_radius[i]);
+            out[16 + i * 4..16 + i * 4 + 4].copy_from_slice(&self.color_power[i]);
+            out[32 + i * 4..32 + i * 4 + 4].copy_from_slice(&self.spot_dir_outer[i]);
+        }
+        out[48..52].copy_from_slice(&self.spot_inner);
+        out[52..56].copy_from_slice(&self.fog_color_density);
+        out[56..60].copy_from_slice(&self.fog_range_mode);
+        out[60..64].copy_from_slice(&self.fog_depth_decode);
+        out
     }
 }
 
@@ -659,10 +765,10 @@ impl SpatialMaterial {
         (base_a + fresnel * (1.0 - base_a) * 0.65).clamp(0.0, 1.0)
     }
 
-    /// Evaluates up to two unshadowed local point lights in linear RGB space.
+    /// Evaluates up to four unshadowed local point/spot lights in linear RGB space.
     ///
     /// Mirrors `spatial_eval_point_lights` in `spatial_pbr.wgsl`. Returns `[0.0; 3]`
-    /// with zero overhead when both lights have `intensity <= 0.0` or `radius <= 0.0`.
+    /// with zero overhead when all lights have `intensity <= 0.0` or `radius <= 0.0`.
     pub fn eval_point_lights_linear(
         self,
         base_lin: [f32; 3],
@@ -673,7 +779,7 @@ impl SpatialMaterial {
         profile: LightingProfile,
         lights: SpatialPointLightsUniform,
     ) -> [f32; 3] {
-        if lights.color_power[0][3] <= 0.0 && lights.color_power[1][3] <= 0.0 {
+        if lights.color_power.iter().all(|cp| cp[3] <= 0.0) {
             return [0.0; 3];
         }
         let nlen = dot3(world_normal, world_normal).sqrt();
@@ -700,7 +806,7 @@ impl SpatialMaterial {
         let diff_scale = mix(0.78, 0.28, m);
 
         let mut total = [0.0_f32; 3];
-        for idx in 0..2 {
+        for idx in 0..4 {
             let pr = lights.pos_radius[idx];
             let cp = lights.color_power[idx];
             if cp[3] <= 0.0 || pr[3] <= 0.0 {
@@ -716,9 +822,21 @@ impl SpatialMaterial {
             if w <= 0.0 {
                 continue;
             }
-            let atten = ((w * w) / (1.0 + dist_sq * pr[3] * 2.0)) * cp[3];
             let inv_d = 1.0 / dist_sq.sqrt().max(1e-6);
             let l = [to_l[0] * inv_d, to_l[1] * inv_d, to_l[2] * inv_d];
+            let spot_dir = lights.spot_dir_outer[idx];
+            let cos_outer = spot_dir[3];
+            let mut spot = 1.0_f32;
+            if cos_outer > -1.0 {
+                let cos_inner = lights.spot_inner[idx].max(cos_outer + 1e-4);
+                let to_frag = [-l[0], -l[1], -l[2]];
+                let cos_theta = dot3(to_frag, [spot_dir[0], spot_dir[1], spot_dir[2]]);
+                spot = smoothstep(cos_outer, cos_inner, cos_theta);
+                if spot <= 0.0 {
+                    continue;
+                }
+            }
+            let atten = ((w * w) / (1.0 + dist_sq * pr[3] * 2.0)) * cp[3] * spot;
             let ndl = dot3(n, l);
             let lit = if two_sided { ndl.abs() } else { ndl.max(0.0) };
             let h = normalize3_clamped([l[0] + v[0], l[1] + v[1], l[2] + v[2]]);
@@ -925,8 +1043,10 @@ pub struct SpatialLayer {
     pub shadows: Option<SpatialShadowConfig>,
     /// Named lighting preset applied to all shaded surfaces in this space.
     pub lighting: SpatialLightingPreset,
-    /// Up to two optional unshadowed local point lights in Space3D world space.
-    pub point_lights: [SpatialPointLight; 2],
+    /// Up to four optional unshadowed local point/spot lights in Space3D world space.
+    pub point_lights: [SpatialPointLight; 4],
+    /// Optional lightweight atmospheric fog packed with local lights.
+    pub fog: SpatialFog,
 }
 
 impl Scene {
@@ -958,8 +1078,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn point_lights_uniform_is_64_bytes_and_packs_active_lights() {
-        assert_eq!(std::mem::size_of::<SpatialPointLightsUniform>(), 64);
+    fn point_lights_uniform_is_256_bytes_and_packs_active_lights_and_fog() {
+        assert_eq!(std::mem::size_of::<SpatialPointLightsUniform>(), 256);
         assert_eq!(std::mem::size_of::<LightingProfile>(), 64);
 
         let inactive = SpatialPointLight::default();
@@ -968,15 +1088,36 @@ mod tests {
             radius: 10.0,
             color: [1.0, 0.5, 0.0],
             intensity: 2.5,
+            direction: [0.0, -3.0, -4.0],
+            cos_outer: 0.7,
+            cos_inner: 0.9,
         };
-        let packed = SpatialPointLightsUniform::from_lights([active, inactive]);
+        let fog = SpatialFog {
+            color: [0.2, 0.4, 0.8, 1.0],
+            density: 0.05,
+            near: 100.0,
+            far: 500.0,
+        };
+        let packed = SpatialPointLightsUniform::from_lights_and_fog(
+            [active, inactive, inactive, inactive],
+            fog,
+            [10.0, 0.5, 0.05, 0.001],
+            1000.0,
+        );
         assert_eq!(packed.pos_radius[0], [1.0, 2.0, 3.0, 0.01]);
         assert!((packed.color_power[0][0] - 1.0).abs() < 1e-6);
         assert!(packed.color_power[0][1] < 0.5 && packed.color_power[0][1] > 0.0);
         assert_eq!(packed.color_power[0][2], 0.0);
         assert_eq!(packed.color_power[0][3], 2.5);
+        assert!((packed.spot_dir_outer[0][1] + 0.6).abs() < 1e-5);
+        assert!((packed.spot_dir_outer[0][2] + 0.8).abs() < 1e-5);
+        assert_eq!(packed.spot_dir_outer[0][3], 0.7);
+        assert_eq!(packed.spot_inner[0], 0.9);
         assert_eq!(packed.pos_radius[1], [0.0; 4]);
         assert_eq!(packed.color_power[1], [0.0; 4]);
+        assert_eq!(packed.spot_dir_outer[1][3], -2.0);
+        assert_eq!(packed.fog_range_mode, [100.0, 500.0, 1.0, 1000.0]);
+        assert_eq!(packed.fog_depth_decode, [10.0, 0.5, 0.05, 0.001]);
     }
 
     #[test]
@@ -1031,8 +1172,14 @@ mod tests {
             radius: 5.0,
             color: [1.0, 0.6, 0.2],
             intensity: 2.0,
+            ..Default::default()
         };
-        let packed = SpatialPointLightsUniform::from_lights([light, SpatialPointLight::default()]);
+        let packed = SpatialPointLightsUniform::from_lights([
+            light,
+            SpatialPointLight::default(),
+            SpatialPointLight::default(),
+            SpatialPointLight::default(),
+        ]);
         let near = mat.eval_point_lights_linear(
             [0.5; 3],
             [0.0, 0.0, 0.0],
@@ -1053,5 +1200,63 @@ mod tests {
         );
         assert!(near[0] > near[1] && near[1] > near[2] && near[2] > 0.0);
         assert_eq!(far, [0.0; 3]);
+    }
+
+    #[test]
+    fn spotlight_cone_attenuates_inside_penumbra_and_outside_outer() {
+        let mat = SpatialMaterial {
+            metallic: 0.0,
+            roughness: 0.5,
+            ..Default::default()
+        };
+        let profile = SpatialLightingPreset::StudioPbr.profile();
+        let outer = 45.0_f32.to_radians().cos();
+        let inner = 20.0_f32.to_radians().cos();
+        let spot = SpatialPointLight {
+            position: [0.0, 0.0, 4.0],
+            radius: 20.0,
+            color: [1.0, 1.0, 1.0],
+            intensity: 2.0,
+            direction: [0.0, 0.0, -1.0],
+            cos_outer: outer,
+            cos_inner: inner,
+        };
+        let packed = SpatialPointLightsUniform::from_lights([
+            spot,
+            SpatialPointLight::default(),
+            SpatialPointLight::default(),
+            SpatialPointLight::default(),
+        ]);
+        let center = mat.eval_point_lights_linear(
+            [0.5; 3],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+            false,
+            profile,
+            packed,
+        );
+        // ~32 degrees off-axis (inside penumbra between 20 and 45 deg)
+        let penumbra = mat.eval_point_lights_linear(
+            [0.5; 3],
+            [2.5, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+            false,
+            profile,
+            packed,
+        );
+        // > 60 degrees off-axis (outside 45 deg outer cone)
+        let outside = mat.eval_point_lights_linear(
+            [0.5; 3],
+            [8.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+            false,
+            profile,
+            packed,
+        );
+        assert!(center[0] > penumbra[0] && penumbra[0] > 0.0);
+        assert_eq!(outside, [0.0; 3]);
     }
 }

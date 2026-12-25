@@ -206,6 +206,13 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str "center"),
         ReadSource::None_
     ),
+    b!(
+        "anchor_z",
+        V::Enum(&["center", "bottom", "top"]),
+        NoStorage,
+        val!(enum "center"),
+        ReadSource::None_
+    ),
     tagged!("arrow", bool true),
     b!("ascent", V::F32, Ascent, val!(f32 0.0)),
     b!(
@@ -280,6 +287,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     tagged!("comma", bool false),
     b!("commands", V::CommandList, Commands, val!(commands)),
+    b!("cone_deg", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!(
         "coord",
@@ -347,6 +355,16 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("fit_max_lines", u32 0),
     tagged!("fit_min_size", f32 0.0),
     tagged!("focus_lines", vec2 0.0, 0.0),
+    b!(
+        "fog_color",
+        V::Color,
+        NoStorage,
+        val!(color 0.0, 0.0, 0.0, 0.0),
+        ReadSource::None_
+    ),
+    b!("fog_density", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("fog_far", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("fog_near", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!(
         "font_family",
         V::String,
@@ -422,6 +440,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("in_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("inactive_color", color 0.6, 0.6, 0.6, 0.8),
     tagged!("inner_radius", f32 0.0),
+    b!("intensity", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
     tagged!("invert", bool false),
     b!("isolate_opacity", V::Bool, NoStorage, val!(bool false)),
     b!("jitter", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
@@ -560,6 +579,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("path_offset", f32 0.0),
     tagged!("path_upright", bool false),
     b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("penumbra", V::F32, NoStorage, val!(f32 0.3), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
     b!("pivot", V::Vec2, Pivot, val!(vec2 0.0, 0.0)),
     b!(
@@ -729,6 +749,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("split_mask", bool false),
     tagged!("split_offset_y", f32 0.0),
     tagged!("split_stagger", f32 0.0),
+    b!("spot_dir", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, -1.0), ReadSource::None_),
     b!("spread", V::F32, NoStorage, val!(f32 24.0), ReadSource::None_),
     b!("spread_box", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!("standoff", V::F32, CalloutStandoff, val!(f32 40.0)),
@@ -756,8 +777,19 @@ static BINDINGS: &[PropertyBinding] = &[
     b!(
         "surface_pattern",
         V::Enum(&[
-            "none", "brushed", "grain", "grid", "marble", "trail", "dashed", "pulse", "star",
+            "none",
+            "brushed",
+            "grain",
+            "grid",
+            "marble",
+            "trail",
+            "dashed",
+            "pulse",
+            "star",
             "magma",
+            "wet_asphalt",
+            "tile",
+            "ripple",
         ]),
         NoStorage,
         val!(enum "none"),

@@ -13,12 +13,13 @@ pub const PLANE_MOUNTS: [&str; 7] = ["front", "back", "left", "right", "top", "b
 pub const FACES: [&str; 6] = ["front", "back", "left", "right", "top", "bottom"];
 
 /// Spatial properties that must be fixed on declaration rather than mutated on later keyframes.
-pub const DECL_ONLY_SPATIAL_PROPS: [&str; 5] = [
+pub const DECL_ONLY_SPATIAL_PROPS: [&str; 6] = [
     "mount",
     "double_sided",
     "shade",
     "clip_viewport",
     "lighting",
+    "anchor_z",
 ];
 
 /// Properties owned by a `SurfacePlot` height-field declaration.
@@ -40,6 +41,8 @@ pub enum SpatialRole {
     #[default]
     Planar,
     Group,
+    /// A 3D local coordinate hierarchy container with uniform `scale`.
+    Group3D,
     Space,
     Plane,
     /// A named, non-visual point in the coordinate domain inherited from its parent.
@@ -57,6 +60,10 @@ pub enum SpatialRole {
     Extrude,
     Lathe,
     Boolean,
+    /// An unshadowed omnidirectional local light node inside Space3D.
+    PointLight,
+    /// An unshadowed cone spotlight node inside Space3D.
+    SpotLight,
 }
 
 pub fn role_for_type(actor_type: &str) -> SpatialRole {
@@ -81,7 +88,7 @@ impl SpatialRole {
     }
     /// Whether this actor is only a positional marker and cannot own children.
     pub const fn no_children(self) -> bool {
-        matches!(self, Self::Anchor)
+        matches!(self, Self::Anchor | Self::PointLight | Self::SpotLight)
     }
     /// Whether this 3D/spatial role enforces declaration-only spatial properties (`shade`, `mount`, `double_sided`, `clip_viewport`).
     pub const fn has_decl_only_spatial_props(self) -> bool {
@@ -103,7 +110,8 @@ impl SpatialRole {
     pub const fn model_only(self) -> bool {
         matches!(
             self,
-            Self::Plane
+            Self::Group3D
+                | Self::Plane
                 | Self::Box
                 | Self::Sphere
                 | Self::HeightField
@@ -113,14 +121,23 @@ impl SpatialRole {
                 | Self::Torus
                 | Self::Extrude
                 | Self::Lathe
+                | Self::PointLight
+                | Self::SpotLight
         )
     }
     pub const fn model_stroke(self) -> bool {
         matches!(self, Self::Line | Self::Arrow | Self::Curve)
     }
     pub const fn leaf_in_model(self) -> bool {
-        matches!(self, Self::Sphere | Self::HeightField | Self::Tube | Self::Torus)
-            || self.model_stroke()
+        matches!(
+            self,
+            Self::Sphere
+                | Self::HeightField
+                | Self::Tube
+                | Self::Torus
+                | Self::PointLight
+                | Self::SpotLight
+        ) || self.model_stroke()
     }
 }
 
@@ -141,6 +158,9 @@ impl Domain {
                 Some("Place 2D artwork inside a Plane or a solid's face slot")
             },
             (Self::Model, _) => None,
+            (_, SpatialRole::Group3D) => Some("Group3D requires a Space3D parent"),
+            (_, SpatialRole::PointLight) => Some("PointLight requires a Space3D parent"),
+            (_, SpatialRole::SpotLight) => Some("SpotLight requires a Space3D parent"),
             (_, role) if role.model_only() => Some("This actor requires a Space3D parent"),
             _ => None,
         }

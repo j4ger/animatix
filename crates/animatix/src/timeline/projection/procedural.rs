@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use kurbo::{Affine, BezPath, PathEl};
 
 use crate::scene::geom_kernel::{
-    Affine3, BooleanMeshCache, CsgOperand, mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe,
-    mesh_sphere, mesh_torus,
+    Affine3, BooleanMeshCache, CsgOperand, mesh_beveled_box, mesh_box, mesh_cylinder, mesh_extrude,
+    mesh_lathe, mesh_sphere, mesh_torus,
 };
 use crate::scene::{SpatialMaterial, SpatialMesh};
 use crate::timeline::{EntityId, SceneDimensions, Timeline};
@@ -27,6 +27,12 @@ enum ProceduralMeshKey {
         dx: u64,
         dy: u64,
         dz: u64,
+    },
+    BeveledBox {
+        dx: u64,
+        dy: u64,
+        dz: u64,
+        bevel: u64,
     },
     Sphere {
         radius: u64,
@@ -164,6 +170,16 @@ fn hash_bezpath(path: &BezPath) -> (u64, usize) {
         }
     }
     (hasher.finish(), elems.len())
+}
+
+pub(super) fn cached_beveled_box_mesh(size: [f64; 3], bevel: f64) -> Arc<SpatialMesh> {
+    let key = ProceduralMeshKey::BeveledBox {
+        dx: canonical_bits(size[0]),
+        dy: canonical_bits(size[1]),
+        dz: canonical_bits(size[2]),
+        bevel: canonical_bits(bevel),
+    };
+    get_or_build(key, || mesh_beveled_box(size, bevel))
 }
 
 pub(super) fn cached_tapered_cylinder_mesh(
@@ -524,7 +540,7 @@ impl Timeline {
             else {
                 continue;
             };
-            let child_pose = child_sample.placed(child_g, parent_pose, None, neutral_cam);
+            let child_pose = child_sample.placed(child_g, parent_pose, None, neutral_cam, 1.0);
             let child_style = self.operand_style_for_child(
                 child_id,
                 child_g,

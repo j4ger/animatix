@@ -42,6 +42,7 @@ impl Timeline {
             return false;
         };
         if !g.is_space()
+            && !(g.kind == Kind::Group && n == "scale")
             && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)
         {
             diag.push(issue(message.to_owned()));
