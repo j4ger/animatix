@@ -306,19 +306,16 @@ impl DofGpu {
     pub(super) fn ensure_trans_color_tile(
         &mut self,
         device: &Device,
-        tile_extent: [u32; 2],
+        depth_extent: [u32; 2],
     ) -> (TextureView, TextureView) {
-        let [w, h] = tile_extent;
+        let [w, h] = depth_extent;
         let needs = match &self.trans_color_tile {
-            Some((msaa, _)) => msaa.texture().width() < w || msaa.texture().height() < h,
+            Some((msaa, _)) => msaa.texture().width() != w || msaa.texture().height() != h,
             None => true,
         };
         if needs {
-            let limit = device.limits().max_texture_dimension_2d;
-            let aw = (w.div_ceil(128) * 128).min(limit);
-            let ah = (h.div_ceil(128) * 128).min(limit);
             self.trans_color_tile =
-                Some((attachment(device, aw, ah, false, 4), attachment(device, aw, ah, false, 1)));
+                Some((attachment(device, w, h, false, 4), attachment(device, w, h, false, 1)));
         }
         let (msaa, res) = self.trans_color_tile.as_ref().expect("allocated trans color tile");
         (msaa.clone(), res.clone())
@@ -484,10 +481,11 @@ impl DofGpu {
         drop(pass);
 
         if has_translucent {
-            let trans_coc_view = ensure_float16_tile(
+            let coc_depth_size = [coc_depth.texture().width(), coc_depth.texture().height()];
+            let trans_coc_view = ensure_float16_exact(
                 &mut self.trans_coc_tile,
                 device,
-                tile_extent,
+                coc_depth_size,
                 "Animatix DoF trans CoC tile",
             );
             let mut tpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1261,25 +1259,6 @@ fn ensure_coc_tile(
     }
     let (c, d) = slot.as_ref().expect("allocated CoC tile");
     (c.clone(), d.clone())
-}
-
-fn ensure_float16_tile(
-    slot: &mut Option<TextureView>,
-    device: &Device,
-    [w, h]: [u32; 2],
-    label: &str,
-) -> TextureView {
-    let needs = match slot {
-        Some(v) => v.texture().width() < w || v.texture().height() < h,
-        None => true,
-    };
-    if needs {
-        let limit = device.limits().max_texture_dimension_2d;
-        let aw = (w.div_ceil(128) * 128).min(limit);
-        let ah = (h.div_ceil(128) * 128).min(limit);
-        *slot = Some(float16_attachment(device, aw, ah, label));
-    }
-    slot.as_ref().expect("allocated DoF float16 tile").clone()
 }
 
 fn ensure_float16_exact(

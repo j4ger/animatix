@@ -452,7 +452,8 @@ impl SpatialGpu {
                 has_translucent,
             );
             if has_translucent {
-                let (trans_msaa, trans_res) = self.dof.ensure_trans_color_tile(device, extent);
+                let depth_size = [depth.texture().width(), depth.texture().height()];
+                let (trans_msaa, trans_res) = self.dof.ensure_trans_color_tile(device, depth_size);
                 self.draw_translucent_batches(
                     encoder,
                     &trans_msaa,
