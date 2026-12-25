@@ -10,9 +10,9 @@ pub(super) const SECTION_PLANES: usize = 4;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ClipDepth {
     pub(super) inverse_distance: f64,
-    near: f64,
+    pub(super) near: f64,
     pub(super) scale: f64,
-    bias: f64,
+    pub(super) bias: f64,
 }
 
 impl ClipDepth {

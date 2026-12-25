@@ -44,10 +44,32 @@ cyl.top_radius = 0 [1s]
 "#,
     );
 
-    // At t=0.0s, top_radius == radius -> untapered analytical Cylinder path (still emits GPU cylinder mesh)
-    let m0 = gpu_meshes(&tl, 0.0);
-    assert_eq!(m0.len(), 1);
-    assert!(!m0[0].triangles.is_empty());
+    // At t=0.0s, top_radius == radius -> untapered analytical GPU SpatialShape::Cylinder path
+    assert!(gpu_meshes(&tl, 0.0).is_empty());
+    let scene0 = tl.evaluate(
+        0.0,
+        SceneDimensions {
+            width: 128,
+            height: 128,
+        },
+    );
+    let layer0 = scene0
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("expected GPU Draw::Spatial layer at t=0.0s");
+    assert_eq!(layer0.patches.len(), 1);
+    assert!(matches!(
+        layer0.patches[0].shape,
+        SpatialShape::Cylinder {
+            radius,
+            half_height,
+            ..
+        } if (radius - 40.0).abs() < 1e-5 && (half_height - 30.0).abs() < 1e-5
+    ));
 
     // At t=1.5s, top_radius is interpolated to ~20 -> Frustum via geom_kernel::mesh_cylinder
     let m_mid = gpu_meshes(&tl, 1.5);

@@ -384,7 +384,8 @@ stage.planet.roughness = 0.90 [0.2s]
             if let crate::scene::Draw::Spatial { layer, .. } = draw {
                 for patch in &layer.patches {
                     if let crate::scene::SpatialShape::Mesh { material, .. }
-                    | crate::scene::SpatialShape::Sphere { material, .. } = &patch.shape
+                    | crate::scene::SpatialShape::Sphere { material, .. }
+                    | crate::scene::SpatialShape::Cylinder { material, .. } = &patch.shape
                     {
                         out.push(material.pattern);
                     }

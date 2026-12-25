@@ -1,4 +1,6 @@
 //! Rasterize depth-tested geometry in destination-aligned 2× tiles.
+#[path = "spatial_analytic.rs"]
+mod analytic;
 #[path = "spatial_materials.rs"]
 mod materials;
 #[path = "spatial_mesh.rs"]
@@ -60,6 +62,7 @@ struct MeshBindGroupKey {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ActivePipeline {
     Quad(usize),
+    Analytic(usize),
     MeshOpaque,
     MeshBlend,
 }
@@ -67,6 +70,7 @@ enum ActivePipeline {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ActiveBindGroup<'a> {
     Quad(&'a wgpu::BindGroup, u32),
+    Analytic(u32, u32),
     Mesh(&'a wgpu::BindGroup, u32, u32),
 }
 
@@ -75,6 +79,10 @@ enum Batch {
         range: Range<u32>,
         kind: usize,
         material: Option<wgpu::BindGroup>,
+    },
+    Analytic {
+        dyn_offset: u32,
+        kind: usize,
     },
     Mesh {
         buffer: wgpu::Buffer,
@@ -87,13 +95,16 @@ enum Batch {
 
 pub(super) struct SpatialGpu {
     quad_bgl: wgpu::BindGroupLayout,
+    analytic_bgl: wgpu::BindGroupLayout,
     mesh_bgl: wgpu::BindGroupLayout,
     quads: [wgpu::RenderPipeline; 4],
+    analytic: [wgpu::RenderPipeline; 3],
     mesh: wgpu::RenderPipeline,
     mesh_blend: wgpu::RenderPipeline,
     shadows: shadows::ShadowGpu,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
+    analytic_group: wgpu::BindGroup,
     mesh_blank_group: wgpu::BindGroup,
     blank_view: TextureView,
     sampler: wgpu::Sampler,
@@ -113,6 +124,10 @@ pub(super) struct SpatialGpu {
     crop_uniform_buf: wgpu::Buffer,
     crop_uniform_cursor: usize,
     crop_frame_slots: Vec<([u32; 8], u32)>,
+    analytic_uniform_stride: u64,
+    analytic_uniform_buf: wgpu::Buffer,
+    analytic_uniform_cursor: usize,
+    analytic_uniform_scratch: Vec<u8>,
     mesh_uniform_stride: u64,
     mesh_uniform_buf: wgpu::Buffer,
     mesh_uniform_cursor: usize,
@@ -157,6 +172,9 @@ impl SpatialGpu {
                 mode,
             )
         });
+        let analytic_bgl = analytic::analytic_bind_group_layout(device);
+        let analytic =
+            analytic::create_analytic_pipelines(device, &analytic_bgl, &shadows.sample_bgl);
         let mesh_bgl = setup::mesh_bind_group_layout(device, MESH_UNIFORM_BYTES);
         let mesh_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Animatix spatial mesh pipeline layout"),
@@ -197,6 +215,19 @@ impl SpatialGpu {
         let crop_uniform_buf =
             create_crop_uniform_buffer(device, INITIAL_CROP_SLOTS, crop_uniform_stride);
         let blank = material(device, &quad_bgl, &sampler, &blank_view, &crop_uniform_buf);
+        let analytic_uniform_stride =
+            (analytic::ANALYTIC_UNIFORM_BYTES.div_ceil(align) * align).div_ceil(4) * 4;
+        let analytic_uniform_buf = analytic::create_analytic_uniform_buffer(
+            device,
+            analytic::INITIAL_ANALYTIC_SLOTS,
+            analytic_uniform_stride,
+        );
+        let analytic_group = analytic::create_analytic_bind_group(
+            device,
+            &analytic_bgl,
+            &analytic_uniform_buf,
+            &crop_uniform_buf,
+        );
         let mesh_uniform_stride = (MESH_UNIFORM_BYTES.div_ceil(align) * align).div_ceil(4) * 4;
         let mesh_uniform_buf =
             create_mesh_uniform_buffer(device, INITIAL_MESH_SLOTS, mesh_uniform_stride);
@@ -210,8 +241,10 @@ impl SpatialGpu {
         );
         Self {
             quad_bgl,
+            analytic_bgl,
             mesh_bgl,
             quads,
+            analytic,
             mesh,
             mesh_blend,
             shadows,
@@ -220,6 +253,7 @@ impl SpatialGpu {
             slots: Default::default(),
             resolve_outputs: Default::default(),
             blank,
+            analytic_group,
             mesh_blank_group,
             blank_view,
             sampler,
@@ -233,6 +267,10 @@ impl SpatialGpu {
             crop_uniform_buf,
             crop_uniform_cursor: 1,
             crop_frame_slots: Vec::new(),
+            analytic_uniform_stride,
+            analytic_uniform_buf,
+            analytic_uniform_cursor: 0,
+            analytic_uniform_scratch: Vec::new(),
             mesh_uniform_stride,
             mesh_uniform_buf,
             mesh_uniform_cursor: 0,
@@ -245,6 +283,7 @@ impl SpatialGpu {
         self.quad_vertex_cursor = 0;
         self.crop_uniform_cursor = 1;
         self.crop_frame_slots.clear();
+        self.analytic_uniform_cursor = 0;
         self.mesh_uniform_cursor = 0;
         self.shadows.begin_frame();
     }
@@ -272,6 +311,12 @@ impl SpatialGpu {
                 &self.quad_bgl,
                 &self.sampler,
                 &self.blank_view,
+                &self.crop_uniform_buf,
+            );
+            self.analytic_group = analytic::create_analytic_bind_group(
+                device,
+                &self.analytic_bgl,
+                &self.analytic_uniform_buf,
                 &self.crop_uniform_buf,
             );
             self.mesh_blank_group = create_mesh_bind_group(
@@ -378,14 +423,20 @@ impl SpatialGpu {
             let mut near = f64::NEG_INFINITY;
             let mut far = f64::INFINITY;
             for patch in &layer.patches {
-                for p in patch.corners {
-                    near = near.max(
-                        p[2] + match patch.shape {
-                            SpatialShape::Sphere { radius, .. } => f64::from(radius),
-                            _ => 0.,
-                        },
-                    );
-                    far = far.min(p[2]);
+                if let SpatialShape::Sphere {
+                    camera_center,
+                    radius,
+                    ..
+                } = patch.shape
+                {
+                    let r = f64::from(radius);
+                    near = near.max(camera_center[2] + r);
+                    far = far.min(camera_center[2] - r);
+                } else {
+                    for p in patch.corners {
+                        near = near.max(p[2]);
+                        far = far.min(p[2]);
+                    }
                 }
             }
             ClipDepth::new(layer.inverse_distance, near, far).fog_decode_params()
@@ -522,6 +573,23 @@ impl SpatialGpu {
                         active_bind_group = Some(bind_group);
                     }
                     pass.draw(0..6, 0..range.end - range.start);
+                },
+                Batch::Analytic { dyn_offset, kind } => {
+                    let pipeline = ActivePipeline::Analytic(*kind);
+                    if active_pipeline != Some(pipeline) {
+                        pass.set_pipeline(&self.analytic[*kind]);
+                        active_pipeline = Some(pipeline);
+                    }
+                    let bind_group = ActiveBindGroup::Analytic(*dyn_offset, crop_dyn_offset);
+                    if active_bind_group != Some(bind_group) {
+                        pass.set_bind_group(
+                            0,
+                            &self.analytic_group,
+                            &[*dyn_offset, crop_dyn_offset],
+                        );
+                        active_bind_group = Some(bind_group);
+                    }
+                    pass.draw(0..6, 0..1);
                 },
                 Batch::Mesh {
                     buffer,
@@ -680,23 +748,62 @@ impl SpatialGpu {
     ) -> Option<(wgpu::Buffer, u64)> {
         let mut near = f64::NEG_INFINITY;
         let mut far = f64::INFINITY;
+        let mut analytic_count = 0usize;
         let mut mesh_count = 0usize;
         for patch in &layer.patches {
-            if let SpatialShape::Mesh { data, .. } = &patch.shape
-                && !data.triangles.is_empty()
-            {
-                mesh_count += 1;
+            match &patch.shape {
+                SpatialShape::Mesh { data, .. } if !data.triangles.is_empty() => {
+                    mesh_count += 1;
+                },
+                SpatialShape::Sphere {
+                    camera_center,
+                    radius,
+                    ..
+                } => {
+                    analytic_count += 1;
+                    let r = f64::from(*radius);
+                    near = near.max(camera_center[2] + r);
+                    far = far.min(camera_center[2] - r);
+                    continue;
+                },
+                SpatialShape::Cylinder { .. } => {
+                    analytic_count += 1;
+                },
+                _ => {},
             }
             for p in patch.corners {
-                near = near.max(
-                    p[2] + match patch.shape {
-                        SpatialShape::Sphere { radius, .. } => f64::from(radius),
-                        _ => 0.,
-                    },
-                );
+                near = near.max(p[2]);
                 far = far.min(p[2]);
             }
         }
+        if analytic_count > 0 {
+            let needed = self.analytic_uniform_cursor + analytic_count;
+            let cap = (self.analytic_uniform_buf.size() / self.analytic_uniform_stride) as usize;
+            if needed > cap {
+                let new_cap = if needed > 16_384 {
+                    analytic_count.max(analytic::INITIAL_ANALYTIC_SLOTS).next_power_of_two()
+                } else {
+                    needed.max(analytic::INITIAL_ANALYTIC_SLOTS).next_power_of_two()
+                };
+                self.analytic_uniform_buf = analytic::create_analytic_uniform_buffer(
+                    device,
+                    new_cap,
+                    self.analytic_uniform_stride,
+                );
+                self.analytic_group = analytic::create_analytic_bind_group(
+                    device,
+                    &self.analytic_bgl,
+                    &self.analytic_uniform_buf,
+                    &self.crop_uniform_buf,
+                );
+                self.analytic_uniform_cursor = 0;
+            }
+            let staging_bytes = analytic_count * self.analytic_uniform_stride as usize;
+            self.analytic_uniform_scratch.clear();
+            self.analytic_uniform_scratch.resize(staging_bytes, 0);
+        }
+        let analytic_base_slot = self.analytic_uniform_cursor;
+        let mut analytic_index = 0usize;
         if mesh_count > 0 {
             let needed = self.mesh_uniform_cursor + mesh_count;
             let cap = (self.mesh_uniform_buf.size() / self.mesh_uniform_stride) as usize;
@@ -731,6 +838,21 @@ impl SpatialGpu {
         self.quad_vertex_scratch.clear();
         self.batches_scratch.clear();
         for (patch, view) in layer.patches.iter().zip(faces) {
+            if matches!(patch.shape, SpatialShape::Sphere { .. } | SpatialShape::Cylinder { .. }) {
+                if let Some(words) = analytic::pack_analytic_uniform(patch, &depth, projection) {
+                    let stride = self.analytic_uniform_stride as usize;
+                    let dst_start = analytic_index * stride;
+                    let bytes: &[u8] = bytemuck::cast_slice(&words);
+                    self.analytic_uniform_scratch[dst_start..dst_start + bytes.len()]
+                        .copy_from_slice(bytes);
+                    let dyn_offset = ((analytic_base_slot + analytic_index) as u64
+                        * self.analytic_uniform_stride) as u32;
+                    let kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
+                    self.batches_scratch.push(Batch::Analytic { dyn_offset, kind });
+                    analytic_index += 1;
+                }
+                continue;
+            }
             if let SpatialShape::Mesh { data, .. } = &patch.shape {
                 if !data.triangles.is_empty() {
                     self.push_mesh_batch(
@@ -747,6 +869,16 @@ impl SpatialGpu {
                 continue;
             }
             self.push_quad_patch(device, patch, view.as_ref(), &depth, projection);
+        }
+        if analytic_index > 0 {
+            let base_byte = (analytic_base_slot as u64) * self.analytic_uniform_stride;
+            let upload_len = analytic_index * self.analytic_uniform_stride as usize;
+            queue.write_buffer(
+                &self.analytic_uniform_buf,
+                base_byte,
+                &self.analytic_uniform_scratch[..upload_len],
+            );
+            self.analytic_uniform_cursor = analytic_base_slot + analytic_index;
         }
         if mesh_index > 0 {
             let base_byte = (mesh_base_slot as u64) * self.mesh_uniform_stride;
@@ -803,34 +935,12 @@ impl SpatialGpu {
         let mut shadow_data = [[0.0f32; 4]; 3];
         let mut kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
         match &patch.shape {
-            SpatialShape::Mesh { .. } => return,
+            SpatialShape::Mesh { .. }
+            | SpatialShape::Sphere { .. }
+            | SpatialShape::Cylinder { .. } => return,
             SpatialShape::Plane { include_equal, .. } => {
                 kind = 1 + usize::from(*include_equal);
                 params[2] = 1.;
-            },
-            SpatialShape::Sphere {
-                radius,
-                light: illumination,
-                material: mat,
-                world_center,
-                camera_right,
-                camera_down,
-            } => {
-                params[0] = (f64::from(*radius) * depth.scale) as f32;
-                params[1] = mat.metallic;
-                params[2] = mat.roughness;
-                params[3] = mat.rim;
-                light = *illumination;
-                if illumination.is_some() {
-                    shadow_data[0] = [
-                        world_center[0] as f32,
-                        world_center[1] as f32,
-                        world_center[2] as f32,
-                        2.0,
-                    ];
-                    shadow_data[1] = [camera_right[0], camera_right[1], camera_right[2], *radius];
-                    shadow_data[2] = [camera_down[0], camera_down[1], camera_down[2], 0.0];
-                }
             },
             SpatialShape::Stroke { span } => {
                 params[1] = *span;
