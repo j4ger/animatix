@@ -345,7 +345,8 @@ t2: Text("Two"), at: (50%, 50%)
         )
         .expect("write main.amx");
 
-        let graph = ModuleGraph::load(&entry).expect("load module graph with std/fx");
+        let mut graph = ModuleGraph::new();
+        graph.load_program(&entry).expect("load module graph with std/fx");
         let inputs = SourceInputs::from_graph(&graph).expect("hash virtual std/fx module");
         let std_fx_path = animatix_syntax::module::std_modules::std_virtual_path("std/fx");
         assert!(inputs.files.contains_key(&std_fx_path));
