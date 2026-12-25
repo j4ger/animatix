@@ -48,8 +48,11 @@ pub enum Easing {
     /// Time-mirror of [`Easing::Bounce`] (`1 - Bounce(1 - u)`). Produced only by
     /// [`Easing::mirror`] for a yoyo return leg; not authored by name.
     BounceOut,
-    /// Time-mirror of [`Easing::Elastic`]. Produced only by [`Easing::mirror`].
+    /// Elastic ease-out: overshoots early and decays onto `1.0` (authored as `elastic_out`,
+    /// and also the time-mirror of [`Easing::Elastic`]).
     ElasticOut,
+    /// Symmetric elastic ease-in-out (authored as `elastic_in_out`).
+    ElasticInOut,
     /// Time-mirror of [`Easing::Back`]. Produced only by [`Easing::mirror`].
     BackOut,
     /// Time-mirror of [`Easing::Spring`]. Produced only by [`Easing::mirror`].
@@ -93,6 +96,7 @@ impl Easing {
             Easing::BounceOut => Easing::Bounce,
             Easing::Elastic => Easing::ElasticOut,
             Easing::ElasticOut => Easing::Elastic,
+            Easing::ElasticInOut => Easing::ElasticInOut,
             Easing::Back => Easing::BackOut,
             Easing::BackOut => Easing::Back,
             Easing::Expo => Easing::ExpoOut,
@@ -142,6 +146,9 @@ pub const EASING_REGISTRY: &[(&str, &str)] = &[
     ("spring_bouncy", "Spring Bouncy"),
     ("bounce_in", "Bounce In"),
     ("elastic", "Elastic"),
+    ("elastic_in", "Elastic In"),
+    ("elastic_out", "Elastic Out"),
+    ("elastic_in_out", "Elastic In Out"),
     ("back", "Back"),
     ("expo", "Expo"),
 ];
@@ -153,8 +160,12 @@ pub const DEFAULT_CUSTOM_EASING: [f32; 4] = [0.42, 0.0, 0.58, 1.0];
 /// ~13% first overshoot — deliberate rather than cartoonish.
 pub const DEFAULT_SPRING: [f32; 2] = [6.0, 9.0];
 
-/// Apply an easing curve to a normalized progress value clamped to `[0.0, 1.0]`;
-/// returns a value also in `[0.0, 1.0]`.
+/// Apply an easing curve to a normalized progress value clamped to `[0.0, 1.0]`.
+///
+/// Output is **not** clamped to `[0.0, 1.0]`: overshoot curves (`elastic*`,
+/// `back*`, `spring*`, and overshooting `cubic_bezier`) intentionally cross `0.0`
+/// or `1.0` for spatial motion. Bounded scalar domains (`opacity`, `fill_opacity`,
+/// `stroke_progress`, `char_progress`) clamp at their consumer/render boundary.
 pub fn apply_easing(progress: f32, easing: Easing) -> f32 {
     let t = progress.clamp(0.0, 1.0);
     match easing {
@@ -254,6 +265,20 @@ pub fn apply_easing(progress: f32, easing: Easing) -> f32 {
         // Mirror-only variants: `1 - base(1 - t)`, exact by construction.
         Easing::BounceOut => 1.0 - apply_easing(1.0 - t, Easing::Bounce),
         Easing::ElasticOut => 1.0 - apply_easing(1.0 - t, Easing::Elastic),
+        Easing::ElasticInOut => {
+            if t <= 0.0 {
+                0.0
+            } else if t >= 1.0 {
+                1.0
+            } else {
+                let c5 = (2.0 * std::f32::consts::PI) / 4.5;
+                if t < 0.5 {
+                    -0.5 * 2.0_f32.powf(20.0 * t - 10.0) * ((20.0 * t - 11.125) * c5).sin()
+                } else {
+                    0.5 * 2.0_f32.powf(-20.0 * t + 10.0) * ((20.0 * t - 11.125) * c5).sin() + 1.0
+                }
+            }
+        },
         Easing::BackOut => 1.0 - apply_easing(1.0 - t, Easing::Back),
         Easing::SpringOut { damping, frequency } => {
             1.0 - apply_easing(1.0 - t, Easing::Spring { damping, frequency })
@@ -338,7 +363,7 @@ pub fn easing_derivative(progress: f32, easing: Easing) -> f32 {
             decay * (v0 * cos_term + (damping * b + frequency) * sin_term)
         },
         // Numerical central difference for piecewise/binary-search curves.
-        Easing::Bounce | Easing::Elastic | Easing::CubicBezier(_) => {
+        Easing::Bounce | Easing::Elastic | Easing::ElasticInOut | Easing::CubicBezier(_) => {
             let eps = 1e-4;
             let t0 = (t - eps).max(0.0);
             let t1 = (t + eps).min(1.0);
@@ -440,7 +465,9 @@ pub fn parse_easing_name(raw: &str) -> Option<Easing> {
             frequency: 11.0,
         }),
         "bounce_in" => Some(Easing::Bounce),
-        "elastic" => Some(Easing::Elastic),
+        "elastic" | "elastic_in" => Some(Easing::Elastic),
+        "elastic_out" => Some(Easing::ElasticOut),
+        "elastic_in_out" => Some(Easing::ElasticInOut),
         "back" => Some(Easing::Back),
         "expo" => Some(Easing::Expo),
         "linear" => Some(Easing::Linear),
@@ -510,7 +537,8 @@ pub fn easing_source_form(easing: Easing) -> String {
         // `*Out` variants are produced only by `mirror()` for a yoyo return
         // leg; they have no authored name, so render the curve they mirror.
         Easing::BounceOut => "bounce_in".to_string(),
-        Easing::ElasticOut => "elastic".to_string(),
+        Easing::ElasticOut => "elastic_out".to_string(),
+        Easing::ElasticInOut => "elastic_in_out".to_string(),
         Easing::BackOut => "back".to_string(),
         Easing::SpringOut { damping, frequency } => format!("spring({damping}, {frequency})"),
         Easing::SpringV0Out {
@@ -554,6 +582,8 @@ mod tests {
             Easing::EaseInOut,
             Easing::Bounce,
             Easing::Elastic,
+            Easing::ElasticOut,
+            Easing::ElasticInOut,
             Easing::Back,
             Easing::Expo,
             Easing::ExpoOut,
@@ -746,5 +776,30 @@ mod tests {
         assert!(max_val("spring_gentle") <= 1.0001, "spring_gentle should not overshoot");
         assert!(max_val("spring_snappy") > 1.01 && max_val("spring_snappy") < 1.15);
         assert!(max_val("spring_bouncy") > 1.20, "spring_bouncy should visibly overshoot");
+    }
+
+    #[test]
+    fn elastic_variants_parse_overshoot_and_mirror_symmetrically() {
+        assert_eq!(parse_easing_name("elastic"), Some(Easing::Elastic));
+        assert_eq!(parse_easing_name("elastic_in"), Some(Easing::Elastic));
+        assert_eq!(parse_easing_name("elastic_out"), Some(Easing::ElasticOut));
+        assert_eq!(parse_easing_name("elastic_in_out"), Some(Easing::ElasticInOut));
+
+        // elastic_out overshoots > 1.0 early, while elastic_in pulls < 0.0 late.
+        let out_max = (0..=200)
+            .map(|i| apply_easing(i as f32 / 200.0, Easing::ElasticOut))
+            .fold(0.0_f32, f32::max);
+        let in_min = (0..=200)
+            .map(|i| apply_easing(i as f32 / 200.0, Easing::Elastic))
+            .fold(1.0_f32, f32::min);
+        assert!(out_max > 1.2, "elastic_out should overshoot > 1.0: {out_max}");
+        assert!(in_min < -0.2, "elastic_in should pull < 0.0: {in_min}");
+
+        for step in 0..=20 {
+            let u = step as f32 / 20.0;
+            let lhs = apply_easing(u, Easing::ElasticInOut);
+            let rhs = 1.0 - apply_easing(1.0 - u, Easing::ElasticInOut);
+            assert!((lhs - rhs).abs() < 1e-5, "elastic_in_out asymmetry at u={u}: {lhs} vs {rhs}");
+        }
     }
 }

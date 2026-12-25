@@ -5587,6 +5587,60 @@
       ]
     },
     {
+      "name": "elastic_in",
+      "qualified_name": "std::elastic_in",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "elastic_out",
+      "qualified_name": "std::elastic_out",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "elastic_in_out",
+      "qualified_name": "std::elastic_in_out",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "back",
       "qualified_name": "std::back",
       "category": "Calculation",

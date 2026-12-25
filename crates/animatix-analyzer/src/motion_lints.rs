@@ -1,12 +1,21 @@
-use animatix_core::stroke_icons::{stroke_icon, stroke_icon_names};
-use animatix_syntax::ast::{ByteSpan, CallArgument, Expr, InlineItem, Property, Span, Stmt};
+use animatix_core::stroke_icons::{
+    stroke_icon, stroke_icon_from_ident, stroke_icon_ident, stroke_icon_names,
+};
+use animatix_syntax::ast::{
+    ByteSpan, CallArgument, Expr, InlineItem, Modifier, Property, Span, Stmt, TargetSegment,
+};
 use animatix_syntax::visit::{AstVisitor, walk_expr, walk_inline_item, walk_stmt};
 
 use crate::diagnostics::{AnalyzerDiagnosticCode, Diagnostic, DiagnosticSeverity};
 use crate::positions::LineStartsRef;
 
-/// Collect compile-time warnings for unknown built-in `icon:` literals and
-/// high literal `pulse(..., intensity: x)` values (`x > 1.0`).
+const COUPLED_TRANSFORM_PROPS: &[&str] = &[
+    "at", "position", "pos", "offset", "size", "scale", "rotation", "rotate",
+];
+
+/// Collect compile-time warnings for unknown built-in `icon:` literals / `icons::*`
+/// paths, high literal `pulse(..., intensity: x)` values (`x > 1.0`), and coupled
+/// spatial transform tweens in the same cue with mismatched explicit easings.
 pub(crate) fn collect_motion_and_icon_diagnostics(
     stmts: &[Stmt],
     line_index: LineStartsRef<'_>,
@@ -15,6 +24,7 @@ pub(crate) fn collect_motion_and_icon_diagnostics(
         line_index,
         diagnostics: Vec::new(),
     };
+    visitor.check_coupled_eases_in_block(stmts);
     for stmt in stmts {
         visitor.visit_stmt(stmt);
     }
@@ -30,12 +40,12 @@ impl MotionLintVisitor<'_> {
     fn check_icon_props(&mut self, props: &[Property], fallback_span: Option<&Span>) {
         for prop in props {
             if prop.name == "icon" {
-                self.check_icon_value(&prop.value, prop.value_span, fallback_span);
+                self.check_icon_str_literal(&prop.value, prop.value_span, fallback_span);
             }
         }
     }
 
-    fn check_icon_value(
+    fn check_icon_str_literal(
         &mut self,
         value: &Expr,
         span: Option<ByteSpan>,
@@ -54,6 +64,28 @@ impl MotionLintVisitor<'_> {
             Some(name.as_str()),
             span,
             fallback_span,
+        );
+    }
+
+    fn check_icons_qualified_path(&mut self, parts: &[String]) {
+        if parts.first().map(String::as_str) != Some("icons") {
+            return;
+        }
+        if parts.len() == 2 && stroke_icon_from_ident(&parts[1]).is_some() {
+            return;
+        }
+        let raw = parts.join("::");
+        let valid = stroke_icon_names()
+            .iter()
+            .map(|n| format!("icons::{}", stroke_icon_ident(n)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.push_warning(
+            AnalyzerDiagnosticCode::UnknownIcon,
+            format!("Unknown stroke icon '{raw}'. Valid typed icons: {valid}."),
+            Some(raw.as_str()),
+            None,
+            None,
         );
     }
 
@@ -90,6 +122,63 @@ impl MotionLintVisitor<'_> {
         );
     }
 
+    fn check_coupled_eases_in_block(&mut self, stmts: &[Stmt]) {
+        struct SeenTween<'a> {
+            actor_key: String,
+            property: &'a str,
+            duration_bits: Option<u64>,
+            ease_label: String,
+        }
+
+        let mut seen: Vec<SeenTween<'_>> = Vec::new();
+        for stmt in stmts {
+            let Stmt::Assignment {
+                target,
+                property,
+                modifiers,
+                easing,
+                span,
+                ..
+            } = stmt
+            else {
+                continue;
+            };
+            if !COUPLED_TRANSFORM_PROPS.contains(&property.as_str()) {
+                continue;
+            }
+            let Some(ease_label) = explicit_ease_label(*easing, modifiers) else {
+                continue;
+            };
+            let duration_bits = explicit_duration_bits(modifiers);
+            let actor_key = format_target_key(target);
+
+            if let Some(first) = seen.iter().find(|prev| {
+                prev.actor_key == actor_key
+                    && prev.duration_bits == duration_bits
+                    && prev.property != property.as_str()
+                    && prev.ease_label != ease_label
+            }) {
+                self.push_warning(
+                    AnalyzerDiagnosticCode::CoupledEaseMismatch,
+                    format!(
+                        "Actor '{actor_key}' animates coupled transform properties ('{}' and '{property}') in the same cue with mismatched easings ('{}' vs '{ease_label}'); align easing curves so motion arcs stay synchronized.",
+                        first.property, first.ease_label
+                    ),
+                    Some(actor_key.as_str()),
+                    None,
+                    span.as_ref(),
+                );
+            } else {
+                seen.push(SeenTween {
+                    actor_key,
+                    property: property.as_str(),
+                    duration_bits,
+                    ease_label,
+                });
+            }
+        }
+    }
+
     fn push_warning(
         &mut self,
         code: AnalyzerDiagnosticCode,
@@ -123,14 +212,57 @@ impl MotionLintVisitor<'_> {
     }
 }
 
+fn format_target_key(segments: &[TargetSegment]) -> String {
+    segments.iter().map(ToString::to_string).collect::<Vec<_>>().join(".")
+}
+
+fn explicit_duration_bits(modifiers: &[Modifier]) -> Option<u64> {
+    for m in modifiers {
+        if m.name.is_none() || m.name.as_deref() == Some("duration") {
+            if let Expr::Duration(sec) | Expr::Num(sec) = m.value {
+                return Some(sec.to_bits());
+            }
+        }
+    }
+    None
+}
+
+fn explicit_ease_label(
+    stmt_easing: Option<animatix_syntax::easing::Easing>,
+    modifiers: &[Modifier],
+) -> Option<String> {
+    if let Some(ease) = stmt_easing {
+        return Some(animatix_syntax::easing::easing_source_form(ease));
+    }
+    for m in modifiers {
+        if m.name.as_deref() == Some("ease") {
+            return match &m.value {
+                Expr::Ident(name) | Expr::Str(name) => {
+                    animatix_syntax::easing::parse_easing_name(name)
+                        .map(animatix_syntax::easing::easing_source_form)
+                        .or_else(|| Some(name.clone()))
+                },
+                other => Some(format!("{other:?}")),
+            };
+        }
+    }
+    None
+}
+
 impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
-        if let Stmt::ActorDecl {
-            ty, props, span, ..
-        } = stmt
-            && ty == "Path"
-        {
-            self.check_icon_props(props, span.as_ref());
+        match stmt {
+            Stmt::ActorDecl {
+                ty, props, span, ..
+            } if ty == "Path" => {
+                self.check_icon_props(props, span.as_ref());
+            },
+            Stmt::Keyframe { body, .. }
+            | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. } => {
+                self.check_coupled_eases_in_block(body);
+            },
+            _ => {},
         }
         walk_stmt(self, stmt);
     }
@@ -157,6 +289,9 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
             },
             Expr::Call(callee, args) => {
                 self.check_pulse_call(callee, args);
+            },
+            Expr::QualifiedPath(parts) => {
+                self.check_icons_qualified_path(parts);
             },
             _ => {},
         }
@@ -187,6 +322,37 @@ mod tests {
     }
 
     #[test]
+    fn typed_icons_namespace_validates_and_avoids_unresolved_noise() {
+        let ok_src = r#"
+#0s
+  ok1: Path, icon: icons::check
+  ok2: Path, icon: icons::arrow_down
+"#;
+        let ok_diags = Analyzer::new(ok_src).diagnostics();
+        assert!(
+            ok_diags.iter().all(|d| d.severity == DiagnosticSeverity::Hint),
+            "expected zero diagnostics for valid icons::*: {ok_diags:?}"
+        );
+
+        let bad_src = r#"
+#0s
+  bad: Path, icon: icons::not_a_real_icon
+"#;
+        let bad_diags = Analyzer::new(bad_src).diagnostics();
+        let unknown: Vec<_> = bad_diags
+            .iter()
+            .filter(|d| d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnknownIcon.as_str()))
+            .collect();
+        assert_eq!(unknown.len(), 1, "expected exactly 1 unknown-icon warning: {bad_diags:?}");
+        assert!(
+            !bad_diags.iter().any(|d| {
+                d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnresolvedVariable.as_str())
+            }),
+            "icons::* should not emit duplicate unresolved-variable: {bad_diags:?}"
+        );
+    }
+
+    #[test]
     fn known_icon_emits_no_warning() {
         let first_icon = stroke_icon_names()[0];
         let src = format!(
@@ -202,6 +368,42 @@ mod tests {
                 .iter()
                 .any(|d| d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnknownIcon.as_str())),
             "unexpected unknown-icon warning: {diags:?}"
+        );
+    }
+
+    #[test]
+    fn coupled_ease_mismatch_warns_on_same_actor_cue_and_allows_aligned_or_opacity() {
+        let bad_src = r#"
+#0s
+  card: Rect((120, 80)), at: (100, 100)
+#1s
+  card.at = (300, 200) [800ms, ease: ease_out]
+  card.scale = 1.4 [800ms, ease: linear]
+"#;
+        let bad_diags = Analyzer::new(bad_src).diagnostics();
+        let mismatch = bad_diags
+            .iter()
+            .find(|d| {
+                d.code.as_deref() == Some(AnalyzerDiagnosticCode::CoupledEaseMismatch.as_str())
+            })
+            .expect("expected coupled-ease-mismatch warning");
+        assert!(mismatch.message.contains("card") && mismatch.message.contains("at"));
+
+        let ok_src = r#"
+#0s
+  card: Rect((120, 80)), at: (100, 100)
+#1s
+  card.at = (300, 200) [800ms, ease: ease_out]
+  card.scale = 1.4 [800ms, ease: out]
+  card.opacity = 0.5 [800ms, ease: linear]
+  card.rotation = 0.5 [400ms, ease: ease_in]
+"#;
+        let ok_diags = Analyzer::new(ok_src).diagnostics();
+        assert!(
+            !ok_diags.iter().any(|d| {
+                d.code.as_deref() == Some(AnalyzerDiagnosticCode::CoupledEaseMismatch.as_str())
+            }),
+            "aligned eases (`ease_out`/`out`), `opacity`, and distinct durations must not warn: {ok_diags:?}"
         );
     }
 

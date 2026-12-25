@@ -276,11 +276,16 @@ fn is_resolved_qualified_value(
     if start == index {
         return false;
     }
-    if index == start + 2
-        && matches!(&tokens[start].kind, TokenKind::Ident(name) if name == "roles")
-        && animatix_core::roles::Role::from_name(occurrence_name).is_some()
-    {
-        return true;
+    if index == start + 2 {
+        if matches!(&tokens[start].kind, TokenKind::Ident(name) if name == "roles")
+            && animatix_core::roles::Role::from_name(occurrence_name).is_some()
+        {
+            return true;
+        }
+        // `icons::<ident>` members are validated with closest-name suggestions by `motion_lints`.
+        if matches!(&tokens[start].kind, TokenKind::Ident(name) if name == "icons") {
+            return true;
+        }
     }
 
     let path = tokens[start..=index]
@@ -339,7 +344,7 @@ fn is_known_callable_namespace_qualifier(
     if occurrence_segment + 1 >= segments.len() {
         return false;
     }
-    if occurrence_segment == 0 && segments[0] == "roles" {
+    if occurrence_segment == 0 && matches!(segments[0], "roles" | "icons") {
         return true;
     }
     let namespace = segments[..=occurrence_segment].join("::");
