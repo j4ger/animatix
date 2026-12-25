@@ -2,19 +2,23 @@
 //!
 //! Streams raw RGBA frames directly from `render_frames_streaming_*` into an
 //! `ffmpeg` child process over stdin, keeping one warm GPU context across the
-//! entire render and muxing any timeline/composition `Audio` segments in a
-//! single pass without requiring FFmpeg C development headers at build time.
+//! entire render and muxing any timeline/composition `Audio` segments and soft
+//! `Captions` subtitle tracks in a single pass without requiring FFmpeg C
+//! development headers at build time.
 
 use std::io::Write;
-use std::path::Path;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use animatix::composition::Composition;
-use animatix::timeline::{AudioSegment, DebugRenderOptions, Timeline};
+use animatix::renderer::text::transcript::SubtitleFormat;
+use animatix::timeline::{AudioSegment, DebugRenderOptions, SubtitleTrack, Timeline};
 use tracing::info;
 
-use super::audio_mix::prepare_audio_mix;
+use super::audio_mix::{PreparedAudioMix, append_audio_stream_metadata, prepare_audio_mix};
 use super::ffmpeg_sidecar::{self, FfmpegCapabilities};
+use super::impls::{normalize_iso639_2_language, window_subtitle_tracks};
 use super::video_chapters::{
     VideoFrameRange, chapter_metadata, video_chapter_frame_ranges, video_frame_count,
 };
@@ -159,6 +163,167 @@ fn audio_segments(source: &VideoSource<'_>) -> Vec<AudioSegment> {
     match source {
         VideoSource::Timeline(timeline) => timeline.audio_segments().to_vec(),
         VideoSource::Composition(composition, _) => composition.audio_segments(),
+    }
+}
+
+fn subtitle_tracks_for_window(
+    source: &VideoSource<'_>,
+    window: Range<f64>,
+    duration: f64,
+) -> Vec<SubtitleTrack> {
+    let raw = match source {
+        VideoSource::Timeline(timeline) => {
+            let limit = timeline.declared_duration_seconds().unwrap_or_else(|| {
+                duration
+                    .max(timeline.playback_duration_seconds())
+                    .max(timeline.caption_end_seconds())
+            });
+            timeline.subtitle_tracks(limit)
+        },
+        VideoSource::Composition(composition, _) => composition.subtitle_tracks(),
+    };
+    window_subtitle_tracks(&raw, window)
+}
+
+struct StagedSubtitles {
+    _dir: tempfile::TempDir,
+    files: Vec<(PathBuf, SubtitleTrack)>,
+    demuxer: &'static str,
+    codec: &'static str,
+}
+
+fn stage_subtitle_inputs(
+    tracks: Vec<SubtitleTrack>,
+    use_vp9: bool,
+) -> Result<Option<StagedSubtitles>, ExportError> {
+    if tracks.is_empty() {
+        return Ok(None);
+    }
+    let dir = tempfile::tempdir().map_err(|err| {
+        ExportError::VideoEncode(format!("cannot create subtitle staging dir: {err}"))
+    })?;
+    let (format, ext, demuxer, codec) = if use_vp9 {
+        (SubtitleFormat::Vtt, "vtt", "webvtt", "webvtt")
+    } else {
+        (SubtitleFormat::Srt, "srt", "srt", "mov_text")
+    };
+    let mut files = Vec::with_capacity(tracks.len());
+    for (idx, track) in tracks.into_iter().enumerate() {
+        let path = dir.path().join(format!("sub_{idx}.{ext}"));
+        std::fs::write(&path, format.encode(&track.cues)).map_err(|err| {
+            ExportError::VideoEncode(format!(
+                "cannot write staged subtitle {}: {err}",
+                path.display()
+            ))
+        })?;
+        files.push((path, track));
+    }
+    Ok(Some(StagedSubtitles {
+        _dir: dir,
+        files,
+        demuxer,
+        codec,
+    }))
+}
+
+fn stage_chapter_metadata(
+    ext: &str,
+    source: &VideoSource<'_>,
+    fps: u32,
+    duration: f64,
+) -> Result<Option<(tempfile::TempDir, PathBuf)>, ExportError> {
+    if !matches!(ext, "mp4" | "mov") {
+        return Ok(None);
+    }
+    let VideoSource::Composition(composition, None) = source else {
+        return Ok(None);
+    };
+    let chapters: Vec<_> = video_chapter_frame_ranges(composition, fps, duration)?
+        .into_iter()
+        .filter(|(_, range)| !range.is_empty())
+        .collect();
+    if chapters.len() <= 1 {
+        return Ok(None);
+    }
+    let dir = tempfile::tempdir().map_err(|err| {
+        ExportError::VideoEncode(format!("cannot create chapter metadata dir: {err}"))
+    })?;
+    let meta_path = dir.path().join("chapters.ffmeta");
+    std::fs::write(&meta_path, chapter_metadata(&chapters, fps))
+        .map_err(|err| ExportError::VideoEncode(format!("cannot write chapter metadata: {err}")))?;
+    Ok(Some((dir, meta_path)))
+}
+
+fn append_mux_inputs_and_maps(
+    cmd: &mut Command,
+    mode: ResolvedVideoMode,
+    settings: &ExportSettings,
+    caps: Option<&FfmpegCapabilities>,
+    use_vp9: bool,
+    audio_mix: Option<&PreparedAudioMix>,
+    subtitles: Option<&StagedSubtitles>,
+    chapter_meta_path: Option<&Path>,
+) {
+    let audio_input_count = audio_mix.map_or(0, |mix| mix.inputs.len());
+    if let Some(mix) = audio_mix {
+        for (idx, input) in mix.inputs.iter().enumerate() {
+            if mix.looped.get(idx).copied().unwrap_or(false) {
+                cmd.args(["-stream_loop", "-1"]);
+            }
+            cmd.arg("-i").arg(input);
+        }
+    }
+    let sub_base_idx = 1 + audio_input_count;
+    let sub_count = subtitles.map_or(0, |s| s.files.len());
+    if let Some(subs) = subtitles {
+        for (path, _) in &subs.files {
+            cmd.args(["-f", subs.demuxer, "-i"]).arg(path);
+        }
+    }
+    if let Some(meta_path) = chapter_meta_path {
+        cmd.args(["-f", "ffmetadata", "-i"]).arg(meta_path);
+    }
+
+    if let Some(mix) = audio_mix {
+        cmd.args(["-filter_complex", &mix.filter_complex]);
+    }
+    cmd.args(["-map", "0:v:0"]);
+    if let Some(mix) = audio_mix {
+        for stream in &mix.streams {
+            cmd.args(["-map", &stream.pad]);
+        }
+    }
+    for idx in 0..sub_count {
+        cmd.args(["-map", &format!("{}:s:0", sub_base_idx + idx)]);
+    }
+    if chapter_meta_path.is_some() {
+        let meta_idx = sub_base_idx + sub_count;
+        cmd.args(["-map_chapters", &meta_idx.to_string()]);
+    }
+
+    configure_video_codec_args(cmd, mode, settings, caps);
+    if let Some(mix) = audio_mix {
+        if use_vp9 {
+            cmd.args(["-c:a", "libopus", "-b:a", "128k"]);
+        } else {
+            cmd.args(["-c:a", "aac", "-b:a", "192k"]);
+        }
+        append_audio_stream_metadata(cmd, &mix.streams);
+    }
+    if let Some(subs) = subtitles {
+        cmd.args(["-c:s", subs.codec]);
+        for (idx, (_, track)) in subs.files.iter().enumerate() {
+            let iso = track.language.as_deref().map(normalize_iso639_2_language).unwrap_or("und");
+            let title = track.language.as_deref().unwrap_or(&track.label);
+            cmd.args([&format!("-metadata:s:s:{idx}"), &format!("language={iso}")]);
+            cmd.args([&format!("-metadata:s:s:{idx}"), &format!("title={title}")]);
+            cmd.args([
+                &format!("-metadata:s:s:{idx}"),
+                &format!("handler_name={title}"),
+            ]);
+            let disp = if idx == 0 { "default" } else { "0" };
+            cmd.args([&format!("-disposition:s:{idx}"), disp]);
+        }
     }
 }
 
@@ -346,6 +511,7 @@ fn encode_video_pipe(
         progress,
         cancel,
         skip_audio,
+        skip_subtitles,
         ..
     } = options;
 
@@ -358,7 +524,7 @@ fn encode_video_pipe(
         VideoSource::Timeline(_) => None,
     };
     let total_frames = chapter.map_or(full_frames, VideoFrameRange::len);
-    let audio_window = match chapter {
+    let media_window = match chapter {
         Some(r) => {
             (f64::from(r.start_frame()) / f64::from(fps))
                 ..(f64::from(r.end_frame()) / f64::from(fps))
@@ -390,83 +556,44 @@ fn encode_video_pipe(
         None
     } else {
         let segments = audio_segments(&source);
-        prepare_audio_mix(&segments, audio_window, 1, audio_sr, chapter.is_none(), |event| {
-            options.warn(event)
-        })?
+        prepare_audio_mix(
+            &segments,
+            media_window.clone(),
+            1,
+            audio_sr,
+            chapter.is_none(),
+            |event| options.warn(event),
+        )?
     };
-
-    let chapter_meta_dir = if matches!(ext.as_str(), "mp4" | "mov") {
-        if let VideoSource::Composition(composition, None) = source {
-            let chapters: Vec<_> = video_chapter_frame_ranges(composition, fps, duration)?
-                .into_iter()
-                .filter(|(_, range)| !range.is_empty())
-                .collect();
-            if chapters.len() > 1 {
-                let dir = tempfile::tempdir().map_err(|err| {
-                    ExportError::VideoEncode(format!("cannot create chapter metadata dir: {err}"))
-                })?;
-                let meta_path = dir.path().join("chapters.ffmeta");
-                std::fs::write(&meta_path, chapter_metadata(&chapters, fps)).map_err(|err| {
-                    ExportError::VideoEncode(format!("cannot write chapter metadata: {err}"))
-                })?;
-                Some((dir, meta_path))
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    } else {
+    let staged_subtitles = if skip_subtitles {
         None
+    } else {
+        let tracks = subtitle_tracks_for_window(&source, media_window, duration);
+        stage_subtitle_inputs(tracks, use_vp9)?
     };
+    let chapter_meta_dir = stage_chapter_metadata(&ext, &source, fps, duration)?;
 
     let mut cmd = ffmpeg_sidecar::command_for(&ffmpeg_bin);
     cmd.arg("-y").args(["-hide_banner", "-loglevel", "error"]);
-
-    let use_vaapi =
-        mode == ResolvedVideoMode::H264 && settings.video_codec == VideoCodec::H264Vaapi;
-    if use_vaapi {
+    if mode == ResolvedVideoMode::H264 && settings.video_codec == VideoCodec::H264Vaapi {
         cmd.args(["-vaapi_device", "/dev/dri/renderD128"]);
     }
-
     cmd.args(["-f", "rawvideo"])
         .args(["-pixel_format", "rgba"])
         .args(["-video_size", &format!("{width}x{height}")])
         .args(["-framerate", &fps.to_string()])
         .args(["-i", "pipe:0"]);
 
-    let audio_input_count = audio_mix.as_ref().map_or(0, |mix| mix.inputs.len());
-    if let Some(mix) = &audio_mix {
-        for (idx, input) in mix.inputs.iter().enumerate() {
-            if mix.looped.get(idx).copied().unwrap_or(false) {
-                cmd.args(["-stream_loop", "-1"]);
-            }
-            cmd.arg("-i").arg(input);
-        }
-    }
-    if let Some((_, meta_path)) = &chapter_meta_dir {
-        cmd.args(["-f", "ffmetadata", "-i"]).arg(meta_path);
-    }
-
-    if let Some(mix) = &audio_mix {
-        cmd.args(["-filter_complex", &mix.filter_complex])
-            .args(["-map", "0:v:0", "-map", "[aout]"]);
-    } else if chapter_meta_dir.is_some() {
-        cmd.args(["-map", "0:v:0"]);
-    }
-    if chapter_meta_dir.is_some() {
-        let meta_idx = 1 + audio_input_count;
-        cmd.args(["-map_chapters", &meta_idx.to_string()]);
-    }
-
-    configure_video_codec_args(&mut cmd, mode, &settings, caps.as_ref());
-    if audio_mix.is_some() {
-        if use_vp9 {
-            cmd.args(["-c:a", "libopus", "-b:a", "128k"]);
-        } else {
-            cmd.args(["-c:a", "aac", "-b:a", "192k"]);
-        }
-    }
+    append_mux_inputs_and_maps(
+        &mut cmd,
+        mode,
+        &settings,
+        caps.as_ref(),
+        use_vp9,
+        audio_mix.as_ref(),
+        staged_subtitles.as_ref(),
+        chapter_meta_dir.as_ref().map(|(_, p)| p.as_path()),
+    );
 
     cmd.arg(output.path())
         .stdin(Stdio::piped())
@@ -550,6 +677,7 @@ fn encode_video_pipe(
         .wait_with_output()
         .map_err(|err| ExportError::VideoEncode(format!("failed waiting for ffmpeg: {err}")))?;
 
+    drop(staged_subtitles);
     drop(chapter_meta_dir);
 
     render_res?;
@@ -570,6 +698,7 @@ fn encode_video_pipe(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use animatix::renderer::text::transcript::SubtitleCue;
 
     fn args_vec(cmd: &Command) -> Vec<String> {
         cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect()
@@ -628,5 +757,66 @@ mod tests {
             ..ExportSettings::default()
         };
         assert!(resolve_video_mode("mov", &vp9_mov_settings).is_err());
+    }
+
+    #[test]
+    fn mux_args_map_soft_subtitles_and_iso_language_tags_for_mp4_and_webm() {
+        let tracks = vec![
+            SubtitleTrack {
+                label: "subs_en".into(),
+                language: Some("en-US".into()),
+                cues: vec![SubtitleCue {
+                    start_s: 0.0,
+                    end_s: 1.0,
+                    text: "Hello".into(),
+                }],
+            },
+            SubtitleTrack {
+                label: "subs_zh".into(),
+                language: Some("zh-CN".into()),
+                cues: vec![SubtitleCue {
+                    start_s: 0.0,
+                    end_s: 1.0,
+                    text: "你好".into(),
+                }],
+            },
+        ];
+
+        let mp4_subs = stage_subtitle_inputs(tracks.clone(), false).unwrap().unwrap();
+        let mut mp4_cmd = Command::new("ffmpeg");
+        append_mux_inputs_and_maps(
+            &mut mp4_cmd,
+            ResolvedVideoMode::H264,
+            &ExportSettings::default(),
+            None,
+            false,
+            None,
+            Some(&mp4_subs),
+            None,
+        );
+        let mp4_args = args_vec(&mp4_cmd);
+        assert!(mp4_args.windows(2).any(|w| w == ["-c:s", "mov_text"]));
+        assert!(mp4_args.windows(2).any(|w| w == ["-metadata:s:s:0", "language=eng"]));
+        assert!(mp4_args.windows(2).any(|w| w == ["-metadata:s:s:1", "language=zho"]));
+        assert!(mp4_args.windows(2).any(|w| w == ["-disposition:s:0", "default"]));
+        assert!(mp4_args.windows(2).any(|w| w == ["-disposition:s:1", "0"]));
+
+        let webm_subs = stage_subtitle_inputs(tracks, true).unwrap().unwrap();
+        let mut webm_cmd = Command::new("ffmpeg");
+        append_mux_inputs_and_maps(
+            &mut webm_cmd,
+            ResolvedVideoMode::Vp9 { transparent: false },
+            &ExportSettings::default(),
+            None,
+            true,
+            None,
+            Some(&webm_subs),
+            None,
+        );
+        let webm_args = args_vec(&webm_cmd);
+        assert!(webm_args.windows(2).any(|w| w == ["-f", "webvtt"]));
+        assert!(webm_args.windows(2).any(|w| w == ["-c:s", "webvtt"]));
+        assert!(webm_args.windows(2).any(|w| w == ["-metadata:s:s:0", "language=eng"]));
+        assert!(webm_args.windows(2).any(|w| w == ["-metadata:s:s:1", "language=zho"]));
     }
 }

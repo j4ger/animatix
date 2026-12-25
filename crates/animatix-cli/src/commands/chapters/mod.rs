@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use animatix::composition::{BuildTarget, Composition};
-use animatix::timeline::AudioSegment;
+use animatix::renderer::text::transcript::SubtitleFormat;
+use animatix::timeline::{AudioSegment, SubtitleTrack};
 use animatix_render::encode::ffmpeg_sidecar::{self, FfmpegBinary};
 use animatix_render::encode::{self, ExportSettings, VideoFrameRange};
 use animatix_syntax::module::ModuleGraph;
@@ -23,6 +24,7 @@ pub struct IncrementalOptions {
     pub output: PathBuf,
     pub scene: Option<String>,
     pub no_audio: bool,
+    pub no_subtitles: bool,
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub fps: u32,
@@ -71,6 +73,7 @@ struct AudioInput {
     looped: bool,
     playback_rate: f32,
     volume_envelope: Option<Vec<(f64, f32)>>,
+    language: Option<String>,
 }
 
 impl From<AudioSegment> for AudioInput {
@@ -84,6 +87,7 @@ impl From<AudioSegment> for AudioInput {
             looped: segment.looped,
             playback_rate: segment.playback_rate,
             volume_envelope: segment.volume_envelope,
+            language: segment.language,
         }
     }
 }
@@ -179,6 +183,47 @@ fn has_remote_assets(target: &BuildTarget) -> bool {
     }
 }
 
+fn active_audio_segments(target: &BuildTarget, duration_s: f64) -> Vec<AudioSegment> {
+    scheduled_audio(target)
+        .into_iter()
+        .filter(|segment| segment.start_time_s < duration_s)
+        .collect()
+}
+
+fn render_cached_audio(
+    ffmpeg: &FfmpegBinary,
+    cache_dir: &Path,
+    inputs: &mut cache::InputDigests,
+    render_settings: &serde_json::Value,
+    duration_s: f64,
+    audio_json: &[serde_json::Value],
+    active_segments: &[AudioSegment],
+) -> Result<Option<(PathBuf, usize)>, String> {
+    if audio_json.is_empty() || active_segments.is_empty() {
+        return Ok(None);
+    }
+    let expected_streams = encode::group_audio_tracks(active_segments).len();
+    let key = cache::canonical_hash(&serde_json::json!({
+        "render": render_settings,
+        "duration": duration_s,
+        "segments": audio_json,
+    }));
+    let entry = cache::CacheEntry::new(cache_dir.join(format!("audio-{key}.m4a")));
+    let path = cache::export_cached(
+        &entry,
+        inputs,
+        "composition audio",
+        |staged| {
+            encode::render_mixed_audio(active_segments, duration_s, staged, |warning| {
+                tracing::warn!("{warning}");
+            })
+            .map_err(|err| err.to_string())
+        },
+        |path| verify::validate_audio(ffmpeg, path, expected_streams),
+    )?;
+    Ok(Some((path, expected_streams)))
+}
+
 fn run_with_loaded(
     options: &IncrementalOptions,
     target: &BuildTarget,
@@ -208,6 +253,16 @@ fn run_with_loaded(
     if chapters.is_empty() {
         return Err("chapter plan contains no frames".into());
     }
+    let active_audio = if options.no_audio {
+        Vec::new()
+    } else {
+        active_audio_segments(target, duration_s)
+    };
+    let subtitle_tracks = if options.no_subtitles {
+        Vec::new()
+    } else {
+        encode::window_subtitle_tracks(&target.subtitle_tracks(), 0.0..duration_s)
+    };
     let plan = ChapterPlan {
         width,
         height,
@@ -216,15 +271,7 @@ fn run_with_loaded(
         shared_source: format!("{:x}", sources.shared.finalize()),
         scenes,
         chapters,
-        audio: if options.no_audio {
-            Vec::new()
-        } else {
-            scheduled_audio(target)
-                .into_iter()
-                .filter(|segment| segment.start_time_s < duration_s)
-                .map(AudioInput::from)
-                .collect()
-        },
+        audio: active_audio.iter().cloned().map(AudioInput::from).collect(),
     };
     let raw_cache = options.cache_dir.clone().unwrap_or_else(cache::default_cache_dir);
     let cache_dir = std::path::absolute(&raw_cache)
@@ -275,7 +322,7 @@ fn run_with_loaded(
         "defines": options.defines,
     });
     let scene_keys = scene_keys(&plan, &mut inputs)?;
-    let audio_segments = plan
+    let audio_json = plan
         .audio
         .iter()
         .map(|segment| {
@@ -288,6 +335,7 @@ fn run_with_loaded(
                 "looped": segment.looped,
                 "playback_rate": segment.playback_rate,
                 "volume_envelope": segment.volume_envelope,
+                "language": segment.language,
                 "sha256": inputs.digest_source(&segment.source)?,
             }))
         })
@@ -299,6 +347,7 @@ fn run_with_loaded(
     let options_for_render = encode::ExportOptions {
         settings,
         skip_audio: true,
+        skip_subtitles: true,
         ..Default::default()
     };
     let debug_options = super::render::export_debug_options(options.debug_bounds);
@@ -325,35 +374,30 @@ fn run_with_loaded(
                 )
                 .map_err(|err| err.to_string())
             },
-            |path| verify::validate_video(ffmpeg, path, &plan, frames, false, &[]),
+            |path| verify::validate_video(ffmpeg, path, &plan, frames, 0, 0, &[]),
         )?;
         parts.push(path);
     }
 
-    let audio_path = if audio_segments.is_empty() {
-        None
-    } else {
-        let key = cache::canonical_hash(&serde_json::json!({
-            "render": render_settings,
-            "duration": duration_s,
-            "segments": audio_segments,
-        }));
-        let entry = cache::CacheEntry::new(cache_dir.join(format!("audio-{key}.m4a")));
-        let segments = scheduled_audio(target);
-        Some(cache::export_cached(
-            &entry,
-            &mut inputs,
-            "composition audio",
-            |staged| {
-                encode::render_mixed_audio(&segments, duration_s, staged, |warning| {
-                    tracing::warn!("{warning}");
-                })
-                .map_err(|err| err.to_string())
-            },
-            |path| verify::validate_audio(ffmpeg, path),
-        )?)
-    };
-    assemble(ffmpeg, &cache_dir, &output, &plan, &parts, audio_path.as_deref(), &mut inputs)?;
+    let cached_audio = render_cached_audio(
+        ffmpeg,
+        &cache_dir,
+        &mut inputs,
+        &render_settings,
+        duration_s,
+        &audio_json,
+        &active_audio,
+    )?;
+    assemble(
+        ffmpeg,
+        &cache_dir,
+        &output,
+        &plan,
+        &parts,
+        cached_audio.as_ref().map(|(p, c)| (p.as_path(), *c)),
+        &subtitle_tracks,
+        &mut inputs,
+    )?;
     cache::evict_lru(&cache_dir, cache::MAX_CACHE_BYTES);
     tracing::info!("Wrote {}", output.display());
     Ok(())
@@ -432,13 +476,15 @@ fn chapter_key(
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn assemble(
     ffmpeg: &FfmpegBinary,
     cache_dir: &Path,
     output: &Path,
     plan: &ChapterPlan<'_>,
     parts: &[PathBuf],
-    audio: Option<&Path>,
+    audio: Option<(&Path, usize)>,
+    subtitles: &[SubtitleTrack],
     inputs: &mut cache::InputDigests,
 ) -> Result<(), String> {
     let mut text = String::from("ffconcat version 1.0\n");
@@ -469,16 +515,40 @@ fn assemble(
     std::fs::write(&metadata, chapter_metadata(plan))
         .map_err(|err| format!("cannot write chapter metadata: {err}"))?;
 
+    let mut staged_subs = Vec::with_capacity(subtitles.len());
+    for (idx, track) in subtitles.iter().enumerate() {
+        let sub_path = meta_dir.path().join(format!("sub_{idx}.srt"));
+        std::fs::write(&sub_path, SubtitleFormat::Srt.encode(&track.cues))
+            .map_err(|err| format!("cannot write {}: {err}", sub_path.display()))?;
+        staged_subs.push((sub_path, track));
+    }
+
     let parent = output.parent().unwrap_or(Path::new("."));
     let staging_dir = tempfile::Builder::new()
         .prefix(".animatix-assemble-")
         .tempdir_in(parent)
         .map_err(|err| format!("cannot create staging dir in {}: {err}", parent.display()))?;
     let staged = staging_dir.path().join("assembled.mp4");
+    let expected_audio = audio.map_or(0, |(_, count)| count);
     let result = (|| {
-        run_ffmpeg_with_metadata(ffmpeg, concat_file.path(), audio, &metadata, &staged)?;
+        run_ffmpeg_with_metadata(
+            ffmpeg,
+            concat_file.path(),
+            audio.map(|(p, _)| p),
+            &staged_subs,
+            &metadata,
+            &staged,
+        )?;
         let frames = plan.chapters.last().map_or(0, |chapter| chapter.end_frame);
-        verify::validate_video(ffmpeg, &staged, plan, frames, audio.is_some(), &plan.chapters)?;
+        verify::validate_video(
+            ffmpeg,
+            &staged,
+            plan,
+            frames,
+            expected_audio,
+            staged_subs.len(),
+            &plan.chapters,
+        )?;
         inputs.verify()?;
         std::fs::rename(&staged, output)
             .map_err(|err| format!("cannot replace {}: {err}", output.display()))
@@ -491,6 +561,7 @@ fn run_ffmpeg_with_metadata(
     ffmpeg: &FfmpegBinary,
     concat: &Path,
     audio: Option<&Path>,
+    subtitles: &[(PathBuf, &SubtitleTrack)],
     metadata: &Path,
     staged: &Path,
 ) -> Result<(), String> {
@@ -500,14 +571,43 @@ fn run_ffmpeg_with_metadata(
     if let Some(audio) = audio {
         command.arg("-i").arg(audio);
     }
-    command.arg("-f").arg("ffmetadata").arg("-i").arg(metadata);
-    command
-        .args(["-map_chapters", if audio.is_some() { "2" } else { "1" }])
-        .args(["-map", "0:v:0"]);
-    if audio.is_some() {
-        command.args(["-map", "1:a:0"]);
+    let sub_base_idx = 1 + usize::from(audio.is_some());
+    for (sub_path, _) in subtitles {
+        command.args(["-f", "srt", "-i"]).arg(sub_path);
     }
-    command.args(["-c", "copy", "-movflags", "+faststart"]).arg(staged);
+    command.arg("-f").arg("ffmetadata").arg("-i").arg(metadata);
+    let meta_idx = sub_base_idx + subtitles.len();
+    command.args(["-map_chapters", &meta_idx.to_string()]).args(["-map", "0:v:0"]);
+    if audio.is_some() {
+        command.args(["-map", "1:a"]);
+    }
+    for idx in 0..subtitles.len() {
+        command.args(["-map", &format!("{}:s:0", sub_base_idx + idx)]);
+    }
+    command.args(["-c:v", "copy"]);
+    if audio.is_some() {
+        command.args(["-c:a", "copy"]);
+    }
+    if !subtitles.is_empty() {
+        command.args(["-c:s", "mov_text"]);
+        for (idx, (_, track)) in subtitles.iter().enumerate() {
+            let iso = track
+                .language
+                .as_deref()
+                .map(encode::normalize_iso639_2_language)
+                .unwrap_or("und");
+            let title = track.language.as_deref().unwrap_or(&track.label);
+            command.args([&format!("-metadata:s:s:{idx}"), &format!("language={iso}")]);
+            command.args([&format!("-metadata:s:s:{idx}"), &format!("title={title}")]);
+            command.args([
+                &format!("-metadata:s:s:{idx}"),
+                &format!("handler_name={title}"),
+            ]);
+            let disp = if idx == 0 { "default" } else { "0" };
+            command.args([&format!("-disposition:s:{idx}"), disp]);
+        }
+    }
+    command.args(["-movflags", "+faststart"]).arg(staged);
     let output = command.output().map_err(|err| format!("cannot run ffmpeg: {err}"))?;
     if !output.status.success() {
         return Err(format!(

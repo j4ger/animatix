@@ -1,5 +1,10 @@
 //! Trait implementations for the shared export configuration types.
 
+use std::ops::Range;
+
+use animatix::renderer::text::transcript::SubtitleCue;
+use animatix::timeline::SubtitleTrack;
+
 use super::{
     ExportOptions, ExportPreset, ExportSettings, H264Preset, MaxRenderThreads, VideoCodec,
 };
@@ -9,6 +14,66 @@ pub const DEFAULT_HOLD_SECONDS: f64 = 1.0;
 /// An explicit duration takes precedence over the timeline and its final hold.
 pub fn export_duration_s(timeline_s: f64, hold_s: f64, explicit_s: Option<f64>) -> f64 {
     explicit_s.unwrap_or_else(|| animatix::time::add_seconds(timeline_s, hold_s.max(0.0)).max(0.5))
+}
+
+/// Map a BCP-47 or ISO language tag (e.g. `"en"`, `"en-US"`, `"zh-CN"`, `"ja"`)
+/// to an ISO 639-2/B 3-letter container code understood by MP4/MOV/Matroska/WebM muxers.
+pub fn normalize_iso639_2_language(tag: &str) -> &'static str {
+    let primary = tag.trim().split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    match primary.as_str() {
+        "en" | "eng" => "eng",
+        "zh" | "zho" | "chi" | "cmn" => "zho",
+        "ja" | "jpn" => "jpn",
+        "ko" | "kor" => "kor",
+        "fr" | "fra" | "fre" => "fra",
+        "de" | "deu" | "ger" => "deu",
+        "es" | "spa" => "spa",
+        "pt" | "por" => "por",
+        "ru" | "rus" => "rus",
+        "ar" | "ara" => "ara",
+        "it" | "ita" => "ita",
+        "nl" | "nld" | "dut" => "nld",
+        "pl" | "pol" => "pol",
+        "tr" | "tur" => "tur",
+        "vi" | "vie" => "vie",
+        "hi" | "hin" => "hin",
+        "id" | "ind" => "ind",
+        "th" | "tha" => "tha",
+        "sv" | "swe" => "swe",
+        "uk" | "ukr" => "ukr",
+        _ => "und",
+    }
+}
+
+/// Clip and shift subtitle tracks onto `[window.start, window.end]`, omitting
+/// tracks that have no cues overlapping the export window.
+pub fn window_subtitle_tracks(tracks: &[SubtitleTrack], window: Range<f64>) -> Vec<SubtitleTrack> {
+    if !window.start.is_finite() || !window.end.is_finite() || window.end <= window.start {
+        return Vec::new();
+    }
+    tracks
+        .iter()
+        .filter_map(|track| {
+            let cues: Vec<SubtitleCue> = track
+                .cues
+                .iter()
+                .filter_map(|cue| {
+                    let start_s = cue.start_s.max(window.start) - window.start;
+                    let end_s = cue.end_s.min(window.end) - window.start;
+                    (end_s - start_s > 1e-4 && !cue.text.trim().is_empty()).then(|| SubtitleCue {
+                        start_s,
+                        end_s,
+                        text: cue.text.clone(),
+                    })
+                })
+                .collect();
+            (!cues.is_empty()).then(|| SubtitleTrack {
+                label: track.label.clone(),
+                language: track.language.clone(),
+                cues,
+            })
+        })
+        .collect()
 }
 
 impl Default for ExportSettings {

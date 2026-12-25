@@ -172,7 +172,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `text_align`: `Enum(left, center, right, justify)` [AS] — Text, Code, Math, Counter
 - `text_max_width`: `Num` [AS] — Text, Code, Math, Counter, Captions, Legend
 - `word_spacing`: `Num` [AS] — Text, Code, Math, Counter, Captions
-- `language`: `Str` [AS] — Code
+- `language`: `Str` [AS] — Code, Audio, Captions
 - `text_anchor`: `Enum(left, center, right, start, end)` [AS] — Text, Code, Math, Counter
 - `fit_min_size`: `Num` [I] — Text
 - `fit_max_height`: `Num` [I] — Text

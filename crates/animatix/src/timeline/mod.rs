@@ -49,7 +49,7 @@ pub(crate) use types::value_is_interpolatable;
 pub use types::{
     AudioSegment, BuildQuality, ContainerLayoutChild, ContainerMetadata, DebugRenderOptions,
     HasDuration, LayoutEngine, LayoutType, SceneDimensions, SpatialDepthMode, SpatialHitMode,
-    VariableTrack, collect_all_keyframe_times, gap_uniform, padding_uniform,
+    SubtitleTrack, VariableTrack, collect_all_keyframe_times, gap_uniform, padding_uniform,
 };
 /// The ECS world: entities, component stores, and entity views.
 pub mod world;

@@ -138,9 +138,13 @@ pub struct RenderArgs {
     #[arg(long, default_value = "auto", value_parser = parse_hold_spec)]
     pub hold: HoldSpec,
 
-    /// Omit the audio track from video output
+    /// Omit the audio track(s) from video output
     #[arg(long)]
     pub no_audio: bool,
+
+    /// Omit embedded soft subtitle tracks from video and HTML output
+    #[arg(long)]
+    pub no_subtitles: bool,
 
     /// Maximum render threads (auto or a number)
     #[arg(short = 'j', long, default_value = "auto")]
@@ -413,6 +417,7 @@ pub fn dispatch(args: RenderArgs) {
                 &resolved_input,
                 args.scene.as_deref(),
                 args.no_audio,
+                args.no_subtitles,
                 args.width,
                 args.height,
                 fps,
@@ -468,6 +473,7 @@ pub fn dispatch(args: RenderArgs) {
                 no_auto_theme: args.no_auto_theme,
                 no_cues: args.no_cues,
                 no_loop: args.no_loop,
+                no_subtitles: args.no_subtitles,
             });
         },
         RenderFormat::Frames => {
@@ -673,6 +679,7 @@ fn run_video(
     input: &Path,
     scene: Option<&str>,
     no_audio: bool,
+    no_subtitles: bool,
     width: Option<u32>,
     height: Option<u32>,
     fps: u32,
@@ -702,6 +709,7 @@ fn run_video(
             output: output_file.clone(),
             scene: scene.map(str::to_owned),
             no_audio,
+            no_subtitles,
             width,
             height,
             fps,
@@ -766,6 +774,7 @@ fn run_video(
     let options = export::ExportOptions {
         settings,
         skip_audio: no_audio,
+        skip_subtitles: no_subtitles,
         ..Default::default()
     };
     let result = match (&target, scene) {

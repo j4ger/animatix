@@ -304,7 +304,7 @@ parameter and identity tables.
 | `text_align` | `Enum(left, center, right, justify)` | `Enum<left, center, right, justify>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `text_max_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions`, `Legend` |
 | `word_spacing` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
-| `language` | `Str` | `String` | ✓ | ✓ | `Code` |
+| `language` | `Str` | `String` | ✓ | ✓ | `Code`, `Audio`, `Captions` |
 | `text_anchor` | `Enum(left, center, right, start, end)` | `Enum<left, center, right, start, end>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `fit_min_size` | `Num` | `F32` | — | — | `Text` |
 | `fit_max_height` | `Num` | `F32` | — | — | `Text` |

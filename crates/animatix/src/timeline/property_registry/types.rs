@@ -560,6 +560,8 @@ impl PropertySchema {
             ActorField::TextMaxWidth
         } else if self.name == "overflow" && caps.text.is_none() {
             ActorField::Tagged("overflow")
+        } else if self.name == "language" && actor_type != "Code" {
+            ActorField::Tagged("language")
         } else if self.name == "source" && actor_type == "Captions" {
             ActorField::Tagged("source")
         } else if self.name == "radius" && actor_type == "Ellipse" {

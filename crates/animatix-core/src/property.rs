@@ -550,7 +550,7 @@ declare_property_descriptors! {
         Applicable::Actors(&["Rect", "Connector", "Image", "Mask", "Group"]),
         Applicable::ChildProcessing(ChildProcessingKind::Backdrop),
     ]), F32) @ "geometry"; F::PATH_AI,
-    "language" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ASSIGNABLE_A,
+    "language" => (Applicable::Actors(&["Audio", "Captions", "Code"]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "dash_offset" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
     "dash_pattern" => (Applicable::AllStrokePaths, Generic, NumList) @ "style"; F::ASSIGNABLE_A,
     "blend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String, Enum(BLEND_MODES)) @ "style"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
