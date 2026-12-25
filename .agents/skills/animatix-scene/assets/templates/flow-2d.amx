@@ -3,6 +3,7 @@ import "std/fx"
 config { canvas: (960, 540), theme: "studio", appearance: dark, duration: 5.8 }
 
 component Step(num: Str, label: Str, sub: Str, tone: Color) {
+  pub self.plate.stroke as border
   plate: Rect((216, 128)), color: theme.color.surface, stroke: theme.color.line_subtle, stroke_width: 1.5, corner_radius: 16
   bar: Rect((44, 4)), at: (-68, -44), color: tone, corner_radius: 2
   badge: Text(num), at: (76, -44), font_size: 13, color: tone
@@ -16,9 +17,9 @@ atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.16, vignette_a
 eyebrow: Text("WORKFLOW ARCHITECTURE"), at: (480, 52), font_size: 13, color: theme.color.accent, opacity: 0
 title: Text("From Idea to Release"), at: (480, 90), font_size: 38, color: theme.color.ink, opacity: 0
 flow: Row, at: (480, 282), gap: 76, opacity: 1 {
-  discover: Step("01", "Discover", "Frame the user problem", theme.color.accent), opacity: 0, scale: 0.94
-  design: Step("02", "Design", "Validate the core flow", theme.color.accent_2), opacity: 0, scale: 0.94
-  ship: Step("03", "Ship", "Measure real impact", theme.color.ok), opacity: 0, scale: 0.94
+  discover: Step("01", "Discover", "Frame the user problem", theme.color.accent), opacity: 0
+  design: Step("02", "Design", "Validate the core flow", theme.color.accent_2), opacity: 0
+  ship: Step("03", "Ship", "Measure real impact", theme.color.ok), opacity: 0
 }
 to_design: Arrow, from: discover.right, to: design.left, stroke: theme.color.accent, stroke_width: 2.5, opacity: 0
 to_ship: Arrow, from: design.right, to: ship.left, stroke: theme.color.accent_2, stroke_width: 2.5, opacity: 0
@@ -30,23 +31,20 @@ reveal_in(eyebrow) [0.4s, out]
 reveal_in(title) [0.55s, out]
 #0.9s
 fade_in(discover) [0.35s, out]
-discover.scale = 1.0 [0.45s, spring_snappy]
 #1.6s
 draw_in(to_design) [0.45s, out]
 #+0.2s
 fade_in(design) [0.35s, out]
-design.scale = 1.0 [0.45s, spring_snappy]
 #2.5s
 draw_in(to_ship) [0.45s, out]
 #+0.2s
 fade_in(ship) [0.35s, out]
-ship.scale = 1.0 [0.45s, spring_snappy]
 #3.5s
 discover.opacity = 0.55 [0.3s, out]
 ship.opacity = 0.55 [0.3s, out]
-design.scale = 1.04 [0.35s, spring_snappy]
+design.border = theme.color.accent_2 [0.35s, out]
 #4.4s
 discover.opacity = 1.0 [0.35s, out]
 ship.opacity = 1.0 [0.35s, out]
-design.scale = 1.0 [0.35s, out]
+design.border = theme.color.line_subtle [0.35s, out]
 fade_in(note) [0.45s, out]
