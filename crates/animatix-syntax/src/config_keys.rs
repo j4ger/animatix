@@ -491,6 +491,8 @@ pub const EASE_PRESETS: &[&str] = &[
 /// Built-in `Space3D.view` orthographic/isometric preset names.
 pub const SPACE3D_VIEW_PRESETS: &[&str] =
     &["iso", "front", "back", "left", "right", "top", "bottom"];
+/// Built-in `Space3D.lighting` preset names (re-exported from `animatix-core`).
+pub const SPACE3D_LIGHTING_PRESETS: &[&str] = animatix_core::property::SPACE3D_LIGHTING_PRESETS;
 
 /// Preset string values accepted by a `config { key: ... }` entry, if any.
 pub fn config_value_presets(key: &str) -> &'static [&'static str] {

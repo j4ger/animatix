@@ -374,6 +374,10 @@ const BACKDROP_ACTORS: Applicable = Applicable::Any(&[
 
 /// Allowed stroke `line_cap` enum variants, in wire `u32` order (`0..=2`).
 pub const LINE_CAPS: [&str; 3] = ["butt", "round", "square"];
+
+/// Canonical `Space3D.lighting` preset names.
+pub const SPACE3D_LIGHTING_PRESETS: &[&str] =
+    &["default", "studio_pbr", "cyber_rim", "matte_draft", "none"];
 /// Allowed stroke `line_join` enum variants, in wire `u32` order (`0..=2`).
 pub const LINE_JOINS: [&str; 3] = ["miter", "round", "bevel"];
 
@@ -774,7 +778,7 @@ declare_property_descriptors! {
     "word_backdrop_transition" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "shadows" => (Applicable::Actors(&["Space3D"]), Bool) @ "geometry"; F::ASSIGNABLE_A,
     "shadow_bias" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "lighting" => (Applicable::Actors(&["Space3D"]), String, Enum(&["default", "studio_pbr", "cyber_rim", "matte_draft"])) @ "geometry"; F::INJECTABLE,
+    "lighting" => (Applicable::Actors(&["Space3D"]), String, Enum(SPACE3D_LIGHTING_PRESETS)) @ "geometry"; F::INJECTABLE,
     "spread_box" => (Applicable::Actors(&["Emitter"]), Vec2) @ "particles",
     "prewarm" => (Applicable::Actors(&["Emitter"]), Bool) @ "particles",
     "point_light_1_pos" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,

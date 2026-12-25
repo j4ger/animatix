@@ -180,7 +180,7 @@ impl<'a> ProjectionProp<'a> {
                     crate::scene::SpatialLightingPreset::from_str_opt(s)
                         .map(Self::Lighting)
                         .ok_or(PropError::Split {
-                            set: "lighting must be one of default, studio_pbr, cyber_rim, or matte_draft",
+                            set: "lighting must be one of default, studio_pbr, cyber_rim, matte_draft, or none",
                             apply: "invalid spatial override",
                         })
                 },

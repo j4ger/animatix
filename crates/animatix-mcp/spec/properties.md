@@ -72,7 +72,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `coord`: `Enum(local, data)` [AS] — all except Anchor
 - `shadows`: `Bool` [AS] — Space3D
 - `shadow_bias`: `Num` [AS] — Space3D
-- `lighting`: `Enum(default, studio_pbr, cyber_rim, matte_draft)` [I] — Space3D
+- `lighting`: `Enum(default, studio_pbr, cyber_rim, matte_draft, none)` [I] — Space3D
 - `point_light_1_pos`: `Vec3` [AS] — Space3D
 - `point_light_1_color`: `Color` [AS] — Space3D
 - `point_light_1_radius`: `Num` [AS] — Space3D

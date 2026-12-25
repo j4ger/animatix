@@ -161,9 +161,11 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             let raw_n = cross(v.shadow_u.xyz, v.shadow_v);
             let n_len = length(raw_n);
             let world_n = select(vec3f(0.0, 0.0, 1.0), (raw_n / n_len) * v.shadow_u.w, n_len > 1e-6);
-            let albedo_lin = pow(clamp(face_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
-            let face_shadow = sample_shadow_pcf(world_pos, world_n);
-            face_rgb = mix(v.light.xyz, face_rgb, face_shadow);
+            let is_darkroom = lighting_profile.shadow_ao.w >= 3.5;
+            let albedo_srgb = select(face_rgb, v.light.xyz, is_darkroom);
+            let albedo_lin = pow(clamp(albedo_srgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
+            let face_shadow = select(sample_shadow_pcf(world_pos, world_n), 1.0, is_darkroom);
+            face_rgb = select(mix(v.light.xyz, face_rgb, face_shadow), face_rgb, is_darkroom);
             let has_pl = spatial_has_point_lights();
             let has_fog = spatial_has_fog();
             if has_pl || has_fog {
