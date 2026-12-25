@@ -274,15 +274,21 @@ fn collect_box_patches(
                 1.0,
                 profile,
             );
-            let shadowed = sample.material.shade_rgb_with_profile(
-                base_rgb,
-                face_pose.n.map(|v| v as f32),
-                light.map(|v| v as f32),
-                camera.eye.map(|v| v as f32),
-                false,
-                0.0,
-                profile,
-            );
+            let shadowed = if sample.lighting == crate::scene::SpatialLightingPreset::None {
+                // Darkroom mode has no directional shadows; carry raw sRGB albedo in the shadow
+                // slot so local PointLight/SpotLight diffuse shading sees true surface color.
+                base_rgb
+            } else {
+                sample.material.shade_rgb_with_profile(
+                    base_rgb,
+                    face_pose.n.map(|v| v as f32),
+                    light.map(|v| v as f32),
+                    camera.eye.map(|v| v as f32),
+                    false,
+                    0.0,
+                    profile,
+                )
+            };
             ([rgb[0], rgb[1], rgb[2], color[3]], Some(shadowed))
         };
         let quad_offsets = [

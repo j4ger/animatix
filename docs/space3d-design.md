@@ -92,7 +92,7 @@
 
 ![解析求交的数值对照](assets/space3d-solid-depth.png)
 
-盒与球默认采用 `shade:matte`。空间根支持容器级 `lighting` 预设枚举（`default | studio_pbr | cyber_rim | matte_draft`，裸标识符），为空间提供回退 `light_dir` 以及可被子实体继承的 `metallic`、`roughness`、`rim` 默认值；显式覆盖始终优先。空间根的 `light_dir` 指向模型空间中的光源。方向光阴影默认开启（`shadows: true | false`，默认 `true`），可用 `shadow_bias`（默认 `0.0015`，钳制到 `[0.0, 0.05]`）在阴影粉刺与悬浮（peter-panning）之间权衡。设为 `shade:flat` 时，实体表面使用原色，并只投射阴影而不接收阴影。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。
+盒与球默认采用 `shade:matte`。空间根支持容器级 `lighting` 预设枚举（`default | studio_pbr | cyber_rim | matte_draft | none`，裸标识符；同时接受短别名 `studio | cyber | matte | dark`），为空间提供回退 `light_dir` 以及可被子实体继承的 `metallic`、`roughness`、`rim` 默认值；显式覆盖始终优先。设为 `lighting: none`（暗房模式）时，关闭默认方向光、环境光、补光、轮廓光与方向光阴影，仅由声明式 `PointLight`、`SpotLight`（每空间最多 4 盏，可挂入 `Group3D` 随层级旋转位移）及 `emissive` 自发光材质照亮场景；空间根另支持指数/线性深度雾（`fog_color`、`fog_density`、`fog_near`、`fog_far`）。空间根的 `light_dir` 指向模型空间中的光源。方向光阴影默认开启（`shadows: true | false`，默认 `true`，`lighting: none` 下自动跳过），可用 `shadow_bias`（默认 `0.0015`，钳制到 `[0.0, 0.05]`）在阴影粉刺与悬浮（peter-panning）之间权衡。设为 `shade:flat` 时，实体表面使用原色，并只投射阴影而不接收阴影。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。[暗房聚光示例](../examples/reference/spatial-darkroom.amx) · [浅色纸面哑光示例](../examples/reference/spatial-paper-light.amx)
 
 `always { pin.at = block.faces.front.center }` 用投影后的 Vec2 定位画布上的标记。
 `block.faces.top` 指向随盒移动的顶面；名称由表达式决定时用 `block.face(name)`。

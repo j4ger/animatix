@@ -112,6 +112,7 @@ let view_badge_text = if view_mode == 1 {
     stage_bloom: Bloom, intensity: 0.65, keep: 1.0, threshold: 0.42
     stage: Space3D, scale: 1.24,
       view: perspective(-16, 14, 860),
+      lighting: studio_pbr,
       light_dir: (-0.4, 0.7, 0.9) {
 
       // Floor plane (z = floor_z): Cosine shadow in Amber
@@ -195,7 +196,8 @@ let view_badge_text = if view_mode == 1 {
 
       // Glowing phase bead & 3D Anchor
       tip_halo: Sphere, xyz: helix1(0.14), radius: 8.5, color: #ffad0855, shade: flat
-      tip_bead: Sphere, xyz: helix1(0.14), radius: 4.8, color: amber_bright, shade: flat
+      tip_bead: Sphere, xyz: helix1(0.14), radius: 4.8, color: amber_bright, emissive: 2.2
+      tip_light: PointLight, xyz: helix1(0.14), color: amber_bright, radius: 130, intensity: 1.6
       tip_anchor: Anchor, xyz: helix1(0.14)
     }
   }
@@ -279,6 +281,7 @@ let view_badge_text = if view_mode == 1 {
 
     stage_fx.stage.tip_halo.xyz = (bx, by, bz)
     stage_fx.stage.tip_bead.xyz = (bx, by, bz)
+    stage_fx.stage.tip_light.xyz = (bx, by, bz)
     stage_fx.stage.tip_anchor.xyz = (bx, by, bz)
     stage_fx.stage.phasor_arm.from = (0, by, 0)
     stage_fx.stage.phasor_arm.to = (bx, by, bz)

@@ -474,7 +474,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("light_dir", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!(
         "lighting",
-        V::Enum(&["default", "studio_pbr", "cyber_rim", "matte_draft"]),
+        V::Enum(animatix_core::property::SPACE3D_LIGHTING_PRESETS),
         NoStorage,
         val!(enum "default"),
         ReadSource::None_

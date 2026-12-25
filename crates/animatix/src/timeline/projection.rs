@@ -628,6 +628,7 @@ impl ProjectedGeometry {
             1 => crate::scene::SpatialLightingPreset::StudioPbr,
             2 => crate::scene::SpatialLightingPreset::CyberRim,
             3 => crate::scene::SpatialLightingPreset::MatteDraft,
+            4 => crate::scene::SpatialLightingPreset::None,
             _ => crate::scene::SpatialLightingPreset::Default,
         }
     }

@@ -1,0 +1,37 @@
+config { theme: "paper", appearance: light, canvas: (960, 540), duration: 4.0, ease: in_out }
+
+let ink = theme.color.ink
+let paper_slab = #e7e1d5
+let clay = #c96b4b
+let slate_blue = #4a6b8a
+let sage = #5c8a72
+let brass_accent = #c48b3b
+
+#0s
+title: Text("theme: \"paper\" + lighting: matte_draft — Light-Mode 3D"),
+  at: (480, 40), font_size: 20, color: ink
+
+stage: Space3D, at: (480, 300), size: (920, 470),
+  view: ortho(32, 25),
+  lighting: matte_draft {
+
+  base: Box3D, xyz: (0, 0, -68), size: (400, 310, 16),
+    color: paper_slab
+
+  arch_block: Box3D, xyz: (-78, 18, -10), size: (110, 96, 98),
+    bevel: 4, color: slate_blue
+
+  step_slab: Box3D, xyz: (66, -42, -32), size: (132, 106, 56),
+    bevel: 3, color: clay
+
+  column: Cylinder, xyz: (78, 48, 12), radius: 32, height: 144,
+    color: sage
+
+  accent: Sphere, xyz: (-78, 18, 68), radius: 32,
+    color: brass_accent, metallic: 0.35, roughness: 0.45
+}
+
+#0.2s
+stage.view.azimuth_deg = 64 [3.6s, in_out]
+
+#4s

@@ -199,15 +199,18 @@ pub enum SpatialLightingPreset {
     CyberRim = 2,
     /// Flat, low-specular drafting lighting with strong ambient bounce.
     MatteDraft = 3,
+    /// Zero base directional/ambient light; illuminates solely via local PointLight/SpotLight and emissive.
+    None = 4,
 }
 
 impl SpatialLightingPreset {
     /// All supported presets in discriminant order.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Default,
         Self::StudioPbr,
         Self::CyberRim,
         Self::MatteDraft,
+        Self::None,
     ];
 
     /// Canonical DSL name.
@@ -217,16 +220,18 @@ impl SpatialLightingPreset {
             Self::StudioPbr => "studio_pbr",
             Self::CyberRim => "cyber_rim",
             Self::MatteDraft => "matte_draft",
+            Self::None => "none",
         }
     }
 
-    /// Parse a preset name from DSL text.
+    /// Parse a preset name (or short alias) from DSL text.
     pub fn from_str_opt(s: &str) -> Option<Self> {
         match s {
             "default" => Some(Self::Default),
-            "studio_pbr" => Some(Self::StudioPbr),
-            "cyber_rim" => Some(Self::CyberRim),
-            "matte_draft" => Some(Self::MatteDraft),
+            "studio_pbr" | "studio" => Some(Self::StudioPbr),
+            "cyber_rim" | "cyber" => Some(Self::CyberRim),
+            "matte_draft" | "matte" => Some(Self::MatteDraft),
+            "none" | "dark" => Some(Self::None),
             _ => None,
         }
     }
@@ -263,13 +268,19 @@ impl SpatialLightingPreset {
                 rim_color_boost: [0.96, 0.94, 0.90, 0.0],
                 shadow_ao: [0.42, 2.20, 0.08, 3.0],
             },
+            Self::None => LightingProfile {
+                fill_color_strength: [0.0, 0.0, 0.0, 0.0],
+                energy: [0.0, 0.0, 0.0, 1.45],
+                rim_color_boost: [0.0, 0.0, 0.0, 0.0],
+                shadow_ao: [0.0, 1.0, 0.0, 4.0],
+            },
         }
     }
 
     /// Fallback key-light direction when `Space3D.light_dir` is omitted.
     pub const fn default_light_dir(self) -> Option<[f32; 3]> {
         match self {
-            Self::Default => None,
+            Self::Default | Self::None => None,
             Self::StudioPbr => Some([-0.48, 0.72, 0.50]),
             Self::CyberRim => Some([-0.58, 0.58, 0.57]),
             Self::MatteDraft => Some([-0.28, 0.88, 0.39]),
@@ -279,7 +290,7 @@ impl SpatialLightingPreset {
     /// Fallback `(metallic, roughness, rim)` for children that omit those properties.
     pub const fn default_child_material(self) -> Option<(f32, f32, f32)> {
         match self {
-            Self::Default => None,
+            Self::Default | Self::None => None,
             Self::StudioPbr => Some((0.0, 0.28, 0.08)),
             Self::CyberRim => Some((0.0, 0.26, 0.72)),
             Self::MatteDraft => Some((0.0, 1.0, 0.0)),
@@ -608,8 +619,10 @@ impl SpatialMaterial {
             ([1.08, 1.01, 0.92], [0.95, 0.99, 1.08], [0.76, 0.70, 0.64])
         } else if mode < 2.5 {
             ([0.88, 0.95, 1.08], [0.65, 0.82, 1.10], [0.35, 0.40, 0.60])
-        } else {
+        } else if mode < 3.5 {
             ([1.03, 1.00, 0.96], [1.05, 1.04, 1.00], [0.90, 0.87, 0.83])
+        } else {
+            ([0.0_f32; 3], [0.0_f32; 3], [0.0_f32; 3])
         };
 
         // Cool/warm studio fill light opposite the key light (`refl_y_sign = 1.0`).

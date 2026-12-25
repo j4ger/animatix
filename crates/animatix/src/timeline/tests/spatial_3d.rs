@@ -810,3 +810,55 @@ fn box3d_bevel_and_new_surface_patterns_route_to_mesh_unless_face_children() {
     );
     assert!(saw_plain_box_plane, "Box3D with face children must fall back to face planes");
 }
+
+#[test]
+fn lighting_none_darkroom_skips_directional_shadows_and_accepts_aliases() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso, lighting: none {
+            floor: Box3D, size: (120, 120, 8), color: #cc8844
+            lamp: SpotLight, xyz: (0, 0, 60), radius: 140, intensity: 2.0,
+                spot_dir: (0, 0, -1), cone_deg: 35, penumbra: 0.4, color: #ffd080
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 400,
+            height: 300,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = find_spatial_layer(&scene);
+    assert_eq!(layer.lighting, crate::scene::SpatialLightingPreset::None);
+    assert!(layer.shadows.is_none(), "lighting: none must skip directional shadow map pass");
+    assert!(layer.point_lights[0].is_active());
+
+    // CPU darkroom shading produces zero base illumination for non-emissive surfaces.
+    let shaded = crate::scene::SpatialMaterial::default().shade_rgb_with_profile(
+        [0.8, 0.5, 0.3],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+        false,
+        1.0,
+        crate::scene::SpatialLightingPreset::None.profile(),
+    );
+    assert_eq!(shaded, [0.0, 0.0, 0.0]);
+
+    // Short aliases parse to canonical presets.
+    use crate::scene::SpatialLightingPreset as P;
+    assert_eq!(P::from_str_opt("dark"), Some(P::None));
+    assert_eq!(P::from_str_opt("studio"), Some(P::StudioPbr));
+    assert_eq!(P::from_str_opt("cyber"), Some(P::CyberRim));
+    assert_eq!(P::from_str_opt("matte"), Some(P::MatteDraft));
+}

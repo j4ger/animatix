@@ -1,0 +1,55 @@
+config { theme: "studio", appearance: dark, canvas: (960, 540), bg: #070a10, duration: 5.0, ease: in_out }
+
+let floor_slate = #2c3545
+let plinth_stone = #617087
+let brass = #e3ac64
+let frost_steel = #b4c7dc
+let cyan_spot = #4ceeff
+let amber_glow = #ffa448
+let violet_rim = #7b8cff
+
+#0s
+title: Text("lighting: none — Darkroom SpotLight + PointLight + Fog"),
+  at: (480, 40), font_size: 20, color: #dbe4f0
+
+stage: Space3D, at: (480, 295), size: (920, 470),
+  view: perspective(36, 22, 340),
+  lighting: none,
+  fog_color: #070a10, fog_density: 0.0011 {
+
+  floor: Box3D, xyz: (0, 0, -68), size: (460, 460, 14),
+    color: floor_slate, roughness: 0.22, surface_pattern: wet_asphalt
+
+  pedestal: Box3D, xyz: (0, 0, -34), size: (126, 126, 54),
+    bevel: 5, color: plinth_stone, roughness: 0.38
+
+  hero: Sphere, xyz: (0, 0, 34), radius: 44,
+    color: brass, metallic: 0.72, roughness: 0.20
+
+  pillar_l: Cylinder, xyz: (-122, -48, -18), radius: 22, height: 86,
+    color: frost_steel, metallic: 0.45, roughness: 0.30
+
+  pillar_r: Box3D, xyz: (124, 44, -22), size: (54, 54, 78),
+    bevel: 4, color: #7186a0, roughness: 0.42
+
+  beacon_orb: Sphere, xyz: (-122, -48, 36), radius: 11,
+    color: amber_glow, emissive: 2.6
+
+  beacon_light: PointLight, xyz: (-122, -48, 42),
+    color: amber_glow, radius: 300, intensity: 3.8
+
+  rim_light: PointLight, xyz: (165, 95, 78),
+    color: violet_rim, radius: 280, intensity: 2.4
+
+  spot_rig: Group3D, xyz: (0, 0, 0), rotate_deg: (0, 0, -28) {
+    spot_lamp: SpotLight, xyz: (108, -96, 155),
+      color: cyan_spot, radius: 440, intensity: 4.8,
+      spot_dir: (-0.48, 0.44, -0.76), cone_deg: 42, penumbra: 0.50
+  }
+}
+
+#0.2s
+stage.spot_rig.rotate_deg = (0, 0, 56) [4.6s, in_out]
+stage.view.azimuth_deg = 62 [4.6s, in_out]
+
+#5s

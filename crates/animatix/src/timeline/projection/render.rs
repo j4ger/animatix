@@ -234,10 +234,12 @@ impl Timeline {
             art_opacity: None,
             light: root_sample.light_dir,
             lighting: root_sample.lighting,
-            shadows: root_sample.shadows.then(|| crate::scene::SpatialShadowConfig {
-                light_dir: root_sample.light_dir.map(|v| v as f32),
-                bias: root_sample.shadow_bias,
-            }),
+            shadows: (root_sample.shadows
+                && root_sample.lighting != crate::scene::SpatialLightingPreset::None)
+                .then(|| crate::scene::SpatialShadowConfig {
+                    light_dir: root_sample.light_dir.map(|v| v as f32),
+                    bias: root_sample.shadow_bias,
+                }),
             point_lights: Default::default(),
             fog: root_sample.fog,
             raster_scale: scale,

@@ -240,8 +240,21 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         ),
         "light_dir" => Some("Vector pointing from the surface to the light in model coordinates"),
         "lighting" => Some(
-            "Named Space3D lighting preset: default, studio_pbr, cyber_rim, or matte_draft (declaration-only)",
+            "Named Space3D lighting preset: default, studio_pbr, cyber_rim, matte_draft, or none (darkroom for PointLight/SpotLight; declaration-only)",
         ),
+        "anchor_z" => Some("Vertical Z anchor on 3D solids: center (default), bottom, or top"),
+        "intensity" => {
+            Some("Luminous intensity multiplier on PointLight or SpotLight (0 disables)")
+        },
+        "spot_dir" => Some("Local-space aim direction vector for SpotLight (default (0, 0, -1))"),
+        "cone_deg" => Some("Outer half-angle in degrees for SpotLight cone (default 45)"),
+        "penumbra" => {
+            Some("Soft outer falloff fraction in [0, 1] for SpotLight cone (default 0.3)")
+        },
+        "fog_color" => Some("Atmospheric depth fog color in Space3D"),
+        "fog_density" => Some("Exponential-squared fog density in Space3D (0 disables)"),
+        "fog_near" => Some("Linear fog start distance from camera in Space3D"),
+        "fog_far" => Some("Linear fog full-opacity distance from camera in Space3D"),
         "shadows" => Some(
             "Cast and receive directional shadows in Space3D (default true; shade: flat casts without receiving)",
         ),

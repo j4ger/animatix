@@ -10323,8 +10323,8 @@
         },
         {
           "name": "lighting",
-          "authored_type": "Enum(default, studio_pbr, cyber_rim, matte_draft)",
-          "runtime_kind": "Enum<default, studio_pbr, cyber_rim, matte_draft>",
+          "authored_type": "Enum(default, studio_pbr, cyber_rim, matte_draft, none)",
+          "runtime_kind": "Enum<default, studio_pbr, cyber_rim, matte_draft, none>",
           "animated": false,
           "assignable": false,
           "actors": [

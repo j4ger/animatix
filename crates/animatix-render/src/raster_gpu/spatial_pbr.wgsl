@@ -88,10 +88,14 @@ fn spatial_pbr_linear(
         key_color = vec3f(0.88, 0.95, 1.08);
         sky_tint = vec3f(0.65, 0.82, 1.10);
         ground_tint = vec3f(0.35, 0.40, 0.60);
-    } else if mode >= 2.5 {
+    } else if mode >= 2.5 && mode < 3.5 {
         key_color = vec3f(1.03, 1.00, 0.96);
         sky_tint = vec3f(1.05, 1.04, 1.00);
         ground_tint = vec3f(0.90, 0.87, 0.83);
+    } else if mode >= 3.5 {
+        key_color = vec3f(0.0);
+        sky_tint = vec3f(0.0);
+        ground_tint = vec3f(0.0);
     }
 
     let ndl = dot(n, light_dir);

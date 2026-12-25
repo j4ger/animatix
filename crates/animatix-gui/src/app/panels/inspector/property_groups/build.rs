@@ -213,7 +213,16 @@ fn route_entry(
         ActorField::NoStorage
             if matches!(
                 entry.name.as_str(),
-                "xyz" | "rotate_deg" | "view" | "radius" | "mount" | "double_sided"
+                "xyz"
+                    | "rotate_deg"
+                    | "view"
+                    | "radius"
+                    | "mount"
+                    | "double_sided"
+                    | "anchor_z"
+                    | "spot_dir"
+                    | "cone_deg"
+                    | "penumbra"
             ) =>
         {
             buckets.geometry.push(entry)
@@ -221,7 +230,16 @@ fn route_entry(
         ActorField::NoStorage
             if matches!(
                 entry.name.as_str(),
-                "shade" | "lighting" | "light_dir" | "shadows" | "shadow_bias"
+                "shade"
+                    | "lighting"
+                    | "light_dir"
+                    | "shadows"
+                    | "shadow_bias"
+                    | "intensity"
+                    | "fog_color"
+                    | "fog_density"
+                    | "fog_near"
+                    | "fog_far"
             ) =>
         {
             buckets.style.push(entry)

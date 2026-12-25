@@ -109,6 +109,7 @@ let vp_h  = 420
     optics_bloom: Bloom, intensity: 0.72, keep: 1.0, threshold: 0.38
     bench: Space3D, scale: 1.38,
       view: perspective(-26, 13, 810),
+      lighting: studio_pbr,
       light_dir: (-0.38, 0.58, 0.92) {
 
       // 3A. Subtle Optical Axis Rail (fades in during cutaway & working modes)
@@ -127,7 +128,7 @@ let vp_h  = 420
       // 3B. EXTERIOR LENS BARREL (Visible in Act 1, splits & dissolves in Act 2)
       barrel_front: Group, xyz: (0, 0, 0), opacity: 1 {
         bf_shell: Cylinder, xyz: (-82, 0, 0), radius: 95, height: 118,
-          rotate_deg: (0, 90, 0), color: #161f30, shade: matte
+          rotate_deg: (0, 90, 0), color: #161f30, metallic: 0.62, roughness: 0.34
         bf_accent: Tube,
           func: (u) => (-136, 95.5 * cos(tau * u), 95.5 * sin(tau * u)),
           t_domain: (0, 1), radius: 2.2, color: accent_red, shade: flat
@@ -156,14 +157,14 @@ let vp_h  = 420
 
       barrel_rear: Group, xyz: (0, 0, 0), opacity: 1 {
         br_shell: Cylinder, xyz: (46, 0, 0), radius: 91, height: 144,
-          rotate_deg: (0, 90, 0), color: #1b2638, shade: matte
+          rotate_deg: (0, 90, 0), color: #1b2638, metallic: 0.58, roughness: 0.36
         for k, i in {-12, -2, 8, 18, 28} {
           br_knurl[i]: Tube,
             func: (u) => (k, 92.6 * cos(tau * u), 92.6 * sin(tau * u)),
             t_domain: (0, 1), radius: 1.6, color: #334155, shade: matte
         }
         br_mount: Cylinder, xyz: (128, 0, 0), radius: 84, height: 22,
-          rotate_deg: (0, 90, 0), color: #64748b, shade: matte
+          rotate_deg: (0, 90, 0), color: #64748b, metallic: 0.78, roughness: 0.24
         br_gold_ring: Tube,
           func: (u) => (117, 91.5 * cos(tau * u), 91.5 * sin(tau * u)),
           t_domain: (0, 1), radius: 1.8, color: tungsten, shade: flat
@@ -268,7 +269,7 @@ let vp_h  = 420
 
       // 3F. INTERNAL COMPONENT 4: CMOS SENSOR (with matching rectangular glowing highlight frame)
       sensor_grp: Group, xyz: (165, 0, 0), opacity: 0 {
-        sensor_body: Box3D, xyz: (8, 0, 0), size: (14, 142, 114), color: #152134
+        sensor_body: Box3D, xyz: (8, 0, 0), size: (14, 142, 114), bevel: 2.5, color: #152134, metallic: 0.42, roughness: 0.36
         sensor_face: Plane, mount: right, xyz: (0, 0, 0) {
           s_plate: Rect((130, 102)), corner_radius: 4,
             color: #091122, stroke: glass_cyan, stroke_width: 1.9
@@ -300,7 +301,8 @@ let vp_h  = 420
 
       tour_pulse: Group, opacity: 0 {
         tp_streak: Line((-220, 0, 0), (-176, 0, 0)), stroke: glass_cyan, stroke_width: 3.4
-        tp_bead: Sphere, xyz: (-176, 0, 0), radius: 5.4, color: tungsten_hot, shade: flat
+        tp_bead: Sphere, xyz: (-176, 0, 0), radius: 5.4, color: tungsten_hot, emissive: 2.4
+        tp_light: PointLight, xyz: (-176, 0, 0), color: glass_cyan, radius: 170, intensity: 1.8
       }
 
       // 3H. 3D OPTICAL RAYS (Ignite in Act 3 for Focus Pull & Act 4 for Aperture Stop-Down)
@@ -332,7 +334,8 @@ let vp_h  = 420
         c6: Line(ray_pt(58, 40, a6), ray_pt(165, -20, a6)), stroke: tungsten, stroke_width: 2.6
         c7: Line(ray_pt(58, 40, a7), ray_pt(165, -20, a7)), stroke: tungsten_hot, stroke_width: 3.0
 
-        focal_bead: Sphere, xyz: (114, 0, 0), radius: 4.8, color: tungsten_hot, shade: flat
+        focal_bead: Sphere, xyz: (114, 0, 0), radius: 4.8, color: tungsten_hot, emissive: 2.4
+        focal_light: PointLight, xyz: (114, 0, 0), color: tungsten_hot, radius: 190, intensity: 2.2
       }
     }
   }
@@ -504,6 +507,7 @@ let vp_h  = 420
     let pulse_x  = -232.0 + 56.0 * pulse_in + 118.0 * step_12 + 120.0 * step_23 + 126.0 * step_34
     let transit_glow = max(max(bell(3.80, 4.30, 0.16, tt), bell(5.53, 6.03, 0.14, tt)), max(bell(7.23, 7.73, 0.14, tt), bell(8.93, 9.43, 0.14, tt)))
     optics_fx.bench.tour_pulse.tp_bead.xyz = (pulse_x, 0, 0)
+    optics_fx.bench.tour_pulse.tp_light.xyz = (pulse_x, 0, 0)
     optics_fx.bench.tour_pulse.tp_streak.from = (pulse_x - 34.0 * transit_glow, 0, 0)
     optics_fx.bench.tour_pulse.tp_streak.to   = (pulse_x, 0, 0)
     optics_fx.bench.tour_pulse.opacity = transit_glow
@@ -598,6 +602,7 @@ let vp_h  = 420
     optics_fx.bench.rays_grp.c7.to   = ray_pt(165, r_at_sensor, a7)
 
     optics_fx.bench.rays_grp.focal_bead.xyz = (x_focal - 1.0, 0, 0)
+    optics_fx.bench.rays_grp.focal_light.xyz = (x_focal - 1.0, 0, 0)
     optics_fx.bench.sensor_grp.sensor_face.fg_coc.radius = max(fg_coc_r, 3.0)
     optics_fx.bench.sensor_grp.sensor_face.bg_coc.radius = max(21.0 * (1.0 - 0.78 * stop_depth * stop_u), 4.0)
     optics_fx.bench.sensor_grp.sensor_face.focus_core.opacity = max(0.85 * hl_sensor, sstep(16.75, 17.15, tt))
