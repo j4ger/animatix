@@ -14,7 +14,6 @@ closed work lives in git history — do not re-add it here.
 
 ### P0 — First-run delivery & editing reliability
 - **Desktop acceptance:** Exercise release ZIPs on clean macOS and Windows machines (without developer SDKs) to install, create an external project, preview, and export a 30s narrated MP4 without Rust.
-- **Selectable tracks:** Define delivery formats and player support for embedded subtitles and alternate audio tracks derived from scene/clip timing.
 - **Narration/caption timing acceptance:** Validate one shared cue/time source for captions, scene holds, and recorded audio across holds, boundaries, and forward/reverse seeks on an actual output device.
 - **Workbench source write-back:** Keep the workbench source-only; require comment-preserving diffs before any timeline write-back.
 
@@ -36,7 +35,6 @@ closed work lives in git history — do not re-add it here.
 | Effects / `Mask` | Backdrop region masks & soft matte feathering | Backdrop reads live target (no content underneath frost); overlapping backdrop scopes are unmerged; non-rectangular `Mask` scopes wrapping `BackdropBlur` need vector region masks beyond SDF rounded rects; `Mask` currently performs hard vector clipping only (soft alpha/luminance mattes and `feather` edge falloff deferred). |
 | `Code` | Custom syntax highlighting themes | Arbitrary per-role palettes / `.tmTheme` deferred until a concrete content need. |
 | `Icon` | Typed `icon` namespace | Typed `icons::...` namespace over `animatix_core::stroke_icons` ([Icon names](primitives.md#icon-names)) beyond string literals. |
-| Pixel A/B | Cross-process byte nondeterminism on text/glyph scenes | Suspect glyph rasterization/shaping order; engine A/B checks currently require same-binary and positive controls. |
 | GUI tests | Headless panel-level screenshot regression | Extend `--demo-script` beyond play/pause/scrub to switch tabs and open dialogs. |
 
 ## Governance & Architecture Follow-Ups
@@ -71,15 +69,14 @@ Method and baselines live in [`performance_evaluation.md`](performance_evaluatio
 | Hardware page & multi-player cadence | Re-run `web/tools/test/web-page-perf.mjs` and 1/3/6-player fixed-raster measurements on weaker hardware and after rendering changes; validate real-rAF cadence on real GPU hardware. | Needs weaker-hardware / post-change runs |
 | Rich-content startup attribution | Profile preparation and font loading with paired startup/long-task measurements before changing concurrency. | Measurement first |
 | Attribute GPU-side Web vs native gap | Narrowed away from fill rate, present blit, and pass count; sits inside Dawn's dispatch/barrier handling + per-frame upload (~0.22 ms/MB). Needs RenderDoc or Dawn trace capture. | Not started |
-| `wasm-opt` speed pass | Release builds use `-Oz`; untested for speed impact. | Not started |
+| Post-`wasm-opt` `-O2`/`-O3` shipping budget check | Host V8 `simd128` micro-benchmarks show 1.24–2.50× faster CPU frame evaluation at `opt-level=3` (+13.2% pre-`wasm-opt` gzip); verify post-`wasm-opt` primary gzip size against the 3.5 MB budget in `nix develop .#web-build` before switching `build-web.sh` off `-Oz`. | Needs post-`wasm-opt` size check |
 | Scale-animated `Filter` browser A/B | Re-run browser A/B for `FilterBackend::set_raster_scale` and `EffectParamUnit::Pixel`. | Needs browser A/B |
 | Hardware WebGPU backdrop & mixed-capability smoke | Measure backdrop filter timing ([smoke fixture](../web/dev/vello-gpu-backdrop.amx)) and mount mixed plain/`Text`/`Math`/`Code`/`Image`/`Svg`/raster players on one page under hardware WebGPU. | Open |
 | Fixed per-embed frame cost & non-disjoint filter chains | Remaining per-embed fixed overhead and non-disjoint filter chains beyond `FilterAtlas` ROI coalescing; needs hardware re-measurement on Intel UHD 770 (prior P1 floor: 63–71 ms on 13-scope `30_effects_catalog`). | Not scheduled |
 
 ### GPU-less Dev-Container Performance Estimation (Evaluate in Container)
-In dev containers without hardware GPUs, direct software-raster (`SwiftShader` / `Lavapipe`) `gpu_drain` timings distort fragment-heavy `Blur`/`Bloom` scenes by ~20–72× and invert real-GPU bottleneck ordering. Remaining container workflow items:
-1. **Host-side `wasmtime` execution timing micro-benchmarks**: Add host-side execution timing micro-benchmarks under `wasmtime -W simd=y` for `wasm32` strip-encode A/Bs (`wasm-opt -Oz` vs `-O2/-O3`) beyond `web/tools/bench-wasm-simd.sh` codegen checks.
-2. **Container browser SwiftShader discipline**: When running headless Chromium + SwiftShader in containers, evaluate only `cpu_submit_ms`, startup/build timings, `wasm_memory_bytes`, and `FrameDedup` hit rates — never use SwiftShader `gpu_drain` / `batch_ms` for GPU performance ranking.
+In dev containers without hardware GPUs, direct software-raster (`SwiftShader` / `Lavapipe`) `gpu_drain` timings distort fragment-heavy `Blur`/`Bloom` scenes by ~20–72× and invert real-GPU bottleneck ordering:
+- **Container browser SwiftShader discipline**: Use `web/tools/bench-wasm-exec.mjs` (`bench-wasm-simd.sh --exec`) for host V8 `wasm32+simd128` CPU build/eval A/Bs, and when running headless Chromium + SwiftShader in containers, evaluate only `cpu_submit_ms`, startup/build timings, `wasm_memory_bytes`, and `FrameDedup` hit rates — never use SwiftShader `gpu_drain` / `batch_ms` for GPU performance ranking.
 
 ## Release validation still requiring live evidence
 
@@ -87,11 +84,9 @@ The release process requires an explicitly chosen version and tag with finalized
 
 - Validate the next authorized versioned release end to end (tag identity, release notes, artifacts, publication) and verify downloaded native binaries on target platforms (including Linux portability outside Nix).
 - Compare published site and SDK manifests with release source identity; verify Vello GPU packages and Web SDK on remaining target platforms while keeping previous immutable builds for rollback.
-- Reconcile the direct Pages upload workflow with the journal-backed publisher so only the journal-backed workflow can write to the canonical project ([Pages deployment](cloudflare-pages.md#current-state)).
 
 ## Engine Performance Backlog
 
-- **Callable/plan regressions & property dispatch audit:** Investigate remaining material regressions in callable/plan module/component builds against pre-migration baselines; audit `read_property_value*` and property write dispatch against `Self::field_for_property`.
 - **Text shaping & layout:** Measure cache misses, dynamic wrapping, grouped `Math` compilation, and precomputed line clips for stable kinetic text.
 - **GPU procedural curves & chart strips:** Benchmark GPU curve evaluation vs CPU sampling (`crates/animatix/src/timeline/plot/` & `crates/animatix-render/src/instanced_line.rs`) on dense animated fixtures before integrating.
 - **GPU `Heatmap` scalar-field evaluation (low-priority renderer fast path, non-general):** CPU `FastScalarField` evaluation (`crates/animatix/src/timeline/build/plot/fields.rs`) is row-parallelized and remains the canonical deterministic evaluator; do **not** expose general-purpose GPU expression evaluation or GPU→CPU readbacks in the ECS timeline layer. Only if interactive 60fps high-resolution (`>= 256×256`) live preview becomes a bottleneck, lower pure `HirModule` 2D scalar fields (`crates/animatix/src/timeline/compiler/hir.rs`) to a renderer-internal WGSL fast path with a GPU colormap LUT texture and seamless CPU fallback.

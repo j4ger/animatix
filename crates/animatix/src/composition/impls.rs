@@ -59,6 +59,54 @@ impl Composition {
             .collect()
     }
 
+    /// Resolve authored subtitle tracks across all scheduled scenes onto the composition clock,
+    /// merging tracks that share an explicit `language` tag or untagged actor label.
+    pub fn subtitle_tracks(&self) -> Vec<crate::timeline::SubtitleTrack> {
+        let mut tracks: Vec<crate::timeline::SubtitleTrack> = Vec::new();
+        for name in self.playback_order() {
+            let scene = &self.scenes[name];
+            let offset = self.scene_start_times[name];
+            let mut limit = scene
+                .duration_s
+                .min(crate::time::scene_local_seconds(self.global_duration_s, offset));
+            if let Some(&cut_s) = self.scheduled_cut_limits.get(name) {
+                limit = limit.min(cut_s);
+            }
+            for scene_track in scene.timeline.subtitle_tracks(limit) {
+                let shifted_cues: Vec<_> = scene_track
+                    .cues
+                    .into_iter()
+                    .map(|mut cue| {
+                        cue.start_s = crate::time::add_seconds(offset, cue.start_s);
+                        cue.end_s = crate::time::add_seconds(offset, cue.end_s);
+                        cue
+                    })
+                    .collect();
+                let existing = match &scene_track.language {
+                    Some(lang) => tracks.iter_mut().find(|t| {
+                        t.language.as_deref().is_some_and(|other| other.eq_ignore_ascii_case(lang))
+                    }),
+                    None => tracks
+                        .iter_mut()
+                        .find(|t| t.language.is_none() && t.label == scene_track.label),
+                };
+                if let Some(dest) = existing {
+                    dest.cues.extend(shifted_cues);
+                } else {
+                    tracks.push(crate::timeline::SubtitleTrack {
+                        label: scene_track.label,
+                        language: scene_track.language,
+                        cues: shifted_cues,
+                    });
+                }
+            }
+        }
+        for track in &mut tracks {
+            track.cues.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
+        }
+        tracks
+    }
+
     /// Interactive pause points across the composition in global seconds.
     pub fn pause_points_s(&self) -> &[f64] {
         &self.pause_points
@@ -130,6 +178,19 @@ impl BuildTarget {
                 cues.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
                 cues
             },
+        }
+    }
+
+    /// Resolve non-empty selectable subtitle tracks onto the final document clock.
+    pub fn subtitle_tracks(&self) -> Vec<crate::timeline::SubtitleTrack> {
+        match self {
+            Self::SingleScene(timeline) => {
+                let end = timeline.declared_duration_seconds().unwrap_or_else(|| {
+                    timeline.playback_duration_seconds().max(timeline.caption_end_seconds())
+                });
+                timeline.subtitle_tracks(end)
+            },
+            Self::MultiScene(composition) => composition.subtitle_tracks(),
         }
     }
 

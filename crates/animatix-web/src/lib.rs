@@ -18,5 +18,8 @@ pub mod host;
 pub mod presentation;
 pub mod readback_core;
 
+#[cfg(any(test, feature = "wasm-bench"))]
+pub mod bench;
+
 #[cfg(target_arch = "wasm32")]
 pub mod web;

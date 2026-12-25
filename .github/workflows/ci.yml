@@ -202,16 +202,6 @@ jobs:
           path: target/web-runtime-artifact/
           if-no-files-found: error
 
-      - name: Upload verified site for Direct Upload
-        if: contains(matrix.gate, 'web-site-smoke') && needs.plan.outputs.publish_web == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-site
-          path: _site/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-
       # Retain synthetic transaction frames on failure without weakening checks.
       - name: Upload web transaction failure evidence
         if: failure() && contains(matrix.gate, 'web-transactions')
@@ -350,33 +340,3 @@ jobs:
           NEEDS_PAGES_SIGN_RESULT: ${{ needs.cloudflare_pages.result }}
         run: tools/ci/ci.sh gate cloudflare-pages-release
 
-  cloudflare_pages_direct:
-    name: Deploy Cloudflare Pages (Direct Upload)
-    needs: [plan, required]
-    if: ${{ !cancelled() && needs.required.result == 'success' && needs.plan.outputs.publish_web == 'true' && github.event_name == 'push' && github.repository == 'j4ger/animatix' && github.ref == 'refs/heads/main' && vars.ANIMATIX_CF_PAGES_DIRECT == 'enabled' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    concurrency:
-      group: cloudflare-pages-direct
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      deployments: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-      - name: Download verified site
-        uses: actions/download-artifact@v4
-        with:
-          name: web-site
-          path: _site
-      - name: Preflight static upload
-        run: tools/ci/ci.sh gate cloudflare-site-preflight
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          wranglerVersion: '4.162.0'
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy _site --project-name=${{ vars.ANIMATIX_CF_PAGES_PROJECT || 'animatix-pages' }} --branch=main --commit-hash=${{ github.sha }} --commit-dirty=true

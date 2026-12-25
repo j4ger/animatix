@@ -667,3 +667,57 @@ control.rotation = pi / 2 [0s]
         );
     }
 }
+
+#[test]
+fn tagged_callout_place_reads_and_introspects_typed_geometry_track() {
+    let mut timeline = crate::timeline::Timeline::new();
+    let id = timeline.world_mut().spawn("callout", "Callout");
+    let mut diagnostics = Vec::new();
+
+    timeline.world_mut().write_property_field(
+        id,
+        ActorField::Tagged("callout_place"),
+        PropertyValue::Enum("left".to_string()),
+        0,
+        250,
+        Easing::EaseOut,
+        &mut diagnostics,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let place_schema =
+        crate::timeline::property_registry::lookup_property("place").expect("place schema");
+    assert_eq!(
+        timeline
+            .world()
+            .read_property_value(id, ActorField::Tagged("callout_place"), 250),
+        Some(PropertyValue::Enum("left".to_string()))
+    );
+    assert_eq!(
+        timeline.world().read_property_value_or_default(id, place_schema, 250),
+        PropertyValue::Enum("left".to_string())
+    );
+    assert!(timeline.world().has_keyframe_at(id, "place", 250));
+    assert_eq!(timeline.world().keyframe_easing_for(id, "place", 250), Some(Easing::EaseOut));
+}
+
+#[test]
+fn read_property_value_or_default_honors_plan_slot_values() {
+    let mut timeline = crate::timeline::Timeline::new();
+    let id = timeline.world_mut().spawn("card", "Rect");
+    let opacity_schema =
+        crate::timeline::property_registry::lookup_property("opacity").expect("opacity schema");
+    let opacity_id =
+        crate::timeline::property_registry::property_id("opacity").expect("opacity id");
+    timeline
+        .world_mut()
+        .property_plan_mut(id)
+        .ensure_slot(opacity_id, crate::timeline::plan::PropertyKind::F32)
+        .track
+        .add_keyframe(0, PropertyValue::F32(0.35));
+
+    assert_eq!(
+        timeline.world().read_property_value_or_default(id, opacity_schema, 0),
+        PropertyValue::F32(0.35)
+    );
+}

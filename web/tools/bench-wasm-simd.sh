@@ -9,7 +9,7 @@
 #   - `wasmtime`: if present, validates `+simd128` compilation via `wasmtime compile -W simd=y`.
 #
 # Usage:
-#   bash web/tools/bench-wasm-simd.sh [--variants baseline-oz,simd128-oz,simd128-o2] [--budget-mb 3.5] [--out-dir <dir>]
+#   bash web/tools/bench-wasm-simd.sh [--variants baseline-oz,simd128-oz,simd128-o2,simd128-o3] [--exec] [--budget-mb 3.5] [--out-dir <dir>]
 
 set -euo pipefail
 
@@ -20,9 +20,14 @@ variants_csv="baseline-oz,simd128-oz,simd128-o2"
 budget_mb="3.5"
 out_dir="${TMPDIR:-/tmp}/animatix-wasm-simd-bench-$$"
 keep_artifacts=0
+run_exec_bench=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --exec)
+      run_exec_bench=1
+      shift
+      ;;
     --variants)
       variants_csv="${2:?missing value for --variants}"
       shift 2
@@ -114,8 +119,20 @@ for variant in "${variants[@]}"; do
       simd_label="on"
       wopt_flag="-O2"
       ;;
+    baseline-o3)
+      opt_level="3"
+      simd_flag=""
+      simd_label="off"
+      wopt_flag="-O3"
+      ;;
+    simd128-o3)
+      opt_level="3"
+      simd_flag="-C target-feature=+simd128"
+      simd_label="on"
+      wopt_flag="-O3"
+      ;;
     *)
-      echo "error: unsupported variant '$variant' (expected baseline-oz, simd128-oz, baseline-o2, or simd128-o2)" >&2
+      echo "error: unsupported variant '$variant' (expected baseline-oz, simd128-oz, baseline-o2, simd128-o2, baseline-o3, or simd128-o3)" >&2
       exit 2
       ;;
   esac
@@ -244,6 +261,38 @@ else
         && echo "    wasmtime compile -W simd=y ($variant): OK" \
         || echo "    wasmtime compile -W simd=y ($variant): FAILED"
     fi
+  done
+fi
+
+if [ "$run_exec_bench" -eq 1 ]; then
+  if ! command -v node >/dev/null 2>&1; then
+    echo "error: --exec requires node (V8 WASM SIMD128 host)" >&2
+    exit 1
+  fi
+  echo ""
+  echo "--> Running host-side V8 WASM SIMD128 execution micro-benchmarks (--features wasm-bench)..."
+  for variant in "${variants[@]}"; do
+    case "$variant" in
+      baseline-oz) opt_level="z"; simd_flag=""; wopt_flag="-Oz" ;;
+      simd128-oz)  opt_level="z"; simd_flag="-C target-feature=+simd128"; wopt_flag="-Oz" ;;
+      baseline-o2) opt_level="2"; simd_flag=""; wopt_flag="-O2" ;;
+      simd128-o2)  opt_level="2"; simd_flag="-C target-feature=+simd128"; wopt_flag="-O2" ;;
+      baseline-o3) opt_level="3"; simd_flag=""; wopt_flag="-O3" ;;
+      simd128-o3)  opt_level="3"; simd_flag="-C target-feature=+simd128"; wopt_flag="-O3" ;;
+    esac
+    variant_rustflags="$base_rustflags"
+    if [ -n "$simd_flag" ]; then
+      variant_rustflags="${variant_rustflags:+$variant_rustflags }$simd_flag"
+    fi
+    env       RUSTFLAGS="$variant_rustflags"       CARGO_PROFILE_WASM_RELEASE_OPT_LEVEL="$opt_level"       cargo build --locked -p animatix-web --target wasm32-unknown-unknown --profile wasm-release --features wasm-bench
+    bench_wasm="$out_dir/${variant}.bench.wasm"
+    cp "$target_dir/wasm32-unknown-unknown/wasm-release/animatix_web.wasm" "$bench_wasm"
+    if [ "$has_wasm_opt" -eq 1 ]; then
+      wasm-opt "$wopt_flag"         --strip-debug --strip-producers --converge --zero-filled-memory         --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int         --enable-sign-ext --enable-mutable-globals         -o "${bench_wasm}.opt" "$bench_wasm"
+      bench_wasm="${bench_wasm}.opt"
+    fi
+    echo "  [$variant]"
+    node "$root/web/tools/bench-wasm-exec.mjs" "$bench_wasm"
   done
 fi
 

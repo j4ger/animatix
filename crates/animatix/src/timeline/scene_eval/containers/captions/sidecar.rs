@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use super::Timeline;
-use crate::timeline::{EntityId, TrackAccessor};
+use crate::timeline::property_registry::ActorField;
+use crate::timeline::{EntityId, PropertyValue, SceneDimensions, SubtitleTrack, TrackAccessor};
 
 impl Timeline {
     /// Whether a caption from the specified audio transcript and segment range
@@ -70,67 +71,162 @@ impl Timeline {
         }
     }
 
-    /// Collect logical subtitle cues on the scene clock. An optional label
-    /// selects one Captions actor; each actor resolves its own overlapping cues.
+    fn caption_language(&self, id: EntityId) -> Option<String> {
+        let first_seen = self.world.first_seen(id);
+        let sample_time = if first_seen == u64::MAX {
+            0
+        } else {
+            first_seen
+        };
+        self.world
+            .read_property_value(id, ActorField::Tagged("language"), sample_time)
+            .or_else(|| self.world.read_property_value(id, ActorField::Language, sample_time))
+            .and_then(|pv| match pv {
+                PropertyValue::String(s) | PropertyValue::Enum(s) => {
+                    let trimmed = s.trim();
+                    (!trimmed.is_empty()).then(|| trimmed.to_string())
+                },
+                _ => None,
+            })
+    }
+
+    fn collect_actor_subtitle_cues(
+        &self,
+        id: EntityId,
+        label: &str,
+        limit_s: f64,
+        scene_dimensions: SceneDimensions,
+    ) -> Vec<animatix_text::transcript::SubtitleCue> {
+        let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
+        let mut changes = Vec::new();
+        for (entity, properties) in std::iter::once((id, &["source"][..])).chain(
+            self.world
+                .hierarchy(id)
+                .children
+                .iter()
+                .map(|&child| (child, &["start", "end", "text"][..])),
+        ) {
+            changes.push(self.world.first_seen(entity));
+            let plan = self.world.property_plan(entity);
+            for property in properties {
+                if let Some(key) = crate::timeline::property_id(property) {
+                    changes.extend(plan.keyframe_times(key));
+                }
+            }
+            if let Some(text) = self.world.text(entity).and_then(|text| text.text_content.as_ref())
+            {
+                changes.extend(text.keyframes().keys().copied());
+            }
+        }
+        let first_seen = self.world.first_seen(id);
+        changes.retain(|&time| time >= first_seen && (time as f64 / 1000.0) < limit_s);
+        changes.sort_unstable();
+        changes.dedup();
+        let mut selected = Vec::new();
+        for (index, &time_ms) in changes.iter().enumerate() {
+            let start = time_ms as f64 / 1000.0;
+            let end = changes.get(index + 1).map_or(limit_s, |next| *next as f64 / 1000.0);
+            let frame = crate::primitives::RenderFrame {
+                paint_omissions: &[],
+                time_ms,
+                scene_dimensions,
+                debug_options: Default::default(),
+                overrides,
+                frame_env: None,
+            };
+            let cues = self.collect_caption_cues(id, label, &frame);
+            append_visible_intervals(&mut selected, &cues, start, end);
+        }
+        selected
+    }
+
+    /// Collect logical subtitle cues on the scene clock. An optional `track`
+    /// selects a `Captions` actor by exact label (or by `language` tag when no
+    /// actor label matches `track`).
     pub fn subtitle_cues(
         &self,
         limit_s: f64,
         track: Option<&str>,
     ) -> Vec<animatix_text::transcript::SubtitleCue> {
-        let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
-        let scene_dimensions =
-            self.configured_canvas_size().map_or_else(Default::default, |(width, height)| {
-                crate::timeline::SceneDimensions { width, height }
-            });
+        let scene_dimensions = self
+            .configured_canvas_size()
+            .map_or_else(Default::default, |(width, height)| SceneDimensions { width, height });
+        let has_exact_label = track.is_some_and(|wanted| {
+            self.world
+                .tracks
+                .iter()
+                .any(|(label, id)| self.world.actor_type(id) == "Captions" && label == wanted)
+        });
         let mut result = Vec::new();
         for (label, id) in self.world.tracks.iter() {
-            if self.world.actor_type(id) != "Captions" || track.is_some_and(|name| name != label) {
+            if self.world.actor_type(id) != "Captions" {
                 continue;
             }
-            let mut changes = Vec::new();
-            for (entity, properties) in std::iter::once((id, &["source"][..])).chain(
-                self.world
-                    .hierarchy(id)
-                    .children
-                    .iter()
-                    .map(|&child| (child, &["start", "end", "text"][..])),
-            ) {
-                changes.push(self.world.first_seen(entity));
-                let plan = self.world.property_plan(entity);
-                for property in properties {
-                    if let Some(key) = crate::timeline::property_id(property) {
-                        changes.extend(plan.keyframe_times(key));
-                    }
-                }
-                if let Some(text) =
-                    self.world.text(entity).and_then(|text| text.text_content.as_ref())
-                {
-                    changes.extend(text.keyframes().keys().copied());
-                }
-            }
-            let first_seen = self.world.first_seen(id);
-            changes.retain(|&time| time >= first_seen && (time as f64 / 1000.0) < limit_s);
-            changes.sort_unstable();
-            changes.dedup();
-            let mut selected = Vec::new();
-            for (index, &time_ms) in changes.iter().enumerate() {
-                let start = time_ms as f64 / 1000.0;
-                let end = changes.get(index + 1).map_or(limit_s, |next| *next as f64 / 1000.0);
-                let frame = crate::primitives::RenderFrame {
-                    paint_omissions: &[],
-                    time_ms,
-                    scene_dimensions,
-                    debug_options: Default::default(),
-                    overrides,
-                    frame_env: None,
+            if let Some(wanted) = track {
+                let matches = if has_exact_label {
+                    label == wanted
+                } else {
+                    self.caption_language(id).is_some_and(|lang| lang.eq_ignore_ascii_case(wanted))
                 };
-                let cues = self.collect_caption_cues(id, label, &frame);
-                append_visible_intervals(&mut selected, &cues, start, end);
+                if !matches {
+                    continue;
+                }
             }
-            result.extend(selected);
+            result.extend(self.collect_actor_subtitle_cues(id, label, limit_s, scene_dimensions));
         }
         result.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
         result
+    }
+
+    /// Collect non-empty logical subtitle tracks on the scene clock, grouping
+    /// `Captions` actors that share an explicit `language` tag and keeping
+    /// untagged `Captions` actors distinct by label.
+    pub fn subtitle_tracks(&self, limit_s: f64) -> Vec<SubtitleTrack> {
+        let scene_dimensions = self
+            .configured_canvas_size()
+            .map_or_else(Default::default, |(width, height)| SceneDimensions { width, height });
+        let mut tracks: Vec<SubtitleTrack> = Vec::new();
+        for (label, id) in self.world.tracks.iter() {
+            if self.world.actor_type(id) != "Captions" {
+                continue;
+            }
+            let cues = self.collect_actor_subtitle_cues(id, label, limit_s, scene_dimensions);
+            if cues.is_empty() {
+                continue;
+            }
+            let language = self.caption_language(id);
+            merge_into_subtitle_tracks(&mut tracks, label, language, cues);
+        }
+        for track in &mut tracks {
+            track.cues.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
+        }
+        tracks
+    }
+}
+
+pub(crate) fn merge_into_subtitle_tracks(
+    tracks: &mut Vec<SubtitleTrack>,
+    label: &str,
+    language: Option<String>,
+    cues: Vec<animatix_text::transcript::SubtitleCue>,
+) {
+    if cues.is_empty() {
+        return;
+    }
+    let existing = match &language {
+        Some(lang) => tracks
+            .iter_mut()
+            .find(|t| t.language.as_deref().is_some_and(|other| other.eq_ignore_ascii_case(lang))),
+        None => tracks.iter_mut().find(|t| t.language.is_none() && t.label == label),
+    };
+    if let Some(track) = existing {
+        track.cues.extend(cues);
+    } else {
+        tracks.push(SubtitleTrack {
+            label: label.to_string(),
+            language,
+            cues,
+        });
     }
 }
 

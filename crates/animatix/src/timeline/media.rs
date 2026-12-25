@@ -1,8 +1,8 @@
-use super::property_engine::parse_property_value;
-use super::property_registry::lookup_property;
+use super::property_engine::{PropertyValue, parse_property_value};
+use super::property_registry::{ActorField, lookup_property};
 use super::{
-    AudioSegment, DEFAULT_LAYOUT_HALF_SIZE, Diagnostic, Easing, EntityId, Timeline, TrackAccessor,
-    World, apply_explicit_position_binding, evaluate_expr_with_lookup_diagnostic,
+    AudioSegment, DEFAULT_LAYOUT_HALF_SIZE, Diagnostic, Easing, EntityId, Environment, Timeline,
+    TrackAccessor, World, apply_explicit_position_binding, evaluate_expr_with_lookup_diagnostic,
 };
 use crate::ast::Property;
 use crate::diagnostics::{DiagnosticCode, DiagnosticPhase};
@@ -126,6 +126,201 @@ fn seed_image_track(
     }
 }
 
+struct ParsedAudioDeclProps {
+    source: String,
+    volume: f32,
+    in_point_s: f64,
+    looped: bool,
+    fade_in_s: f64,
+    fade_out_s: f64,
+    playback_rate: f32,
+    duck_under: Option<String>,
+    duck_gain: f32,
+    transcript_path: Option<String>,
+    language: Option<String>,
+}
+
+impl Default for ParsedAudioDeclProps {
+    fn default() -> Self {
+        Self {
+            source: String::new(),
+            volume: 1.0,
+            in_point_s: 0.0,
+            looped: false,
+            fade_in_s: 0.0,
+            fade_out_s: 0.0,
+            playback_rate: 1.0,
+            duck_under: None,
+            duck_gain: 0.22,
+            transcript_path: None,
+            language: None,
+        }
+    }
+}
+
+fn eval_nonnegative_seconds(
+    prop: &Property,
+    eval_env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+    prop_subject: &str,
+) -> Option<f64> {
+    let val =
+        evaluate_expr_with_lookup_diagnostic(&prop.value, eval_env, diagnostics, prop_subject)?;
+    let s = match val {
+        Value::Duration(d) => d,
+        other => other.as_num(),
+    };
+    (s.is_finite() && s >= 0.0).then_some(s)
+}
+
+fn parse_audio_decl_props(
+    label: &str,
+    props: &[Property],
+    eval_env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> ParsedAudioDeclProps {
+    let mut parsed = ParsedAudioDeclProps::default();
+    for prop in props {
+        let prop_subject = format!("{label}.{}", prop.name);
+        match prop.name.as_str() {
+            "source" => {
+                parsed.source = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .map(|v| v.as_str())
+                .unwrap_or_default();
+            },
+            "volume" => {
+                parsed.volume = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .unwrap_or(Value::Num(1.0))
+                .as_num() as f32;
+            },
+            "in_point" => {
+                if let Some(s) =
+                    eval_nonnegative_seconds(prop, eval_env, diagnostics, &prop_subject)
+                {
+                    parsed.in_point_s = s;
+                }
+            },
+            "loop" => {
+                if let Some(Value::Bool(b)) = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    parsed.looped = b;
+                }
+            },
+            "fade_in" => {
+                if let Some(s) =
+                    eval_nonnegative_seconds(prop, eval_env, diagnostics, &prop_subject)
+                {
+                    parsed.fade_in_s = s;
+                }
+            },
+            "fade_out" => {
+                if let Some(s) =
+                    eval_nonnegative_seconds(prop, eval_env, diagnostics, &prop_subject)
+                {
+                    parsed.fade_out_s = s;
+                }
+            },
+            "playback_rate" => {
+                if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    let r = val.as_num();
+                    if r.is_finite() && r > 0.0 {
+                        parsed.playback_rate = r as f32;
+                    } else {
+                        diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InvalidPropertyValue,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Audio '{label}' playback_rate must be a finite positive number; using 1.0."
+                                ),
+                            )
+                            .with_subject(&prop_subject),
+                        );
+                    }
+                }
+            },
+            "duck_under" => {
+                if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    let target = match val {
+                        Value::Str(s) => s,
+                        Value::ActorRef(actor) => actor.label().to_string(),
+                        other => other.as_str(),
+                    };
+                    if !target.is_empty() {
+                        parsed.duck_under = Some(target);
+                    }
+                }
+            },
+            "duck_gain" => {
+                if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    let g = val.as_num();
+                    if g.is_finite() {
+                        parsed.duck_gain = g.clamp(0.0, 1.0) as f32;
+                    }
+                }
+            },
+            "transcript" => {
+                let path = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .map(|v| v.as_str())
+                .unwrap_or_default();
+                if !path.is_empty() {
+                    parsed.transcript_path = Some(path);
+                }
+            },
+            "language" => {
+                let raw = evaluate_expr_with_lookup_diagnostic(
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .map(|v| v.as_str())
+                .unwrap_or_default();
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    parsed.language = Some(trimmed.to_string());
+                }
+            },
+            _ => {}, // Unknown Audio properties are warned by warn_unknown_declaration_properties.
+        }
+    }
+    parsed
+}
+
 impl Timeline {
     /// Process a media actor declaration (Image, Audio, Video) and add it to the timeline.
     pub fn process_media_actor_decl(
@@ -245,10 +440,7 @@ impl Timeline {
             );
         }
 
-        let mut pending_writes: Vec<(
-            crate::timeline::property_registry::ActorField,
-            crate::timeline::property_engine::PropertyValue,
-        )> = Vec::new();
+        let mut pending_writes: Vec<(ActorField, PropertyValue)> = Vec::new();
         let has_relative = crate::timeline::relative_layout::has_relative_placement_prop(props);
         // Dispatch remaining (unhandled) properties through the generic engine so
         // universal properties like rotation and opacity work on media actors.
@@ -273,7 +465,7 @@ impl Timeline {
                     &prop_subject,
                 )
             {
-                pending_writes.push((schema.field, pv));
+                pending_writes.push((schema.field_for_actor(&caps, actor_type), pv));
             }
         }
 
@@ -332,181 +524,35 @@ impl Timeline {
         std::sync::Arc::make_mut(&mut self.world).set_first_seen(track_id, time_ms as u64);
 
         let eval_env = self.build_eval_env(time_ms as u64);
-        let mut source = String::new();
-        let mut volume = 1.0f32;
-        let mut in_point_s = 0.0f64;
-        let mut looped = false;
-        let mut fade_in_s = 0.0f64;
-        let mut fade_out_s = 0.0f64;
-        let mut playback_rate = 1.0f32;
-        let mut duck_under: Option<String> = None;
-        let mut duck_gain = 0.22f32;
+        let parsed = parse_audio_decl_props(label, props, &eval_env, diagnostics);
 
-        // The source is fixed at declaration time. The declared gain also
-        // seeds the property that later volume assignments animate.
-        for prop in props {
-            let prop_subject = format!("{}.{}", label, prop.name);
-            match prop.name.as_str() {
-                "source" => {
-                    source = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    )
-                    .map(|v| v.as_str())
-                    .unwrap_or_default();
-                },
-                "volume" => {
-                    volume = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    )
-                    .unwrap_or(Value::Num(1.0))
-                    .as_num() as f32;
-                },
-                "in_point" => {
-                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    ) {
-                        let s = match val {
-                            Value::Duration(d) => d,
-                            other => other.as_num(),
-                        };
-                        if s.is_finite() && s >= 0.0 {
-                            in_point_s = s;
-                        }
-                    }
-                },
-                "loop" => {
-                    if let Some(Value::Bool(b)) = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    ) {
-                        looped = b;
-                    }
-                },
-                "fade_in" => {
-                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    ) {
-                        let s = match val {
-                            Value::Duration(d) => d,
-                            other => other.as_num(),
-                        };
-                        if s.is_finite() && s >= 0.0 {
-                            fade_in_s = s;
-                        }
-                    }
-                },
-                "fade_out" => {
-                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    ) {
-                        let s = match val {
-                            Value::Duration(d) => d,
-                            other => other.as_num(),
-                        };
-                        if s.is_finite() && s >= 0.0 {
-                            fade_out_s = s;
-                        }
-                    }
-                },
-                "playback_rate" => {
-                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    ) {
-                        let r = val.as_num();
-                        if r.is_finite() && r > 0.0 {
-                            playback_rate = r as f32;
-                        } else {
-                            diagnostics.push(
-                                Diagnostic::warning(
-                                    crate::diagnostics::DiagnosticCode::InvalidPropertyValue,
-                                    crate::diagnostics::DiagnosticPhase::Build,
-                                    format!("Audio '{label}' playback_rate must be a finite positive number; using 1.0."),
-                                )
-                                .with_subject(&prop_subject),
-                            );
-                        }
-                    }
-                },
-                "duck_under" => {
-                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    ) {
-                        let target = match val {
-                            Value::Str(s) => s,
-                            Value::ActorRef(actor) => actor.label().to_string(),
-                            other => other.as_str(),
-                        };
-                        if !target.is_empty() {
-                            duck_under = Some(target);
-                        }
-                    }
-                },
-                "duck_gain" => {
-                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    ) {
-                        let g = val.as_num();
-                        if g.is_finite() {
-                            duck_gain = g.clamp(0.0, 1.0) as f32;
-                        }
-                    }
-                },
-                "transcript" => {
-                    let path = evaluate_expr_with_lookup_diagnostic(
-                        &prop.value,
-                        &eval_env,
-                        diagnostics,
-                        &prop_subject,
-                    )
-                    .map(|v| v.as_str().to_string())
-                    .unwrap_or_default();
-                    if !path.is_empty() {
-                        let parsed = crate::timeline::build::speech::load_transcript_path(
-                            label,
-                            &path,
-                            std::sync::Arc::make_mut(&mut self.asset_cache),
-                            diagnostics,
-                        );
-                        if let Some(t) = parsed {
-                            self.set_transcript(label, t);
-                        }
-                    }
-                },
-                _ => {}, // Unknown Audio properties are warned below.
-            }
+        if let Some(ref path) = parsed.transcript_path
+            && let Some(t) = crate::timeline::build::speech::load_transcript_path(
+                label,
+                path,
+                std::sync::Arc::make_mut(&mut self.asset_cache),
+                diagnostics,
+            )
+        {
+            self.set_transcript(label, t);
+        }
+        if let Some(ref lang) = parsed.language {
+            std::sync::Arc::make_mut(&mut self.world).write_property_field(
+                track_id,
+                ActorField::Tagged("language"),
+                PropertyValue::String(lang.clone()),
+                time_ms as u64,
+                time_ms as u64,
+                Easing::Linear,
+                diagnostics,
+            );
         }
 
-        if source.is_empty() {
+        if parsed.source.is_empty() {
             diagnostics.push(
                 Diagnostic::warning(
-                    crate::diagnostics::DiagnosticCode::InvalidConfigValue,
-                    crate::diagnostics::DiagnosticPhase::Build,
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
                     format!(
                         "Audio actor '{label}' has no 'source' property; no audio will be played."
                     ),
@@ -516,7 +562,6 @@ impl Timeline {
             return;
         }
 
-        // Parse timing modifiers to determine start time and duration
         use crate::timeline::timing::{
             ModifierHost, ParsedTimingModifiers, parse_timing_modifiers,
         };
@@ -532,18 +577,14 @@ impl Timeline {
         );
 
         let start_time_s = (time_ms + delay_ms) / 1000.0;
-        let duration_s = if duration_ms > 0.0 {
-            Some(duration_ms / 1000.0)
-        } else {
-            None
-        };
+        let duration_s = (duration_ms > 0.0).then_some(duration_ms / 1000.0);
 
-        let normalized_source = self.asset_cache.normalize_asset_url(&source);
+        let normalized_source = self.asset_cache.normalize_asset_url(&parsed.source);
         let assets = std::sync::Arc::make_mut(&mut self.asset_cache);
         assets.observe_disk_read(&normalized_source, false);
         assets.record_usage(&normalized_source, label);
         self.warn_unknown_declaration_properties(label, "Audio", props, diagnostics);
-        let volume = volume.clamp(0.0, 1.0);
+        let volume = parsed.volume.clamp(0.0, 1.0);
         std::sync::Arc::make_mut(&mut self.world)
             .geometry_mut(track_id)
             .extras_mut()
@@ -553,16 +594,17 @@ impl Timeline {
             actor_id: Some(track_id),
             source: normalized_source,
             start_time_s,
-            source_offset_s: in_point_s,
+            source_offset_s: parsed.in_point_s,
             duration_s,
             volume,
             volume_envelope: None,
-            looped,
-            playback_rate,
-            fade_in_s,
-            fade_out_s,
-            duck_under,
-            duck_gain,
+            looped: parsed.looped,
+            playback_rate: parsed.playback_rate,
+            fade_in_s: parsed.fade_in_s,
+            fade_out_s: parsed.fade_out_s,
+            duck_under: parsed.duck_under,
+            duck_gain: parsed.duck_gain,
+            language: parsed.language,
         });
     }
 }

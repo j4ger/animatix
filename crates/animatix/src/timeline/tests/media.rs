@@ -401,3 +401,96 @@ fn audio_duck_under_loop_fades_and_brand_accent_canvas_override() {
     );
     assert!(bgm.volume_at(4.99) < 0.05, "fade_out end gain={}", bgm.volume_at(4.99));
 }
+
+#[test]
+fn selectable_subtitle_and_audio_language_tracks_across_composition_and_code_actor() {
+    let source = r##"
+        # Intro
+        config { duration: 2 }
+        bgm: Audio, source: "bgm.wav", volume: 0.25
+        voice_en: Audio, source: "intro_en.wav", language: "en"
+        voice_zh: Audio, source: "intro_zh.wav", language: "zh-CN"
+        #0s
+          subs_en: Captions, language: "en" {
+            c_en_1: Cue, start: 0s, end: 1.5s, text: "Welcome"
+          }
+          subs_zh: Captions, language: "zh-CN" {
+            c_zh_1: Cue, start: 0s, end: 1.5s, text: "欢迎"
+          }
+          notes: Captions {
+            c_note_1: Cue, start: 0.2s, end: 1.0s, text: "Director note"
+          }
+          snippet: Code, code: "fn main() {}", language: "rust"
+
+        # Outro
+        config { duration: 2 }
+        voice_en_2: Audio, source: "outro_en.wav", language: "EN"
+        voice_zh_2: Audio, source: "outro_zh.wav", language: "zh-cn"
+        #0s
+          subs_en_2: Captions, language: "EN" {
+            c_en_2: Cue, start: 0.5s, end: 1.5s, text: "Goodbye"
+          }
+          subs_zh_2: Captions, language: "zh-cn" {
+            c_zh_2: Cue, start: 0.5s, end: 1.5s, text: "再见"
+          }
+    "##;
+
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = crate::composition::BuildTarget::build_with_options(
+        &ast.unwrap(),
+        &Default::default(),
+        None,
+        crate::timeline::BuildOptions::default(),
+    );
+    let build_errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(build_errors.is_empty(), "build errors: {build_errors:?}");
+    let crate::composition::BuildTarget::MultiScene(comp) = report.output else {
+        panic!("expected multi-scene composition");
+    };
+
+    // Language-keyed Captions merge case-insensitively across scenes with global offsets;
+    // untagged Captions stay distinct by label.
+    let tracks = comp.subtitle_tracks();
+    assert_eq!(tracks.len(), 3, "{tracks:?}");
+    assert_eq!(tracks[0].language.as_deref(), Some("en"));
+    assert_eq!(tracks[0].cues.len(), 2);
+    assert_eq!(tracks[0].cues[0].text, "Welcome");
+    assert!((tracks[0].cues[1].start_s - 2.5).abs() < 1e-6);
+    assert_eq!(tracks[0].cues[1].text, "Goodbye");
+
+    assert_eq!(tracks[1].language.as_deref(), Some("zh-CN"));
+    assert_eq!(tracks[1].cues.len(), 2);
+    assert_eq!(tracks[1].cues[0].text, "欢迎");
+    assert!((tracks[1].cues[1].start_s - 2.5).abs() < 1e-6);
+    assert_eq!(tracks[1].cues[1].text, "再见");
+
+    assert_eq!(tracks[2].language, None);
+    assert_eq!(tracks[2].label, "notes");
+    assert_eq!(tracks[2].cues.len(), 1);
+
+    // Sidecar `subtitle_cues(..., Some("zh-CN"))` matches by language tag when no exact label matches.
+    let zh_cues = comp.scenes["Intro"].timeline.subtitle_cues(2.0, Some("zh-CN"));
+    assert_eq!(zh_cues.len(), 1);
+    assert_eq!(zh_cues[0].text, "欢迎");
+
+    // Audio segments preserve `language` across composition offsetting.
+    let audio = comp.audio_segments();
+    assert_eq!(audio.len(), 5);
+    assert_eq!(audio[0].language, None);
+    assert_eq!(audio[1].language.as_deref(), Some("en"));
+    assert_eq!(audio[2].language.as_deref(), Some("zh-CN"));
+    assert_eq!(audio[3].language.as_deref(), Some("EN"));
+    assert!((audio[3].start_time_s - 2.0).abs() < 1e-6);
+
+    // Code actor retains its syntax-highlighting language track cleanly.
+    let intro_tl = &comp.scenes["Intro"].timeline;
+    let snippet_id = intro_tl.world.tracks.get_id("snippet").expect("snippet track");
+    let code_lang = intro_tl
+        .world
+        .text(snippet_id)
+        .and_then(|t| t.language.as_ref())
+        .and_then(|tr| tr.keyframes().values().next())
+        .map(|kf| kf.0.as_str());
+    assert_eq!(code_lang, Some("rust"));
+}

@@ -304,6 +304,19 @@ pub struct AudioSegment {
     pub duck_under: Option<String>,
     /// Gain multiplier applied while ducked (`0.0..=1.0`, default `0.22`).
     pub duck_gain: f32,
+    /// Optional BCP-47 / ISO language tag (e.g. `"en"`, `"zh"`) grouping alternate audio streams.
+    pub language: Option<String>,
+}
+
+/// One logical subtitle track extracted from a `Captions` actor or merged across scenes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SubtitleTrack {
+    /// Author-assigned `Captions` actor label (or primary track label when merged by language).
+    pub label: String,
+    /// Optional BCP-47 / ISO language tag authored via `language: "en"`.
+    pub language: Option<String>,
+    /// Ordered, non-overlapping cues on the target clock.
+    pub cues: Vec<animatix_text::transcript::SubtitleCue>,
 }
 
 impl AudioSegment {

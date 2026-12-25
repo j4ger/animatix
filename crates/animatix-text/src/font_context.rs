@@ -19,10 +19,12 @@ mod cache {
 
     fn evict_font_cache<K, V>(cache: &mut HashMap<K, V>, cap: usize)
     where
-        K: Clone + Eq + std::hash::Hash,
+        K: Clone + Eq + std::hash::Hash + Ord,
     {
         if cache.len() > cap {
-            let remove: Vec<_> = cache.keys().take(cache.len() / 2).cloned().collect();
+            let mut remove: Vec<_> = cache.keys().cloned().collect();
+            remove.sort();
+            remove.truncate(cache.len() / 2);
             for key in remove {
                 cache.remove(&key);
             }
@@ -50,7 +52,8 @@ mod cache {
         let mut retained: usize =
             cache.values().filter_map(|entry| entry.as_ref()).map(|entry| entry.len()).sum();
         if retained > FACE_DATA_BYTE_CAP {
-            let keys: Vec<_> = cache.keys().cloned().collect();
+            let mut keys: Vec<_> = cache.keys().cloned().collect();
+            keys.sort();
             for key in keys {
                 if retained <= FACE_DATA_BYTE_CAP {
                     break;
@@ -77,12 +80,14 @@ mod cache {
         if let Some(position) =
             cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
         {
-            return position
-                .and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
+            return position.and_then(|position| font_ctx.sorted_face_ids.get(position).copied());
         }
         let mut found = None;
         'passes: for prefer_plain in [true, false] {
-            for (position, face) in font_ctx.db.faces().enumerate() {
+            for (position, &face_id) in font_ctx.sorted_face_ids.iter().enumerate() {
+                let Some(face) = font_ctx.db.face(face_id) else {
+                    continue;
+                };
                 if prefer_plain
                     && (face.style != fontdb::Style::Normal
                         || face.weight != fontdb::Weight::NORMAL
@@ -101,7 +106,7 @@ mod cache {
             guard.insert(key, found);
             evict_font_cache(&mut guard, CHAR_FACE_CACHE_CAP);
         }
-        found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
+        found.and_then(|position| font_ctx.sorted_face_ids.get(position).copied())
     }
 
     pub(super) fn probe_cluster_face(font_ctx: &FontContext, chars: &[char]) -> Option<fontdb::ID> {
@@ -112,12 +117,14 @@ mod cache {
         if let Some(position) =
             cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
         {
-            return position
-                .and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
+            return position.and_then(|position| font_ctx.sorted_face_ids.get(position).copied());
         }
         let mut found = None;
         'passes: for prefer_plain in [true, false] {
-            for (position, face) in font_ctx.db.faces().enumerate() {
+            for (position, &face_id) in font_ctx.sorted_face_ids.iter().enumerate() {
+                let Some(face) = font_ctx.db.face(face_id) else {
+                    continue;
+                };
                 if prefer_plain && (face.style != fontdb::Style::Normal || face.monospaced) {
                     continue;
                 }
@@ -138,7 +145,7 @@ mod cache {
             guard.insert(key, found);
             evict_font_cache(&mut guard, CLUSTER_FACE_CACHE_CAP);
         }
-        found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
+        found.and_then(|position| font_ctx.sorted_face_ids.get(position).copied())
     }
 }
 
@@ -151,12 +158,110 @@ fn binary_source_key<T: ?Sized>(data: &Arc<T>) -> String {
     format!("binary:{:p}", Arc::as_ptr(data))
 }
 
+fn style_order_rank(style: fontdb::Style) -> u8 {
+    match style {
+        fontdb::Style::Normal => 0,
+        fontdb::Style::Italic => 1,
+        fontdb::Style::Oblique => 2,
+    }
+}
+
+/// Produce a canonical, OS `readdir`-independent face ordering over `db`.
+///
+/// File-backed faces sort by path without touching disk; in-memory binary faces
+/// tie-break by SHA-256 of their bytes (never pointer address) so separate
+/// processes or differently ordered `load_font_data` calls agree identically.
+pub(crate) fn canonical_face_ids(db: &fontdb::Database) -> Arc<[fontdb::ID]> {
+    use sha2::{Digest, Sha256};
+
+    let mut binary_digests: HashMap<usize, [u8; 32]> = HashMap::new();
+    let mut keyed: Vec<_> = db
+        .faces()
+        .map(|face| {
+            let primary_family = face.families.first().map(|(name, _)| name.as_str()).unwrap_or("");
+            let primary_lower = primary_family.to_ascii_lowercase();
+            let (source_kind, source_path, source_digest) = match db.face_source(face.id) {
+                #[cfg(not(target_arch = "wasm32"))]
+                Some((fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _), _)) => {
+                    (0u8, path.to_string_lossy().into_owned(), [0u8; 32])
+                },
+                Some((fontdb::Source::Binary(data), _)) => {
+                    let ptr_key = Arc::as_ptr(&data) as *const () as usize;
+                    let digest = *binary_digests
+                        .entry(ptr_key)
+                        .or_insert_with(|| Sha256::digest(data.as_ref().as_ref()).into());
+                    (1u8, String::new(), digest)
+                },
+                None => (2u8, String::new(), [0u8; 32]),
+            };
+            (
+                (
+                    primary_lower,
+                    primary_family.to_string(),
+                    face.post_script_name.clone(),
+                    style_order_rank(face.style),
+                    face.weight.0,
+                    face.stretch.to_number(),
+                    face.monospaced,
+                    face.index,
+                    source_kind,
+                    source_path,
+                    source_digest,
+                ),
+                face.id,
+            )
+        })
+        .collect();
+    keyed.sort_by(|(left, _), (right, _)| left.cmp(right));
+    keyed.into_iter().map(|(_, id)| id).collect::<Vec<_>>().into()
+}
+
+fn css_style_distance(want: fontdb::Style, have: fontdb::Style) -> u8 {
+    match (want, have) {
+        (a, b) if a == b => 0,
+        (fontdb::Style::Normal, fontdb::Style::Oblique) => 1,
+        (fontdb::Style::Normal, fontdb::Style::Italic) => 2,
+        (fontdb::Style::Italic, fontdb::Style::Oblique) => 1,
+        (fontdb::Style::Italic, fontdb::Style::Normal) => 2,
+        (fontdb::Style::Oblique, fontdb::Style::Italic) => 1,
+        (fontdb::Style::Oblique, fontdb::Style::Normal) => 2,
+        _ => 3,
+    }
+}
+
+fn css_weight_distance(want: i32, have: i32) -> (u8, i32) {
+    if have == want {
+        return (0, 0);
+    }
+    if (400..=500).contains(&want) {
+        if (want..=500).contains(&have) {
+            (1, have - want)
+        } else if have < want {
+            (2, want - have)
+        } else {
+            (3, have - want)
+        }
+    } else if want < 400 {
+        if have <= want {
+            (1, want - have)
+        } else {
+            (2, have - want)
+        }
+    } else if have >= want {
+        (1, have - want)
+    } else {
+        (2, want - have)
+    }
+}
+
 // Persistent font database (FontContext)
 
 /// Share one system `fontdb::Database` per process to avoid rescans (~45–60 ms).
 #[derive(Clone, Debug)]
 pub struct FontContext {
     pub(crate) db: std::sync::Arc<fontdb::Database>,
+    /// Canonical face ordering over `db`, independent of OS `readdir` order.
+    pub(crate) sorted_face_ids: Arc<[fontdb::ID]>,
     /// [`Self::load_fonts`] faces stay separate so fast fallback can use the
     /// host font pack without scanning system faces.
     pub(crate) registered_faces: Vec<fontdb::ID>,
@@ -168,7 +273,7 @@ pub struct FontContext {
 }
 
 /// Ordered font content identity. Local fontdb IDs may collide across overlays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FontSetId(pub [u8; 32]);
 
 /// Owned font bytes and the index of a face inside a font collection.
@@ -222,12 +327,15 @@ impl FontSetId {
         Self(hash.finalize().into())
     }
 
-    fn database_fingerprint(db: &fontdb::Database) -> [u8; 32] {
+    fn database_fingerprint(db: &fontdb::Database, sorted_ids: &[fontdb::ID]) -> [u8; 32] {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         let mut source_digests = HashMap::new();
         hash.update(b"animatix-font-database-content-v1\0");
-        for face in db.faces() {
+        for &face_id in sorted_ids {
+            let Some(face) = db.face(face_id) else {
+                continue;
+            };
             hash_fontdb_face(&mut hash, face);
             let (source, _) = db.face_source(face.id).expect("enumerated face has a source");
             #[cfg(target_arch = "wasm32")]
@@ -241,7 +349,7 @@ impl FontSetId {
                     format!("file:{}", path.display())
                 },
             };
-            // Hash shared collection bytes once; retain each face in order.
+            // Hash shared collection bytes once; retain each face in canonical sorted order.
             let digest = source_digests.entry(key).or_insert_with(|| {
                 FontContext::face_data(db, face.id)
                     .map(|bytes| (bytes.len() as u64, <[u8; 32]>::from(Sha256::digest(bytes))))
@@ -262,11 +370,7 @@ fn hash_fontdb_face(hash: &mut sha2::Sha256, face: &fontdb::FaceInfo) {
     hash.update(family);
     hash.update(face.index.to_le_bytes());
     hash.update(face.weight.0.to_le_bytes());
-    hash.update([match face.style {
-        fontdb::Style::Normal => 0,
-        fontdb::Style::Italic => 1,
-        fontdb::Style::Oblique => 2,
-    }]);
+    hash.update([style_order_rank(face.style)]);
 }
 
 fn bundle_font_fingerprint() -> [u8; 32] {
@@ -356,9 +460,16 @@ pub(crate) fn system_fonts_db() -> &'static std::sync::Arc<fontdb::Database> {
     })
 }
 
+fn system_sorted_face_ids() -> &'static Arc<[fontdb::ID]> {
+    static SORTED: std::sync::OnceLock<Arc<[fontdb::ID]>> = std::sync::OnceLock::new();
+    SORTED.get_or_init(|| canonical_face_ids(system_fonts_db()))
+}
+
 fn system_font_base_digest() -> [u8; 32] {
     static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    *DIGEST.get_or_init(|| FontSetId::database_fingerprint(system_fonts_db()))
+    *DIGEST.get_or_init(|| {
+        FontSetId::database_fingerprint(system_fonts_db(), system_sorted_face_ids())
+    })
 }
 
 impl Default for FontContext {
@@ -377,10 +488,12 @@ impl FontContext {
     /// every face explicitly, e.g. cross-target parity probes.
     pub fn empty() -> Self {
         let db = std::sync::Arc::new(fontdb::Database::new());
-        let base_font_digest = FontSetId::database_fingerprint(&db);
+        let sorted_face_ids: Arc<[fontdb::ID]> = Arc::from([]);
+        let base_font_digest = FontSetId::database_fingerprint(&db, &sorted_face_ids);
         let font_set_id = FontSetId::for_context(&db, &[], base_font_digest, false);
         Self {
             db,
+            sorted_face_ids,
             registered_faces: Vec::new(),
             include_bundled: false,
             base_font_digest,
@@ -391,11 +504,13 @@ impl FontContext {
     /// Create a new font context with system fonts loaded (shared process-wide).
     pub fn new() -> Self {
         let db = std::sync::Arc::clone(system_fonts_db());
+        let sorted_face_ids = Arc::clone(system_sorted_face_ids());
         let base_font_digest = system_font_base_digest();
         let font_set_id =
             FontSetId::for_context(&db, &[], base_font_digest, cfg!(feature = "bundled-fonts"));
         Self {
             db,
+            sorted_face_ids,
             registered_faces: Vec::new(),
             include_bundled: cfg!(feature = "bundled-fonts"),
             base_font_digest,
@@ -410,11 +525,13 @@ impl FontContext {
 
     #[cfg(test)]
     pub(crate) fn with_database(db: std::sync::Arc<fontdb::Database>) -> Self {
-        let base_font_digest = FontSetId::database_fingerprint(&db);
+        let sorted_face_ids = canonical_face_ids(&db);
+        let base_font_digest = FontSetId::database_fingerprint(&db, &sorted_face_ids);
         let font_set_id =
             FontSetId::for_context(&db, &[], base_font_digest, cfg!(feature = "bundled-fonts"));
         Self {
             db,
+            sorted_face_ids,
             registered_faces: Vec::new(),
             include_bundled: cfg!(feature = "bundled-fonts"),
             base_font_digest,
@@ -422,9 +539,35 @@ impl FontContext {
         }
     }
 
+    fn query_sorted_face(
+        &self,
+        family: &str,
+        weight: f32,
+        style: fontdb::Style,
+    ) -> Option<fontdb::ID> {
+        let want_weight = weight.round().clamp(1.0, 1000.0) as i32;
+        let normal_stretch = fontdb::Stretch::Normal.to_number() as i32;
+        self.sorted_face_ids
+            .iter()
+            .copied()
+            .filter_map(|id| {
+                let face = self.db.face(id)?;
+                if !face.families.iter().any(|(name, _)| name.eq_ignore_ascii_case(family)) {
+                    return None;
+                }
+                let stretch_dist = (face.stretch.to_number() as i32 - normal_stretch).abs();
+                let style_dist = css_style_distance(style, face.style);
+                let weight_dist = css_weight_distance(want_weight, face.weight.0 as i32);
+                Some(((stretch_dist, style_dist, weight_dist), id))
+            })
+            .min_by_key(|(cost, _)| *cost)
+            .map(|(_, id)| id)
+    }
+
     pub(crate) fn has_family(&self, family: &str) -> bool {
         (self.include_bundled
             && BUNDLED_FONTS.iter().any(|font| font.family.eq_ignore_ascii_case(family)))
+            || self.query_sorted_face(family, 400.0, fontdb::Style::Normal).is_some()
             || self
                 .db
                 .query(&fontdb::Query {
@@ -445,7 +588,10 @@ impl FontContext {
             if covered.iter().all(|covered| *covered) {
                 break;
             }
-            for face in self.db.faces() {
+            for &face_id in self.sorted_face_ids.iter() {
+                let Some(face) = self.db.face(face_id) else {
+                    continue;
+                };
                 let pass_matches = if pass == 0 {
                     face.style == fontdb::Style::Normal
                         && face.weight == fontdb::Weight::NORMAL
@@ -468,10 +614,13 @@ impl FontContext {
         }
 
         // Fallback scan for probes only covered by a mono/bold face.
-        for face in self.db.faces() {
+        for &face_id in self.sorted_face_ids.iter() {
             if covered.iter().all(|covered| *covered) {
                 break;
             }
+            let Some(face) = self.db.face(face_id) else {
+                continue;
+            };
             let Some(data) = Self::probe_face_data(&self.db, face, probes, &mut covered) else {
                 continue;
             };
@@ -504,11 +653,9 @@ impl FontContext {
     /// Return a sorted list of all available font family names from the system.
     pub fn families(&self) -> Vec<String> {
         let mut names: Vec<String> = self
-            .db
-            .faces()
-            .filter_map(|face| {
-                self.db.face(face.id)?.families.first().map(|(name, _)| name.clone())
-            })
+            .sorted_face_ids
+            .iter()
+            .filter_map(|&id| self.db.face(id)?.families.first().map(|(name, _)| name.clone()))
             .collect();
         if self.include_bundled {
             names.extend(BUNDLED_FONTS.iter().map(|font| font.family.to_string()));
@@ -552,6 +699,7 @@ impl FontContext {
         }
         if !loaded.is_empty() {
             self.registered_faces.extend(loaded);
+            self.sorted_face_ids = canonical_face_ids(&db);
             self.db = std::sync::Arc::new(db);
             self.font_set_id = FontSetId::for_context(
                 &self.db,
@@ -579,11 +727,13 @@ impl FontContext {
             "italic" | "oblique" => fontdb::Style::Italic,
             _ => fontdb::Style::Normal,
         };
-        let id = self.db.query(&fontdb::Query {
-            families: &[fontdb::Family::Name(family)],
-            weight: fontdb::Weight(weight.round() as u16),
-            style: fontdb_style,
-            ..Default::default()
+        let id = self.query_sorted_face(family, weight, fontdb_style).or_else(|| {
+            self.db.query(&fontdb::Query {
+                families: &[fontdb::Family::Name(family)],
+                weight: fontdb::Weight(weight.round() as u16),
+                style: fontdb_style,
+                ..Default::default()
+            })
         })?;
         let face = self.db.face(id)?;
         Some(FontFaceData {

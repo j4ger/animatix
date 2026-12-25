@@ -232,7 +232,7 @@ impl<'a> TrackFields<'a> {
             CalloutTarget => TrackFieldRef::String(
                 self.geometry?.extras().and_then(|e| e.callout_target.as_deref()),
             ),
-            CalloutPlace => TrackFieldRef::CalloutPlace(
+            CalloutPlace | Tagged("callout_place") => TrackFieldRef::CalloutPlace(
                 self.geometry?.extras().and_then(|e| e.callout_place.as_deref()),
             ),
             CalloutStandoff => TrackFieldRef::F32(
@@ -522,10 +522,9 @@ impl<'a> TrackFields<'a> {
         time_ms: u64,
     ) -> Option<PropertyValue> {
         use crate::timeline::property_registry::ActorField;
-        if let ActorField::Tagged(name) = field {
-            if name == "callout_place" {
-                return None;
-            }
+        if let ActorField::Tagged(name) = field
+            && name != "callout_place"
+        {
             let plan = self.property_plan.filter(|plan| !plan.is_empty())?;
             return crate::timeline::property_registry::plan_slot_id_for_tagged(name)
                 .and_then(|id| plan.get(id))

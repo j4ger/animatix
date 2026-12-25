@@ -10,14 +10,109 @@ use std::process::Stdio;
 use animatix::timeline::AudioSegment;
 
 use super::ffmpeg_sidecar;
+use super::impls::normalize_iso639_2_language;
 use super::{ExportError, ExportWarning};
 
-/// Prepared FFmpeg audio inputs and `-filter_complex` expression producing `[aout]`.
+/// One logical output audio stream (either the single default mix or one language-specific mix).
+#[derive(Debug, Clone)]
+pub struct AudioTrackGroup {
+    /// Authored language tag when language-keyed (e.g. `"en"`, `"zh"`), or `None` for a single untagged mix.
+    pub language: Option<String>,
+    /// Segments mixed into this output stream (including shared untagged music/SFX beds).
+    pub segments: Vec<AudioSegment>,
+}
+
+/// Partition timeline audio segments into selectable output streams.
+///
+/// When no segment sets `language`, all segments mix into a single stream.
+/// When one or more segments set `language`, distinct language tags form
+/// separate output streams (in first-seen declaration order), and untagged
+/// background/SFX segments (`language: None`) mix into every language stream.
+pub fn group_audio_tracks(segments: &[AudioSegment]) -> Vec<AudioTrackGroup> {
+    if segments.is_empty() {
+        return Vec::new();
+    }
+    let mut languages: Vec<String> = Vec::new();
+    for seg in segments {
+        if let Some(lang) = seg.language.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            && !languages.iter().any(|existing| existing.eq_ignore_ascii_case(lang))
+        {
+            languages.push(lang.to_string());
+        }
+    }
+    if languages.is_empty() {
+        return vec![AudioTrackGroup {
+            language: None,
+            segments: segments.to_vec(),
+        }];
+    }
+    languages
+        .into_iter()
+        .map(|lang| {
+            let group_segments = segments
+                .iter()
+                .filter(|seg| {
+                    match seg.language.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                        None => true,
+                        Some(seg_lang) => seg_lang.eq_ignore_ascii_case(&lang),
+                    }
+                })
+                .cloned()
+                .collect();
+            AudioTrackGroup {
+                language: Some(lang),
+                segments: group_segments,
+            }
+        })
+        .collect()
+}
+
+/// One output audio stream pad produced by [`PreparedAudioMix`].
+pub(crate) struct PreparedAudioStream {
+    pub(crate) pad: String,
+    pub(crate) language: Option<String>,
+}
+
+/// Prepared FFmpeg audio inputs and `-filter_complex` expression producing one or more output streams.
 pub(crate) struct PreparedAudioMix {
     pub(crate) inputs: Vec<PathBuf>,
     /// Parallel to `inputs`: when `true`, emit `-stream_loop -1` before `-i`.
     pub(crate) looped: Vec<bool>,
     pub(crate) filter_complex: String,
+    pub(crate) streams: Vec<PreparedAudioStream>,
+}
+
+fn check_segment_window(
+    seg: &AudioSegment,
+    window: &Range<f64>,
+    warn_cutoff: bool,
+    warn: &mut impl FnMut(ExportWarning),
+) -> bool {
+    let seg_start = seg.start_time_s.max(0.0);
+    if seg_start >= window.end {
+        if warn_cutoff {
+            warn(ExportWarning::AudioStartsAfterExport {
+                source: seg.source.clone(),
+                cutoff_s: window.end,
+                start_s: seg_start,
+            });
+        }
+        return false;
+    }
+    if let Some(dur) = seg.duration_s {
+        let seg_end = seg_start + dur.max(0.0);
+        if seg_end <= window.start {
+            return false;
+        }
+        if warn_cutoff && seg_end > window.end + 0.05 {
+            warn(ExportWarning::AudioCutOff {
+                source: seg.source.clone(),
+                cutoff_s: window.end,
+                end_s: seg_end,
+            });
+        }
+    }
+    true
 }
 
 /// Build an FFmpeg `-filter_complex` audio mixing graph for `segments` over `window`.
@@ -40,109 +135,137 @@ pub(crate) fn prepare_audio_mix(
         return Ok(None);
     }
 
+    // Emit window cutoff warnings once per authored segment before duplicating shared beds.
+    for seg in segments {
+        let _ = check_segment_window(seg, &window, warn_cutoff, &mut warn);
+    }
+
+    let groups = group_audio_tracks(segments);
+    let multi_stream = groups.len() > 1;
     let mut inputs = Vec::new();
     let mut looped = Vec::new();
     let mut filter_parts = Vec::new();
-    let mut mix_labels = Vec::new();
+    let mut streams = Vec::new();
 
-    for seg in segments {
-        let seg_start = seg.start_time_s.max(0.0);
-        if seg_start >= window.end {
-            if warn_cutoff {
-                warn(ExportWarning::AudioStartsAfterExport {
-                    source: seg.source.clone(),
-                    cutoff_s: window.end,
-                    start_s: seg_start,
-                });
-            }
-            continue;
-        }
-        if let Some(dur) = seg.duration_s {
-            let seg_end = seg_start + dur.max(0.0);
-            if seg_end <= window.start {
+    for (group_idx, group) in groups.into_iter().enumerate() {
+        let mut mix_labels = Vec::new();
+        for seg in &group.segments {
+            if !check_segment_window(seg, &window, false, &mut |_| {}) {
                 continue;
             }
-            if warn_cutoff && seg_end > window.end + 0.05 {
-                warn(ExportWarning::AudioCutOff {
-                    source: seg.source.clone(),
-                    cutoff_s: window.end,
-                    end_s: seg_end,
-                });
+            let path = PathBuf::from(&seg.source);
+            if !path.is_file() {
+                return Err(ExportError::VideoEncode(format!(
+                    "Audio source file not found: {}",
+                    seg.source
+                )));
             }
+
+            let seg_start = seg.start_time_s.max(0.0);
+            let skip_into_seg = (window.start - seg_start).max(0.0);
+            let rate = if seg.playback_rate.is_finite() && seg.playback_rate > 0.0 {
+                f64::from(seg.playback_rate)
+            } else {
+                1.0
+            };
+            let src_start = seg.source_offset_s.max(0.0) + skip_into_seg * rate;
+            let delay_s = (seg_start - window.start).max(0.0);
+            let max_rem = (window_len - delay_s).max(0.0);
+            let trim_dur = match seg.duration_s {
+                Some(dur) => (dur - skip_into_seg).max(0.0).min(max_rem),
+                None => max_rem,
+            };
+            if trim_dur <= 1e-6 {
+                continue;
+            }
+            let src_trim_dur = trim_dur * rate;
+
+            let stream_idx = input_index_offset + inputs.len();
+            let label = format!("g{group_idx}_a{}", mix_labels.len());
+            inputs.push(path);
+            looped.push(seg.looped);
+
+            let mut chain = format!(
+                "[{stream_idx}:a]aresample={sample_rate},aformat=sample_fmts=fltp:channel_layouts=stereo,\
+                 atrim=start={src_start:.6}:duration={src_trim_dur:.6},asetpts=PTS-STARTPTS"
+            );
+            if let Some(tempo_filter) = build_atempo_filter(seg.playback_rate) {
+                chain.push(',');
+                chain.push_str(&tempo_filter);
+            }
+            let timeline_offset_s = seg_start + skip_into_seg;
+            if let Some(vol_expr) = build_volume_filter(seg, timeline_offset_s) {
+                chain.push(',');
+                chain.push_str(&vol_expr);
+            }
+            let delay_ms = (delay_s * 1000.0).round() as u64;
+            if delay_ms > 0 {
+                chain.push_str(&format!(",adelay={delay_ms}|{delay_ms}"));
+            }
+            chain.push_str(&format!("[{label}]"));
+            filter_parts.push(chain);
+            mix_labels.push(format!("[{label}]"));
         }
 
-        let path = PathBuf::from(&seg.source);
-        if !path.is_file() {
-            return Err(ExportError::VideoEncode(format!(
-                "Audio source file not found: {}",
-                seg.source
-            )));
-        }
-
-        let skip_into_seg = (window.start - seg_start).max(0.0);
-        let rate = if seg.playback_rate.is_finite() && seg.playback_rate > 0.0 {
-            f64::from(seg.playback_rate)
-        } else {
-            1.0
-        };
-        let src_start = seg.source_offset_s.max(0.0) + skip_into_seg * rate;
-        let delay_s = (seg_start - window.start).max(0.0);
-        let max_rem = (window_len - delay_s).max(0.0);
-        let trim_dur = match seg.duration_s {
-            Some(dur) => (dur - skip_into_seg).max(0.0).min(max_rem),
-            None => max_rem,
-        };
-        if trim_dur <= 1e-6 {
+        if mix_labels.is_empty() {
             continue;
         }
-        let src_trim_dur = trim_dur * rate;
 
-        let stream_idx = input_index_offset + inputs.len();
-        let label = format!("a{}", inputs.len());
-        inputs.push(path);
-        looped.push(seg.looped);
-
-        let mut chain = format!(
-            "[{stream_idx}:a]aresample={sample_rate},aformat=sample_fmts=fltp:channel_layouts=stereo,\
-             atrim=start={src_start:.6}:duration={src_trim_dur:.6},asetpts=PTS-STARTPTS"
-        );
-        if let Some(tempo_filter) = build_atempo_filter(seg.playback_rate) {
-            chain.push(',');
-            chain.push_str(&tempo_filter);
-        }
-        let timeline_offset_s = seg_start + skip_into_seg;
-        if let Some(vol_expr) = build_volume_filter(seg, timeline_offset_s) {
-            chain.push(',');
-            chain.push_str(&vol_expr);
-        }
-        let delay_ms = (delay_s * 1000.0).round() as u64;
-        if delay_ms > 0 {
-            chain.push_str(&format!(",adelay={delay_ms}|{delay_ms}"));
-        }
-        chain.push_str(&format!("[{label}]"));
-        filter_parts.push(chain);
-        mix_labels.push(format!("[{label}]"));
+        let silence_pad = if multi_stream {
+            format!("asilence{group_idx}")
+        } else {
+            "asilence".to_string()
+        };
+        let out_pad = if multi_stream {
+            format!("[aout{group_idx}]")
+        } else {
+            "[aout]".to_string()
+        };
+        filter_parts.push(format!(
+            "anullsrc=r={sample_rate}:cl=stereo,atrim=duration={window_len:.6}[{silence_pad}]"
+        ));
+        let total_inputs = mix_labels.len() + 1;
+        let joined_labels = mix_labels.concat();
+        filter_parts.push(format!(
+            "[{silence_pad}]{joined_labels}amix=inputs={total_inputs}:duration=first:dropout_transition=0:normalize=0,\
+             atrim=duration={window_len:.6},asetpts=PTS-STARTPTS{out_pad}"
+        ));
+        streams.push(PreparedAudioStream {
+            pad: out_pad,
+            language: group.language,
+        });
     }
 
-    if inputs.is_empty() {
+    if streams.is_empty() {
         return Ok(None);
     }
-
-    filter_parts.push(format!(
-        "anullsrc=r={sample_rate}:cl=stereo,atrim=duration={window_len:.6}[asilence]"
-    ));
-    let total_inputs = mix_labels.len() + 1;
-    let joined_labels = mix_labels.concat();
-    filter_parts.push(format!(
-        "[asilence]{joined_labels}amix=inputs={total_inputs}:duration=first:dropout_transition=0:normalize=0,\
-         atrim=duration={window_len:.6},asetpts=PTS-STARTPTS[aout]"
-    ));
 
     Ok(Some(PreparedAudioMix {
         inputs,
         looped,
         filter_complex: filter_parts.join(";"),
+        streams,
     }))
+}
+
+/// Append per-audio-stream language/title metadata and default disposition flags.
+pub(crate) fn append_audio_stream_metadata(
+    cmd: &mut std::process::Command,
+    streams: &[PreparedAudioStream],
+) {
+    for (idx, stream) in streams.iter().enumerate() {
+        if let Some(lang) = &stream.language {
+            let iso = normalize_iso639_2_language(lang);
+            cmd.args([&format!("-metadata:s:a:{idx}"), &format!("language={iso}")]);
+            cmd.args([&format!("-metadata:s:a:{idx}"), &format!("title={lang}")]);
+            cmd.args([
+                &format!("-metadata:s:a:{idx}"),
+                &format!("handler_name={lang}"),
+            ]);
+        }
+        let disp = if idx == 0 { "default" } else { "0" };
+        cmd.args([&format!("-disposition:a:{idx}"), disp]);
+    }
 }
 
 /// Build chained FFmpeg `atempo=...` filters when `rate` differs from `1.0`.
@@ -214,7 +337,7 @@ fn piecewise_volume_expr(points: &[(f64, f32)], offset_s: f64, base_vol: f32) ->
     format!("if(lt({time_var},{first_t:.6}),{first_g:.6},{expr})")
 }
 
-/// Encode the full timeline's mixed audio as AAC in an M4A container, without rendering frames.
+/// Encode the full timeline's mixed audio track(s) as AAC in an M4A container, without rendering frames.
 pub fn render_mixed_audio(
     segments: &[AudioSegment],
     duration_s: f64,
@@ -244,10 +367,13 @@ pub fn render_mixed_audio(
         }
         cmd.arg("-i").arg(input);
     }
-    cmd.args(["-filter_complex", &mix.filter_complex])
-        .args(["-map", "[aout]"])
-        .args(["-c:a", "aac", "-b:a", "192k"])
-        .arg(staged.path())
+    cmd.args(["-filter_complex", &mix.filter_complex]);
+    for stream in &mix.streams {
+        cmd.args(["-map", &stream.pad]);
+    }
+    cmd.args(["-c:a", "aac", "-b:a", "192k"]);
+    append_audio_stream_metadata(&mut cmd, &mix.streams);
+    cmd.arg(staged.path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -297,50 +423,11 @@ mod tests {
         std::fs::write(path, wave).unwrap();
     }
 
-    #[test]
-    fn prepare_audio_mix_builds_trim_delay_and_envelope_filters() {
-        let dir = tempfile::tempdir().unwrap();
-        let wav = dir.path().join("voice.wav");
-        write_wave(&wav);
-        let seg = AudioSegment {
+    fn base_segment(source: &str) -> AudioSegment {
+        AudioSegment {
             actor_id: None,
-            source: wav.to_str().unwrap().into(),
-            start_time_s: 0.5,
-            source_offset_s: 0.2,
-            duration_s: Some(0.5),
-            volume: 0.8,
-            volume_envelope: Some(vec![(0.0, 1.0), (0.5, 0.25)]),
-            looped: false,
-            playback_rate: 1.0,
-            fade_in_s: 0.0,
-            fade_out_s: 0.0,
-            duck_under: None,
-            duck_gain: 1.0,
-        };
-        let mix = prepare_audio_mix(&[seg], 0.0..2.0, 1, 48_000, true, |_| {})
-            .unwrap()
-            .expect("active segment should produce mix");
-        assert_eq!(mix.inputs.len(), 1);
-        assert!(mix.filter_complex.contains("[1:a]aresample=48000"));
-        assert!(mix.filter_complex.contains("atrim=start=0.200000:duration=0.500000"));
-        assert!(mix.filter_complex.contains("adelay=500|500"));
-        assert!(mix.filter_complex.contains("eval=frame"));
-        assert!(mix.filter_complex.contains("[aout]"));
-    }
-
-    #[test]
-    fn render_mixed_audio_writes_m4a_via_sidecar() {
-        if ffmpeg_sidecar::resolve_ffmpeg().is_err() {
-            return;
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let wav = dir.path().join("voice.wav");
-        let out = dir.path().join("mix.m4a");
-        write_wave(&wav);
-        let seg = AudioSegment {
-            actor_id: None,
-            source: wav.to_str().unwrap().into(),
-            start_time_s: 0.1,
+            source: source.to_string(),
+            start_time_s: 0.0,
             source_offset_s: 0.0,
             duration_s: Some(0.5),
             volume: 1.0,
@@ -351,10 +438,77 @@ mod tests {
             fade_out_s: 0.0,
             duck_under: None,
             duck_gain: 1.0,
-        };
-        render_mixed_audio(&[seg], 1.0, &out, |_| {}).unwrap();
-        assert!(out.is_file());
-        assert!(std::fs::metadata(&out).unwrap().len() > 0);
+            language: None,
+        }
+    }
+
+    #[test]
+    fn group_audio_tracks_mixes_untagged_beds_into_each_language_stream() {
+        let mut bgm = base_segment("bgm.wav");
+        bgm.volume = 0.25;
+        let mut en = base_segment("en.wav");
+        en.language = Some("en".into());
+        let mut zh = base_segment("zh.wav");
+        zh.language = Some("zh-CN".into());
+
+        let single = group_audio_tracks(std::slice::from_ref(&bgm));
+        assert_eq!(single.len(), 1);
+        assert_eq!(single[0].language, None);
+
+        let multi = group_audio_tracks(&[bgm, en, zh]);
+        assert_eq!(multi.len(), 2);
+        assert_eq!(multi[0].language.as_deref(), Some("en"));
+        assert_eq!(multi[0].segments.len(), 2, "en stream includes bgm + en");
+        assert_eq!(multi[1].language.as_deref(), Some("zh-CN"));
+        assert_eq!(multi[1].segments.len(), 2, "zh stream includes bgm + zh");
+    }
+
+    #[test]
+    fn prepare_audio_mix_builds_trim_delay_and_envelope_filters() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("voice.wav");
+        write_wave(&wav);
+        let mut seg = base_segment(wav.to_str().unwrap());
+        seg.start_time_s = 0.5;
+        seg.source_offset_s = 0.2;
+        seg.volume = 0.8;
+        seg.volume_envelope = Some(vec![(0.0, 1.0), (0.5, 0.25)]);
+        let mix = prepare_audio_mix(&[seg], 0.0..2.0, 1, 48_000, true, |_| {})
+            .unwrap()
+            .expect("active segment should produce mix");
+        assert_eq!(mix.inputs.len(), 1);
+        assert_eq!(mix.streams.len(), 1);
+        assert_eq!(mix.streams[0].pad, "[aout]");
+        assert!(mix.filter_complex.contains("[1:a]aresample=48000"));
+        assert!(mix.filter_complex.contains("atrim=start=0.200000:duration=0.500000"));
+        assert!(mix.filter_complex.contains("adelay=500|500"));
+        assert!(mix.filter_complex.contains("eval=frame"));
+        assert!(mix.filter_complex.contains("[aout]"));
+    }
+
+    #[test]
+    fn render_mixed_audio_writes_single_and_multi_language_m4a_via_sidecar() {
+        if ffmpeg_sidecar::resolve_ffmpeg().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("voice.wav");
+        let out_single = dir.path().join("mix.m4a");
+        let out_multi = dir.path().join("multi.m4a");
+        write_wave(&wav);
+        let mut seg_en = base_segment(wav.to_str().unwrap());
+        seg_en.start_time_s = 0.1;
+        render_mixed_audio(std::slice::from_ref(&seg_en), 1.0, &out_single, |_| {}).unwrap();
+        assert!(out_single.is_file());
+
+        let mut bgm = base_segment(wav.to_str().unwrap());
+        bgm.volume = 0.2;
+        seg_en.language = Some("en".into());
+        let mut seg_zh = base_segment(wav.to_str().unwrap());
+        seg_zh.language = Some("zh".into());
+        render_mixed_audio(&[bgm, seg_en, seg_zh], 1.0, &out_multi, |_| {}).unwrap();
+        assert!(out_multi.is_file());
+        assert!(std::fs::metadata(&out_multi).unwrap().len() > 0);
     }
 
     #[test]
@@ -371,21 +525,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let wav = dir.path().join("voice.wav");
         write_wave(&wav);
-        let seg = AudioSegment {
-            actor_id: None,
-            source: wav.to_str().unwrap().into(),
-            start_time_s: 5.0,
-            source_offset_s: 1.0,
-            duration_s: Some(3.0),
-            volume: 1.0,
-            volume_envelope: Some(vec![(5.0, 0.0), (6.0, 1.0), (8.0, 1.0)]),
-            looped: false,
-            playback_rate: 2.0,
-            fade_in_s: 1.0,
-            fade_out_s: 0.0,
-            duck_under: None,
-            duck_gain: 1.0,
-        };
+        let mut seg = base_segment(wav.to_str().unwrap());
+        seg.start_time_s = 5.0;
+        seg.source_offset_s = 1.0;
+        seg.duration_s = Some(3.0);
+        seg.volume_envelope = Some(vec![(5.0, 0.0), (6.0, 1.0), (8.0, 1.0)]);
+        seg.playback_rate = 2.0;
+        seg.fade_in_s = 1.0;
         let mix = prepare_audio_mix(std::slice::from_ref(&seg), 0.0..10.0, 1, 48_000, true, |_| {})
             .unwrap()
             .expect("active segment");

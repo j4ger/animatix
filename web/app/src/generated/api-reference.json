@@ -12050,7 +12050,9 @@
           "animated": true,
           "assignable": true,
           "actors": [
-            "Code"
+            "Code",
+            "Audio",
+            "Captions"
           ]
         },
         {

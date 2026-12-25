@@ -475,6 +475,7 @@ mod tests {
             fade_out_s: 0.0,
             duck_under: None,
             duck_gain: 1.0,
+            language: None,
         };
         let (sink, _output) = Sink::new_idle();
         for (time, expected) in [(0.0, 1.0), (1.5, 0.5), (2.5, 0.0)] {

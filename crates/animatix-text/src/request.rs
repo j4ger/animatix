@@ -15,7 +15,9 @@ use crate::f32_color_to_rgba8;
 use crate::font_context::{DEFAULT_FONT_WEIGHT, FontContext, FontSetId};
 
 /// Presentation settings for a Code actor, independent of source contents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct CodeOptions {
     pub tab_width: u8,
     pub line_numbers: bool,
@@ -158,7 +160,7 @@ impl<'a> TextCompileRequest<'a> {
 
 /// Identity of one memoized text compilation, derived from a
 /// [`TextCompileRequest`] plus the font-set content identity.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TextCacheKey {
     code: CodeOptions,
     content: String,

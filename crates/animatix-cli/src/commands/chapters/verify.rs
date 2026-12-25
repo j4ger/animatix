@@ -80,18 +80,25 @@ fn ensure_non_empty(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn validate_audio(ffmpeg: &FfmpegBinary, path: &Path) -> Result<(), String> {
+pub(super) fn validate_audio(
+    ffmpeg: &FfmpegBinary,
+    path: &Path,
+    expected_streams: usize,
+) -> Result<(), String> {
     ensure_non_empty(path)?;
     if let Some(ffprobe) = find_ffprobe(ffmpeg) {
         let media = probe_with_ffprobe(&ffprobe, path)?;
         let streams = media["streams"].as_array().ok_or("ffprobe returned no stream list")?;
-        let ok = streams.len() == 1
-            && streams[0]["codec_type"] == "audio"
-            && streams[0]["codec_name"] == "aac";
+        let ok = streams.len() == expected_streams
+            && streams.iter().all(|s| s["codec_type"] == "audio" && s["codec_name"] == "aac");
         if ok {
             return Ok(());
         }
-        return Err(format!("expected a single AAC stream in {}", path.display()));
+        return Err(format!(
+            "expected {expected_streams} AAC stream(s) in {}, found {}",
+            path.display(),
+            streams.len()
+        ));
     }
     let stderr = probe_stderr_with_ffmpeg(ffmpeg, path)?;
     if stderr.contains("Audio: aac") {
@@ -106,7 +113,8 @@ pub(super) fn validate_video(
     path: &Path,
     plan: &ChapterPlan<'_>,
     frames: u32,
-    audio: bool,
+    expected_audio: usize,
+    expected_subtitles: usize,
     chapters: &[Chapter<'_>],
 ) -> Result<(), String> {
     ensure_non_empty(path)?;
@@ -121,22 +129,30 @@ pub(super) fn validate_video(
         if !has_video {
             return Err(format!("no supported video stream found in {}", path.display()));
         }
-        if audio && !stderr.contains("Audio: aac") {
+        if expected_audio > 0 && !stderr.contains("Audio: aac") {
             return Err(format!("expected an AAC audio stream in {}", path.display()));
+        }
+        if expected_subtitles > 0 && !stderr.contains("Subtitle: mov_text") {
+            return Err(format!("expected a mov_text subtitle stream in {}", path.display()));
         }
         return Ok(());
     };
 
     let media = probe_with_ffprobe(&ffprobe, path)?;
-    let mut streams = media["streams"].as_array().ok_or("ffprobe returned no stream list")?.clone();
-    if streams.last().is_some_and(|stream| {
-        stream["codec_type"] == "data" && stream["codec_tag_string"] == "text"
-    }) {
-        streams.pop();
-    }
-    let expected_len = if audio { 2 } else { 1 };
+    let streams: Vec<_> = media["streams"]
+        .as_array()
+        .ok_or("ffprobe returned no stream list")?
+        .iter()
+        .filter(|stream| stream["codec_type"] != "data")
+        .cloned()
+        .collect();
+    let expected_len = 1 + expected_audio + expected_subtitles;
     if streams.len() != expected_len {
-        return Err(format!("unexpected stream count in {}", path.display()));
+        return Err(format!(
+            "unexpected stream count in {} (expected {expected_len}, found {})",
+            path.display(),
+            streams.len()
+        ));
     }
     let video = &streams[0];
     let video_type = video["codec_type"].as_str().unwrap_or_default();
@@ -147,10 +163,14 @@ pub(super) fn validate_video(
             path.display()
         ));
     }
-    if audio {
-        let audio_stream = &streams[1];
+    for audio_stream in &streams[1..1 + expected_audio] {
         if audio_stream["codec_type"] != "audio" || audio_stream["codec_name"] != "aac" {
             return Err(format!("unexpected audio stream in {}", path.display()));
+        }
+    }
+    for sub_stream in &streams[1 + expected_audio..] {
+        if sub_stream["codec_type"] != "subtitle" || sub_stream["codec_name"] != "mov_text" {
+            return Err(format!("unexpected subtitle stream in {}", path.display()));
         }
     }
     if video["width"].as_u64() != Some(u64::from(plan.width))

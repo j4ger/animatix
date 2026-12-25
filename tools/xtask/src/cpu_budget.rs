@@ -104,6 +104,14 @@ fn execute(args: CpuBudgetArgs) -> Result<(), String> {
         .map_err(|err| format!("failed to parse {}: {err}", policy_path.display()))?;
     let entries = parse_entries(&doc)?;
 
+    // Warm the process-wide system font database and content digest once before
+    // timing scenes so the first scene's `BUILDms` reflects scene compilation
+    // rather than host-dependent one-time system-font discovery.
+    let font_init_start = Instant::now();
+    let _ = animatix::renderer::text::FontContext::new();
+    let font_init_ms = font_init_start.elapsed().as_secs_f64() * 1000.0;
+    println!("font_context_init_ms: {font_init_ms:.2}");
+
     println!(
         "{:<24} {:<10} {:<12} {:>6} {:>6} {:>9} {:>9} {:>9} {:>8}",
         "SCENE",

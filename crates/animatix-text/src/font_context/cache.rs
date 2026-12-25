@@ -9,8 +9,8 @@ use super::{FontContext, FontSetId};
 
 type CharFaceCache = std::sync::Mutex<HashMap<(FontSetId, char), Option<usize>>>;
 
-/// Process-wide cache: character → ordered face position covering it. `None`
-/// caches a known-uncovered char so repeated compiles skip the scan.
+/// Process-wide cache: character → canonical sorted face position covering it.
+/// `None` caches a known-uncovered char so repeated compiles skip the scan.
 fn char_face_cache() -> &'static CharFaceCache {
     static CACHE: std::sync::OnceLock<CharFaceCache> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
@@ -47,10 +47,12 @@ const CHAR_FACE_CACHE_CAP: usize = 8192;
 
 fn evict_font_cache<K, V>(cache: &mut HashMap<K, V>, cap: usize)
 where
-    K: Clone + Eq + std::hash::Hash,
+    K: Clone + Eq + std::hash::Hash + Ord,
 {
     if cache.len() > cap {
-        let remove: Vec<_> = cache.keys().take(cache.len() / 2).cloned().collect();
+        let mut remove: Vec<_> = cache.keys().cloned().collect();
+        remove.sort();
+        remove.truncate(cache.len() / 2);
         for key in remove {
             cache.remove(&key);
         }
@@ -103,7 +105,8 @@ pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option
         .map(|bytes| bytes.len())
         .sum();
     if retained > BYTE_CAP {
-        let keys: Vec<_> = cache.keys().cloned().collect();
+        let mut keys: Vec<_> = cache.keys().cloned().collect();
+        keys.sort();
         for key in keys {
             if retained <= BYTE_CAP {
                 break;
@@ -112,7 +115,7 @@ pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option
                 bytes: Some(bytes), ..
             }) = cache.remove(&key)
             {
-                retained -= bytes.len();
+                retained = retained.saturating_sub(bytes.len());
             }
         }
     }
@@ -126,8 +129,8 @@ fn face_covers_char(data: &[u8], index: u32, ch: char) -> bool {
         .unwrap_or(false)
 }
 
-/// Find the first installed face covering `ch`, preferring normal weight and
-/// style, non-monospaced faces. Cached per character.
+/// Find the first installed face covering `ch` in canonical sorted face order,
+/// preferring normal weight and style, non-monospaced faces. Cached per character.
 pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb::ID> {
     let key = (font_ctx.font_set_id, ch);
     if let Some(cached) = char_face_cache()
@@ -135,12 +138,15 @@ pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&key)
     {
-        return cached.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
+        return cached.and_then(|position| font_ctx.sorted_face_ids.get(position).copied());
     }
     let db = &font_ctx.db;
     let mut found: Option<usize> = None;
     'passes: for prefer_plain in [true, false] {
-        for (position, face) in db.faces().enumerate() {
+        for (position, &face_id) in font_ctx.sorted_face_ids.iter().enumerate() {
+            let Some(face) = db.face(face_id) else {
+                continue;
+            };
             let matches = if prefer_plain {
                 face.style == fontdb::Style::Normal
                     && face.weight == fontdb::Weight::NORMAL
@@ -163,11 +169,12 @@ pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb
     let mut cache = char_face_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     cache.insert(key, found);
     evict_font_cache(&mut cache, CHAR_FACE_CACHE_CAP);
-    found.and_then(|position| db.faces().nth(position).map(|face| face.id))
+    found.and_then(|position| font_ctx.sorted_face_ids.get(position).copied())
 }
 
-/// Resolve an entire grapheme against one face. A scalar-by-scalar probe can
-/// otherwise pick two individually valid fonts that cannot shape the cluster.
+/// Resolve an entire grapheme against one face in canonical sorted face order.
+/// A scalar-by-scalar probe can otherwise pick two individually valid fonts
+/// that cannot shape the cluster.
 pub(super) fn probe_cluster_face(ctx: &FontContext, chars: &[char]) -> Option<fontdb::ID> {
     type ClusterKey = (FontSetId, String);
     static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<ClusterKey, Option<usize>>>> =
@@ -177,11 +184,14 @@ pub(super) fn probe_cluster_face(ctx: &FontContext, chars: &[char]) -> Option<fo
     if let Some(position) =
         cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
     {
-        return position.and_then(|position| ctx.db.faces().nth(position).map(|face| face.id));
+        return position.and_then(|position| ctx.sorted_face_ids.get(position).copied());
     }
     let mut found = None;
     'passes: for prefer_plain in [true, false] {
-        for (position, info) in ctx.db.faces().enumerate() {
+        for (position, &face_id) in ctx.sorted_face_ids.iter().enumerate() {
+            let Some(info) = ctx.db.face(face_id) else {
+                continue;
+            };
             if prefer_plain && (info.style != fontdb::Style::Normal || info.monospaced) {
                 continue;
             }
@@ -200,7 +210,7 @@ pub(super) fn probe_cluster_face(ctx: &FontContext, chars: &[char]) -> Option<fo
     let mut cache = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     cache.insert(key, found);
     evict_font_cache(&mut cache, 2048);
-    found.and_then(|position| ctx.db.faces().nth(position).map(|face| face.id))
+    found.and_then(|position| ctx.sorted_face_ids.get(position).copied())
 }
 
 #[cfg(test)]

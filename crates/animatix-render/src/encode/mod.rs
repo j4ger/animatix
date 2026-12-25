@@ -56,10 +56,13 @@ pub use video_pipe::{
 
 pub use export_error::{ExportError, ExportWarning};
 
-pub use impls::{DEFAULT_HOLD_SECONDS, export_duration_s, output_dimensions};
+pub use impls::{
+    DEFAULT_HOLD_SECONDS, export_duration_s, normalize_iso639_2_language, output_dimensions,
+    window_subtitle_tracks,
+};
 
 #[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
-pub use audio_mix::render_mixed_audio;
+pub use audio_mix::{AudioTrackGroup, group_audio_tracks, render_mixed_audio};
 
 use std::sync::atomic::{AtomicBool, AtomicU32};
 
@@ -90,8 +93,10 @@ pub struct ExportOptions<'a> {
     pub warnings: Option<&'a std::sync::mpsc::Sender<String>>,
     /// Receives the same preflight warning with structured time and source data.
     pub warning_events: Option<&'a std::sync::mpsc::Sender<ExportWarning>>,
-    /// Omit the audio track from video exports.
+    /// Omit the audio track(s) from video exports.
     pub skip_audio: bool,
+    /// Omit embedded soft subtitle track(s) from video exports.
+    pub skip_subtitles: bool,
 }
 
 /// A named resolution/fps/codec preset shared by CLI and GUI export paths.

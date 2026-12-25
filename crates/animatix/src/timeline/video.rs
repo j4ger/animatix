@@ -361,6 +361,7 @@ pub(crate) fn build_extra(
                 fade_out_s: 0.0,
                 duck_under: None,
                 duck_gain: 1.0,
+                language: None,
             });
         }
     }
