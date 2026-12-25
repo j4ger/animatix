@@ -90,6 +90,9 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `fog_density`: `Num` [AS] — Space3D
 - `fog_near`: `Num` [AS] — Space3D
 - `fog_far`: `Num` [AS] — Space3D
+- `dof_blur`: `Num` [AS] — Space3D
+- `dof_focus`: `Num` [AS] — Space3D
+- `dof_range`: `Num` [AS] — Space3D
 
 ## Style & Appearance
 

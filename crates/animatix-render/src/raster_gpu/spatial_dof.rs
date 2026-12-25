@@ -582,32 +582,7 @@ impl DofGpu {
         } else {
             self.coc_tile.as_ref().expect("tile CoC texture for single-tile DoF").0.clone()
         };
-
-        let trans_color_view = if has_translucent {
-            if tiled {
-                self.trans_color_assembled.as_ref().unwrap_or(&self.dummy_trans_color).clone()
-            } else {
-                self.trans_color_tile
-                    .as_ref()
-                    .map(|(_, res)| res.clone())
-                    .unwrap_or_else(|| self.dummy_trans_color.clone())
-            }
-        } else {
-            self.dummy_trans_color.clone()
-        };
-        let trans_coc_view = if has_translucent {
-            if tiled {
-                self.trans_coc_assembled.as_ref().unwrap_or(&self.dummy_trans_coc).clone()
-            } else {
-                self.trans_coc_tile
-                    .as_ref()
-                    .cloned()
-                    .unwrap_or_else(|| self.dummy_trans_coc.clone())
-            }
-        } else {
-            self.dummy_trans_coc.clone()
-        };
-
+        let (trans_color_view, trans_coc_view) = self.resolve_trans_views(tiled, has_translucent);
         let clamped_r = max_radius_px.clamp(0.0, 32.0);
         let half_size = [
             active_size[0].div_ceil(2).max(1),
@@ -616,7 +591,6 @@ impl DofGpu {
         let byte_offset = (slot as u64 % UNIFORM_SLOTS) * UNIFORM_STRIDE;
         let dyn_offset = byte_offset as u32;
 
-        // Allocate half-res RGBA16F ping-pong attachments lazily.
         let half_color = ensure_float16_exact(
             &mut self.half_color,
             device,
@@ -650,9 +624,111 @@ impl DofGpu {
             "Animatix DoF half near B",
         );
 
-        // ---------------------------------------------------------------------
-        // Pass 1: Half-res CoC-aware Karis prefilter
-        // ---------------------------------------------------------------------
+        self.run_prefilter(
+            device,
+            queue,
+            encoder,
+            color_view,
+            &coc_view,
+            &half_color,
+            &half_coc,
+            active_size,
+            half_size,
+            clamped_r,
+            byte_offset,
+            dyn_offset,
+        );
+        let half_r = clamped_r * 0.5;
+        self.run_half_gather(
+            device,
+            queue,
+            encoder,
+            &half_color,
+            &half_coc,
+            &half_far_a,
+            &half_near_a,
+            half_size,
+            half_r,
+            byte_offset,
+            dyn_offset,
+        );
+        self.run_postfilter(
+            device,
+            queue,
+            encoder,
+            &half_far_a,
+            &half_near_a,
+            &half_coc,
+            &half_far_b,
+            &half_near_b,
+            half_size,
+            half_r,
+            byte_offset,
+            dyn_offset,
+        );
+        self.run_composite(
+            device,
+            queue,
+            encoder,
+            color_view,
+            &coc_view,
+            &half_far_b,
+            &half_near_b,
+            &trans_color_view,
+            &trans_coc_view,
+            active_size,
+            half_size,
+            slot,
+            clamped_r,
+            has_translucent,
+            byte_offset,
+            dyn_offset,
+        )
+    }
+
+    fn resolve_trans_views(
+        &self,
+        tiled: bool,
+        has_translucent: bool,
+    ) -> (TextureView, TextureView) {
+        if !has_translucent {
+            return (self.dummy_trans_color.clone(), self.dummy_trans_coc.clone());
+        }
+        let color = if tiled {
+            self.trans_color_assembled.as_ref().unwrap_or(&self.dummy_trans_color).clone()
+        } else {
+            self.trans_color_tile
+                .as_ref()
+                .map(|(_, res)| res.clone())
+                .unwrap_or_else(|| self.dummy_trans_color.clone())
+        };
+        let coc = if tiled {
+            self.trans_coc_assembled.as_ref().unwrap_or(&self.dummy_trans_coc).clone()
+        } else {
+            self.trans_coc_tile
+                .as_ref()
+                .cloned()
+                .unwrap_or_else(|| self.dummy_trans_coc.clone())
+        };
+        (color, coc)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_prefilter(
+        &self,
+        device: &Device,
+        queue: &Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        color_view: &TextureView,
+        coc_view: &TextureView,
+        half_color: &TextureView,
+        half_coc: &TextureView,
+        active_size: [u32; 2],
+        half_size: [u32; 2],
+        clamped_r: f32,
+        byte_offset: u64,
+        dyn_offset: u32,
+    ) {
         let pf_uniform = PassUniform {
             a: [
                 active_size[0] as f32,
@@ -673,7 +749,7 @@ impl DofGpu {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&coc_view),
+                    resource: wgpu::BindingResource::TextureView(coc_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -691,15 +767,27 @@ impl DofGpu {
             &self.prefilter,
             &pf_bg,
             dyn_offset,
-            &half_color,
-            &half_coc,
+            half_color,
+            half_coc,
             half_size,
         );
+    }
 
-        // ---------------------------------------------------------------------
-        // Pass 2: Half-res separated far/near Vogel bokeh gather
-        // ---------------------------------------------------------------------
-        let half_r = clamped_r * 0.5;
+    #[allow(clippy::too_many_arguments)]
+    fn run_half_gather(
+        &self,
+        device: &Device,
+        queue: &Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        half_color: &TextureView,
+        half_coc: &TextureView,
+        half_far_a: &TextureView,
+        half_near_a: &TextureView,
+        half_size: [u32; 2],
+        half_r: f32,
+        byte_offset: u64,
+        dyn_offset: u32,
+    ) {
         let gather_uniform = PassUniform {
             a: [
                 1.0 / half_size[0] as f32,
@@ -716,11 +804,11 @@ impl DofGpu {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&half_color),
+                    resource: wgpu::BindingResource::TextureView(half_color),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&half_coc),
+                    resource: wgpu::BindingResource::TextureView(half_coc),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -742,14 +830,28 @@ impl DofGpu {
             &self.gather,
             &gather_bg,
             dyn_offset,
-            &half_far_a,
-            &half_near_a,
+            half_far_a,
+            half_near_a,
             half_size,
         );
+    }
 
-        // ---------------------------------------------------------------------
-        // Pass 3: Half-res CoC-aware 3x3 Tent post-filter
-        // ---------------------------------------------------------------------
+    #[allow(clippy::too_many_arguments)]
+    fn run_postfilter(
+        &self,
+        device: &Device,
+        queue: &Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        half_far_a: &TextureView,
+        half_near_a: &TextureView,
+        half_coc: &TextureView,
+        half_far_b: &TextureView,
+        half_near_b: &TextureView,
+        half_size: [u32; 2],
+        half_r: f32,
+        byte_offset: u64,
+        dyn_offset: u32,
+    ) {
         let post_uniform = PostFilterUniform {
             params: [half_size[0] as f32, half_size[1] as f32, half_r, 0.0],
         };
@@ -760,15 +862,15 @@ impl DofGpu {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&half_far_a),
+                    resource: wgpu::BindingResource::TextureView(half_far_a),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&half_near_a),
+                    resource: wgpu::BindingResource::TextureView(half_near_a),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&half_coc),
+                    resource: wgpu::BindingResource::TextureView(half_coc),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
@@ -786,14 +888,32 @@ impl DofGpu {
             &self.postfilter,
             &post_bg,
             dyn_offset,
-            &half_far_b,
-            &half_near_b,
+            half_far_b,
+            half_near_b,
             half_size,
         );
+    }
 
-        // ---------------------------------------------------------------------
-        // Pass 4: Full-res composite + Separate Translucency DoF
-        // ---------------------------------------------------------------------
+    #[allow(clippy::too_many_arguments)]
+    fn run_composite(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        color_view: &TextureView,
+        coc_view: &TextureView,
+        half_far_b: &TextureView,
+        half_near_b: &TextureView,
+        trans_color_view: &TextureView,
+        trans_coc_view: &TextureView,
+        active_size: [u32; 2],
+        half_size: [u32; 2],
+        slot: usize,
+        clamped_r: f32,
+        has_translucent: bool,
+        byte_offset: u64,
+        dyn_offset: u32,
+    ) -> TextureView {
         let dst = if let Some(entry) = self.dof_outputs.get_mut(slot) {
             ensure_texture(entry, device, active_size)
         } else {
@@ -824,23 +944,23 @@ impl DofGpu {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&coc_view),
+                    resource: wgpu::BindingResource::TextureView(coc_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&half_far_b),
+                    resource: wgpu::BindingResource::TextureView(half_far_b),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&half_near_b),
+                    resource: wgpu::BindingResource::TextureView(half_near_b),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: wgpu::BindingResource::TextureView(&trans_color_view),
+                    resource: wgpu::BindingResource::TextureView(trans_color_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: wgpu::BindingResource::TextureView(&trans_coc_view),
+                    resource: wgpu::BindingResource::TextureView(trans_coc_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,
