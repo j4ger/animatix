@@ -20,9 +20,10 @@ card.at = (50%, 55%) [0.6s, spring_snappy]
 ## 2. Core Syntax Rules
 - **2-space indentation** (`animatix fmt`).
 - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.
-- **Declarations**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`).
+- **Declarations & paint order**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`). Later declarations paint on top of earlier ones (declare backdrops and 3D stages first, foreground/HUD layers after).
 - **Keyframes & cues**: `#0s`, `#+0.5s`, `#>` / `#>0.5s` (relative to previous block end), `#2b` (beats), `#voice@marker` (narration/actor sync).
-- **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(a) [0.4s, out]`, `fade_in({a, b}) [0.4s, out]`, `draw_in(a) [0.8s, out]`, `wipe_in(a, direction: left) [0.5s, out]`, `reveal_in(title) [0.6s, out]`, `highlight(eq, term: "x", color: theme.color.accent) [0.4s]`.
+- **Multi-scene & transitions**: declare chapters with `# SceneA` / `# SceneB` (each with its own `config { duration: ... }` and `#0s`) and hand off via `play SceneB [fade, 600ms]` (or `wipe_left`, `slide_left`, `cut`).
+- **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(a) [0.4s, out]`, `fade_in({a, b}) [0.4s, out]`, `draw_in(a) [0.8s, out]`, `wipe_in(a, direction: left | right | top | bottom) [0.5s, out]`, `reveal_in(title) [0.6s, out]`, `highlight(eq, term: "x", color: theme.color.accent) [0.4s]`.
 - **Bare-ident enums**: `appearance: dark | light | auto`, `ease: linear | in | out | in_out | spring_snappy | spring_smooth | spring_gentle | spring_bouncy`, `render_style: none | sketch | risograph | blueprint | ink | chalk`.
 - **Layouts**: `Row`, `Col`, `Grid`, `Stack`, `Group` (flat scene namespace — use unique child labels or `component`).
 - **Themes**: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`.
@@ -51,6 +52,7 @@ card.at = (50%, 55%) [0.6s, spring_snappy]
 - **Lists use `{...}`, NEVER `[...]`**: write `{"Q1", "Q2"}` and `bar_colors: {theme.color.ok, theme.color.accent}` — `[...]` is strictly reserved for animation timing/easing options like `[0.5s, out]`.
 - **`PlotCurve` takes a lambda**: write `PlotCurve(x => sin(x), (-6, 6))` — a bare expression like `PlotCurve(sin(x), ...)` will not render a curve.
 - **Math syntax**: `Math` parses AsciiMath (`frac(a, b)`), not LaTeX (`\frac`).
+- **Strings & partial opacity**: write literal UTF-8 symbols (`·`, `×`, `°`, `→`) directly in strings (never `\uXXXX` escapes); `fade_in` has no `to:` parameter—assign `actor.opacity = 0.55 [0.3s, out]` directly to dim or spotlight.
 - **Visibility & duration**: actors before `#0s` stay invisible unless revealed (`fade_in(...)` or `opacity: 1`); omit `duration` in `config` to auto-infer, or ensure `duration` >= last keyframe end.
 
 ## 6. Deep-Dive Topics (query via `lookup_spec` with `filter` only on demand)

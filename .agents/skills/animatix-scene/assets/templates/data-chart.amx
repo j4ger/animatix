@@ -1,6 +1,6 @@
 import "std/fx"
 
-config { canvas: (960, 540), theme: "studio", appearance: dark, duration: 5.8 }
+config { canvas: (960, 540), theme: "studio", appearance: dark, duration: 5.4 }
 
 let labels = {"Q1", "Q2", "Q3", "Q4"}
 let values = {34, 58, 79, 62}
@@ -8,37 +8,28 @@ let bw = 0.5
 let bgap = 0.5
 let bar_x = (i) => bgap + i * (bw + bgap) + bw / 2
 
-// Declare Backdrop & Atmosphere inside #0s so they appear immediately with zero warnings
 #0s
 bg: Backdrop("dot_grid"), opacity: 0.2
 atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.14, vignette_amount: 0.35)
-
-eyebrow: Text("PERFORMANCE BENCHMARK"), at: (72, 44), text_anchor: left, font_size: 13, color: theme.color.accent, opacity: 0
-title: Text("Quarterly Signal"), at: (72, 80), text_anchor: left, font_size: 34, color: theme.color.ink, opacity: 0
-subtitle: Text("Revenue by quarter · USD millions"), at: (72, 112), text_anchor: left, font_size: 15, color: theme.color.ink_secondary, opacity: 0
-
-kpi: Group, at: (804, 78), opacity: 0, scale: 0.94 {
-  kpi_box: Rect((168, 66)), color: theme.color.surface_raised, stroke: with_alpha(theme.color.ok, 0.55), stroke_width: 1.5, corner_radius: 14
+eyebrow: Text("PERFORMANCE BENCHMARK"), at: (72, 46), text_anchor: left, font_size: 13, color: theme.color.accent, opacity: 0
+title: Text("Quarterly Signal"), at: (72, 82), text_anchor: left, font_size: 34, color: theme.color.ink, opacity: 0
+kpi: Group, at: (804, 72), opacity: 0, scale: 0.94 {
+  kpi_box: Rect((168, 64)), color: theme.color.surface_raised, stroke: with_alpha(theme.color.ok, 0.55), stroke_width: 1.5, corner_radius: 14
   kpi_val: Text("+132%"), at: (0, -8), font_size: 24, color: theme.color.ok
   kpi_lbl: Text("Q1 TO Q3 PEAK"), at: (0, 18), font_size: 11, color: theme.color.ink_muted
 }
-
 card: Rect((816, 316)), at: (480, 304), color: theme.color.surface, stroke: theme.color.line_subtle, stroke_width: 1.2, corner_radius: 18, opacity: 0
-axis_note: Text("Revenue ($M)"), at: (116, 174), text_anchor: left, font_size: 14, color: theme.color.ink_muted, opacity: 0
-graph: Graph, at: (480, 316), size: (720, 212), x_domain: (0, 4.5), y_domain: (0, 100),
+graph: Graph, at: (480, 314), size: (720, 212), x_domain: (0, 4.5), y_domain: (0, 100),
   y_ticks: {0, 25, 50, 75, 100}, tick_labels: y, padding: 0, opacity: 0 {
   chart: BarChart, data: zip(labels, values), bar_width: bw, gap: bgap,
     max_value: auto, show_axis: true, show_labels: true,
     bar_colors: {theme.color.ink_muted, theme.color.accent, theme.color.ok, theme.color.accent_2}
 }
-
-v0: Text("34"), at: (0, 0), text_anchor: center, font_size: 16, color: theme.color.ink_secondary, opacity: 0
-v1: Text("58"), at: (0, 0), text_anchor: center, font_size: 16, color: theme.color.ink, opacity: 0
-v2: Text("79"), at: (0, 0), text_anchor: center, font_size: 17, color: theme.color.ok, opacity: 0
-v3: Text("62"), at: (0, 0), text_anchor: center, font_size: 16, color: theme.color.ink, opacity: 0
-
-caption: Text("Q3 leads at 79M; every quarter shares one zero baseline."), at: (480, 496),
-  font_size: 15, color: theme.color.ink_secondary, opacity: 0
+v0: Text("34"), at: (0, 0), font_size: 16, color: theme.color.ink_secondary, opacity: 0
+v1: Text("58"), at: (0, 0), font_size: 16, color: theme.color.ink, opacity: 0
+v2: Text("79"), at: (0, 0), font_size: 17, color: theme.color.ok, opacity: 0
+v3: Text("62"), at: (0, 0), font_size: 16, color: theme.color.ink, opacity: 0
+caption: Text("Q3 leads at 79M; every quarter shares one zero baseline."), at: (480, 496), font_size: 15, color: theme.color.ink_secondary, opacity: 0
 
 always {
   v0.at = graph.map(bar_x(0), values[0] + 7, space: "scene")
@@ -51,19 +42,14 @@ always {
 reveal_in(eyebrow) [0.4s, out]
 #+0.12s
 reveal_in(title) [0.55s, out]
-#+0.12s
-fade_in(subtitle) [0.4s, out]
-
-#0.95s
-fade_in({card, axis_note}) [0.4s, out]
+#0.9s
+fade_in(card) [0.4s, out]
 #+0.2s
 wipe_in(graph, direction: bottom) [0.7s, out]
-
 #2.0s
 fade_in({v0, v1, v2, v3}) [0.4s, out]
-#+0.35s
+#+0.3s
 fade_in(kpi) [0.35s, out]
 kpi.scale = 1.0 [0.45s, spring_snappy]
-
-#3.2s
+#3.1s
 fade_in(caption) [0.45s, out]
