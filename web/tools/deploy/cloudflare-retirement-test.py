@@ -19,6 +19,8 @@ class RetirementTests(unittest.TestCase):
         self.assertNotIn('cloudflare-candidate-', gates)
         self.assertNotIn('cloudflare_candidate:', workflow)
         self.assertNotIn('cloudflare_candidate_dispatch:', workflow)
+        self.assertNotIn('cloudflare_pages_direct:', workflow)
+        self.assertNotIn('ANIMATIX_CF_PAGES_DIRECT', workflow)
 
     def test_pages_security_dependencies_remain(self):
         for name in ('cloudflare-pages', 'cloudflare-pages-release', 'cloudflare-permit',

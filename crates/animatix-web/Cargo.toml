@@ -15,6 +15,8 @@ default = ["image-decode", "svg", "raster-encode"]
 image-decode = ["animatix/image-decode"]
 svg = ["animatix/svg"]
 raster-encode = ["animatix-render/raster-encode"]
+# Opt-in micro-benchmark entrypoints for host WASM A/B timing (`web/tools/bench-wasm-simd.sh --exec`).
+wasm-bench = []
 
 [dependencies]
 animatix = { path = "../animatix", default-features = false }
