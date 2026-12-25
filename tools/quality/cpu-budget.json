@@ -4,7 +4,7 @@
     {
       "budget": {
         "expected_modifier_mode": "full_vm",
-        "max_build_ms": 864.4,
+        "max_build_ms": 120.0,
         "max_clone_us": 10.0,
         "max_draws": 58,
         "max_entities": 35,
@@ -28,7 +28,7 @@
     {
       "budget": {
         "expected_modifier_mode": "full_vm",
-        "max_build_ms": 378.4,
+        "max_build_ms": 150.0,
         "max_clone_us": 10.0,
         "max_draws": 186,
         "max_entities": 185,

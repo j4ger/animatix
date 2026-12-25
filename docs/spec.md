@@ -4165,3 +4165,32 @@ The GUI edits source text directly and rebuilds the scene. Its unused semantic A
 ### Anonymous Actor Labels
 
 Use `_:` (`_: Circle(20)`, `_: "label"`, `_: $$ x^2 $$`) to declare an anonymous actor without emitting an `unused-label` hint; array indexing (`_[0]:`) and `pub _:` are disallowed.
+
+---
+
+### Selectable Subtitle and Multi-Language Audio Tracks
+
+`Captions` and `Audio` actors accept an optional `language` property (BCP-47 or ISO 639 tag such as `"en"`, `"en-US"`, `"zh-CN"`, `"ja"`) to author selectable container tracks and HTML player caption tracks directly from scene timing:
+
+```animatix
+bgm: Audio, source: "bgm.mp3", volume: 0.25, loop: true
+voice_en: Audio, source: "narration_en.wav", language: "en"
+voice_zh: Audio, source: "narration_zh.wav", language: "zh-CN"
+
+#0s
+  subs_en: Captions, language: "en", opacity: 0 {
+    c_en: Cue, start: 0s, end: 2.5s, text: "Selectable soft subtitle track"
+  }
+  subs_zh: Captions, language: "zh-CN", opacity: 0 {
+    c_zh: Cue, start: 0s, end: 2.5s, text: "可切换软字幕轨道"
+  }
+```
+
+- **Soft-only vs. burned-in captions:** Setting `opacity: 0` on a `Captions` actor suppresses on-canvas burned-in glyph rendering while preserving all logical cues for sidecar export, container soft-subtitle streams, and HTML embed track pickers.
+- **Subtitle track grouping & sidecar selection:** `Captions` actors that share a `language` tag (matched case-insensitively across scenes in a multi-scene composition) merge into one global subtitle stream; untagged `Captions` actors remain distinct by label. `animatix render scene.amx --track <label|language> -o out.vtt` (or `.srt`) selects either an exact actor label or a `language` tag.
+- **Multi-language audio stream mixing:** When no `Audio` segment declares `language`, all segments mix into a single output audio stream. When one or more `Audio` segments declare `language`, each distinct language produces its own output audio stream (first-seen language marked `default`, tagged with normalized ISO 639-2 metadata such as `eng`, `zho`, `jpn`), and untagged background music or SFX beds (`language` omitted) automatically mix into every language stream across `.mp4`, `.mov`, `.webm`, and `.m4a` exports.
+- **Container & HTML embed delivery:**
+  - `.mp4` and `.mov` (including `--transparent` ProRes 4444 `.mov` and `--incremental` multi-scene `.mp4` assembly) mux `mov_text` soft subtitle streams and multi-stream AAC audio alongside chapter metadata.
+  - `.webm` (including `--transparent` VP9 alpha `.webm`) muxes `webvtt` soft subtitle streams and multi-stream Opus audio.
+  - `.html` (`animatix render scene.amx -o article.html`) emits an accessible subtitle track selector (`#amx-subtitle-select`) and live caption overlay synchronized to `<amx-player>` playback time whenever subtitle tracks are present.
+  - Pass `--no-subtitles` to `animatix render` to omit embedded soft subtitle streams and the HTML embed subtitle picker while keeping audio and video streams intact.
