@@ -32,7 +32,7 @@ flowchart LR
     eid["EntityId (u32)"] --> es["EntityStore (label ↔ id maps)"]
     es --> req["Required stores (hierarchy, caps, behavior, geometry, style)"]
     es --> opt["Optional stores (text, shape, plot, media, 3D, layout, shadows)"]
-    es --> memo["Memo cells (shape_memos, pending_shape_bounds)"]
+    es --> memo["Memo cells & instance ID (shape_memos, World::instance_id)"]
 ```
 
 ```text
@@ -47,8 +47,8 @@ EntityId(u32) ── tracks: EntityStore { label ↔ id maps }
                    │   ├── is_root:         RequiredStore<bool>
                    │   ├── geometry:        RequiredStore<GeometryTracks>
                    │   ├── style:           RequiredStore<StyleTracks>
-                   │   └── memo cells:      shape_memos (lazy slot; resets on clone)
-                   │                        + World::pending_shape_bounds (single slot)
+                   │   └── memo/id state:   shape_memos (lazy slot; resets on clone)
+                   │                        + World::instance_id (fresh on new/clone/clear)
                    │
                    └── Optional stores:
                        ├── text:            ComponentStore<TextTracks>
@@ -156,8 +156,11 @@ Rules:
   lazy scene flags) belong to `EvalCaches` and reset on `Clone`; `Timeline`'s
   manual `Clone` also resets `layout_children_cache`, `layout_engine`, `env_pool`,
   and `plot_path_cache`. Per-node memo cells (`shape_memos` as a lazy
-  `ShapeCommandMemoSlot` and the single-slot `pending_shape_bounds` on `World`,
-  both resetting on `World::clone`; `vector_paths_memo`/`shape_path_memo`/
+  `ShapeCommandMemoSlot` resetting on `World::clone`, paired with a monotonic
+  `World::instance_id` rotated on `new`/`clone`/`clear` for cross-world cache
+  isolation while per-evaluation bounds hints flow explicitly through
+  `EvaluateCtx::shape_bounds_hint` and `EvaluatedNodeDraw::Commands { memo_bounds }`;
+  `vector_paths_memo`/`shape_path_memo`/
   `polygon_centroid_memo`/`shape_type_switches` on `ShapeTracks`) must be
   reachable from `&World`, because frame-path systems write memos through a
   shared borrow — so they sit next to the data they memoize as interior-mutable

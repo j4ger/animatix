@@ -24,6 +24,7 @@ mod duplicates;
 mod extension_manifest;
 mod fixes;
 mod hover;
+mod motion_lints;
 mod positions;
 mod queries;
 mod references;

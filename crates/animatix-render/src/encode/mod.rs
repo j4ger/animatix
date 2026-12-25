@@ -72,6 +72,8 @@ pub struct ExportSettings {
     pub video_codec: VideoCodec,
     /// libx264 quality-speed preset. Ignored for hardware encoders.
     pub h264_preset: H264Preset,
+    /// Export with a transparent background (alpha channel).
+    pub transparent: bool,
 }
 
 /// Per-export settings and optional caller-owned progress and cancellation.
@@ -118,10 +120,10 @@ pub enum MaxRenderThreads {
     Fixed(usize),
 }
 
-/// Video encoder selection for MP4/WebM exports.
+/// Video encoder selection for MP4/WebM/MOV exports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VideoCodec {
-    /// Portable software default: libx264 for H.264, libvpx-vp9 for WebM.
+    /// Portable software default: libx264 for H.264, libvpx-vp9 for WebM, prores_ks for transparent MOV.
     /// FFmpeg may list hardware encoders even when they cannot initialize.
     Auto,
     /// Software H.264 encoder (libx264).
@@ -132,6 +134,8 @@ pub enum VideoCodec {
     H264Vaapi,
     /// Software VP9 encoder (libvpx-vp9) for WebM.
     Vp9,
+    /// Apple ProRes 4444 (`prores_ks`, profile 4, `yuva444p10le`) for MOV with alpha.
+    ProRes4444,
 }
 
 /// libx264 quality-speed preset.

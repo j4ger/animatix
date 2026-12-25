@@ -198,8 +198,42 @@ pub fn render_frames_streaming<F>(
     height: u32,
     fps: u32,
     total_frames: u32,
+    num_threads: usize,
+    debug_options: DebugRenderOptions,
+    progress: Option<&AtomicU32>,
+    cancel: Option<&AtomicBool>,
+    process_frame: F,
+) -> Result<(), ExportError>
+where
+    F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
+{
+    render_frames_streaming_with_transparency(
+        timeline,
+        width,
+        height,
+        fps,
+        total_frames,
+        num_threads,
+        debug_options,
+        false,
+        progress,
+        cancel,
+        process_frame,
+    )
+}
+
+/// Like [`render_frames_streaming`], optionally suppressing the background fill
+/// and reading back straight-alpha pixels when `transparent` is true.
+#[allow(clippy::too_many_arguments)]
+pub fn render_frames_streaming_with_transparency<F>(
+    timeline: &Timeline,
+    width: u32,
+    height: u32,
+    fps: u32,
+    total_frames: u32,
     _num_threads: usize,
     debug_options: DebugRenderOptions,
+    transparent: bool,
     progress: Option<&AtomicU32>,
     cancel: Option<&AtomicBool>,
     process_frame: F,
@@ -215,7 +249,9 @@ where
 
     let dims = SceneDimensions { width, height };
     let eval_timeline = timeline.clone_for_eval();
+    eval_timeline.set_transparent_background(transparent);
     let render_timeline = timeline.clone_for_eval();
+    render_timeline.set_transparent_background(transparent);
 
     stream_frames_pipelined(
         eval_timeline,
@@ -239,7 +275,7 @@ where
         },
         move |_timeline, renderer, frame, prepared| match prepared {
             PreparedExportFrame::Scene { scene, logical } => renderer
-                .begin_canvas_scene(&scene, logical, dims)
+                .begin_canvas_scene_with_transparency(&scene, logical, dims, transparent)
                 .map_err(|e| ExportError::FrameRender { frame, message: e }),
             PreparedExportFrame::Transition { .. } => unreachable!("single-timeline export"),
         },
@@ -265,7 +301,7 @@ pub fn render_frames_streaming_composition<F>(
 where
     F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
 {
-    render_frames_streaming_composition_range(
+    render_frames_streaming_composition_range_with_transparency(
         composition,
         width,
         height,
@@ -274,6 +310,77 @@ where
         total_frames,
         num_threads,
         debug_options,
+        false,
+        progress,
+        cancel,
+        process_frame,
+    )
+}
+
+/// Like [`render_frames_streaming_composition`], optionally suppressing every
+/// scene background fill and reading back straight-alpha pixels.
+#[allow(clippy::too_many_arguments)]
+pub fn render_frames_streaming_composition_with_transparency<F>(
+    composition: &Composition,
+    width: u32,
+    height: u32,
+    fps: u32,
+    total_frames: u32,
+    num_threads: usize,
+    debug_options: DebugRenderOptions,
+    transparent: bool,
+    progress: Option<&AtomicU32>,
+    cancel: Option<&AtomicBool>,
+    process_frame: F,
+) -> Result<(), ExportError>
+where
+    F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
+{
+    render_frames_streaming_composition_range_with_transparency(
+        composition,
+        width,
+        height,
+        fps,
+        0,
+        total_frames,
+        num_threads,
+        debug_options,
+        transparent,
+        progress,
+        cancel,
+        process_frame,
+    )
+}
+
+/// Stream composition frames from a global frame offset with opaque background.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_frames_streaming_composition_range<F>(
+    composition: &Composition,
+    width: u32,
+    height: u32,
+    fps: u32,
+    first_frame: u32,
+    total_frames: u32,
+    num_threads: usize,
+    debug_options: DebugRenderOptions,
+    progress: Option<&AtomicU32>,
+    cancel: Option<&AtomicBool>,
+    process_frame: F,
+) -> Result<(), ExportError>
+where
+    F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
+{
+    render_frames_streaming_composition_range_with_transparency(
+        composition,
+        width,
+        height,
+        fps,
+        first_frame,
+        total_frames,
+        num_threads,
+        debug_options,
+        false,
         progress,
         cancel,
         process_frame,
@@ -283,7 +390,7 @@ where
 /// Stream composition frames from a global frame offset. The processing
 /// callback still receives clip-local frame indices, starting at zero.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn render_frames_streaming_composition_range<F>(
+pub(crate) fn render_frames_streaming_composition_range_with_transparency<F>(
     composition: &Composition,
     width: u32,
     height: u32,
@@ -292,6 +399,7 @@ pub(crate) fn render_frames_streaming_composition_range<F>(
     total_frames: u32,
     _num_threads: usize,
     debug_options: DebugRenderOptions,
+    transparent: bool,
     progress: Option<&AtomicU32>,
     cancel: Option<&AtomicBool>,
     process_frame: F,
@@ -317,6 +425,12 @@ where
     let dims = SceneDimensions { width, height };
     let eval_composition = composition.clone();
     let render_composition = composition.clone();
+    for scene in eval_composition.scenes.values() {
+        scene.timeline.set_transparent_background(transparent);
+    }
+    for scene in render_composition.scenes.values() {
+        scene.timeline.set_transparent_background(transparent);
+    }
 
     stream_frames_pipelined(
         eval_composition,
@@ -359,7 +473,7 @@ where
         },
         move |composition, renderer, frame, prepared| match prepared {
             PreparedExportFrame::Scene { scene, logical } => renderer
-                .begin_canvas_scene(&scene, logical, dims)
+                .begin_canvas_scene_with_transparency(&scene, logical, dims, transparent)
                 .map_err(|e| ExportError::FrameRender { frame, message: e }),
             PreparedExportFrame::Transition {
                 from_scene,

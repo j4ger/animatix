@@ -277,6 +277,7 @@ fn spatial_video_throughput() {
             max_render_threads: MaxRenderThreads::Fixed(1),
             video_codec: VideoCodec::Libx264,
             h264_preset: H264Preset::Veryfast,
+            transparent: false,
         },
         skip_audio: true,
         ..Default::default()

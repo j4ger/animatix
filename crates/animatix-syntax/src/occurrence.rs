@@ -119,6 +119,22 @@ pub(crate) fn is_recording() -> bool {
     RECORDING.with(Cell::get)
 }
 
+struct RecordingGuard {
+    prev_recording: bool,
+    active: bool,
+}
+
+impl Drop for RecordingGuard {
+    fn drop(&mut self) {
+        if self.active {
+            RECORDING.with(|flag| flag.set(self.prev_recording));
+            PARSER_STATE.with(|stack| {
+                let _ = stack.borrow_mut().pop();
+            });
+        }
+    }
+}
+
 /// Run `f` while recording parser-side occurrences.
 pub(crate) fn with_occurrences<T>(
     f: impl FnOnce() -> T,
@@ -136,7 +152,12 @@ pub(crate) fn with_occurrences<T>(
             next_scope: 2,
         });
     });
+    let mut guard = RecordingGuard {
+        prev_recording,
+        active: true,
+    };
     let result = f();
+    guard.active = false;
     RECORDING.with(|flag| flag.set(prev_recording));
     let (mut occurrences, mut headers) = PARSER_STATE.with(|stack| {
         let state = stack.borrow_mut().pop().expect("active parser state");
@@ -477,4 +498,20 @@ fn parser_assigns_distinct_scopes_to_shadowed_block_variables() {
     assert_ne!(inner_decl.scope_id, outer_decl.scope_id);
     assert!(inner_decl.scope_id.is_some());
     assert!(outer_decl.scope_id.is_some());
+}
+
+#[test]
+fn with_occurrences_restores_recording_state_on_panic() {
+    assert!(!is_recording());
+    let stack_len_before = PARSER_STATE.with(|s| s.borrow().len());
+    let res = std::panic::catch_unwind(|| {
+        with_occurrences(|| -> () {
+            assert!(is_recording());
+            panic!("boom inside with_occurrences");
+        })
+    });
+    assert!(res.is_err());
+    assert!(!is_recording(), "RECORDING must be restored after panic");
+    let stack_len_after = PARSER_STATE.with(|s| s.borrow().len());
+    assert_eq!(stack_len_after, stack_len_before, "PARSER_STATE must be popped after panic");
 }

@@ -462,6 +462,8 @@ pub(crate) struct FrameCacheEntry {
     precise_bounds: Vec<(u32, kurbo::Rect)>,
     /// Whether the cached program was requested with observable item collection.
     collect_items: bool,
+    /// Whether the cached frame suppressed the root background fill for alpha export.
+    transparent_background: bool,
 }
 
 /// Memoized build-fixed classification for one entity: whether its transform
@@ -532,6 +534,8 @@ pub(crate) struct EvalCaches {
     exposure_sampler: std::cell::RefCell<Option<snapshot::ExposureSampler>>,
     /// Isolated vector capture includes ink beyond the live viewport.
     capturing_subtree: std::cell::Cell<bool>,
+    /// Suppress authored/theme background fill and clear scene alpha to 0 for alpha export.
+    pub(crate) transparent_background: std::cell::Cell<bool>,
     pub(crate) frame_time_s: std::cell::Cell<f64>,
     frame_cache: std::cell::RefCell<Option<FrameCacheEntry>>,
     /// Process-unique timeline instance ID for cross-document static-span hint isolation.

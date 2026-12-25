@@ -292,11 +292,11 @@ impl GuiShell {
         row(ui, "rebuild-delay", "gui-settings-rebuild-delay", true, |ui| {
             number(ui, &mut debounce, 0.0..=1000.0, 10.0, " ms");
         });
-        row(ui, "undo-limit", "gui-settings-undo-limit", true, |ui| {
+        row(ui, "undo-limit", "gui-settings-undo-limit", false, |ui| {
             number(ui, &mut undo, 10.0..=1000.0, 10.0, "");
         });
         let mut mcp_enabled = self.ui_store.view.mcp_bridge_enabled;
-        row(ui, "mcp-bridge", "gui-settings-mcp-bridge", false, |ui| {
+        row(ui, "mcp-bridge", "gui-settings-mcp-bridge", true, |ui| {
             ui.add(Switch::new(&mut mcp_enabled).label_side(eparts::Side::Left));
         });
         let prev_editor = (

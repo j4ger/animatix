@@ -1,6 +1,6 @@
 //! Subprocess FFmpeg video export.
 //!
-//! Streams raw RGBA frames directly from [`render_frames_streaming`] into an
+//! Streams raw RGBA frames directly from `render_frames_streaming_*` into an
 //! `ffmpeg` child process over stdin, keeping one warm GPU context across the
 //! entire render and muxing any timeline/composition `Audio` segments in a
 //! single pass without requiring FFmpeg C development headers at build time.
@@ -21,8 +21,9 @@ use super::video_chapters::{
 use crate::encode::impls::encode_worker_count;
 use crate::encode::{ExportError, ExportOptions, ExportSettings, H264Preset, VideoCodec};
 use crate::render_pipeline::{
-    render_frames_streaming, render_frames_streaming_composition,
-    render_frames_streaming_composition_range,
+    render_frames_streaming_composition_range_with_transparency,
+    render_frames_streaming_composition_with_transparency,
+    render_frames_streaming_with_transparency,
 };
 
 /// Render a single timeline to a video file via the FFmpeg sidecar binary.
@@ -175,19 +176,90 @@ fn h264_preset_name(preset: H264Preset) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ResolvedVideoMode {
+    Vp9 { transparent: bool },
+    ProRes4444,
+    H264,
+}
+
+fn resolve_video_mode(
+    ext: &str,
+    settings: &ExportSettings,
+) -> Result<ResolvedVideoMode, ExportError> {
+    if settings.transparent {
+        match (ext, settings.video_codec) {
+            ("webm", VideoCodec::Auto | VideoCodec::Vp9) => {
+                Ok(ResolvedVideoMode::Vp9 { transparent: true })
+            },
+            ("mov", VideoCodec::Auto | VideoCodec::ProRes4444) => Ok(ResolvedVideoMode::ProRes4444),
+            ("webm", other) => Err(ExportError::VideoEncode(format!(
+                "Transparent WebM export requires codec 'auto' or 'vp9', got '{other}'"
+            ))),
+            ("mov", other) => Err(ExportError::VideoEncode(format!(
+                "Transparent MOV export requires codec 'auto' or 'prores_4444', got '{other}'"
+            ))),
+            (other_ext, _) => Err(ExportError::VideoEncode(format!(
+                "Transparent video export is only supported for .webm (VP9) and .mov (ProRes 4444), got '.{other_ext}'"
+            ))),
+        }
+    } else if ext == "webm" || settings.video_codec == VideoCodec::Vp9 {
+        Ok(ResolvedVideoMode::Vp9 { transparent: false })
+    } else if settings.video_codec == VideoCodec::ProRes4444 {
+        if ext != "mov" {
+            return Err(ExportError::VideoEncode(format!(
+                "Codec 'prores_4444' requires a .mov container, got '.{ext}'"
+            )));
+        }
+        Ok(ResolvedVideoMode::ProRes4444)
+    } else {
+        Ok(ResolvedVideoMode::H264)
+    }
+}
+
 fn configure_video_codec_args(
     cmd: &mut Command,
-    use_vp9: bool,
+    mode: ResolvedVideoMode,
     settings: &ExportSettings,
     caps: Option<&FfmpegCapabilities>,
 ) {
-    if use_vp9 {
-        let vp9 = caps.and_then(|c| c.best_vp9_encoder()).unwrap_or("libvpx-vp9");
-        cmd.args([
-            "-c:v", vp9, "-crf", "30", "-b:v", "0", "-pix_fmt", "yuv420p",
-        ]);
-    } else {
-        match settings.video_codec {
+    match mode {
+        ResolvedVideoMode::Vp9 { transparent } => {
+            let vp9 = caps.and_then(|c| c.best_vp9_encoder()).unwrap_or("libvpx-vp9");
+            if transparent {
+                cmd.args([
+                    "-c:v",
+                    vp9,
+                    "-crf",
+                    "30",
+                    "-b:v",
+                    "0",
+                    "-pix_fmt",
+                    "yuva420p",
+                    "-auto-alt-ref",
+                    "0",
+                ]);
+            } else {
+                cmd.args([
+                    "-c:v", vp9, "-crf", "30", "-b:v", "0", "-pix_fmt", "yuv420p",
+                ]);
+            }
+        },
+        ResolvedVideoMode::ProRes4444 => {
+            cmd.args([
+                "-c:v",
+                "prores_ks",
+                "-profile:v",
+                "4",
+                "-vendor",
+                "apl0",
+                "-bits_per_mb",
+                "8000",
+                "-pix_fmt",
+                "yuva444p10le",
+            ]);
+        },
+        ResolvedVideoMode::H264 => match settings.video_codec {
             VideoCodec::H264Nvenc => {
                 cmd.args([
                     "-c:v",
@@ -208,7 +280,7 @@ fn configure_video_codec_args(
                     "+faststart",
                 ]);
             },
-            VideoCodec::Auto | VideoCodec::Libx264 | VideoCodec::Vp9 => {
+            VideoCodec::Auto | VideoCodec::Libx264 | VideoCodec::Vp9 | VideoCodec::ProRes4444 => {
                 let sw = if settings.video_codec == VideoCodec::Libx264 {
                     "libx264"
                 } else {
@@ -255,7 +327,7 @@ fn configure_video_codec_args(
                     },
                 }
             },
-        }
+        },
     }
 }
 
@@ -299,6 +371,7 @@ fn encode_video_pipe(
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_else(|| "mp4".to_owned());
+    let mode = resolve_video_mode(&ext, &settings)?;
     let suffix = format!(".{ext}");
     let output = super::output::StagedOutput::new(output_file, ".animatix-", &suffix)?;
 
@@ -311,7 +384,7 @@ fn encode_video_pipe(
         ffmpeg_bin.sanitize_appimage_env,
     );
 
-    let use_vp9 = ext == "webm" || settings.video_codec == VideoCodec::Vp9;
+    let use_vp9 = matches!(mode, ResolvedVideoMode::Vp9 { .. });
     let audio_sr = if use_vp9 { 48_000 } else { 44_100 };
     let audio_mix = if skip_audio {
         None
@@ -350,7 +423,8 @@ fn encode_video_pipe(
     let mut cmd = ffmpeg_sidecar::command_for(&ffmpeg_bin);
     cmd.arg("-y").args(["-hide_banner", "-loglevel", "error"]);
 
-    let use_vaapi = !use_vp9 && settings.video_codec == VideoCodec::H264Vaapi;
+    let use_vaapi =
+        mode == ResolvedVideoMode::H264 && settings.video_codec == VideoCodec::H264Vaapi;
     if use_vaapi {
         cmd.args(["-vaapi_device", "/dev/dri/renderD128"]);
     }
@@ -385,7 +459,7 @@ fn encode_video_pipe(
         cmd.args(["-map_chapters", &meta_idx.to_string()]);
     }
 
-    configure_video_codec_args(&mut cmd, use_vp9, &settings, caps.as_ref());
+    configure_video_codec_args(&mut cmd, mode, &settings, caps.as_ref());
     if audio_mix.is_some() {
         if use_vp9 {
             cmd.args(["-c:a", "libopus", "-b:a", "128k"]);
@@ -422,7 +496,7 @@ fn encode_video_pipe(
     };
 
     let render_res = match source {
-        VideoSource::Timeline(timeline) => render_frames_streaming(
+        VideoSource::Timeline(timeline) => render_frames_streaming_with_transparency(
             timeline,
             width,
             height,
@@ -430,24 +504,28 @@ fn encode_video_pipe(
             total_frames,
             num_threads,
             debug_options,
+            settings.transparent,
             progress,
             cancel,
             encode_frame,
         ),
-        VideoSource::Composition(composition, None) => render_frames_streaming_composition(
-            composition,
-            width,
-            height,
-            fps,
-            total_frames,
-            num_threads,
-            debug_options,
-            progress,
-            cancel,
-            encode_frame,
-        ),
+        VideoSource::Composition(composition, None) => {
+            render_frames_streaming_composition_with_transparency(
+                composition,
+                width,
+                height,
+                fps,
+                total_frames,
+                num_threads,
+                debug_options,
+                settings.transparent,
+                progress,
+                cancel,
+                encode_frame,
+            )
+        },
         VideoSource::Composition(composition, Some(range)) => {
-            render_frames_streaming_composition_range(
+            render_frames_streaming_composition_range_with_transparency(
                 composition,
                 width,
                 height,
@@ -456,6 +534,7 @@ fn encode_video_pipe(
                 range.len(),
                 num_threads,
                 debug_options,
+                settings.transparent,
                 progress,
                 cancel,
                 encode_frame,
@@ -486,4 +565,68 @@ fn encode_video_pipe(
     output.finish(cancel)?;
     info!("Video render complete!");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args_vec(cmd: &Command) -> Vec<String> {
+        cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect()
+    }
+
+    #[test]
+    fn transparent_webm_uses_vp9_yuva420p_and_disables_alt_ref() {
+        let settings = ExportSettings {
+            transparent: true,
+            ..ExportSettings::default()
+        };
+        let mode = resolve_video_mode("webm", &settings).expect("webm transparent mode");
+        assert_eq!(mode, ResolvedVideoMode::Vp9 { transparent: true });
+        let mut cmd = Command::new("ffmpeg");
+        configure_video_codec_args(&mut cmd, mode, &settings, None);
+        let args = args_vec(&cmd);
+        assert!(args.windows(2).any(|w| w == ["-pix_fmt", "yuva420p"]));
+        assert!(args.windows(2).any(|w| w == ["-auto-alt-ref", "0"]));
+    }
+
+    #[test]
+    fn transparent_mov_uses_prores_4444_yuva444p10le() {
+        let settings = ExportSettings {
+            transparent: true,
+            ..ExportSettings::default()
+        };
+        let mode = resolve_video_mode("mov", &settings).expect("mov transparent mode");
+        assert_eq!(mode, ResolvedVideoMode::ProRes4444);
+        let mut cmd = Command::new("ffmpeg");
+        configure_video_codec_args(&mut cmd, mode, &settings, None);
+        let args = args_vec(&cmd);
+        assert!(args.windows(2).any(|w| w == ["-c:v", "prores_ks"]));
+        assert!(args.windows(2).any(|w| w == ["-profile:v", "4"]));
+        assert!(args.windows(2).any(|w| w == ["-pix_fmt", "yuva444p10le"]));
+    }
+
+    #[test]
+    fn transparent_rejects_mp4_and_h264_codecs() {
+        let mp4_settings = ExportSettings {
+            transparent: true,
+            ..ExportSettings::default()
+        };
+        assert!(resolve_video_mode("mp4", &mp4_settings).is_err());
+
+        let nvenc_settings = ExportSettings {
+            transparent: true,
+            video_codec: VideoCodec::H264Nvenc,
+            ..ExportSettings::default()
+        };
+        assert!(resolve_video_mode("webm", &nvenc_settings).is_err());
+        assert!(resolve_video_mode("mov", &nvenc_settings).is_err());
+
+        let vp9_mov_settings = ExportSettings {
+            transparent: true,
+            video_codec: VideoCodec::Vp9,
+            ..ExportSettings::default()
+        };
+        assert!(resolve_video_mode("mov", &vp9_mov_settings).is_err());
+    }
 }

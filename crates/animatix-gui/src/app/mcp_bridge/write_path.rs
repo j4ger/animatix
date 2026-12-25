@@ -324,7 +324,7 @@ pub(crate) fn apply_pending_command(shell: &mut GuiShell, cmd: PendingBridgeComm
                 expected_instance_id,
                 expected_revision,
                 patch,
-                output.map(|o| *o),
+                output.map(|boxed| *boxed),
                 build_sources,
                 source_hash,
                 diagnostics,

@@ -84,6 +84,12 @@ pub(super) fn clone_expr_with_subst(
         HirExpr::SumList(l) => {
             HirExpr::SumList(clone_expr_with_subst(module, l, slot_expr_map, slot_remap))
         },
+        HirExpr::ListMin(l) => {
+            HirExpr::ListMin(clone_expr_with_subst(module, l, slot_expr_map, slot_remap))
+        },
+        HirExpr::ListMax(l) => {
+            HirExpr::ListMax(clone_expr_with_subst(module, l, slot_expr_map, slot_remap))
+        },
         HirExpr::SampleSeries {
             series,
             time,

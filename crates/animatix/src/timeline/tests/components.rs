@@ -337,9 +337,9 @@ fn every_entity_has_required_components() {
 
 // `World::spawn_replacing` must reset every authored-data required store
 // (`docs/ecs.md` §2.1): `property_plan` once survived a replacement because
-// it was a required store no test pinned its reset on. The memo stores (`shape_memos`,
-// `pending_shape_bounds` is reset here, `shape_memos` has private fields and
-// is covered by the presence invariant above) hold no authored state.
+// it was a required store no test pinned its reset on. The memo store
+// (`shape_memos`) has private fields, is covered by the presence invariant
+// above, and holds no authored state.
 #[test]
 fn spawn_replacing_resets_every_authored_required_store() {
     use crate::timeline::DynTrack;
@@ -351,7 +351,6 @@ fn spawn_replacing_resets_every_authored_required_store() {
 
     // Dirty every required store that holds authored state.
     timeline.world_mut().link(parent, id);
-    timeline.world_mut().offer_shape_command_bounds(id, Some(kurbo::Rect::ZERO));
     {
         let world = timeline.world_mut();
         world.ensure_highlight(id).highlight_color = Some({
@@ -378,7 +377,6 @@ fn spawn_replacing_resets_every_authored_required_store() {
     assert_eq!(world.actor_type(id), "Ellipse");
     assert_eq!(world.hierarchy(parent).children, Vec::new(), "unlink ran first");
     assert!(world.hierarchy(id).parent.is_none(), "hierarchy resets");
-    assert!(world.pending_shape_bounds.get().is_none(), "pending bounds handoff resets");
     assert!(world.highlight(id).is_none(), "highlight(target: resets)");
     assert!(world.property_plan.get(id).is_none(), "sparse property plan reset");
     assert!(world.style.get(id).color.is_none(), "style resets");
@@ -652,10 +650,43 @@ camera.zoom = 1.5
 fn world_is_send_and_sync() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<crate::timeline::World>();
-    assert_eq!(std::mem::size_of::<crate::timeline::world::PendingShapeBounds>(), 0);
     assert_eq!(std::mem::size_of::<crate::timeline::world::AtomicEpochFlag>(), 8);
     assert!(std::mem::size_of::<crate::timeline::world::ShapeCommandMemoSlot>() <= 16);
     assert!(std::mem::size_of::<crate::timeline::morph::AlignmentCache>() <= 16);
+}
+
+#[test]
+fn build_shape_commands_returns_commands_and_bounds() {
+    let mut timeline = Timeline::new();
+    let id = timeline.spawn_entity("box", "Rect");
+    let world = timeline.world();
+    let shape = world.shape_or_default(id);
+    let state =
+        crate::timeline::VectorShapeState::new(crate::timeline::ShapeType::Rect, [40.0, 20.0]);
+    let style = crate::timeline::VectorShapeStyle {
+        color: [1.0, 1.0, 1.0, 1.0],
+        stroke_width: 0.0,
+        stroke_color: [1.0, 1.0, 1.0, 1.0],
+        fill_opacity: 1.0,
+        line_cap: 0,
+        line_join: 0,
+    };
+    let (commands, bounds) = world
+        .build_shape_commands(
+            id,
+            world.shape_epoch(),
+            style,
+            &state,
+            |_| Some(Vec::new()),
+            "Rect",
+            0,
+            shape,
+            None,
+            true,
+        )
+        .expect("build_shape_commands succeeds");
+    assert_eq!(commands.len(), 1);
+    assert!(bounds.is_some(), "analytic bounds should be returned directly");
 }
 
 fn build_component_scene(source: &str) -> Timeline {

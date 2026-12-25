@@ -227,7 +227,15 @@ impl OffscreenRenderer {
             ),
             &mut commands,
         );
-        self.submit_canvas_readback(mapping, ReadbackAlpha::MayBePremultiplied, commands, result)
+        let transparent =
+            from_timeline.transparent_background() && to_timeline.transparent_background();
+        self.submit_canvas_readback(
+            mapping,
+            transparent,
+            ReadbackAlpha::MayBePremultiplied,
+            commands,
+            result,
+        )
     }
 
     fn render_transition_scene(

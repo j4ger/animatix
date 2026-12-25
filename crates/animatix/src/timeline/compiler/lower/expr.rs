@@ -55,9 +55,13 @@ impl<'a> Lowerer<'a> {
             let ty = self.module.slot(slot).ty;
             return Ok(self.module.push_expr(HirExpr::LoadSlot(slot), ty));
         }
-        if let Some(c) = self.ctx.consts.get(name) {
+        if let Some(list) = self.lookup_const_list(name).cloned() {
+            let ty = list.ty();
+            return Ok(self.module.push_expr(HirExpr::Const(HirConst::List(list)), ty));
+        }
+        if let Some(c) = self.lookup_const_val(name).cloned() {
             let ty = c.ty();
-            return Ok(self.module.push_expr(HirExpr::Const(c.clone()), ty));
+            return Ok(self.module.push_expr(HirExpr::Const(c), ty));
         }
         if let Some(series) = self.ctx.series.get(name) {
             let ty = Self::series_hir_ty(series);
@@ -101,7 +105,10 @@ impl<'a> Lowerer<'a> {
             }
             return Ok(cur);
         }
-        if self.ctx.consts.contains_key(&parts[0]) || self.ctx.series.contains_key(&parts[0]) {
+        if self.lookup_const_list(&parts[0]).is_some()
+            || self.lookup_const_val(&parts[0]).is_some()
+            || self.ctx.series.contains_key(&parts[0])
+        {
             let mut cur = self.lower_ident(&parts[0])?;
             for field in &parts[1..] {
                 cur = self.lower_field_on(cur, field)?;
@@ -116,7 +123,8 @@ impl<'a> Lowerer<'a> {
     fn lower_field(&mut self, base: &Expr, field: &str) -> Result<ExprId, CompileError> {
         if let Some(name) = base.callable_name()
             && self.lookup_slot(&name).is_none()
-            && !self.ctx.consts.contains_key(&name)
+            && self.lookup_const_list(&name).is_none()
+            && self.lookup_const_val(&name).is_none()
             && !self.ctx.series.contains_key(&name)
         {
             return Ok(self.make_host_read(&name, field));
@@ -211,6 +219,56 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_index(&mut self, container: &Expr, index: &Expr) -> Result<ExprId, CompileError> {
+        if let Expr::Ident(name) = container {
+            if let Some(rows) = self.ctx.nested_consts.get(name) {
+                if let Some(idx) = self.try_eval_const_index(index) {
+                    if idx >= 0 && (idx as usize) < rows.len() {
+                        let row = rows[idx as usize].clone();
+                        let ty = row.ty();
+                        return Ok(self.module.push_expr(HirExpr::Const(HirConst::List(row)), ty));
+                    }
+                    return Err(CompileError::UnsupportedExpr(format!(
+                        "nested constant list `{name}` index {idx} out of bounds (len {})",
+                        rows.len()
+                    )));
+                }
+                return Err(CompileError::UnsupportedExpr(format!(
+                    "non-constant index into nested constant list `{name}`"
+                )));
+            }
+            if let Some(list) = self.lookup_const_list(name).cloned()
+                && let Some(idx) = self.try_eval_const_index(index)
+            {
+                if idx >= 0
+                    && let Some(c) = list.const_elem(idx as usize)
+                {
+                    let ty = c.ty();
+                    return Ok(self.module.push_expr(HirExpr::Const(c), ty));
+                }
+                return Err(CompileError::UnsupportedExpr(format!(
+                    "constant list `{name}` index {idx} out of bounds (len {})",
+                    list.len()
+                )));
+            }
+        }
+        if let Expr::Index(outer, outer_idx) = container
+            && let Expr::Ident(name) = outer.as_ref()
+            && let Some(rows) = self.ctx.nested_consts.get(name)
+            && let Some(ri) = self.try_eval_const_index(outer_idx)
+            && let Some(ci) = self.try_eval_const_index(index)
+        {
+            if ri >= 0
+                && (ri as usize) < rows.len()
+                && ci >= 0
+                && let Some(c) = rows[ri as usize].const_elem(ci as usize)
+            {
+                let ty = c.ty();
+                return Ok(self.module.push_expr(HirExpr::Const(c), ty));
+            }
+            return Err(CompileError::UnsupportedExpr(format!(
+                "nested constant list `{name}[{ri}][{ci}]` out of bounds"
+            )));
+        }
         let base_id = self.lower_expr(container)?;
         let idx_id = self.lower_expr(index)?;
         let base_ty = self.module.expr(base_id).ty;
@@ -281,9 +339,61 @@ impl<'a> Lowerer<'a> {
         rhs_ast: &Expr,
     ) -> Result<ExprId, CompileError> {
         let lhs = self.lower_expr(lhs_ast)?;
-        let rhs = self.lower_expr(rhs_ast)?;
         let lt = self.module.expr(lhs).ty;
+        let is_short_circuit = matches!(op, BinaryOp::And | BinaryOp::Or);
+        let saved_pending = if is_short_circuit {
+            Some(std::mem::take(&mut self.pending_stmts))
+        } else {
+            None
+        };
+        let rhs_res = self.lower_expr(rhs_ast);
+        let rhs_pending = if let Some(saved) = saved_pending {
+            std::mem::replace(&mut self.pending_stmts, saved)
+        } else {
+            Vec::new()
+        };
+        let rhs = rhs_res?;
         let rt = self.module.expr(rhs).ty;
+
+        if is_short_circuit && !rhs_pending.is_empty() {
+            if lt != HirTy::Bool || rt != HirTy::Bool {
+                return Err(CompileError::TypeMismatch {
+                    context: format!("binary op {op:?}"),
+                    expected: "compatible operand types".to_string(),
+                    actual: format!("({lt:?}, {rt:?})"),
+                });
+            }
+            let tmp = self.module.push_slot(
+                format!("__sc_{}", self.module.slots.len()),
+                HirTy::Bool,
+                false,
+                false,
+            );
+            let mut eval_rhs = rhs_pending;
+            eval_rhs.push(self.module.push_stmt(HirStmt::StoreSlot {
+                slot: tmp,
+                value: rhs,
+            }));
+            let short_val = self
+                .module
+                .push_expr(HirExpr::Const(HirConst::Bool(matches!(op, BinaryOp::Or))), HirTy::Bool);
+            let short_stmt = self.module.push_stmt(HirStmt::StoreSlot {
+                slot: tmp,
+                value: short_val,
+            });
+            let (then_body, else_body) = if matches!(op, BinaryOp::And) {
+                (eval_rhs, vec![short_stmt])
+            } else {
+                (vec![short_stmt], eval_rhs)
+            };
+            let if_stmt = self.module.push_stmt(HirStmt::If {
+                cond: lhs,
+                then_body,
+                else_body,
+            });
+            self.pending_stmts.push(if_stmt);
+            return Ok(self.module.push_expr(HirExpr::LoadSlot(tmp), HirTy::Bool));
+        }
 
         if lt == HirTy::Str && rt == HirTy::Str {
             return match op {
@@ -423,8 +533,22 @@ impl<'a> Lowerer<'a> {
         no_ast: &Expr,
     ) -> Result<ExprId, CompileError> {
         let cond = self.lower_expr(cond_ast)?;
-        let yes = self.lower_expr(yes_ast)?;
-        let no = self.lower_expr(no_ast)?;
+        let saved_pending = std::mem::take(&mut self.pending_stmts);
+
+        let yes_res = self.lower_expr(yes_ast);
+        let mut yes_pending = std::mem::take(&mut self.pending_stmts);
+        let yes = match yes_res {
+            Ok(id) => id,
+            Err(e) => {
+                self.pending_stmts = saved_pending;
+                return Err(e);
+            },
+        };
+
+        let no_res = self.lower_expr(no_ast);
+        let mut no_pending = std::mem::replace(&mut self.pending_stmts, saved_pending);
+        let no = no_res?;
+
         let ct = self.module.expr(cond).ty;
         let yt = self.module.expr(yes).ty;
         let nt = self.module.expr(no).ty;
@@ -441,6 +565,29 @@ impl<'a> Lowerer<'a> {
                 expected: format!("{yt:?}"),
                 actual: format!("{nt:?}"),
             });
+        }
+        if !yes_pending.is_empty() || !no_pending.is_empty() {
+            let tmp = self.module.push_slot(
+                format!("__sel_{}", self.module.slots.len()),
+                yt,
+                false,
+                false,
+            );
+            yes_pending.push(self.module.push_stmt(HirStmt::StoreSlot {
+                slot: tmp,
+                value: yes,
+            }));
+            no_pending.push(self.module.push_stmt(HirStmt::StoreSlot {
+                slot: tmp,
+                value: no,
+            }));
+            let if_stmt = self.module.push_stmt(HirStmt::If {
+                cond,
+                then_body: yes_pending,
+                else_body: no_pending,
+            });
+            self.pending_stmts.push(if_stmt);
+            return Ok(self.module.push_expr(HirExpr::LoadSlot(tmp), yt));
         }
         Ok(self.module.push_expr(
             HirExpr::Ternary {
@@ -469,6 +616,27 @@ impl<'a> Lowerer<'a> {
         let res = self.lower_expr(tail);
         self.pop_scope();
         res
+    }
+
+    fn try_extract_const_list_arg(&self, expr: &Expr) -> Option<super::super::hir::TypedList> {
+        match expr {
+            Expr::Ident(name) if self.lookup_slot(name).is_none() => {
+                self.lookup_const_list(name).cloned()
+            },
+            Expr::Index(container, index) => {
+                let Expr::Ident(name) = container.as_ref() else {
+                    return None;
+                };
+                let rows = self.ctx.nested_consts.get(name)?;
+                let idx = self.try_eval_const_index(index)?;
+                if idx >= 0 && (idx as usize) < rows.len() {
+                    Some(rows[idx as usize].clone())
+                } else {
+                    None
+                }
+            },
+            _ => None,
+        }
     }
 
     fn lower_call(&mut self, callee: &Expr, args: &[CallArgument]) -> Result<ExprId, CompileError> {
@@ -500,37 +668,34 @@ impl<'a> Lowerer<'a> {
         if let Some(id) = self.lower_builtin_call(&name, args)? {
             return Ok(id);
         }
-        if let Some((fn_id, ret_ty)) = self.ensure_user_fn(&name)? {
+        if self.ctx.functions.contains_key(&name) {
             if args.iter().any(|a| a.is_named()) {
                 return Err(CompileError::UnsupportedExpr(format!(
                     "named arguments to `{name}` are not supported in static HIR"
                 )));
             }
-            let arg_ids: Vec<ExprId> =
-                args.iter().map(|a| self.lower_expr(&a.value)).collect::<Result<_, _>>()?;
-            let param_slots = self.module.functions[fn_id.0 as usize].param_slots.clone();
-            if arg_ids.len() != param_slots.len() {
-                return Err(CompileError::InvalidArity {
-                    name,
-                    expected: param_slots.len().to_string(),
-                    actual: arg_ids.len(),
-                });
-            }
-            for (&arg_id, &param_slot) in arg_ids.iter().zip(param_slots.iter()) {
-                let actual_ty = self.module.expr(arg_id).ty;
-                let expected_ty = self.module.slot(param_slot).ty;
-                if actual_ty != expected_ty {
-                    return Err(CompileError::TypeMismatch {
-                        context: format!("call to `{name}`"),
-                        expected: format!("{expected_ty:?}"),
-                        actual: format!("{actual_ty:?}"),
-                    });
+            let mut arg_tys = Vec::with_capacity(args.len());
+            let mut const_list_args = Vec::with_capacity(args.len());
+            let mut runtime_arg_ids = Vec::with_capacity(args.len());
+            for a in args {
+                if let Some(list) = self.try_extract_const_list_arg(&a.value) {
+                    arg_tys.push(list.ty());
+                    const_list_args.push(Some(list));
+                } else {
+                    let id = self.lower_expr(&a.value)?;
+                    arg_tys.push(self.module.expr(id).ty);
+                    const_list_args.push(None);
+                    runtime_arg_ids.push(id);
                 }
             }
+            let Some((fn_id, ret_ty)) = self.ensure_user_fn(&name, &arg_tys, &const_list_args)?
+            else {
+                return Err(CompileError::UndefinedSymbol(name));
+            };
             return Ok(self.module.push_expr(
                 HirExpr::CallFn {
                     func: fn_id,
-                    args: arg_ids,
+                    args: runtime_arg_ids,
                 },
                 ret_ty,
             ));

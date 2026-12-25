@@ -231,6 +231,24 @@ fn fold_expr(module: &mut HirModule, expr_id: ExprId, env: &HashMap<SlotId, HirC
             }
             module.push_expr(HirExpr::SumList(l), ty)
         },
+        HirExpr::ListMin(list) => {
+            let l = fold_expr(module, list, env);
+            if let HirExpr::Const(HirConst::List(tl)) = &module.expr(l).expr
+                && let Some(v) = tl.min_scalar()
+            {
+                return module.push_expr(HirExpr::Const(HirConst::Scalar(v)), HirTy::Scalar);
+            }
+            module.push_expr(HirExpr::ListMin(l), ty)
+        },
+        HirExpr::ListMax(list) => {
+            let l = fold_expr(module, list, env);
+            if let HirExpr::Const(HirConst::List(tl)) = &module.expr(l).expr
+                && let Some(v) = tl.max_scalar()
+            {
+                return module.push_expr(HirExpr::Const(HirConst::Scalar(v)), HirTy::Scalar);
+            }
+            module.push_expr(HirExpr::ListMax(l), ty)
+        },
         HirExpr::SampleSeries {
             series,
             time,

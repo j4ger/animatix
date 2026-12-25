@@ -357,6 +357,7 @@ fn runtime_text_content_crossfade_compiles_both_endpoints() {
         payload: None,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
     let mut text_ctx = TextCompileCtx {
         text_compiler: &mut text_compiler,

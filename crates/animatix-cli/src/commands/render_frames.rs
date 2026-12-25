@@ -35,6 +35,7 @@ pub struct FramesOptions {
     pub explicit_canvas: bool,
     pub debug_bounds: bool,
     pub grayscale: bool,
+    pub transparent: bool,
 }
 
 static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -94,6 +95,7 @@ fn run_frames_inner(args: FramesOptions) -> Result<(), String> {
         max_retries: 0,
         write_manifest: args.manifest,
         grayscale: args.grayscale,
+        transparent: args.transparent,
         debug_options: DebugRenderOptions {
             draw_bounds: args.debug_bounds,
             ..DebugRenderOptions::default()

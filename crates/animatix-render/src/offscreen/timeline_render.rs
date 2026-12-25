@@ -31,7 +31,11 @@ pub(crate) fn render_timeline_into_frame_gpu(
         omit,
     );
     check_frame_diagnostics(&program, strict_frame_errors)?;
-    frame_gpu.render_frame_into(&program.scene, view, raster)
+    if timeline.transparent_background() {
+        frame_gpu.render_into(&program.scene, view, raster)
+    } else {
+        frame_gpu.render_frame_into(&program.scene, view, raster)
+    }
 }
 
 pub(super) fn check_frame_diagnostics(

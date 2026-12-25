@@ -8,7 +8,7 @@ config { theme: "studio", appearance: dark, canvas: (800, 450), tail: 0.7s }
   cap_b: Text("shake"), at: (400, 320), font_size: 15, font_weight: 600, letter_spacing: 1, color: theme.color.ink_secondary
   cap_c: Text("bounce"), at: (590, 320), font_size: 15, font_weight: 600, letter_spacing: 1, color: theme.color.ink_secondary
 #0.3s
-  pulse(a, intensity: 1.35) [700ms]
+  pulse(a, intensity: 0.35) [700ms]
 #1.15s
   shake(b, intensity: 18, frequency: 6) [650ms]
 #1.95s

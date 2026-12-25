@@ -202,6 +202,7 @@ always {
         asset_cache: &asset_cache,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
     use crate::primitives::Primitive as _;
     let res = crate::primitives::TEXT

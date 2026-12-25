@@ -33,9 +33,6 @@ impl World {
         self.unlink(id);
         self.ensure_len();
         for_each_store!(reset_stores_at, self, id);
-        if self.pending_shape_bounds.get().is_some_and(|(owner, _)| owner == id) {
-            self.pending_shape_bounds.set(None);
-        }
         self.apply_identity(id, actor_type);
         // `apply_identity` seeds the optional tiers a fresh `spawn` would;
         // a replacement clears them, so undo those three seeds.
@@ -193,11 +190,12 @@ impl World {
     pub fn clear(&mut self) {
         self.tracks.clear();
         for_each_store!(clear_stores, self);
-        self.pending_shape_bounds.set(None);
         self.roots.clear();
         self.pending_parents.clear();
         self.pending_auto_color = None;
         self.pending_roots.clear();
         self.pending_roots_set.clear();
+        self.instance_id = super::component::WorldInstanceId::default();
+        self.bump_shape_epoch();
     }
 }

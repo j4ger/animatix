@@ -270,6 +270,7 @@ impl Timeline {
             || cached.runtime_input_key != runtime_input_key
             || cached.dimensions != scene_dimensions
             || cached.spatial_depth != debug_options.spatial_depth
+            || cached.transparent_background != self.transparent_background()
             || cached.has_modifiers != needs_frame_env
             || cached.has_child_orders != has_child_orders
             || cached.collect_items != collect_items
@@ -562,7 +563,11 @@ impl Timeline {
         // Clear only slots written last frame; rebuild the slot registry after invalidation.
         self.eval_caches.precise_bounds.borrow_mut().clear_frame();
         self.ensure_bounds_registry();
-        let bg_color = self.background_color.evaluate_copy(time_ms);
+        let bg_color = if self.transparent_background() {
+            [0.0, 0.0, 0.0, 0.0]
+        } else {
+            self.background_color.evaluate_copy(time_ms)
+        };
         // Share the sampled backdrop with per-node legend contrast evaluation.
         self.eval_caches.background_color.set(bg_color);
         let solo_state = self.resolve_solo_state(time_ms);
@@ -743,6 +748,7 @@ impl Timeline {
                 program: std::sync::Arc::new(program.clone()),
                 precise_bounds: cached_bounds,
                 collect_items: state.collect_items,
+                transparent_background: self.transparent_background(),
             });
         } else {
             // Bypass draws keep the ordinary frame cache intact and recycle separately.

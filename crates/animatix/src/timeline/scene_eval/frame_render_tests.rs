@@ -467,3 +467,39 @@ always {
         ]
     );
 }
+
+#[test]
+fn transparent_background_clears_alpha_and_skips_bg_rect_fill() {
+    let source = "config { canvas_size: (320, 240), background: #112233 }
+#0s
+box: Rect, size: (40, 40), stroke_width: 0, color: #ff5500, at: (160, 120)
+";
+    let tl = build_amx(source);
+    let dims = SceneDimensions {
+        width: 320,
+        height: 240,
+    };
+
+    let opaque = tl.evaluate(0.0, dims);
+    let opaque_fills = opaque.draws().iter().filter(|d| matches!(d, Draw::FillRect { .. })).count();
+    assert!(opaque_fills >= 2, "opaque scene should emit bg_rect + actor rect");
+
+    tl.set_transparent_background(true);
+    assert!(tl.transparent_background());
+    let transparent = tl.evaluate(0.0, dims);
+    let transparent_prog = tl.evaluate_program_with_paint_omissions(
+        0.0,
+        dims,
+        DebugRenderOptions::default(),
+        &mut None,
+        &[],
+        &[],
+    );
+    assert_eq!(transparent_prog.background[3], 0.0);
+    let trans_fills = transparent
+        .draws()
+        .iter()
+        .filter(|d| matches!(d, Draw::FillRect { .. }))
+        .count();
+    assert_eq!(trans_fills, opaque_fills - 1, "transparent scene must skip root bg_rect fill");
+}

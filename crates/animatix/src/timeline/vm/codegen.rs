@@ -495,6 +495,8 @@ impl<'a> Codegen<'a> {
             HirExpr::IndexList { list, index } => self.emit_index_list(*list, *index, ty)?,
             HirExpr::ListLen(list) => self.emit_list_query(*list, Opcode::ListLen)?,
             HirExpr::SumList(list) => self.emit_list_query(*list, Opcode::SumList)?,
+            HirExpr::ListMin(list) => self.emit_list_query(*list, Opcode::ListMin)?,
+            HirExpr::ListMax(list) => self.emit_list_query(*list, Opcode::ListMax)?,
             HirExpr::SampleSeries {
                 series,
                 time,

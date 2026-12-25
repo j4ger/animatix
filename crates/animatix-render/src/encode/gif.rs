@@ -9,7 +9,10 @@ use tracing::info;
 
 use crate::encode::impls::encode_worker_count;
 use crate::encode::{ExportError, ExportOptions};
-use crate::render_pipeline::{render_frames_streaming, render_frames_streaming_composition};
+use crate::render_pipeline::{
+    render_frames_streaming_composition_with_transparency,
+    render_frames_streaming_with_transparency,
+};
 
 /// Maximum delay (in centiseconds) encodable in a single GIF frame header.
 const MAX_GIF_DELAY_CS: u32 = u16::MAX as u32;
@@ -131,10 +134,21 @@ struct DeltaGifWriter<W: std::io::Write> {
     pending: Option<PendingGifFrame>,
     last_emitted_rgba: Option<Arc<Vec<u8>>>,
     emitted_count: usize,
+    transparent: bool,
 }
 
 impl<W: std::io::Write> DeltaGifWriter<W> {
+    #[cfg(test)]
     fn new(writer: W, width: u32, height: u32) -> Result<Self, ExportError> {
+        Self::new_with_transparency(writer, width, height, false)
+    }
+
+    fn new_with_transparency(
+        writer: W,
+        width: u32,
+        height: u32,
+        transparent: bool,
+    ) -> Result<Self, ExportError> {
         if width == 0 || height == 0 {
             return Err(ExportError::GifEncode("GIF width and height must be positive".into()));
         }
@@ -152,6 +166,7 @@ impl<W: std::io::Write> DeltaGifWriter<W> {
             pending: None,
             last_emitted_rgba: None,
             emitted_count: 0,
+            transparent,
         })
     }
 
@@ -203,37 +218,50 @@ impl<W: std::io::Write> DeltaGifWriter<W> {
         };
         let delay = pending.delay_cs.min(MAX_GIF_DELAY_CS) as u16;
 
-        let frame = match &self.last_emitted_rgba {
-            None => {
-                // `gif::Frame::from_rgba_speed` quantizes in place; copy only
-                // the initial keyframe so `pending.rgba` stays intact for delta
-                // comparison against the next frame.
-                let mut rgba_copy = (*pending.rgba).clone();
-                let mut frame = gif::Frame::from_rgba_speed(
-                    pending.width as u16,
-                    pending.height as u16,
-                    &mut rgba_copy,
-                    GIF_ENCODE_SPEED,
-                );
-                frame.delay = delay;
-                frame.dispose = gif::DisposalMethod::Keep;
-                frame
-            },
-            Some(prev) if prev.len() == pending.rgba.len() => {
-                build_delta_frame(&pending, prev, delay)?
-            },
-            Some(_) => {
-                let mut rgba_copy = (*pending.rgba).clone();
-                let mut frame = gif::Frame::from_rgba_speed(
-                    pending.width as u16,
-                    pending.height as u16,
-                    &mut rgba_copy,
-                    GIF_ENCODE_SPEED,
-                );
-                frame.delay = delay;
-                frame.dispose = gif::DisposalMethod::Keep;
-                frame
-            },
+        let frame = if self.transparent {
+            let mut rgba_copy = (*pending.rgba).clone();
+            let mut frame = gif::Frame::from_rgba_speed(
+                pending.width as u16,
+                pending.height as u16,
+                &mut rgba_copy,
+                GIF_ENCODE_SPEED,
+            );
+            frame.delay = delay;
+            frame.dispose = gif::DisposalMethod::Background;
+            frame
+        } else {
+            match &self.last_emitted_rgba {
+                None => {
+                    // `gif::Frame::from_rgba_speed` quantizes in place; copy only
+                    // the initial keyframe so `pending.rgba` stays intact for delta
+                    // comparison against the next frame.
+                    let mut rgba_copy = (*pending.rgba).clone();
+                    let mut frame = gif::Frame::from_rgba_speed(
+                        pending.width as u16,
+                        pending.height as u16,
+                        &mut rgba_copy,
+                        GIF_ENCODE_SPEED,
+                    );
+                    frame.delay = delay;
+                    frame.dispose = gif::DisposalMethod::Keep;
+                    frame
+                },
+                Some(prev) if prev.len() == pending.rgba.len() => {
+                    build_delta_frame(&pending, prev, delay)?
+                },
+                Some(_) => {
+                    let mut rgba_copy = (*pending.rgba).clone();
+                    let mut frame = gif::Frame::from_rgba_speed(
+                        pending.width as u16,
+                        pending.height as u16,
+                        &mut rgba_copy,
+                        GIF_ENCODE_SPEED,
+                    );
+                    frame.delay = delay;
+                    frame.dispose = gif::DisposalMethod::Keep;
+                    frame
+                },
+            }
         };
 
         self.encoder
@@ -371,7 +399,8 @@ fn encode_gif(
     let file = output.file().try_clone()?;
     #[cfg(target_arch = "wasm32")]
     let file = std::fs::File::create(output_file)?;
-    let mut writer = DeltaGifWriter::new(file, width, height)?;
+    let mut writer =
+        DeltaGifWriter::new_with_transparency(file, width, height, settings.transparent)?;
 
     let num_threads = encode_worker_count(&settings);
     info!("Encoding GIF on single GPU device with readback ring...");
@@ -384,7 +413,7 @@ fn encode_gif(
     };
 
     match source {
-        GifSource::Timeline(timeline) => render_frames_streaming(
+        GifSource::Timeline(timeline) => render_frames_streaming_with_transparency(
             timeline,
             width,
             height,
@@ -392,22 +421,26 @@ fn encode_gif(
             total_frames,
             num_threads,
             debug_options,
+            settings.transparent,
             progress,
             cancel,
             encode_frame,
         )?,
-        GifSource::Composition(composition) => render_frames_streaming_composition(
-            composition,
-            width,
-            height,
-            fps,
-            total_frames,
-            num_threads,
-            debug_options,
-            progress,
-            cancel,
-            encode_frame,
-        )?,
+        GifSource::Composition(composition) => {
+            render_frames_streaming_composition_with_transparency(
+                composition,
+                width,
+                height,
+                fps,
+                total_frames,
+                num_threads,
+                debug_options,
+                settings.transparent,
+                progress,
+                cancel,
+                encode_frame,
+            )?
+        },
     }
     println!();
     {
@@ -488,5 +521,53 @@ mod tests {
         let patch = second.get_pixel(11, 9).0;
         assert!((i16::from(corner[0]) - i16::from(bg[0])).abs() <= 4);
         assert!((i16::from(patch[2]) - i16::from(accent[2])).abs() <= 4);
+    }
+
+    #[test]
+    fn transparent_gif_uses_background_disposal_and_clears_ghosts() {
+        let mut buf = Vec::new();
+        let mut writer =
+            DeltaGifWriter::new_with_transparency(&mut buf, 16, 16, true).expect("create writer");
+
+        let clear = [0, 0, 0, 0];
+        let red = [220, 40, 40, 255];
+
+        let mut f0 = solid_rgba(16, 16, clear);
+        for y in 0..4 {
+            for x in 0..4 {
+                let idx = (y * 16 + x) * 4;
+                f0[idx..idx + 4].copy_from_slice(&red);
+            }
+        }
+        let mut f1 = solid_rgba(16, 16, clear);
+        for y in 12..16 {
+            for x in 12..16 {
+                let idx = (y * 16 + x) * 4;
+                f1[idx..idx + 4].copy_from_slice(&red);
+            }
+        }
+
+        writer.push_frame(16, 16, Arc::new(f0), 10).expect("push f0");
+        writer.push_frame(16, 16, Arc::new(f1), 10).expect("push f1");
+        let emitted = writer.finish().expect("finish");
+        assert_eq!(emitted, 2);
+
+        let raw_dec = gif::DecodeOptions::new();
+        let mut raw_reader = raw_dec.read_info(Cursor::new(&buf)).expect("gif info");
+        let mut disposals = Vec::new();
+        while let Some(frame) = raw_reader.read_next_frame().expect("read frame") {
+            disposals.push(frame.dispose);
+            assert_eq!(frame.left, 0);
+            assert_eq!(frame.top, 0);
+            assert_eq!(frame.width, 16);
+            assert_eq!(frame.height, 16);
+        }
+        assert_eq!(
+            disposals,
+            vec![
+                gif::DisposalMethod::Background,
+                gif::DisposalMethod::Background
+            ]
+        );
     }
 }

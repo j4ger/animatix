@@ -37,8 +37,19 @@ impl FrameFingerprint {
     /// Returns `None` if the frame is conservatively ineligible for static
     /// deduplication (any `NaN` float or any dynamic `Draw::Texture` with
     /// `static_revision: None`, including nested scopes).
+    #[cfg(test)]
     pub(crate) fn compute(mapping: CanvasMapping, scene: &Scene) -> Option<Self> {
+        Self::compute_with_transparency(mapping, scene, false)
+    }
+
+    /// Compute a fingerprint for `(mapping, scene, transparent)`.
+    pub(crate) fn compute_with_transparency(
+        mapping: CanvasMapping,
+        scene: &Scene,
+        transparent: bool,
+    ) -> Option<Self> {
         let mut hasher = FnvHasher::new();
+        hasher.write_u8(u8::from(transparent));
         hasher.write_mapping(mapping);
         hasher.write_scene(scene);
         hasher.finish()
@@ -88,6 +99,7 @@ struct SubmittedFrameRecord {
     render_id: u64,
     fingerprint: FrameFingerprint,
     mapping: CanvasMapping,
+    transparent: bool,
     scene: Scene,
 }
 
@@ -139,17 +151,25 @@ impl FrameDedupCache {
         self.completed.clear();
     }
 
-    /// Check whether `(mapping, scene)` matches the last submitted frame.
-    pub(super) fn check(&mut self, mapping: CanvasMapping, scene: &Scene) -> DedupDecision {
+    /// Check whether `(mapping, scene, transparent)` matches the last submitted frame.
+    pub(super) fn check(
+        &mut self,
+        mapping: CanvasMapping,
+        scene: &Scene,
+        transparent: bool,
+    ) -> DedupDecision {
         if !self.enabled {
             return DedupDecision::Ineligible;
         }
-        let Some(fingerprint) = FrameFingerprint::compute(mapping, scene) else {
+        let Some(fingerprint) =
+            FrameFingerprint::compute_with_transparency(mapping, scene, transparent)
+        else {
             return DedupDecision::Ineligible;
         };
 
         if let Some(last) = &self.last_submitted
             && last.fingerprint == fingerprint
+            && last.transparent == transparent
             && mapping == last.mapping
             && *scene == last.scene
         {
@@ -173,6 +193,7 @@ impl FrameDedupCache {
         decision: DedupDecision,
         mapping: CanvasMapping,
         scene: &Scene,
+        transparent: bool,
     ) {
         match decision {
             DedupDecision::Miss {
@@ -183,6 +204,7 @@ impl FrameDedupCache {
                     render_id,
                     fingerprint,
                     mapping,
+                    transparent,
                     scene: scene.clone(),
                 });
             },
@@ -1064,5 +1086,40 @@ impl FnvHasher {
                 self.write_backdrop(backdrop);
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dedup_cache_distinguishes_opaque_and_transparent_frames() {
+        let dims = SceneDimensions {
+            width: 320,
+            height: 240,
+        };
+        let mapping = CanvasMapping::new(dims, dims);
+        let scene = Scene::default();
+
+        let fp_opaque =
+            FrameFingerprint::compute_with_transparency(mapping, &scene, false).expect("fp opaque");
+        let fp_transparent =
+            FrameFingerprint::compute_with_transparency(mapping, &scene, true).expect("fp trans");
+        assert_ne!(fp_opaque, fp_transparent);
+
+        let mut cache = FrameDedupCache::new(true);
+        let d0 = cache.check(mapping, &scene, false);
+        let id0 = d0.pending_render_id().expect("first opaque frame misses");
+        cache.commit_submitted(d0, mapping, &scene, false);
+
+        let d1 = cache.check(mapping, &scene, false);
+        assert_eq!(d1.hit_render_id(), Some(id0));
+
+        let d2 = cache.check(mapping, &scene, true);
+        assert!(
+            d2.pending_render_id().is_some(),
+            "toggling transparent=true must miss dedup cache"
+        );
     }
 }

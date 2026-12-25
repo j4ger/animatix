@@ -64,6 +64,19 @@ pub(crate) struct EnvInjectionPlan {
 }
 
 impl Timeline {
+    /// Suppress the authored/theme root background fill and clear scene alpha to 0
+    /// for transparent export pipelines.
+    pub fn set_transparent_background(&self, transparent: bool) {
+        if self.eval_caches.transparent_background.replace(transparent) != transparent {
+            self.invalidate_frame_cache();
+        }
+    }
+
+    /// Whether the root background fill is currently suppressed for alpha export.
+    pub fn transparent_background(&self) -> bool {
+        self.eval_caches.transparent_background.get()
+    }
+
     /// The per-label injection decision, recomputed on demand: the build path
     /// uses it directly.
     pub(crate) fn env_inject_decision(&self, label: &str) -> EnvInjectDecision<'_> {

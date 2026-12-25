@@ -287,12 +287,22 @@ impl GuiShell {
                 if matches!(format, ExportFormat::Video | ExportFormat::Mov) {
                     ui.add_space(sp.base.space_1);
                     Self::settings_row(ui, "gui-export-encoder", |ui| {
-                        const CODECS: &[animatix_render::encode::VideoCodec] =
-                            animatix_render::encode::VideoCodec::ALL;
+                        let codecs: &[animatix_render::encode::VideoCodec] =
+                            if format == ExportFormat::Video {
+                                &[
+                                    animatix_render::encode::VideoCodec::Auto,
+                                    animatix_render::encode::VideoCodec::Libx264,
+                                    animatix_render::encode::VideoCodec::H264Nvenc,
+                                    animatix_render::encode::VideoCodec::H264Vaapi,
+                                    animatix_render::encode::VideoCodec::Vp9,
+                                ]
+                            } else {
+                                animatix_render::encode::VideoCodec::ALL
+                            };
                         let codec_names: Vec<String> =
-                            CODECS.iter().map(|c| c.to_string()).collect();
+                            codecs.iter().map(|c| c.to_string()).collect();
                         let mut codec_idx =
-                            CODECS.iter().position(|c| c == &state.encoding.video_codec);
+                            codecs.iter().position(|c| c == &state.encoding.video_codec);
                         ui.add_sized(
                             Vec2::new(120.0, sp.base.row_s),
                             eparts::widget::Select::new(
@@ -303,7 +313,7 @@ impl GuiShell {
                             .placeholder(&crate::app::i18n::text(ui, "gui-export-codec")),
                         );
                         if let Some(idx) = codec_idx {
-                            state.encoding.video_codec = CODECS[idx];
+                            state.encoding.video_codec = codecs[idx];
                         }
                         const PRESETS: &[animatix_render::encode::H264Preset] =
                             animatix_render::encode::H264Preset::ALL;
@@ -322,6 +332,23 @@ impl GuiShell {
                         if let Some(idx) = preset_idx {
                             state.encoding.h264_preset = PRESETS[idx];
                         }
+                    });
+                }
+
+                if matches!(
+                    format,
+                    ExportFormat::WebM
+                        | ExportFormat::Mov
+                        | ExportFormat::Image
+                        | ExportFormat::WebP
+                        | ExportFormat::Gif
+                ) {
+                    ui.add_space(sp.base.space_1);
+                    Self::settings_row(ui, "gui-export-background", |ui| {
+                        ui.add(
+                            eparts::widget::Checkbox::new(&mut state.encoding.transparent)
+                                .label(&crate::app::i18n::text(ui, "gui-export-transparent")),
+                        );
                     });
                 }
             },

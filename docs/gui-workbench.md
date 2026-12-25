@@ -133,6 +133,13 @@ separate platform check.
 
 ## Export
 
+Alpha-capable formats (`.webm`, `.mov`, `.png`, `.webp`, and `.gif`) expose a
+**Transparent background** option under **Background**: `.webm` encodes VP9 with
+alpha (`yuva420p`), `.mov` selects Apple ProRes 4444 (`prores_4444`,
+`yuva444p10le`), and stills or GIFs preserve transparent background pixels.
+Opaque-only targets such as `.mp4` hide `prores_4444` and the transparent
+background toggle.
+
 Cancelling a PNG or WebP export during rendering or encoding preserves any
 existing destination file. Studio writes a new file only after completing
 the export; the current render may take a moment to stop.

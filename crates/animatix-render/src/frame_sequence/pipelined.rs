@@ -58,14 +58,36 @@ pub(crate) fn export_timeline_with_renderer(
         height: config.height,
     };
     let debug_options = config.debug_options;
-    export_pipelined(renderer, config, cancel, |renderer, entry| {
-        renderer
-            .begin_canvas_frame(timeline, entry.time_s, dims, debug_options)
+    let prev = timeline.transparent_background();
+    if config.transparent {
+        timeline.set_transparent_background(true);
+    }
+    let result = export_pipelined(renderer, config, cancel, |renderer, entry| {
+        let pending = if config.transparent {
+            let (scene, logical) = OffscreenRenderer::evaluate_canvas_scene(
+                timeline,
+                entry.time_s,
+                dims,
+                debug_options,
+                true,
+            )
             .map_err(|msg| ExportError::FrameRender {
                 frame: entry.index,
                 message: format!("t={:.3}s: {msg}", entry.time_s),
-            })
-    })
+            })?;
+            renderer.begin_canvas_scene_with_transparency(&scene, logical, dims, true)
+        } else {
+            renderer.begin_canvas_frame(timeline, entry.time_s, dims, debug_options)
+        };
+        pending.map_err(|msg| ExportError::FrameRender {
+            frame: entry.index,
+            message: format!("t={:.3}s: {msg}", entry.time_s),
+        })
+    });
+    if config.transparent {
+        timeline.set_transparent_background(prev);
+    }
+    result
 }
 
 /// Export a multi-scene [`Composition`] using an existing [`OffscreenRenderer`],
@@ -81,7 +103,17 @@ pub(crate) fn export_composition_with_renderer(
         height: config.height,
     };
     let debug_options = config.debug_options;
-    export_pipelined(renderer, config, cancel, |renderer, entry| {
+    let prev_flags: Vec<_> = composition
+        .scenes
+        .values()
+        .map(|s| s.timeline.transparent_background())
+        .collect();
+    if config.transparent {
+        for scene in composition.scenes.values() {
+            scene.timeline.set_transparent_background(true);
+        }
+    }
+    let result = export_pipelined(renderer, config, cancel, |renderer, entry| {
         let (scene_name, local_time_s, transition_blend) = composition.evaluate(entry.time_s);
         let pending = if let Some(blend) = transition_blend {
             let from = composition.scenes.get(&blend.from_scene).ok_or_else(|| {
@@ -113,13 +145,34 @@ pub(crate) fn export_composition_with_renderer(
                     frame: entry.index,
                     message: format!("Scene '{}' not found", scene_name),
                 })?;
-            renderer.begin_canvas_frame(&scene.timeline, local_time_s, dims, debug_options)
+            if config.transparent {
+                let (evaluated, logical) = OffscreenRenderer::evaluate_canvas_scene(
+                    &scene.timeline,
+                    local_time_s,
+                    dims,
+                    debug_options,
+                    true,
+                )
+                .map_err(|msg| ExportError::FrameRender {
+                    frame: entry.index,
+                    message: format!("t={:.3}s: {msg}", entry.time_s),
+                })?;
+                renderer.begin_canvas_scene_with_transparency(&evaluated, logical, dims, true)
+            } else {
+                renderer.begin_canvas_frame(&scene.timeline, local_time_s, dims, debug_options)
+            }
         };
         pending.map_err(|msg| ExportError::FrameRender {
             frame: entry.index,
             message: format!("t={:.3}s: {msg}", entry.time_s),
         })
-    })
+    });
+    if config.transparent {
+        for (scene, prev) in composition.scenes.values().zip(prev_flags) {
+            scene.timeline.set_transparent_background(prev);
+        }
+    }
+    result
 }
 
 struct InFlightEntry {

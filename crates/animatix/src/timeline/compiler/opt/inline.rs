@@ -2,7 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::super::hir::{ExprId, FnId, HirExpr, HirModule, HirStmt, RangeKind, SlotId, StmtId};
+use super::super::hir::{
+    ExprId, FnId, HirBinaryOp, HirConst, HirExpr, HirModule, HirStmt, HirTernaryOp, HirTy,
+    RangeKind, SlotId, StmtId,
+};
 use super::{clone_expr_with_subst, clone_stmts_with_subst};
 
 const MAX_INLINE_DEPTH: usize = 8;
@@ -172,6 +175,121 @@ fn inline_stmt_list(
     changed
 }
 
+fn inline_expr_slice(
+    module: &mut HirModule,
+    items: Vec<ExprId>,
+    pre_stmts: &mut Vec<StmtId>,
+    depth: usize,
+) -> (Vec<ExprId>, bool) {
+    let mut changed = false;
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        let (ni, c) = inline_expr(module, it, pre_stmts, depth);
+        changed |= c;
+        out.push(ni);
+    }
+    (out, changed)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inline_short_circuit_binary(
+    module: &mut HirModule,
+    expr_id: ExprId,
+    ty: HirTy,
+    op: HirBinaryOp,
+    lhs: ExprId,
+    lhs_changed: bool,
+    rhs: ExprId,
+    pre_stmts: &mut Vec<StmtId>,
+    depth: usize,
+) -> (ExprId, bool) {
+    let mut rhs_stmts = Vec::new();
+    let (r, rhs_changed) = inline_expr(module, rhs, &mut rhs_stmts, depth);
+    if !rhs_stmts.is_empty() {
+        let tmp = module.push_slot("_sc_tmp", HirTy::Bool, false, false);
+        let store_r = module.push_stmt(HirStmt::StoreSlot {
+            slot: tmp,
+            value: r,
+        });
+        rhs_stmts.push(store_r);
+        let short_val =
+            module.push_expr(HirExpr::Const(HirConst::Bool(op == HirBinaryOp::Or)), HirTy::Bool);
+        let store_short = module.push_stmt(HirStmt::StoreSlot {
+            slot: tmp,
+            value: short_val,
+        });
+        let (then_body, else_body) = if op == HirBinaryOp::And {
+            (rhs_stmts, vec![store_short])
+        } else {
+            (vec![store_short], rhs_stmts)
+        };
+        let if_stmt = module.push_stmt(HirStmt::If {
+            cond: lhs,
+            then_body,
+            else_body,
+        });
+        pre_stmts.push(if_stmt);
+        return (module.push_expr(HirExpr::LoadSlot(tmp), HirTy::Bool), true);
+    }
+    if !(lhs_changed || rhs_changed) {
+        return (expr_id, false);
+    }
+    (module.push_expr(HirExpr::Binary { op, lhs, rhs: r }, ty), true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inline_select_ternary(
+    module: &mut HirModule,
+    expr_id: ExprId,
+    ty: HirTy,
+    cond: ExprId,
+    cond_changed: bool,
+    b: ExprId,
+    c: ExprId,
+    pre_stmts: &mut Vec<StmtId>,
+    depth: usize,
+) -> (ExprId, bool) {
+    let mut then_stmts = Vec::new();
+    let mut else_stmts = Vec::new();
+    let (nb, c2) = inline_expr(module, b, &mut then_stmts, depth);
+    let (nc, c3) = inline_expr(module, c, &mut else_stmts, depth);
+    if !then_stmts.is_empty() || !else_stmts.is_empty() {
+        let tmp = module.push_slot("_sel_tmp", ty, false, false);
+        let store_b = module.push_stmt(HirStmt::StoreSlot {
+            slot: tmp,
+            value: nb,
+        });
+        let store_c = module.push_stmt(HirStmt::StoreSlot {
+            slot: tmp,
+            value: nc,
+        });
+        then_stmts.push(store_b);
+        else_stmts.push(store_c);
+        let if_stmt = module.push_stmt(HirStmt::If {
+            cond,
+            then_body: then_stmts,
+            else_body: else_stmts,
+        });
+        pre_stmts.push(if_stmt);
+        return (module.push_expr(HirExpr::LoadSlot(tmp), ty), true);
+    }
+    if !(cond_changed || c2 || c3) {
+        return (expr_id, false);
+    }
+    (
+        module.push_expr(
+            HirExpr::Ternary {
+                op: HirTernaryOp::Select,
+                a: cond,
+                b: nb,
+                c: nc,
+            },
+            ty,
+        ),
+        true,
+    )
+}
+
 fn inline_expr(
     module: &mut HirModule,
     expr_id: ExprId,
@@ -182,11 +300,7 @@ fn inline_expr(
     let ty = node.ty;
     match node.expr {
         HirExpr::CallFn { func, args } if depth < MAX_INLINE_DEPTH => {
-            let mut inlined_args = Vec::with_capacity(args.len());
-            for a in args {
-                let (ia, _) = inline_expr(module, a, pre_stmts, depth);
-                inlined_args.push(ia);
-            }
+            let (inlined_args, _) = inline_expr_slice(module, args, pre_stmts, depth);
             if let Some(res) = try_inline_call(module, func, &inlined_args, pre_stmts, depth) {
                 return (res, true);
             }
@@ -210,6 +324,11 @@ fn inline_expr(
         },
         HirExpr::Binary { op, lhs, rhs } => {
             let (l, c1) = inline_expr(module, lhs, pre_stmts, depth);
+            if matches!(op, HirBinaryOp::And | HirBinaryOp::Or) {
+                return inline_short_circuit_binary(
+                    module, expr_id, ty, op, l, c1, rhs, pre_stmts, depth,
+                );
+            }
             let (r, c2) = inline_expr(module, rhs, pre_stmts, depth);
             if !(c1 || c2) {
                 return (expr_id, false);
@@ -218,6 +337,9 @@ fn inline_expr(
         },
         HirExpr::Ternary { op, a, b, c } => {
             let (na, c1) = inline_expr(module, a, pre_stmts, depth);
+            if op == HirTernaryOp::Select {
+                return inline_select_ternary(module, expr_id, ty, na, c1, b, c, pre_stmts, depth);
+            }
             let (nb, c2) = inline_expr(module, b, pre_stmts, depth);
             let (nc, c3) = inline_expr(module, c, pre_stmts, depth);
             if !(c1 || c2 || c3) {
@@ -237,13 +359,7 @@ fn inline_expr(
             )
         },
         HirExpr::MakeVec(items) => {
-            let mut changed = false;
-            let mut out = Vec::with_capacity(items.len());
-            for it in items {
-                let (ni, c) = inline_expr(module, it, pre_stmts, depth);
-                changed |= c;
-                out.push(ni);
-            }
+            let (out, changed) = inline_expr_slice(module, items, pre_stmts, depth);
             if !changed {
                 return (expr_id, false);
             }
@@ -257,13 +373,7 @@ fn inline_expr(
             (module.push_expr(HirExpr::Extract { vec: nv, lane }, ty), true)
         },
         HirExpr::MakeList { elem_ty, items } => {
-            let mut changed = false;
-            let mut out = Vec::with_capacity(items.len());
-            for it in items {
-                let (ni, c) = inline_expr(module, it, pre_stmts, depth);
-                changed |= c;
-                out.push(ni);
-            }
+            let (out, changed) = inline_expr_slice(module, items, pre_stmts, depth);
             if !changed {
                 return (expr_id, false);
             }
@@ -296,6 +406,89 @@ fn inline_expr(
             )
         },
         HirExpr::Format { spec, args } => {
+            let (out, changed) = inline_expr_slice(module, args, pre_stmts, depth);
+            if !changed {
+                return (expr_id, false);
+            }
+            (module.push_expr(HirExpr::Format { spec, args: out }, ty), true)
+        },
+        HirExpr::ListLen(arg) => {
+            let (na, c) = inline_expr(module, arg, pre_stmts, depth);
+            if !c {
+                return (expr_id, false);
+            }
+            (module.push_expr(HirExpr::ListLen(na), ty), true)
+        },
+        HirExpr::SumList(arg) => {
+            let (na, c) = inline_expr(module, arg, pre_stmts, depth);
+            if !c {
+                return (expr_id, false);
+            }
+            (module.push_expr(HirExpr::SumList(na), ty), true)
+        },
+        HirExpr::ListMin(arg) => {
+            let (na, c) = inline_expr(module, arg, pre_stmts, depth);
+            if !c {
+                return (expr_id, false);
+            }
+            (module.push_expr(HirExpr::ListMin(na), ty), true)
+        },
+        HirExpr::ListMax(arg) => {
+            let (na, c) = inline_expr(module, arg, pre_stmts, depth);
+            if !c {
+                return (expr_id, false);
+            }
+            (module.push_expr(HirExpr::ListMax(na), ty), true)
+        },
+        HirExpr::SampleSeries {
+            series,
+            time,
+            component,
+        } => {
+            let (nt, c) = inline_expr(module, time, pre_stmts, depth);
+            if !c {
+                return (expr_id, false);
+            }
+            (
+                module.push_expr(
+                    HirExpr::SampleSeries {
+                        series,
+                        time: nt,
+                        component,
+                    },
+                    ty,
+                ),
+                true,
+            )
+        },
+        HirExpr::CurveAt { curve, t } => {
+            let (nc, c1) = inline_expr(module, curve, pre_stmts, depth);
+            let (nt, c2) = inline_expr(module, t, pre_stmts, depth);
+            if !(c1 || c2) {
+                return (expr_id, false);
+            }
+            (module.push_expr(HirExpr::CurveAt { curve: nc, t: nt }, ty), true)
+        },
+        HirExpr::CurveSmooth { curve, t, tau } => {
+            let (nc, c1) = inline_expr(module, curve, pre_stmts, depth);
+            let (nt, c2) = inline_expr(module, t, pre_stmts, depth);
+            let (ntau, c3) = inline_expr(module, tau, pre_stmts, depth);
+            if !(c1 || c2 || c3) {
+                return (expr_id, false);
+            }
+            (
+                module.push_expr(
+                    HirExpr::CurveSmooth {
+                        curve: nc,
+                        t: nt,
+                        tau: ntau,
+                    },
+                    ty,
+                ),
+                true,
+            )
+        },
+        HirExpr::HostCall { name, args } => {
             let mut changed = false;
             let mut out = Vec::with_capacity(args.len());
             for it in args {
@@ -306,9 +499,12 @@ fn inline_expr(
             if !changed {
                 return (expr_id, false);
             }
-            (module.push_expr(HirExpr::Format { spec, args: out }, ty), true)
+            (module.push_expr(HirExpr::HostCall { name, args: out }, ty), true)
         },
-        _ => (expr_id, false),
+        HirExpr::Const(_)
+        | HirExpr::LoadSlot(_)
+        | HirExpr::HostRead(_)
+        | HirExpr::CallFn { .. } => (expr_id, false),
     }
 }
 

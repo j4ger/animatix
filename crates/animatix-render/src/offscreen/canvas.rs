@@ -101,6 +101,7 @@ impl OffscreenRenderer {
     pub(super) fn encode_canvas(
         &self,
         mapping: CanvasMapping,
+        transparent: bool,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(), String> {
         if mapping.raster == mapping.output {
@@ -109,13 +110,18 @@ impl OffscreenRenderer {
         let source = self.canvas_views(mapping)?.output;
         let destination = self.output_view.as_ref().ok_or("Missing offscreen output view")?;
         let blit = self.core.blit.as_ref().ok_or("Missing offscreen blit pipeline")?;
+        let clear_color = if transparent {
+            wgpu::Color::TRANSPARENT
+        } else {
+            wgpu::Color::BLACK
+        };
         drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: destination,
                 resolve_target: None,
                 depth_slice: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    load: wgpu::LoadOp::Clear(clear_color),
                     store: wgpu::StoreOp::Store,
                 },
             })],
