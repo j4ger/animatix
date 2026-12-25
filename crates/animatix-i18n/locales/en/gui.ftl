@@ -23,6 +23,7 @@ gui-settings-autosave-interval = Save interval
 gui-settings-rebuild-delay = Preview rebuild delay
     .description = Wait this long after typing before rebuilding the preview.
 gui-settings-undo-limit = Undo history limit
+    .description = Maximum number of edit steps kept in the undo stack.
 gui-settings-mcp-bridge = Live MCP Studio Bridge
     .description = Allow local AI agents (`animatix mcp`) to inspect and atomically edit the active Studio scene.
 gui-settings-theme-auto = Auto (system)

@@ -70,6 +70,9 @@
 
 ## 3D Model Space (`Space3D` children)
 
+- `Group3D` — A 3D local coordinate hierarchy container with uniform scale inside Space3D.
+- `PointLight` — An unshadowed omnidirectional local point light inside Space3D.
+- `SpotLight` — An unshadowed directional cone spotlight inside Space3D.
 - `Plane` (children: Default → Surface) — A flat drawing surface in model coordinates.
 - `Box3D` (children: @front, @back, @left, @right, @top, @bottom → Surface) — A solid box with width, depth and height and six named artwork faces.
 - `Sphere` — A solid sphere centered at xyz.

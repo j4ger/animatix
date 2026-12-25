@@ -318,11 +318,8 @@ fn normalize_image_format(format: &str) -> Result<&'static str, BackendError> {
 
 fn validate_image_output_path(dest: &Path, raw: &str, format: &str) -> Result<(), BackendError> {
     let ext = dest.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-    let valid = match (format, ext.as_deref()) {
-        ("jpeg", Some("jpg" | "jpeg")) => true,
-        ("png", Some("png")) => true,
-        _ => false,
-    };
+    let valid =
+        matches!((format, ext.as_deref()), ("jpeg", Some("jpg" | "jpeg")) | ("png", Some("png")));
     if !valid {
         return Err(BackendError::InvalidParams(format!(
             "`output_path` '{raw}' must have an image extension matching format '{format}'"

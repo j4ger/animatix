@@ -23,6 +23,7 @@ gui-settings-autosave-interval = 保存间隔
 gui-settings-rebuild-delay = 预览重建延迟
     .description = 停止输入后，等待这段时间再重建预览。
 gui-settings-undo-limit = 撤销历史上限
+    .description = 撤销栈中保留的最大编辑步数。
 gui-settings-mcp-bridge = Live MCP Studio 桥接
     .description = 允许本机 AI Agent（`animatix mcp`）读取画布上下文并原子编辑当前打开的 Studio 场景。
 gui-settings-theme-auto = 跟随系统
