@@ -22,6 +22,16 @@ pub fn handle_toggle_playback(preview_store: &mut PreviewStore) -> Vec<Effect> {
     vec![Effect::Repaint]
 }
 
+pub fn handle_set_playing(preview_store: &mut PreviewStore, playing: bool) -> Vec<Effect> {
+    if preview_store.preview.playback.is_playing != playing {
+        preview_store.preview.playback.set_playing(playing);
+        preview_store.preview_dirty = true;
+        vec![Effect::Repaint]
+    } else {
+        vec![]
+    }
+}
+
 pub fn handle_toggle_editor_sync(ui_store: &mut UiStore) -> Vec<Effect> {
     ui_store.editor_sync_enabled = !ui_store.editor_sync_enabled;
     vec![if ui_store.editor_sync_enabled {

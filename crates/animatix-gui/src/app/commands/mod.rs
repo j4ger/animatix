@@ -19,6 +19,16 @@ pub enum Effect {
     EditorHighlight(usize),
 }
 
+/// Named workspace tabs addressable from `--demo-script` and headless harnesses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DemoTab {
+    Inspector,
+    Code,
+    Curves,
+    Timeline,
+    Animate,
+}
+
 /// Document, source editor, and playback commands.
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -34,6 +44,8 @@ pub enum Command {
 
     // Playback
     TogglePlayback,
+    /// Explicitly start (`true`) or pause (`false`) playback idempotently.
+    SetPlaying(bool),
     ScrubTo(f64),
     PrevKeyframe,
     NextKeyframe,
@@ -91,6 +103,8 @@ pub enum ViewAction {
     ShowCurves,
     /// Show the bottom Timeline tab.
     ShowTimeline,
+    /// Idempotently focus/reveal a named workspace tab or layout.
+    FocusTab(DemoTab),
     ApplyLayout(crate::app::LayoutPreset),
     ResetLayout,
     OpenFileDialog,
@@ -103,6 +117,8 @@ pub enum ViewAction {
     OpenCommandPalette,
     OpenFindReplace,
     OpenVoiceover,
+    /// Dismiss any open settings page, transient modal dialog, or compact drawer.
+    CloseDialogs,
 }
 
 /// Work dispatched by the shell each frame.
@@ -115,6 +131,12 @@ pub enum ShellAction {
 impl From<Command> for ShellAction {
     fn from(command: Command) -> Self {
         Self::Command(command)
+    }
+}
+
+impl From<ViewAction> for ShellAction {
+    fn from(view: ViewAction) -> Self {
+        Self::View(view)
     }
 }
 

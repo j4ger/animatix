@@ -50,6 +50,8 @@ impl Command {
 
             // Playback
             Self::TogglePlayback => "Toggle playback".to_string(),
+            Self::SetPlaying(true) => "Play".to_string(),
+            Self::SetPlaying(false) => "Pause".to_string(),
             Self::ScrubTo(time_s) => format!("Scrub to {time_s:.2}s"),
             Self::PrevKeyframe => "Previous keyframe".to_string(),
             Self::NextKeyframe => "Next keyframe".to_string(),
@@ -143,9 +145,12 @@ pub struct CommandSender {
 impl CommandSender {
     /// Enqueue a domain command for the next shell frame.
     pub fn send_command(&self, command: Command) -> Result<(), CommandQueueError> {
-        self.sender
-            .send(ShellAction::Command(command))
-            .map_err(|_| CommandQueueError::Closed)
+        self.send_action(ShellAction::Command(command))
+    }
+
+    /// Enqueue any [`ShellAction`] (domain command or UI view action) for the next shell frame.
+    pub fn send_action(&self, action: impl Into<ShellAction>) -> Result<(), CommandQueueError> {
+        self.sender.send(action.into()).map_err(|_| CommandQueueError::Closed)
     }
 }
 

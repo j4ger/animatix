@@ -153,6 +153,16 @@ impl PlaybackController {
         self.is_playing = !self.is_playing;
     }
 
+    pub(super) fn set_playing(&mut self, playing: bool) {
+        if playing {
+            if !self.is_playing {
+                self.toggle_playback();
+            }
+        } else {
+            self.is_playing = false;
+        }
+    }
+
     /// Pure prediction of one playback step from `(time_s, direction)` across
     /// `delta`, honoring `playback_speed`, `ping_pong`, review loop bounds, and
     /// presentation pause points. Shared by `tick()` and background lookahead.
