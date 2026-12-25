@@ -914,16 +914,75 @@ let f = (u) => list_map({0.0, 1.0}, (k) => outer(u))
 
     #[test]
     fn bar_chart_race_compiles_to_full_vm_and_matches_ast() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../examples/comparisons/remotion/bar-chart-race.amx"
-        );
-        let mut graph = animatix_syntax::module::ModuleGraph::new();
+        let source = r#"
+config { theme: "studio", appearance: dark, canvas: (960, 540), duration: 8 }
+let smooth = (u) => u^2 * (3 - 2 * u)
+let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 2.0))
+let names = {"Python", "TypeScript", "Rust", "Go", "C++", "Swift", "Zig"}
+let bar_colors = {#38bdf8, #818cf8, #fb923c, #34d399, #f472b6, #fbbf24, #a78bfa}
+let tracks = {
+  {62, 74, 86, 98, 112},
+  {38, 56, 78, 96, 108},
+  {14, 30, 58, 92, 124},
+  {34, 48, 62, 74, 86},
+  {54, 58, 61, 64, 68},
+  {28, 36, 44, 52, 59},
+  {6, 12, 26, 48, 72}
+}
+fn sample5(u: Num, k) -> Num {
+  let s = clamp(u, 0, 1) * 4
+  k[0]
+    + (k[1] - k[0]) * smooth(clamp(s, 0, 1))
+    + (k[2] - k[1]) * smooth(clamp(s - 1, 0, 1))
+    + (k[3] - k[2]) * smooth(clamp(s - 2, 0, 1))
+    + (k[4] - k[3]) * smooth(clamp(s - 3, 0, 1))
+}
+let all_vals = (u) => list_map(tracks, (k) => sample5(u, k))
+let max_of = (vals) => list_max(vals) * 1.06
+let rank_of = (vals, vi) => sum(list_map(vals, (v) => soft_gt(v, vi))) - 0.5
+let plot_left = 152
+let plot_width = 620
+let row_top = 128
+let row_pitch = 52
+let bar_h = 34
+#0s
+  for g in range(0, 5) {
+    let gx = plot_left + g * (plot_width / 4)
+    tick[g]: Text("0"), at: (gx, 92), font_size: 12
+    always {
+      let u = clamp((t - 0.4) / 6.8, 0, 1)
+      let tv = round(((max_of(all_vals(u)) * g) / 4) / 5) * 5
+      tick[g] = "{tv:.0}"
+    }
+  }
+  for i in range(0, 7) {
+    let y0 = row_top + i * row_pitch
+    label[i]: Text(names[i]), at: (plot_left - 16, y0), font_size: 16
+    bar[i]: Rect((120, bar_h)), at: (plot_left + 60, y0), color: bar_colors[i]
+    readout[i]: Text("0"), at: (plot_left + 132, y0), font_size: 14
+    always {
+      let u = clamp((t - 0.4) / 6.8, 0, 1)
+      let vals = all_vals(u)
+      let v = vals[i]
+      let y = row_top + rank_of(vals, v) * row_pitch
+      let w = max(24, (v / max_of(vals)) * plot_width)
+      label[i].at = (plot_left - 16, y)
+      bar[i].size = (w, bar_h)
+      bar[i].at = (plot_left + w * 0.5, y)
+      readout[i].at = (plot_left + w + 12, y)
+      readout[i] = "{v:.0}"
+    }
+  }
+"#;
+        let virtual_path = std::path::PathBuf::from("virtual_bar_chart_race.amx");
+        let mut graph = animatix_syntax::module::ModuleGraph::new()
+            .with_source_access(animatix_syntax::module::SourceAccess::SourcesOnly);
+        graph.add_source(virtual_path.clone(), source);
         let loaded = graph
-            .load_program(std::path::Path::new(path))
-            .expect("load bar-chart-race.amx via ModuleGraph");
-        let expanded = loaded.expand_components().expect("expand bar-chart-race.amx");
-        let disk_report = crate::timeline::Timeline::build_with_options(
+            .load_program(&virtual_path)
+            .expect("load virtual bar_chart_race via ModuleGraph");
+        let expanded = loaded.expand_components().expect("expand virtual bar_chart_race");
+        let graph_report = crate::timeline::Timeline::build_with_options(
             &expanded.statements,
             &loaded.namespaces,
             crate::timeline::BuildOptions::default()
@@ -931,13 +990,12 @@ let f = (u) => list_map({0.0, 1.0}, (k) => outer(u))
                 .with_expanded(&expanded),
         );
         assert_eq!(
-            disk_report.output.compiled_modifier_mode(),
+            graph_report.output.compiled_modifier_mode(),
             "full_vm",
-            "disk-loaded bar-chart-race.amx should compile to full_vm"
+            "ModuleGraph-loaded bar_chart_race fixture should compile to full_vm"
         );
 
-        let source = std::fs::read_to_string(path).expect("read bar-chart-race.amx");
-        let timeline = build_timeline(&source);
+        let timeline = build_timeline(source);
         assert_eq!(
             timeline.compiled_modifier_mode(),
             "full_vm",

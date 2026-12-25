@@ -1,6 +1,6 @@
 //! Subprocess FFmpeg video export.
 //!
-//! Streams raw RGBA frames directly from [`render_frames_streaming`] into an
+//! Streams raw RGBA frames directly from `render_frames_streaming_*` into an
 //! `ffmpeg` child process over stdin, keeping one warm GPU context across the
 //! entire render and muxing any timeline/composition `Audio` segments in a
 //! single pass without requiring FFmpeg C development headers at build time.
