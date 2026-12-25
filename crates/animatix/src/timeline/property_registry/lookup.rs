@@ -56,6 +56,23 @@ pub fn builtin_descriptors() -> Vec<animatix_syntax::schema::PropertyDescriptor>
 /// have no source name at all). Three introspection queries (`has_keyframe_at`,
 /// `has_keyframes_for`, `list_keyframes`) share this table so they cannot
 /// disagree.
+/// Resolve a property name to its storage field for a specific actor family.
+///
+/// Honors actor-relative overrides (`text_max_width` on `Legend`, `source` on
+/// `Captions`, `font_size`/`gap` on `Legend`) before falling back to
+/// [`field_for_property`] for internal typed-lane aliases.
+pub fn field_for_actor_property(
+    property: &str,
+    caps: &crate::timeline::ActorCaps,
+    actor_type: &str,
+) -> Option<ActorField> {
+    match lookup_property(property) {
+        Some(schema) => Some(schema.field_for_actor(caps, actor_type)),
+        None => field_for_property(property),
+    }
+}
+
+/// Resolve a property name (or internal typed-lane alias) to its canonical [`ActorField`].
 pub fn field_for_property(property: &str) -> Option<ActorField> {
     if let Some(schema) = lookup_property(property) {
         return Some(schema.field);

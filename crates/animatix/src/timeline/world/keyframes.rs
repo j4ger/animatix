@@ -19,10 +19,11 @@ impl World {
         id: EntityId,
         property: &str,
     ) -> Option<crate::timeline::property_registry::ActorField> {
-        match crate::timeline::property_registry::lookup_property(property) {
-            Some(schema) => Some(schema.field_for_actor(&self.caps(id), self.actor_type(id))),
-            None => crate::timeline::property_registry::field_for_property(property),
-        }
+        crate::timeline::property_registry::field_for_actor_property(
+            property,
+            &self.caps(id),
+            self.actor_type(id),
+        )
     }
 
     /// Check whether a property is supported in this entity's coordinate domain.
@@ -71,30 +72,35 @@ impl World {
         }
         let caps = self.caps(id);
         let actor_type = self.actor_type(id);
-        let field = schema.field_for_actor(&caps, actor_type);
-        self.read_property_value(id, field, time_ms)
-            .map(|value| {
-                if schema.name == "radius"
-                    && actor_type == "Ellipse"
-                    && let crate::timeline::PropertyValue::Vec2([rx, ry]) = value
-                {
-                    crate::timeline::PropertyValue::F32(rx.min(ry))
-                } else {
-                    value
-                }
-            })
-            .or_else(|| match schema.name {
-                "bar_width" => self.bar_layout(id)?.spacing_property(schema.name),
-                "gap" => self
-                    .bar_layout(id)
-                    .and_then(|layout| layout.spacing_property("gap"))
-                    .or_else(|| {
-                        self.legend(id)
-                            .map(|legend| crate::timeline::PropertyValue::F32(legend.gap))
-                    }),
-                _ => None,
-            })
-            .unwrap_or_else(|| schema.default_value(&caps))
+        let slot = (schema.field
+            != crate::timeline::property_registry::ActorField::Tagged("callout_place"))
+        .then(|| crate::timeline::property_registry::property_id(schema.name))
+        .flatten();
+        crate::timeline::property_engine::read_property_value_resolved(
+            self.fields(id).as_ref(),
+            actor_type,
+            schema,
+            slot,
+            time_ms,
+        )
+        .map(|value| {
+            if schema.name == "radius"
+                && actor_type == "Ellipse"
+                && let crate::timeline::PropertyValue::Vec2([rx, ry]) = value
+            {
+                crate::timeline::PropertyValue::F32(rx.min(ry))
+            } else {
+                value
+            }
+        })
+        .or_else(|| match schema.name {
+            "bar_width" => self.bar_layout(id)?.spacing_property(schema.name),
+            "gap" => self.bar_layout(id).and_then(|layout| layout.spacing_property("gap")).or_else(
+                || self.legend(id).map(|legend| crate::timeline::PropertyValue::F32(legend.gap)),
+            ),
+            _ => None,
+        })
+        .unwrap_or_else(|| schema.default_value(&caps))
     }
 
     /// Easing into the keyframe on an authored property.

@@ -9,7 +9,7 @@ use crate::timeline::preserve_instant_delayed_value;
 use crate::timeline::property_registry::ActorField;
 use crate::timeline::property_track::TrackSlotMut;
 use crate::timeline::world::TrackFieldsMut;
-use crate::timeline::{EntityId, PropertyTrack, ShapeType, TrackAccessor, World};
+use crate::timeline::{ActorCaps, EntityId, PropertyTrack, ShapeType, TrackAccessor, World};
 
 use super::plan::write_property_plan_slot_on;
 use super::value::{EnumPropertyValue, PropertyValue};
@@ -37,6 +37,20 @@ macro_rules! write_typed_field {
     }};
 }
 
+/// Resolve the baseline default for a typed track field, honoring capability-dependent
+/// schema defaults (`font_size`, `stroke_width`) before falling back to `ActorField::default_value`.
+fn default_for_field(field: ActorField, caps: &ActorCaps) -> Option<PropertyValue> {
+    match field {
+        ActorField::FontSize => crate::timeline::property_registry::lookup_property("font_size")
+            .map(|schema| schema.default_value(caps)),
+        ActorField::StrokeWidth => {
+            crate::timeline::property_registry::lookup_property("stroke_width")
+                .map(|schema| schema.default_value(caps))
+        },
+        _ => field.default_value(),
+    }
+}
+
 /// Write a parsed property value into a bundle of tier fields, handling
 /// keyframe timing (snapshot start, preserve delayed, write end).
 ///
@@ -45,7 +59,7 @@ macro_rules! write_typed_field {
 ///
 /// The dispatch works in two tiers:
 /// 1. Special cases that need custom extraction/conversion (ShapeType, no-ops, group diagnostics)
-/// 2. Uniform dispatch via `ActorField::default_value()` + `TrackFieldMut` for standard fields
+/// 2. Uniform dispatch via `default_for_field()` + `TrackFieldMut` for standard fields
 pub fn write_property_fields(
     fields: &mut TrackFieldsMut<'_>,
     field: ActorField,
@@ -87,18 +101,7 @@ pub fn write_property_fields(
     }
 
     // ── Tier 2: Uniform dispatch via TrackFieldMut ──
-    let pv_default = match field {
-        ActorField::FontSize | ActorField::StrokeWidth => {
-            let property = if field == ActorField::FontSize {
-                "font_size"
-            } else {
-                "stroke_width"
-            };
-            crate::timeline::property_registry::lookup_property(property)
-                .map(|schema| schema.default_value(&fields.caps))
-        },
-        _ => field.default_value(),
-    };
+    let pv_default = default_for_field(field, &fields.caps);
     if write_tagged_callout_place(
         fields,
         field,
@@ -524,8 +527,16 @@ fn write_track_field(
                 && let Some(place) =
                     crate::timeline::animation_track::CalloutPlace::from_str(choice)
             {
-                f.ensure(crate::timeline::animation_track::CalloutPlace::Right)
-                    .add_keyframe(t_end_ms, place, easing);
+                write_track_slot(
+                    &mut f,
+                    place,
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
+                    crate::timeline::animation_track::CalloutPlace::Right,
+                    has_duration,
+                    has_delay,
+                );
             }
         },
     }

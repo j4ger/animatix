@@ -11,7 +11,7 @@ use crate::request::{TextCacheKey, TextCompileRequest};
 use crate::{CompiledText, TextPath};
 
 /// Identifies the kind of text being compiled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TextKind {
     /// Plain literal text.
     Text,
@@ -154,10 +154,12 @@ const TEXT_COMPILE_CACHE_CAP: usize = 1000;
 
 fn evict_text_compile_cache<K, V>(cache: &mut std::collections::HashMap<K, V>)
 where
-    K: Clone + Eq + std::hash::Hash,
+    K: Clone + Eq + std::hash::Hash + Ord,
 {
     if cache.len() > TEXT_COMPILE_CACHE_CAP {
-        let to_remove: Vec<_> = cache.keys().take(cache.len() / 2).cloned().collect();
+        let mut to_remove: Vec<_> = cache.keys().cloned().collect();
+        to_remove.sort();
+        to_remove.truncate(cache.len() / 2);
         for k in to_remove {
             cache.remove(&k);
         }

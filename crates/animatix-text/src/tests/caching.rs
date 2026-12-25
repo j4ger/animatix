@@ -344,3 +344,157 @@ fn missing_glyph_probe_reports_uncovered_chars() {
     assert!(probe("e\u{301}\u{200d}").is_empty(), "shaping controls are not tofu");
     assert_eq!(probe("x\u{10ffff}"), vec!['\u{10ffff}']);
 }
+
+#[test]
+fn opposite_order_font_databases_produce_identical_fingerprint_and_fallbacks() {
+    let faces: &[&[u8]] = &[
+        include_bytes!("../../assets/fonts/OpenSans-Regular.ttf"),
+        include_bytes!("../../assets/fonts/NotoSansSC-Common.ttf"),
+        include_bytes!("../../assets/fonts/FiraMath-Regular.otf"),
+        include_bytes!("../../assets/fonts/DejaVuSansMono.ttf"),
+    ];
+
+    let mut db_forward = fontdb::Database::new();
+    for bytes in faces {
+        db_forward.load_font_data(bytes.to_vec());
+    }
+
+    let mut db_reverse = fontdb::Database::new();
+    for bytes in faces.iter().rev() {
+        db_reverse.load_font_data(bytes.to_vec());
+    }
+
+    let ctx_forward = FontContext::with_database(std::sync::Arc::new(db_forward));
+    let ctx_reverse = FontContext::with_database(std::sync::Arc::new(db_reverse));
+
+    assert_eq!(
+        ctx_forward.font_set_id(),
+        ctx_reverse.font_set_id(),
+        "FontSetId fingerprint must not depend on fontdb insertion / readdir order"
+    );
+    assert_eq!(
+        ctx_forward.font_for_glyphs(&['A', '中', '∑']),
+        ctx_reverse.font_for_glyphs(&['A', '中', '∑']),
+        "font_for_glyphs must select identical faces regardless of database insertion order"
+    );
+
+    for ch in ['A', '中', '∑'] {
+        let fwd = ctx_forward.fallback_face_for_char(ch).expect("forward fallback");
+        let rev = ctx_reverse.fallback_face_for_char(ch).expect("reverse fallback");
+        assert_eq!(fwd.family, rev.family, "fallback family mismatch for {ch:?}");
+        assert_eq!(fwd.face_index, rev.face_index, "fallback face_index mismatch for {ch:?}");
+        assert_eq!(fwd.bytes.as_ref(), rev.bytes.as_ref(), "fallback bytes mismatch for {ch:?}");
+    }
+}
+
+#[test]
+fn cross_process_text_compilation_digest_is_deterministic() {
+    use sha2::{Digest, Sha256};
+
+    if std::env::var_os("ANIMATIX_TEXT_SUBPROCESS_PROBE").is_some() {
+        clear_text_compile_cache();
+        let font_ctx = FontContext::new();
+        let mut hasher = Sha256::new();
+        hasher.update(font_ctx.font_set_id().0);
+
+        // Compile Latin, CJK fallback, wrapped text, Code, and Math, then push
+        // past TEXT_COMPILE_CACHE_CAP (1000) to exercise deterministic eviction.
+        let samples = [
+            (TextKind::Text, "Deterministic Pixel A/B", "Open Sans", 0.0),
+            (TextKind::Text, "跨进程字体回退与缓存确定性验证", "Open Sans", 0.0),
+            (
+                TextKind::Text,
+                "Wrapped deterministic layout across multiple lines",
+                "Open Sans",
+                96.0,
+            ),
+            (TextKind::Code, "fn main() -> u32 { 42 }", "DejaVu Sans Mono", 0.0),
+            (TextKind::Math, "sum_(i=1)^n x_i^2 = alpha / beta", "Open Sans", 0.0),
+        ];
+        for (kind, content, family, max_width) in samples {
+            let req = TextCompileRequest {
+                max_width,
+                language: if kind == TextKind::Code { "rust" } else { "" },
+                ..TextCompileRequest::new(kind, content, TextStyle::new(family, 28.0))
+            };
+            let compiled = compile_text_cached(&req, &font_ctx).expect("subprocess compile");
+            hasher.update(compiled.ascent.to_bits().to_le_bytes());
+            hasher.update(compiled.descent.to_bits().to_le_bytes());
+            hasher.update(compiled.baseline_offset.to_bits().to_le_bytes());
+            hasher.update(compiled.half_size[0].to_bits().to_le_bytes());
+            hasher.update(compiled.half_size[1].to_bits().to_le_bytes());
+            hasher.update((compiled.paths.len() as u64).to_le_bytes());
+            for path in compiled.paths.iter() {
+                hasher.update(path.color);
+                for el in path.path.elements() {
+                    let tag_and_coords: [f64; 7] = match *el {
+                        kurbo::PathEl::MoveTo(p) => [1.0, p.x, p.y, 0.0, 0.0, 0.0, 0.0],
+                        kurbo::PathEl::LineTo(p) => [2.0, p.x, p.y, 0.0, 0.0, 0.0, 0.0],
+                        kurbo::PathEl::QuadTo(p1, p2) => [3.0, p1.x, p1.y, p2.x, p2.y, 0.0, 0.0],
+                        kurbo::PathEl::CurveTo(p1, p2, p3) => {
+                            [4.0, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y]
+                        },
+                        kurbo::PathEl::ClosePath => [5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                    };
+                    for v in tag_and_coords {
+                        hasher.update(v.to_bits().to_le_bytes());
+                    }
+                }
+            }
+        }
+
+        // Trigger cache eviction past TEXT_COMPILE_CACHE_CAP (1000) and hash
+        // which probes remain resident so RandomState eviction cannot diverge.
+        let mut keys = Vec::with_capacity(1005);
+        for i in 0..1005 {
+            let label = format!("probe_item_{i:04}");
+            keys.push(label);
+        }
+        for label in &keys {
+            let req = TextCompileRequest::new(
+                TextKind::Text,
+                label.as_str(),
+                TextStyle::new("Open Sans", 18.0),
+            );
+            let _ = compile_text_cached(&req, &font_ctx).expect("eviction probe compile");
+        }
+        hasher.update((text_compile_cache_len() as u64).to_le_bytes());
+
+        let digest: [u8; 32] = hasher.finalize().into();
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        println!("ANIMATIX_DETERMINISM_DIGEST:{hex}");
+        return;
+    }
+
+    let exe = std::env::current_exe().expect("current test binary");
+    let run_child = || {
+        let out = std::process::Command::new(&exe)
+            .env("ANIMATIX_TEXT_SUBPROCESS_PROBE", "1")
+            .args([
+                "cross_process_text_compilation_digest_is_deterministic",
+                "--nocapture",
+            ])
+            .output()
+            .expect("spawn child test process");
+        assert!(
+            out.status.success(),
+            "child test failed: stdout={}\nstderr={}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("ANIMATIX_DETERMINISM_DIGEST:"))
+            .unwrap_or_else(|| panic!("missing digest line in child output: {stdout}"))
+            .to_string()
+    };
+
+    let digest_a = run_child();
+    let digest_b = run_child();
+    assert_eq!(digest_a.len(), 64);
+    assert_eq!(
+        digest_a, digest_b,
+        "fresh OS processes must produce identical FontSetId, glyph outlines, and cache eviction state"
+    );
+}

@@ -39,6 +39,6 @@ pub(crate) use declaration::{
 pub(crate) use plan::{parse_extension_property_value, write_extension_property_slot};
 pub(crate) use read::{
     effective_f32_resolved, effective_half_size_resolved, effective_transform,
-    inject_extension_properties_into_env, inject_property_into_env,
+    inject_extension_properties_into_env, inject_property_into_env, read_property_value_resolved,
 };
 pub(crate) use value::{parse_property_value, property_value_from_value, values_wrap};
