@@ -19,7 +19,7 @@ closed work lives in git history — do not re-add it here.
 - **Workbench source write-back:** Keep the workbench source-only; require comment-preserving diffs before any timeline write-back.
 
 ### P1 — Parameterized templates & portable corpus
-- **Work-level inputs:** Extend numeric `runtime_inputs` and `--set`/`--vars-file`/`data-vars`/`setVars()` (now supported across single- and multi-scene builds) to typed work-level inputs (defaults, bounds, enums, structured values) with one validation contract across CLI, GUI, and web; add JSON/CSV ingestion and a local batch queue with per-item progress, cancellation, retry, and effective-parameter provenance.
+- **Work-level inputs:** Extend numeric `runtime_inputs` and `--set`/`--vars-file`/`data-vars`/`setVars()` to typed work-level inputs (defaults, bounds, enums, structured values) with one validation contract across CLI, GUI, and web; add JSON/CSV ingestion and a local batch queue with per-item progress, cancellation, retry, and effective-parameter provenance.
 - **Portable authoring & motion corpus:** Build tested landscape/portrait/square templates with content budgets and a small motion-coverage corpus (data reduction, rank overtaking, kinetic text, explanatory diagram) recording native/composed/unsupported status per case.
 
 ### P2 — Video footage & workbench acceptance
@@ -32,10 +32,10 @@ closed work lives in git history — do not re-add it here.
 
 | Area | Issue | Notes |
 |---|---|---|
-| Actions / Easing | `pulse intensity` multiplicative semantics & coupled ease sync | Compile-time `pulse-intensity-high` warning now flags literal `intensity > 1.0` (noting `peak_scale = start_scale * (1.0 + intensity)`); still open: a motion-vocabulary lint, sync warnings for coupled ease pairs, and `elastic` naming vs scalar progress semantics. |
+| Actions / Easing | Coupled ease sync & `elastic` naming | Add a motion-vocabulary lint, sync warnings for coupled ease pairs, and reconcile `elastic` naming vs scalar progress semantics. |
 | Effects / `Mask` | Backdrop region masks & soft matte feathering | Backdrop reads live target (no content underneath frost); overlapping backdrop scopes are unmerged; non-rectangular `Mask` scopes wrapping `BackdropBlur` need vector region masks beyond SDF rounded rects; `Mask` currently performs hard vector clipping only (soft alpha/luminance mattes and `feather` edge falloff deferred). |
 | `Code` | Custom syntax highlighting themes | Arbitrary per-role palettes / `.tmTheme` deferred until a concrete content need. |
-| `Icon` | Typed `icon` property / namespace | Compile-time `unknown-icon` warning now validates literal `icon: "<name>"` strings against `animatix_core::stroke_icons` ([Icon names](primitives.md#icon-names)); typed `icons::...` namespace remains open. |
+| `Icon` | Typed `icon` namespace | Typed `icons::...` namespace over `animatix_core::stroke_icons` ([Icon names](primitives.md#icon-names)) beyond string literals. |
 | Pixel A/B | Cross-process byte nondeterminism on text/glyph scenes | Suspect glyph rasterization/shaping order; engine A/B checks currently require same-binary and positive controls. |
 | GUI tests | Headless panel-level screenshot regression | Extend `--demo-script` beyond play/pause/scrub to switch tabs and open dialogs. |
 
@@ -78,7 +78,7 @@ Method and baselines live in [`performance_evaluation.md`](performance_evaluatio
 
 ### GPU-less Dev-Container Performance Estimation (Evaluate in Container)
 In dev containers without hardware GPUs, direct software-raster (`SwiftShader` / `Lavapipe`) `gpu_drain` timings distort fragment-heavy `Blur`/`Bloom` scenes by ~20–72× and invert real-GPU bottleneck ordering. Remaining container workflow items:
-1. **Host-side `wasmtime` execution timing micro-benchmarks**: `web/tools/bench-wasm-simd.sh` (`wasmtime compile -W simd=y`) and `gpu_budget` cover codegen and GPU budget checks; remaining work is host-side execution timing micro-benchmarks under `wasmtime -W simd=y` for `wasm32` strip-encode A/Bs (`wasm-opt -Oz` vs `-O2/-O3`).
+1. **Host-side `wasmtime` execution timing micro-benchmarks**: Add host-side execution timing micro-benchmarks under `wasmtime -W simd=y` for `wasm32` strip-encode A/Bs (`wasm-opt -Oz` vs `-O2/-O3`) beyond `web/tools/bench-wasm-simd.sh` codegen checks.
 2. **Container browser SwiftShader discipline**: When running headless Chromium + SwiftShader in containers, evaluate only `cpu_submit_ms`, startup/build timings, `wasm_memory_bytes`, and `FrameDedup` hit rates — never use SwiftShader `gpu_drain` / `batch_ms` for GPU performance ranking.
 
 ## Release validation still requiring live evidence
@@ -97,5 +97,5 @@ The release process requires an explicitly chosen version and tag with finalized
 - **GPU `Heatmap` scalar-field evaluation (low-priority renderer fast path, non-general):** CPU `FastScalarField` evaluation (`crates/animatix/src/timeline/build/plot/fields.rs`) is row-parallelized and remains the canonical deterministic evaluator; do **not** expose general-purpose GPU expression evaluation or GPU→CPU readbacks in the ECS timeline layer. Only if interactive 60fps high-resolution (`>= 256×256`) live preview becomes a bottleneck, lower pure `HirModule` 2D scalar fields (`crates/animatix/src/timeline/compiler/hir.rs`) to a renderer-internal WGSL fast path with a GPU colormap LUT texture and seamless CPU fallback.
 - **In-frame parallel root-subtree evaluation (trigger-gated):** Deferred until evaluate-only CPU cost approaches a few milliseconds (currently ~15 µs for 60-actor modifier scenes); requires `World: Sync` and per-thread scratch caches.
 - **Timeline storage follow-ups (trigger-gated):** Only split `GeometryTracks`/`StyleTracks` into sparse components if they exceed 30% of live heap bytes in a real scene, or move `shape_memos` off `World` if profiling shows material per-entity overhead.
-- **Slot-table frame environment for arbitrary `Value` reads:** Compiled modifiers and plots already execute on the 8-byte dual-rail register VM (`crates/animatix/src/timeline/vm/`) with typed `FrameOverrides` (`crates/animatix/src/timeline/modifiers/overrides.rs`); only lower remaining host-side `Value` reads to `(EntityId, PropertyId)` slots if `stage/build_frame_env` dominates a real scene.
+- **Slot-table frame environment for arbitrary `Value` reads (trigger-gated):** Lower remaining host-side `Value` reads in `frame_env` to `(EntityId, PropertyId)` slots only if `stage/build_frame_env` dominates a real scene.
 - **`Space3D` perspective analytic shaders:** Add analytic perspective `Sphere`/`Cylinder` shaders to replace tessellated meshes on perspective views. (`SpatialDepthMode::Reference` golden pixel oracle, 1×1 `SpatialHitMode::Pixel` interactive picking, and non-finite `NaN`/`Inf` geometry guards remain CPU by design.)
