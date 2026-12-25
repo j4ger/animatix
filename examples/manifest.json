@@ -183,6 +183,22 @@
       "params": {}
     },
     {
+      "id": "spatial-darkroom",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/spatial-darkroom.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "spatial-paper-light",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/spatial-paper-light.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
       "id": "particle-lifecycle",
       "kind": "learn",
       "public_scene": true,
