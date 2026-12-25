@@ -84,6 +84,27 @@ fn opacity_never_positive_exposes_a_machine_reveal_hint() {
 }
 
 #[test]
+fn spatial_lights_do_not_trigger_opacity_never_positive() {
+    let report = audit_json(
+        "p5-spatial-light-opacity",
+        concat!(
+            "config { canvas_size: (320, 180), duration: 2 }\n",
+            "#0s\n",
+            "stage: Space3D, at: (160, 90), lighting: none {\n",
+            "  pulse: Group, opacity: 0 {\n",
+            "    lamp: PointLight, xyz: (0, 0, 0), color: #ffffff, radius: 120, intensity: 1.5\n",
+            "  }\n",
+            "}\n",
+        ),
+    );
+    let opacity = findings(&report, "actor.opacity-never-positive");
+    assert!(
+        !opacity.iter().any(|finding| finding["actor"] == "lamp"),
+        "PointLight should not be flagged by actor.opacity-never-positive: {report}"
+    );
+}
+
+#[test]
 fn transition_overlap_fires_on_a_cross_scene_dissolve() {
     let report = audit_json(
         "p5-transition-overlap",
