@@ -1,7 +1,7 @@
-//! Render compact LLM skill cheatsheets directly from `animatix-core` SSOT:
-//! - `.agents/skills/animatix-scene/references/actors-cheatsheet.md`
-//! - `.agents/skills/animatix-scene/references/effects-cheatsheet.md`
-//! - `.agents/skills/animatix-scene/references/properties-cheatsheet.md`
+//! Render compact embedded DSL spec cheatsheets directly from `animatix-core` SSOT:
+//! - `crates/animatix-mcp/spec/actors.md`
+//! - `crates/animatix-mcp/spec/effects.md`
+//! - `crates/animatix-mcp/spec/properties.md`
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -29,14 +29,14 @@ fn has_meaningful_children(children: &str) -> bool {
         && !children.starts_with("No child slots")
 }
 
-/// Render `.agents/skills/animatix-scene/references/actors-cheatsheet.md`.
+/// Render `crates/animatix-mcp/spec/actors.md`.
 pub fn render_actors_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String {
     let export = build_export(groups);
     let mut out = String::with_capacity(5120);
     out.push_str(GENERATED_HEADER);
     out.push_str("# Actors Cheatsheet\n\n");
     out.push_str(
-        "`Type(p1, p2)` = positional constructor shorthand; `[=prop]` = direct assignment target (`actor = val`); `Own:` = actor-exclusive properties (see `properties-cheatsheet.md` for shared properties).\n",
+        "`Type(p1, p2)` = positional constructor shorthand; `[=prop]` = direct assignment target (`actor = val`); `Own:` = actor-exclusive properties (see topic `properties` via `animatix spec properties` / `lookup_spec(topic: \"properties\")` for shared properties).\n",
     );
 
     if !export.aliases.is_empty() {
@@ -104,7 +104,7 @@ pub fn render_actors_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String {
     out
 }
 
-/// Render `.agents/skills/animatix-scene/references/effects-cheatsheet.md`.
+/// Render `crates/animatix-mcp/spec/effects.md`.
 pub fn render_effects_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String {
     let export = build_export(groups);
     let mut out = String::with_capacity(3072);
@@ -152,7 +152,7 @@ pub fn render_effects_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String {
     out
 }
 
-/// Render `.agents/skills/animatix-scene/references/properties-cheatsheet.md`.
+/// Render `crates/animatix-mcp/spec/properties.md`.
 pub fn render_properties_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String {
     let export = build_export(groups);
     let all_actors: BTreeSet<&str> = CATALOG.iter().map(|p| p.type_name.as_ref()).collect();

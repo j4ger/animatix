@@ -2,7 +2,7 @@
 name: animatix-scene
 description: Write, revise, or verify Animatix AMX scenes from a settled brief or approved storyboard. Use for scene composition, cue timing, component integration, motion choreography, and visual QA of a scene.
 metadata:
-  version: "0.15.0"
+  version: "0.16.0"
 ---
 
 # Animatix scene
@@ -23,8 +23,8 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 Prefer the built-in standard library (`import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`; customize locally with `animatix eject std/<module>`). Hand off to `animatix-component` when an object will be reused across scenes or needs its own public property contract.
 
 **Pre-draft read budget (avoid spec sprawl):**
-- **MCP connected (default):** Call `get_studio_state` and `lookup_spec()` **once** (defaults to `syntax-card`), read **at most 1** matching template from `assets/templates/` plus **at most 1–2** craft guides (`motion-and-aesthetics.md` and, if 3D/math/chart/transition, its matching guide), then draft immediately via `replace_scene`. Query other `lookup_spec` topics with a targeted `filter` only on demand; never read the duplicate local `references/*-cheatsheet.md`, `colors.md`, `engine-essentials.md`, or extra `assets/*.amx` files.
-- **CLI-only (no MCP):** Read `references/components-cheatsheet.md` and `references/actors-cheatsheet.md`, plus other local cheatsheets on demand.
+- **MCP connected (default):** Call `get_studio_state` and `lookup_spec()` **once** (defaults to `syntax-card`), read **at most 1** matching template from `assets/templates/` plus **at most 1–2** craft guides (`motion-and-aesthetics.md` and, if 3D/math/chart/transition, its matching guide), then draft immediately via `replace_scene`. Query other `lookup_spec` topics (`actors`, `properties`, `components`, `effects`, `stdlib`, `colors`, `engine`) with a targeted `filter` only on demand; never bulk-read extra `assets/*.amx` files.
+- **CLI-only (no MCP):** Run `animatix spec` **once** (defaults to `syntax-card`; query other topics on demand with `animatix spec <topic> --filter <q>` or `animatix spec --list`), read **at most 1** matching template from `assets/templates/` plus **at most 1–2** craft guides, then draft immediately.
 - **Craft guides (`references/`, on demand):** `motion-and-aesthetics.md` (depth, hierarchy, choreography), `geometry-and-clearance.md` (attachments, flat clearance), `3d-depth-and-clearance.md` (z separation, orbit-safe captions), `math-notation.md` (AsciiMath and `@term{...}`), `transition-overlap.md` (dissolve midpoints), `layout-data-qa.md` (charts, readouts), `acceptance-card.md` (fragile claims).
 
 ## Stage 0–2 — zero-probe draft, audit & visual QA

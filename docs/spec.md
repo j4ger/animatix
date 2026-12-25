@@ -3692,6 +3692,8 @@ For an entire composition, `animatix storyboard film.amx --mode cuts --fps 24 -o
 | `animatix init [DIR]` | Scaffold a project (`--template minimal\|article\|explainer\|code\|narrated\|launch` or `--from <SCRIPT.md>`, optional `--theme`, `--appearance`) |
 | `animatix fmt [PATHS...] [--check]` | Format `.amx` source in place (always 2-space indent) |
 | `animatix eject std/<module>` | Copy a built-in virtual `std/*` module (`layout`, `diagram`, `media`, `fx`) into the project for local editing |
+| `animatix spec [TOPIC]` | Query the 8 binary-embedded DSL spec topics (`--list`, `--filter <QUERY>`; defaults to `syntax-card`) |
+| `animatix mcp` | Run the stdio MCP server (`--print-config [--format toml]`, `--headless`, `--studio-only`) |
 | `animatix storyboard [INPUT]` | Contact sheet (`--mode beats\|plan\|animatic\|interactive\|cuts`) |
 | `animatix doctor [--format text\|json]` | Diagnose environment and manage FFmpeg sidecar (`--install`, `--reinstall`, `--remove`, `-y`) |
 | `cargo xtask baseline <file>` | PNG snapshot regression check |

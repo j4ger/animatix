@@ -46,7 +46,7 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
    - `animatix storyboard <file>`: standalone visual check for cues, overlaps/clipping, and resting frame. Add `--interactive` to scrub camera motion with guides in a standalone HTML storyboard.
    - `animatix audit <file> --delta <baseline_json>`: focuses review on new changes (tags findings with `baseline_state: "new" | "unchanged"` and evaluates `--fail-on` against new findings only).
    - `cargo xtask baseline <file>`: guards regression.
-   - `animatix check <file>`: assists iteration.
+   - `animatix check <file>`: assists iteration; `animatix spec [topic] [--filter <q>]` queries the 8 binary-embedded DSL specs (`--list` for topics).
    - Zero-warning gate: `tools/ci/ci.sh gate scene-audit` enforces zero errors and warnings on the public scene corpus.
 5. Update docs for user-visible behavior. `docs/roadmap.md` is remaining work only; `docs/releases/` files named `vX.Y.Z.md` contain human-edited, finalized release notes; `git-cliff` may produce a draft for review. `CHANGELOG.md` is an optional overview. Keep detailed post-mortems in PR descriptions and commit messages rather than accumulating archive docs.
 6. Ask on unclear design choices and call out design flaws you notice.

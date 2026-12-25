@@ -81,7 +81,8 @@ animatix render scene.amx -o out.mp4
 animatix render scene.amx --preset article-gif --theme paper -o out.gif
 animatix render scene.amx --theme paper -o dist/embed.html
 
-# 4. Run static & visual layout checks before exporting
+# 4. Query built-in DSL specs and run static & visual layout checks
+animatix spec --list
 animatix audit scene.amx --format brief
 ```
 
@@ -99,6 +100,8 @@ This repository ships [`.agents/skills/`](.agents/skills/) following the open Ag
 - **`animatix-explainer`** — Plan an illustrated technical article or pair animations with an existing post.
 - **`animatix-scene`** — Author, revise, and visually audit a single `.amx` scene (`check` → `audit` → render).
 - **`animatix-component`** — Build reusable, importable `.amx` components with public controls.
+
+Pair them with the built-in MCP server (`animatix mcp --print-config`) for live compilation, visual inspection, and Studio sync—or use `animatix spec [topic] [--filter <q>]` directly from the CLI.
 
 Example prompt in any compatible agent:
 
