@@ -245,8 +245,12 @@ impl SourceInputs {
             scenes: BTreeMap::new(),
         };
         for path in graph.loaded_paths().collect::<BTreeSet<_>>() {
-            let text = std::fs::read_to_string(path)
-                .map_err(|err| format!("Could not read {}: {err}", path.display()))?;
+            let text = match animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+            {
+                Some(embedded) => embedded.to_string(),
+                None => std::fs::read_to_string(path)
+                    .map_err(|err| format!("Could not read {}: {err}", path.display()))?,
+            };
             let statements = graph
                 .file_ast(path)
                 .ok_or_else(|| format!("Missing AST for {}", path.display()))?;
@@ -310,5 +314,41 @@ impl SourceInputs {
         }
         self.files.insert(path, format!("{:x}", Sha256::digest(text)));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_graph_hashes_embedded_std_modules_in_multi_scene_compositions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let entry = dir.path().join("main.amx");
+        std::fs::write(
+            &entry,
+            r#"import "std/fx"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+# Intro
+config { duration: 2s }
+#0s
+bg: Backdrop(kind: "dot_grid")
+t: Text("One"), at: (50%, 50%)
+play Outro [fade, 400ms]
+
+# Outro
+config { duration: 2s }
+#0s
+t2: Text("Two"), at: (50%, 50%)
+"#,
+        )
+        .expect("write main.amx");
+
+        let graph = ModuleGraph::load(&entry).expect("load module graph with std/fx");
+        let inputs = SourceInputs::from_graph(&graph).expect("hash virtual std/fx module");
+        let std_fx_path = animatix_syntax::module::std_modules::std_virtual_path("std/fx");
+        assert!(inputs.files.contains_key(&std_fx_path));
+        assert_eq!(inputs.scenes.len(), 2);
     }
 }

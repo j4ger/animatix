@@ -17,6 +17,23 @@ fade_in(card) [0.5s, out]
 card.at = (50%, 55%) [0.6s, spring_snappy]
 ```
 
+Multi-scene composition (top-level imports/config + named chapters + `play` handoff at scene top level):
+```animatix
+import "std/fx"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+# Intro
+config { duration: 4s }
+#0s
+t: Text("Chapter 1"), at: (50%, 50%), font_size: 48, color: theme.color.ink
+play Outro [fade, 600ms]
+
+# Outro
+config { duration: 4s }
+#0s
+t2: Text("Chapter 2"), at: (50%, 50%), font_size: 48, color: theme.color.accent
+```
+
 ## 2. Core Syntax Rules
 - **2-space indentation** (`animatix fmt`).
 - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.

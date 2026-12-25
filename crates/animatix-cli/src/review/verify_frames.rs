@@ -578,6 +578,10 @@ fn hash_inputs(paths: &BTreeMap<String, PathBuf>) -> Result<BTreeMap<String, Str
 fn hash_imports(graph: &ModuleGraph, entry: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut paths = Vec::new();
     for path in graph.loaded_paths() {
+        if animatix_syntax::module::std_modules::is_std_virtual_path(path) {
+            paths.push(path.to_path_buf());
+            continue;
+        }
         let canonical = path
             .canonicalize()
             .map_err(|error| format!("cannot resolve imported file {}: {error}", path.display()))?;
@@ -599,6 +603,10 @@ fn hash_paths<'a>(
 }
 
 fn sha256_file(path: &Path) -> Result<String, String> {
+    if let Some(embedded) = animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+    {
+        return Ok(format!("{:x}", Sha256::digest(embedded.as_bytes())));
+    }
     let file = fs::File::open(path)
         .map_err(|error| format!("cannot read {} for hashing: {error}", path.display()))?;
     let mut reader = BufReader::new(file);
