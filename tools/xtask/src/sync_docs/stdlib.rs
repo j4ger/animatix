@@ -1,4 +1,4 @@
-//! Render `.agents/skills/animatix-scene/references/stdlib-cheatsheet.md`
+//! Render `crates/animatix-mcp/spec/stdlib.md`
 //! directly from `animatix-core` builtin descriptors.
 
 use std::fmt::Write as _;

@@ -1,8 +1,7 @@
 //! `cargo xtask sync-docs`: generate or verify Markdown reference tables
 //! (`docs/properties.md`, `docs/primitives.md`), structured Web API reference
-//! (`web/app/src/generated/api-reference.json`), LLM stdlib cheatsheet
-//! (`.agents/skills/animatix-scene/references/stdlib-cheatsheet.md`), and
-//! marker-bounded skill reference blocks from Rust descriptors.
+//! (`web/app/src/generated/api-reference.json`), and embedded CLI/MCP spec
+//! topics (`crates/animatix-mcp/spec/*.md`) from Rust descriptors.
 
 mod cheatsheets;
 mod mcp_spec;
@@ -20,19 +19,6 @@ use tracing::error;
 const PROPERTIES_DOC_PATH: &str = "docs/properties.md";
 const PRIMITIVES_DOC_PATH: &str = "docs/primitives.md";
 const WEB_REFERENCE_JSON_PATH: &str = "web/app/src/generated/api-reference.json";
-const STDLIB_CHEATSHEET_PATH: &str =
-    ".agents/skills/animatix-scene/references/stdlib-cheatsheet.md";
-const ACTORS_CHEATSHEET_PATH: &str =
-    ".agents/skills/animatix-scene/references/actors-cheatsheet.md";
-const EFFECTS_CHEATSHEET_PATH: &str =
-    ".agents/skills/animatix-scene/references/effects-cheatsheet.md";
-const PROPERTIES_CHEATSHEET_PATH: &str =
-    ".agents/skills/animatix-scene/references/properties-cheatsheet.md";
-const SKILL_ENGINE_ESSENTIALS_PATH: &str =
-    ".agents/skills/animatix-scene/references/engine-essentials.md";
-const SKILL_COLORS_PATH: &str = ".agents/skills/animatix-scene/references/colors.md";
-const SKILL_COMPONENTS_CHEATSHEET_PATH: &str =
-    ".agents/skills/animatix-scene/references/components-cheatsheet.md";
 const MCP_SPEC_SYNTAX_CARD_PATH: &str = "crates/animatix-mcp/spec/syntax-card.md";
 const MCP_SPEC_ACTORS_PATH: &str = "crates/animatix-mcp/spec/actors.md";
 const MCP_SPEC_PROPERTIES_PATH: &str = "crates/animatix-mcp/spec/properties.md";
@@ -126,30 +112,10 @@ fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
     let web_ref_rendered = web_reference::render_web_reference_json(&groups)
         .map_err(|message| SyncError { message })?;
 
-    let (stdlib_path, stdlib_existing) = read_optional(root, STDLIB_CHEATSHEET_PATH)?;
     let stdlib_rendered = stdlib::render_stdlib_cheatsheet();
-
-    let (actors_path, actors_existing) = read_optional(root, ACTORS_CHEATSHEET_PATH)?;
     let actors_rendered = cheatsheets::render_actors_cheatsheet(&groups);
-
-    let (effects_path, effects_existing) = read_optional(root, EFFECTS_CHEATSHEET_PATH)?;
     let effects_rendered = cheatsheets::render_effects_cheatsheet(&groups);
-
-    let (props_cs_path, props_cs_existing) = read_optional(root, PROPERTIES_CHEATSHEET_PATH)?;
     let props_cs_rendered = cheatsheets::render_properties_cheatsheet(&groups);
-
-    let (essentials_path, essentials_existing) = read_required(root, SKILL_ENGINE_ESSENTIALS_PATH)?;
-    let essentials_rendered = skills::render_engine_essentials(&essentials_existing)
-        .map_err(|message| SyncError { message })?;
-
-    let (colors_path, colors_existing) = read_required(root, SKILL_COLORS_PATH)?;
-    let colors_rendered =
-        skills::render_colors(&colors_existing).map_err(|message| SyncError { message })?;
-
-    let (components_path, components_existing) =
-        read_required(root, SKILL_COMPONENTS_CHEATSHEET_PATH)?;
-    let components_rendered = skills::render_components_cheatsheet(&components_existing)
-        .map_err(|message| SyncError { message })?;
 
     let (mcp_syntax_path, mcp_syntax_existing) = read_optional(root, MCP_SPEC_SYNTAX_CARD_PATH)?;
     let mcp_syntax_rendered = mcp_spec::render_syntax_card(&groups);
@@ -157,10 +123,19 @@ fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
     let (mcp_props_path, mcp_props_existing) = read_optional(root, MCP_SPEC_PROPERTIES_PATH)?;
     let (mcp_stdlib_path, mcp_stdlib_existing) = read_optional(root, MCP_SPEC_STDLIB_PATH)?;
     let (mcp_effects_path, mcp_effects_existing) = read_optional(root, MCP_SPEC_EFFECTS_PATH)?;
+
     let (mcp_components_path, mcp_components_existing) =
-        read_optional(root, MCP_SPEC_COMPONENTS_PATH)?;
-    let (mcp_engine_path, mcp_engine_existing) = read_optional(root, MCP_SPEC_ENGINE_PATH)?;
-    let (mcp_colors_path, mcp_colors_existing) = read_optional(root, MCP_SPEC_COLORS_PATH)?;
+        read_required(root, MCP_SPEC_COMPONENTS_PATH)?;
+    let components_rendered = skills::render_components_cheatsheet(&mcp_components_existing)
+        .map_err(|message| SyncError { message })?;
+
+    let (mcp_engine_path, mcp_engine_existing) = read_required(root, MCP_SPEC_ENGINE_PATH)?;
+    let essentials_rendered = skills::render_engine_essentials(&mcp_engine_existing)
+        .map_err(|message| SyncError { message })?;
+
+    let (mcp_colors_path, mcp_colors_existing) = read_required(root, MCP_SPEC_COLORS_PATH)?;
+    let colors_rendered =
+        skills::render_colors(&mcp_colors_existing).map_err(|message| SyncError { message })?;
 
     Ok(vec![
         SyncTarget {
@@ -182,48 +157,6 @@ fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
             rendered: web_ref_rendered,
         },
         SyncTarget {
-            rel_path: STDLIB_CHEATSHEET_PATH,
-            abs_path: stdlib_path,
-            existing: stdlib_existing,
-            rendered: stdlib_rendered.clone(),
-        },
-        SyncTarget {
-            rel_path: ACTORS_CHEATSHEET_PATH,
-            abs_path: actors_path,
-            existing: actors_existing,
-            rendered: actors_rendered.clone(),
-        },
-        SyncTarget {
-            rel_path: EFFECTS_CHEATSHEET_PATH,
-            abs_path: effects_path,
-            existing: effects_existing,
-            rendered: effects_rendered.clone(),
-        },
-        SyncTarget {
-            rel_path: PROPERTIES_CHEATSHEET_PATH,
-            abs_path: props_cs_path,
-            existing: props_cs_existing,
-            rendered: props_cs_rendered.clone(),
-        },
-        SyncTarget {
-            rel_path: SKILL_ENGINE_ESSENTIALS_PATH,
-            abs_path: essentials_path,
-            existing: Some(essentials_existing),
-            rendered: essentials_rendered.clone(),
-        },
-        SyncTarget {
-            rel_path: SKILL_COLORS_PATH,
-            abs_path: colors_path,
-            existing: Some(colors_existing),
-            rendered: colors_rendered.clone(),
-        },
-        SyncTarget {
-            rel_path: SKILL_COMPONENTS_CHEATSHEET_PATH,
-            abs_path: components_path,
-            existing: Some(components_existing),
-            rendered: components_rendered.clone(),
-        },
-        SyncTarget {
             rel_path: MCP_SPEC_SYNTAX_CARD_PATH,
             abs_path: mcp_syntax_path,
             existing: mcp_syntax_existing,
@@ -233,43 +166,43 @@ fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
             rel_path: MCP_SPEC_ACTORS_PATH,
             abs_path: mcp_actors_path,
             existing: mcp_actors_existing,
-            rendered: actors_rendered.clone(),
+            rendered: actors_rendered,
         },
         SyncTarget {
             rel_path: MCP_SPEC_PROPERTIES_PATH,
             abs_path: mcp_props_path,
             existing: mcp_props_existing,
-            rendered: props_cs_rendered.clone(),
+            rendered: props_cs_rendered,
         },
         SyncTarget {
             rel_path: MCP_SPEC_STDLIB_PATH,
             abs_path: mcp_stdlib_path,
             existing: mcp_stdlib_existing,
-            rendered: stdlib_rendered.clone(),
+            rendered: stdlib_rendered,
         },
         SyncTarget {
             rel_path: MCP_SPEC_EFFECTS_PATH,
             abs_path: mcp_effects_path,
             existing: mcp_effects_existing,
-            rendered: effects_rendered.clone(),
+            rendered: effects_rendered,
         },
         SyncTarget {
             rel_path: MCP_SPEC_COMPONENTS_PATH,
             abs_path: mcp_components_path,
-            existing: mcp_components_existing,
+            existing: Some(mcp_components_existing),
             rendered: components_rendered,
         },
         SyncTarget {
             rel_path: MCP_SPEC_ENGINE_PATH,
             abs_path: mcp_engine_path,
-            existing: mcp_engine_existing,
-            rendered: essentials_rendered.clone(),
+            existing: Some(mcp_engine_existing),
+            rendered: essentials_rendered,
         },
         SyncTarget {
             rel_path: MCP_SPEC_COLORS_PATH,
             abs_path: mcp_colors_path,
-            existing: mcp_colors_existing,
-            rendered: colors_rendered.clone(),
+            existing: Some(mcp_colors_existing),
+            rendered: colors_rendered,
         },
     ])
 }

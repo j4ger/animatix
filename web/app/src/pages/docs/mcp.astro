@@ -289,6 +289,12 @@ const mcpTools = [
       <p>{en
         ? <>Prefer not to use Node.js? Download <code>animatix-skills-*.tar.gz</code> from <a href={releasesUrl}>GitHub Releases</a> and extract it into <code>.agents/</code> in your project or <code>~/.agents/</code> globally. Need CLI install steps first? See <a href={pageUrl(language, 'docs/quickstart/')}>Quickstart</a>.</>
         : <>不想依赖 Node.js？可以直接从 <a href={releasesUrl}>GitHub Releases</a> 下载 <code>animatix-skills-*.tar.gz</code>，解压到项目的 <code>.agents/</code> 或全局 <code>~/.agents/</code> 目录。如果还没安装 CLI，请先看 <a href={pageUrl(language, 'docs/quickstart/')}>快速入门</a>。</>}</p>
+
+      <div class="docs-callout" role="note">
+        <p>{en
+          ? <><strong>Using a CLI-only agent without MCP?</strong> The exact same 8 binary-embedded specs are available directly in the terminal via <code>animatix spec</code> (defaults to <code>syntax-card</code>), <code>animatix spec --list</code>, or <code>animatix spec &lt;topic&gt; --filter &lt;query&gt;</code> — zero duplicate cheatsheets to keep in sync.</>
+          : <><strong>在无 MCP 的纯 CLI 环境下使用 Agent？</strong>终端里可直接运行 <code>animatix spec</code>（默认输出 <code>syntax-card</code>）、<code>animatix spec --list</code> 或 <code>animatix spec &lt;topic&gt; --filter &lt;关键词&gt;</code> 查询与 MCP 完全同源的 8 份内置规范，无需在仓库维护重复速查表。</>}</p>
+      </div>
     </section>
   </article>
 </Page>

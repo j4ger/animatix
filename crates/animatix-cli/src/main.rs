@@ -109,6 +109,8 @@ enum Commands {
     Narration(commands::narration::NarrationArgs),
     /// Run the Model Context Protocol (MCP) stdio server for AI coding agents
     Mcp(commands::mcp::McpArgs),
+    /// Query embedded DSL specification topics (`syntax-card`, `actors`, `properties`, etc.)
+    Spec(commands::spec::SpecArgs),
 }
 
 fn main() {
@@ -282,5 +284,6 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
                 mcp_writer.unwrap_or_else(|| Box::new(std::io::BufWriter::new(std::io::stdout())));
             exit_on_error(commands::mcp::run(args, cli_version(), writer));
         },
+        Commands::Spec(args) => exit_on_error(commands::spec::run(args)),
     }
 }

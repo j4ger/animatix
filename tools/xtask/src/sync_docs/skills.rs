@@ -1,4 +1,4 @@
-//! Sync marker-bounded reference blocks inside `.agents/skills/` directly from
+//! Sync marker-bounded reference blocks inside `crates/animatix-mcp/spec/` directly from
 //! `animatix-syntax` catalogs (`CONFIG_KEYS`, `THEME_PRESETS`,
 //! `APPEARANCE_PRESETS`, `STD_MODULE_NAMES`).
 
@@ -18,7 +18,7 @@ pub const THEMES_END: &str = "<!-- END GENERATED: builtin-themes -->";
 pub const STD_MODULES_BEGIN: &str = "<!-- BEGIN GENERATED: std-modules -->";
 pub const STD_MODULES_END: &str = "<!-- END GENERATED: std-modules -->";
 
-/// Replace the `config-keys` generated block inside `engine-essentials.md`.
+/// Replace the `config-keys` generated block inside `crates/animatix-mcp/spec/engine.md`.
 pub fn render_engine_essentials(existing: &str) -> Result<String, String> {
     let body = render_config_keys_table();
     replace_marker_block(
@@ -26,7 +26,7 @@ pub fn render_engine_essentials(existing: &str) -> Result<String, String> {
         CONFIG_KEYS_BEGIN,
         CONFIG_KEYS_END,
         &body,
-        "engine-essentials.md",
+        "engine.md",
     )
 }
 
@@ -36,7 +36,7 @@ pub fn render_colors(existing: &str) -> Result<String, String> {
     replace_marker_block(existing, THEMES_BEGIN, THEMES_END, &body, "colors.md")
 }
 
-/// Replace the `std-modules` generated block inside `components-cheatsheet.md`.
+/// Replace the `std-modules` generated block inside `crates/animatix-mcp/spec/components.md`.
 pub fn render_components_cheatsheet(existing: &str) -> Result<String, String> {
     let body = render_std_modules_block();
     replace_marker_block(
@@ -44,7 +44,7 @@ pub fn render_components_cheatsheet(existing: &str) -> Result<String, String> {
         STD_MODULES_BEGIN,
         STD_MODULES_END,
         &body,
-        "components-cheatsheet.md",
+        "components.md",
     )
 }
 

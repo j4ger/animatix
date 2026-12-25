@@ -2,7 +2,7 @@
 
 # Actors Cheatsheet
 
-`Type(p1, p2)` = positional constructor shorthand; `[=prop]` = direct assignment target (`actor = val`); `Own:` = actor-exclusive properties (see `properties-cheatsheet.md` for shared properties).
+`Type(p1, p2)` = positional constructor shorthand; `[=prop]` = direct assignment target (`actor = val`); `Own:` = actor-exclusive properties (see topic `properties` via `animatix spec properties` / `lookup_spec(topic: "properties")` for shared properties).
 
 ## Shorthand Aliases
 
