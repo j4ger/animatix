@@ -17,7 +17,7 @@ let bore_copper = lerp_color_oklab(theme.color.danger, theme.color.warn, 0.28)
   right_plinth: Rect((220, 40)), at: (600, 464), corner_radius: 10, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1
   right_tag: Text("THROUGH-BORE"), at: (600, 464), font_size: 12, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_secondary
 
-  stage: Space3D, at: (480, 294), view: ortho(azimuth_deg: 22, pitch_deg: 24) {
+  stage: Space3D, at: (480, 294), view: ortho(azimuth_deg: 22, pitch_deg: 24), lighting: studio_pbr {
     roof_cut: Boolean, op: subtract, xyz: (-128, 0, 0), color: body_steel, metallic: 0.28, roughness: 0.38 {
       body: Cylinder, radius: 52, height: 110
       slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: cutter_brass

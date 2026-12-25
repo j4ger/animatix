@@ -16,15 +16,16 @@ let orb_gold = #fbbf24
   ground_shadow: Ellipse, size: (250, 58), at: (400, 336),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #000000aa), (65%, #00000044), (100%, #00000000)})
   rig: Space3D, at: (400, 224), scale: 1.75, view: ortho(-24, pitch),
-    section_normal: (1, 0, 0), section_offset: -75, light_dir: (-0.52, 0.48, 0.78) {
-    base: Box3D, xyz: (0, 0, -56), size: (116, 116, 14), color: housing
+    lighting: cyber_rim, section_normal: (1, 0, 0), section_offset: -75, light_dir: (-0.52, 0.48, 0.78) {
+    base: Box3D, xyz: (0, 0, -56), size: (116, 116, 14), bevel: 2.5, color: housing, metallic: 0.35, roughness: 0.38
     front_wall: Box3D, xyz: (0, -48, 0), size: (116, 16, 98), color: housing
     rear_wall: Box3D, xyz: (0, 48, 0), size: (116, 16, 98), color: housing
     left_wall: Box3D, xyz: (-48, 0, 0), size: (16, 80, 98), color: rim
     right_wall: Box3D, xyz: (48, 0, 0), size: (16, 80, 98), color: rim
-    collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, color: collar_cyan
-    core: Cylinder, xyz: (0, 0, 4), radius: 22, height: 52, color: core_bronze
-    orb: Sphere, xyz: (0, 0, 30), radius: 17, color: orb_gold
+    collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, color: collar_cyan, metallic: 0.55, roughness: 0.28
+    core: Cylinder, xyz: (0, 0, 4), radius: 22, height: 52, color: core_bronze, metallic: 0.72, roughness: 0.26
+    orb: Sphere, xyz: (0, 0, 30), radius: 17, color: orb_gold, emissive: 1.6
+    orb_light: PointLight, xyz: (0, 0, 34), color: orb_gold, radius: 150, intensity: 2.4
   }
 #0.2s
   rig.section_offset = cut [1.8s]

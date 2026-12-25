@@ -55,37 +55,38 @@ let valve_angle = 0
 
   // Procedural 3D valve assembly with live section_normal / section_offset cutaway
   rig: Space3D, at: (740, 392), scale: 1.48, view: ortho(-26, 24),
-    section_normal: (0, -1, 0), section_offset: -115, light_dir: (-0.42, 0.58, 0.96) {
+    lighting: studio_pbr, section_normal: (0, -1, 0), section_offset: -115, light_dir: (-0.42, 0.58, 0.96) {
     // Fixed housing & mounting base
-    base_plate: Box3D, xyz: (0, 0, -52), size: (118, 86, 12), color: #1f3347, shade: matte
-    body_core: Cylinder, xyz: (0, 0, 0), radius: 52, height: 92, color: #213a52, shade: matte
+    base_plate: Box3D, xyz: (0, 0, -52), size: (118, 86, 12), bevel: 2.5, color: #1f3347, metallic: 0.35, roughness: 0.42
+    body_core: Cylinder, xyz: (0, 0, 0), radius: 52, height: 92, color: #213a52, metallic: 0.42, roughness: 0.38
     body_collar: Cylinder, xyz: (0, 0, 50), radius: 34, height: 14, color: #31506e, shade: matte
 
     // Internal dark bore liner & machined bronze-brass valve ball
     bore_chamber: Cylinder, xyz: (0, -2, 0), radius: 36, height: 66, color: #0f2537, shade: matte
     seat_ring: Cylinder, xyz: (0, -3, 0), radius: 31, height: 54, color: #1e4d6b, shade: matte
-    plug_ball: Sphere, xyz: (0, -5, 0), radius: 25, color: #c27c22, shade: matte
+    plug_ball: Sphere, xyz: (0, -5, 0), radius: 25, color: #d48c2e, metallic: 0.78, roughness: 0.22
+    bore_light: PointLight, xyz: (0, -48, 12), color: #7dd3fc, radius: 165, intensity: 2.0
     flow_bore: Cylinder, xyz: (0, -5, 0), radius: 13, height: 48, rotate_deg: (0, 90, 0), color: #0a1926, shade: matte
 
     // Exploding inlet port (left, seated cleanly behind the y=14 section plane)
     inlet: Group, xyz: (0, 0, 0) {
       inlet_gasket: Box3D, xyz: (-48, -20, 0), size: (8, 30, 38), color: #38bdf8, shade: matte
       inlet_pipe: Box3D, xyz: (-70, -20, 0), size: (42, 26, 30), color: #355472, shade: matte
-      inlet_flange: Box3D, xyz: (-95, -20, 0), size: (14, 34, 52), color: #537a9e, shade: matte
+      inlet_flange: Box3D, xyz: (-95, -20, 0), size: (14, 34, 52), bevel: 2.5, color: #537a9e, metallic: 0.52, roughness: 0.32
     }
 
     // Exploding outlet port (right, seated cleanly behind the y=14 section plane)
     outlet: Group, xyz: (0, 0, 0) {
       outlet_gasket: Box3D, xyz: (48, -20, 0), size: (8, 30, 38), color: #38bdf8, shade: matte
       outlet_pipe: Box3D, xyz: (70, -20, 0), size: (42, 26, 30), color: #355472, shade: matte
-      outlet_flange: Box3D, xyz: (95, -20, 0), size: (14, 34, 52), color: #537a9e, shade: matte
+      outlet_flange: Box3D, xyz: (95, -20, 0), size: (14, 34, 52), bevel: 2.5, color: #537a9e, metallic: 0.52, roughness: 0.32
     }
 
     // Lifting & rotating valve handle assembly (proper 3D directional shading)
     handle: Group, xyz: (0, 0, 0), rotate_deg: (0, 0, 0) {
-      stem: Cylinder, xyz: (0, 0, 68), radius: 10, height: 36, color: #cbd5e1, shade: matte
-      hub: Cylinder, xyz: (0, 0, 88), radius: 18, height: 14, color: #d99b38, shade: matte
-      lever: Box3D, xyz: (42, 0, 88), size: (84, 14, 10), color: #2dd4bf, shade: matte
+      stem: Cylinder, xyz: (0, 0, 68), radius: 10, height: 36, color: #cbd5e1, metallic: 0.72, roughness: 0.26
+      hub: Cylinder, xyz: (0, 0, 88), radius: 18, height: 14, color: #d99b38, metallic: 0.75, roughness: 0.24
+      lever: Box3D, xyz: (42, 0, 88), size: (84, 14, 10), bevel: 2, color: #2dd4bf, metallic: 0.40, roughness: 0.34
       grip: Cylinder, xyz: (84, 0, 88), radius: 9, height: 18, color: #eab308, shade: matte
     }
   }

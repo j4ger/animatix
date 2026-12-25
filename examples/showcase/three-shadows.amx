@@ -104,7 +104,7 @@ component RoofSolid {
 
   // 3D Stage: open obsidian corner box with glowing projected silhouettes
   stage: Space3D, at: (640, 384), scale: 1.18, view: hero_view,
-    light_dir: (-0.6, -0.4, 0.92) {
+    lighting: studio_pbr, light_dir: (-0.6, -0.4, 0.92) {
 
     // 1. FLOOR PLANE (XY, z = -wall_d) -> CIRCLE
     floor_wall: Plane, mount: top, xyz: (0, 0, -wall_d) {
@@ -166,8 +166,12 @@ component RoofSolid {
       r_yz_4: Line((0, -rad, -rad), (-wall_d, -rad, -rad)), stroke: sh_yz, stroke_width: 1.2, opacity: 0.62
     }
 
+    // Warm gallery spotlight sculpting the bronze solid
+    gallery_spot: SpotLight, xyz: (115, 95, 195), color: #ffdca8, radius: 420, intensity: 2.2,
+      spot_dir: (-0.42, -0.35, -0.84), cone_deg: 48, penumbra: 0.55
+
     // Starter cylinder (appears before the two angled cuts)
-    raw_cyl: Cylinder, radius: rad, height: 2 * rad, color: slope_hi, opacity: 0
+    raw_cyl: Cylinder, radius: rad, height: 2 * rad, color: slope_hi, metallic: 0.45, roughness: 0.32, opacity: 0
 
     // Two glowing translucent amber cutting blades
     blade_pos: Plane, mount: right, xyz: (72, 0, 132), rotate_deg: (0, -26.6, 0), opacity: 0 {
