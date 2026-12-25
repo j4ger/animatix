@@ -2,8 +2,11 @@
 
 Make every scene look like a crafted motion-graphics explainer, not a flat static slide. Keep every technique grounded in built-in Animatix DSL primitives and `std/*` modules.
 
-## 1. Atmospheric Depth & Surface Craft
-- **Avoid dead flat voids — declare `std/fx` inside `#0s`:** Always declare `Backdrop` and `Atmosphere` inside `#0s` (not before `#0s`, otherwise implicit `opacity: 0` triggers `build.never-revealed` warnings on internal sub-paths). Copy-paste directly:
+## 1. Atmospheric Depth, Paint Order & Surface Craft
+- **CRITICAL paint-order rule (`Backdrop` / `Atmosphere` FIRST inside `#0s`):** Always open `#0s` first and declare `bg: Backdrop(...)` and `atmo: Atmosphere(...)` as the **very first actors inside `#0s`**, BEFORE any titles, cards, graphs, or `Space3D`.
+  - Never declare `Backdrop` before `#0s` (triggers `build.never-revealed` warnings).
+  - Never declare titles/cards before `#0s` and `Backdrop` inside `#0s` (the opaque `Backdrop` will paint **on top** of earlier declarations and hide the entire scene!).
+- **Verified `std/fx` recipes (copy-paste directly):**
   - Dark technical / studio explainers:
     ```amx
     import "std/fx"
@@ -17,19 +20,32 @@ Make every scene look like a crafted motion-graphics explainer, not a flat stati
     #0s
     bg: Backdrop("paper_grain", grain_amount: 0.03)
     ```
+  - Technical blueprint (`theme: "blueprint", appearance: dark`):
+    ```amx
+    import "std/fx"
+    #0s
+    bg: Backdrop("blueprint_grid"), opacity: 0.32
+    atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.14, vignette_amount: 0.3)
+    ```
 - **Layered surfaces:** Separate canvas (`theme.color.bg`), cards (`theme.color.surface`), raised focal cards (`theme.color.surface_raised`), and inactive hairlines (`theme.color.line_subtle`, not loud `theme.color.line`). Use `with_alpha(theme.color.accent, 0.14)` for soft active badge/status fills.
 - **Color restraint:** Use 1 neutral hierarchy + at most 2–3 distinct semantic hues (`accent`, `accent_2`, `ok`, `warn`, `danger`). Never pair `accent` and `info` as competing categories in `studio` (both are cyan).
 
-## 2. Typography & Visual Hierarchy
+## 2. Typography, Code & Visual Hierarchy
 - **Three clear levels:** Uppercase tracked eyebrow (`accent` or `ink_muted`) → crisp primary title (`ink`) → concise body/annotations (`ink_secondary`).
 - **Generous breathing room:** Keep at least `6%` outer canvas margin, `>= 24px` inner card padding, and clear separation between header band, focal stage, and footer takeaway. Let negative space frame the hero subject instead of cramming boxes edge-to-edge.
 - **Short scannable copy:** Keep card titles to 1–3 words, subtitles to <= 6 words, and footer takeaways to a single crisp sentence.
 - **Literal UTF-8 punctuation:** Write literal UTF-8 symbols (`·`, `×`, `°`, `→`, `—`) directly in AMX strings—never JavaScript `\uXXXX` escapes (AMX prints `\u00b7` verbatim).
+- **Syntax-highlighted code blocks (`import "std/media"`):** Pass multi-line code using `\n` inside a single string to `CodeFrame`:
+  ```amx
+  import "std/media"
+  #0s
+  snippet: CodeFrame(code: "let s = String::from(\"hi\");\nlet t = s;\nprintln!(\"{}\", t);", language: "rust", title: "ownership.rs", width: 520, font_size: 18), at: (340, 360), opacity: 0
+  ```
 
 ## 3. Motion Choreography (Verified Recipes — Stop Spamming Plain `fade_in`)
 Match each entrance and emphasis motion to what the object *is*:
 - **Titles & headlines:** `reveal_in(title) [0.55s, out]`
-- **Arrows, connectors, rules & curves:** `draw_in(arrow) [0.45s, out]`
+- **Arrows, connectors, rules & curves:** `draw_in(arrow) [0.45s, out]` (works on `Arrow`, `Line`, and `PlotCurve` too!)
 - **Charts & panels:** `wipe_in(graph, direction: bottom) [0.65s, out]` — valid `direction` values are strictly `left | right | top | bottom` (never `up`/`down`).
 - **Cards, badges & focal panels:** Declare with `opacity: 0, scale: 0.94`, then animate:
   ```amx
