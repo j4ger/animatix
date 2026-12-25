@@ -235,62 +235,31 @@ impl Clone for ShapeCommandMemoSlot {
     }
 }
 
-thread_local! {
-    static PENDING_SHAPE_BOUNDS: std::cell::Cell<Option<(usize, EntityId, Option<kurbo::Rect>)>> =
-        const { std::cell::Cell::new(None) };
-}
+/// Monotonic per-world instance identifier used to isolate cross-world caches.
+///
+/// Allocates a fresh ID on both [`Default`] and [`Clone`] so a cloned [`super::World`]
+/// that mutates independently at the same [`ShapeEpoch`] can never collide with its
+/// source in process-wide caches.
+#[derive(Debug)]
+pub(crate) struct WorldInstanceId(pub(crate) u64);
 
-/// Zero-size, thread-local memo bounds handoff for the shape currently being
-/// evaluated on the current thread. Keyed by `PendingShapeBounds` address so
-/// distinct `World` instances never collide and concurrent threads evaluating
-/// a shared `&World` stay completely isolated with zero locking.
-#[derive(Default, Debug)]
-pub(crate) struct PendingShapeBounds;
-
-impl PendingShapeBounds {
+impl WorldInstanceId {
     #[inline(always)]
-    fn key(&self) -> usize {
-        self as *const Self as usize
-    }
-
-    #[inline(always)]
-    pub(crate) fn get(&self) -> Option<(EntityId, Option<kurbo::Rect>)> {
-        let key = self.key();
-        PENDING_SHAPE_BOUNDS.with(|slot| match slot.get() {
-            Some((k, id, bounds)) if k == key => Some((id, bounds)),
-            _ => None,
-        })
-    }
-
-    #[inline(always)]
-    pub(crate) fn set(&self, value: Option<(EntityId, Option<kurbo::Rect>)>) {
-        let key = self.key();
-        PENDING_SHAPE_BOUNDS.with(|slot| match value {
-            Some((id, bounds)) => slot.set(Some((key, id, bounds))),
-            None => {
-                if slot.get().is_some_and(|(k, _, _)| k == key) {
-                    slot.set(None);
-                }
-            },
-        });
-    }
-
-    #[inline(always)]
-    pub(crate) fn take(&self) -> Option<(EntityId, Option<kurbo::Rect>)> {
-        let key = self.key();
-        PENDING_SHAPE_BOUNDS.with(|slot| match slot.get() {
-            Some((k, id, bounds)) if k == key => {
-                slot.set(None);
-                Some((id, bounds))
-            },
-            _ => None,
-        })
+    pub(crate) fn new() -> Self {
+        static NEXT_WORLD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self(NEXT_WORLD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 }
 
-impl Clone for PendingShapeBounds {
+impl Default for WorldInstanceId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Clone for WorldInstanceId {
     fn clone(&self) -> Self {
-        Self
+        Self::new()
     }
 }
 

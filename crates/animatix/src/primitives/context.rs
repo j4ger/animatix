@@ -127,6 +127,8 @@ pub struct EvaluateCtx<'a> {
     /// The actor's legend component, when it participates in a legend; supplied by
     /// the frame path so the Legend primitive needs no per-frame world lookup.
     pub legend: Option<&'a crate::timeline::LegendTracks>,
+    /// Optional local bounds hint populated by shape evaluation (replaces TLS handoff).
+    pub shape_bounds_hint: std::cell::Cell<Option<Option<kurbo::Rect>>>,
 }
 
 /// Frame-invariant, read-only state shared by every node rendered this frame;

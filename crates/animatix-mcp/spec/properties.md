@@ -70,6 +70,17 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `scale_x`: `Num` [AS] — all except Anchor
 - `scale_y`: `Num` [AS] — all except Anchor
 - `coord`: `Enum(local, data)` [AS] — all except Anchor
+- `shadows`: `Bool` [AS] — Space3D
+- `shadow_bias`: `Num` [AS] — Space3D
+- `lighting`: `Enum(default, studio_pbr, cyber_rim, matte_draft)` [I] — Space3D
+- `point_light_1_pos`: `Vec3` [AS] — Space3D
+- `point_light_1_color`: `Color` [AS] — Space3D
+- `point_light_1_radius`: `Num` [AS] — Space3D
+- `point_light_1_intensity`: `Num` [AS] — Space3D
+- `point_light_2_pos`: `Vec3` [AS] — Space3D
+- `point_light_2_color`: `Color` [AS] — Space3D
+- `point_light_2_radius`: `Num` [AS] — Space3D
+- `point_light_2_intensity`: `Num` [AS] — Space3D
 
 ## Style & Appearance
 
@@ -273,6 +284,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `acceleration`: `Vec2` [I] — Emitter
 - `drag`: `Num` [I] — Emitter
 - `align_to_velocity`: `Bool` [I] — Emitter
+- `spread_box`: `Vec2` [I] — Emitter
+- `prewarm`: `Bool` [I] — Emitter
 
 ## Plotting & Graphs
 

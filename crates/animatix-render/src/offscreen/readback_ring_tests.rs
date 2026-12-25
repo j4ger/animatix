@@ -555,6 +555,7 @@ fn pipelined_frame_sequence_export_matches_single_slot_sync_parity() {
         max_retries: 1,
         write_manifest: true,
         grayscale: false,
+        transparent: false,
         debug_options: DebugRenderOptions::default(),
     };
 

@@ -490,10 +490,28 @@ impl OffscreenRenderer {
         logical: SceneDimensions,
         output: SceneDimensions,
     ) -> Result<PendingFrame, String> {
+        self.begin_canvas_scene_with_transparency(scene, logical, output, false)
+    }
+
+    /// Like [`Self::begin_canvas_scene`], clearing to transparent and running the
+    /// GPU premultiplied-to-straight alpha unpremultiply pass when `transparent` is true.
+    pub fn begin_canvas_scene_with_transparency(
+        &mut self,
+        scene: &animatix::scene::Scene,
+        logical: SceneDimensions,
+        output: SceneDimensions,
+        transparent: bool,
+    ) -> Result<PendingFrame, String> {
         let mapping = CanvasMapping::new(logical, output);
         self.prepare_canvas(mapping, false)?;
         let t_render = crate::probe::timing_probe();
-        self.submit_canvas_scene_with_mapping(scene, mapping, t_render, 0.0)
+        self.submit_canvas_scene_with_mapping_and_transparency(
+            scene,
+            mapping,
+            t_render,
+            0.0,
+            transparent,
+        )
     }
 
     fn submit_canvas_scene_with_mapping(
@@ -503,7 +521,24 @@ impl OffscreenRenderer {
         t_eval: Option<std::time::Instant>,
         probe_eval_ms: f64,
     ) -> Result<PendingFrame, String> {
-        let dedup_decision = self.frame_dedup.check(mapping, scene);
+        self.submit_canvas_scene_with_mapping_and_transparency(
+            scene,
+            mapping,
+            t_eval,
+            probe_eval_ms,
+            false,
+        )
+    }
+
+    fn submit_canvas_scene_with_mapping_and_transparency(
+        &mut self,
+        scene: &animatix::scene::Scene,
+        mapping: CanvasMapping,
+        t_eval: Option<std::time::Instant>,
+        probe_eval_ms: f64,
+        transparent: bool,
+    ) -> Result<PendingFrame, String> {
+        let dedup_decision = self.frame_dedup.check(mapping, scene, transparent);
         if let Some(render_id) = dedup_decision.hit_render_id() {
             if t_eval.is_some() {
                 tracing::debug!(
@@ -515,24 +550,35 @@ impl OffscreenRenderer {
         }
 
         let output_view = self.canvas_views(mapping)?.output.clone();
+        let clear_color = if transparent {
+            peniko::Color::TRANSPARENT
+        } else {
+            peniko::Color::BLACK
+        };
+        let alpha = if transparent {
+            ReadbackAlpha::MayBePremultiplied
+        } else {
+            ReadbackAlpha::Opaque
+        };
 
         let mut commands = self.core.frame.begin_commands();
         let result = self.core.frame.encode_frame(
             scene,
             &output_view,
             mapping.transform,
-            peniko::Color::BLACK,
+            clear_color,
             &mut commands,
         );
         let pending = match self.submit_canvas_readback_with_render_id(
             mapping,
-            ReadbackAlpha::Opaque,
+            transparent,
+            alpha,
             commands,
             result,
             dedup_decision.pending_render_id(),
         ) {
             Ok(pending) => {
-                self.frame_dedup.commit_submitted(dedup_decision, mapping, scene);
+                self.frame_dedup.commit_submitted(dedup_decision, mapping, scene, transparent);
                 pending
             },
             Err(err) => {
@@ -570,16 +616,25 @@ impl OffscreenRenderer {
     pub(super) fn submit_canvas_readback(
         &mut self,
         mapping: CanvasMapping,
+        transparent: bool,
         alpha: ReadbackAlpha,
         commands: FrameCommands,
         render_result: Result<(), String>,
     ) -> Result<PendingFrame, String> {
-        self.submit_canvas_readback_with_render_id(mapping, alpha, commands, render_result, None)
+        self.submit_canvas_readback_with_render_id(
+            mapping,
+            transparent,
+            alpha,
+            commands,
+            render_result,
+            None,
+        )
     }
 
     fn submit_canvas_readback_with_render_id(
         &mut self,
         mapping: CanvasMapping,
+        transparent: bool,
         alpha: ReadbackAlpha,
         mut commands: FrameCommands,
         render_result: Result<(), String>,
@@ -588,7 +643,7 @@ impl OffscreenRenderer {
         let acquired = self.readback_ring.acquire()?;
         let readback = render_result.and_then(|()| {
             let encoder = commands.encoder(&self.device);
-            self.encode_canvas(mapping, encoder)?;
+            self.encode_canvas(mapping, transparent, encoder)?;
             self.encode_readback(mapping.output, alpha, acquired.buffer(), encoder)
         });
         self.submit_readback(mapping.output, commands, acquired, readback, render_id)

@@ -212,6 +212,61 @@ impl TypedList {
             _ => None,
         }
     }
+
+    /// Minimum element for a non-empty scalar list (propagates `NaN`).
+    #[inline]
+    pub fn min_scalar(&self) -> Option<f64> {
+        match self {
+            Self::Scalar(v) => {
+                let &first = v.first()?;
+                let mut best = first;
+                for &x in &v[1..] {
+                    if x.is_nan() || best.is_nan() {
+                        return Some(f64::NAN);
+                    }
+                    if x < best {
+                        best = x;
+                    }
+                }
+                Some(best)
+            },
+            _ => None,
+        }
+    }
+
+    /// Maximum element for a non-empty scalar list (propagates `NaN`).
+    #[inline]
+    pub fn max_scalar(&self) -> Option<f64> {
+        match self {
+            Self::Scalar(v) => {
+                let &first = v.first()?;
+                let mut best = first;
+                for &x in &v[1..] {
+                    if x.is_nan() || best.is_nan() {
+                        return Some(f64::NAN);
+                    }
+                    if x > best {
+                        best = x;
+                    }
+                }
+                Some(best)
+            },
+            _ => None,
+        }
+    }
+
+    /// Extract a constant element at `idx` as a [`HirConst`].
+    #[inline]
+    pub fn const_elem(&self, idx: usize) -> Option<HirConst> {
+        match self {
+            Self::Scalar(v) => v.get(idx).copied().map(HirConst::Scalar),
+            Self::Vec2(v) => v.get(idx).copied().map(HirConst::Vec2),
+            Self::Vec3(v) => v.get(idx).copied().map(HirConst::Vec3),
+            Self::Vec4(v) => v.get(idx).copied().map(HirConst::Vec4),
+            Self::Str(v) => v.get(idx).cloned().map(HirConst::Str),
+            Self::Handle(v) => v.get(idx).copied().map(HirConst::Handle),
+        }
+    }
 }
 
 /// Arena handle for an expression node in [`HirModule`].
@@ -437,6 +492,8 @@ pub enum HirExpr {
     },
     ListLen(ExprId),
     SumList(ExprId),
+    ListMin(ExprId),
+    ListMax(ExprId),
     SampleSeries {
         series: SeriesId,
         time: ExprId,

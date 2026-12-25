@@ -620,6 +620,7 @@ subs: Captions, at: (960, 900), font_size: 21, text_max_width: 640 {
         payload: None,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
     let def = timeline.behavior_for_node(cue_id, 1000).expect("cue behavior");
     let cue = def.caption_cue(&ctx).expect("caption cue");
@@ -805,6 +806,7 @@ box: Rect, size: (100, 100), at: (200, 200), shadow: (0, 8, 16, 2), shadow_color
         payload: None,
         target_resolver: None,
         legend: None,
+        shape_bounds_hint: std::cell::Cell::new(None),
     };
     let cmds = timeline
         .behavior_for_node(track, 0)

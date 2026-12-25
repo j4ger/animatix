@@ -11,7 +11,7 @@ mod plan;
 mod records;
 mod view;
 pub use component::{AtomicEpochFlag, ComponentStore, RequiredStore, SyncMemo};
-pub(crate) use component::{PendingShapeBounds, ShapeCommandMemoSlot, ShapeEpoch, SpinMutex};
+pub(crate) use component::{ShapeCommandMemoSlot, ShapeEpoch, SpinMutex, WorldInstanceId};
 pub use fields::{TrackFields, TrackFieldsMut};
 pub use hierarchy::SceneHierarchyComponent;
 pub use meta::EntityMeta;
@@ -47,8 +47,8 @@ pub struct World {
     pub(crate) shape_memos: RequiredStore<ShapeCommandMemoSlot>,
     /// O(1) root-membership flag aligned with `roots`.
     pub(crate) is_root: RequiredStore<bool>,
-    /// Single-slot memo bounds handoff for the shape currently being evaluated.
-    pub(crate) pending_shape_bounds: PendingShapeBounds,
+    /// Monotonic world instance ID (fresh on both Default and Clone) for cross-world cache isolation.
+    pub(crate) instance_id: WorldInstanceId,
     pub(crate) style: RequiredStore<crate::timeline::animation_track::StyleTracks>,
     pub(crate) geometry: RequiredStore<crate::timeline::animation_track::GeometryTracks>,
     pub(crate) text: ComponentStore<crate::timeline::animation_track::TextTracks>,

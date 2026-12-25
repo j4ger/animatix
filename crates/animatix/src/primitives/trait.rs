@@ -300,17 +300,23 @@ struct AnchorShiftEntry {
     shifted: std::sync::Arc<[crate::renderer::types::TextPath]>,
 }
 
+thread_local! {
+    static ANCHOR_SHIFT_CACHE: std::cell::RefCell<
+        std::collections::HashMap<(usize, u8), AnchorShiftEntry>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Clear the thread-local text anchor-shift cache at the start of a new build.
+pub(crate) fn clear_anchor_shift_cache() {
+    ANCHOR_SHIFT_CACHE.with(|cache| cache.borrow_mut().clear());
+}
+
 fn cached_anchor_shifted_paths(
     compiled: &std::sync::Arc<[crate::renderer::types::TextPath]>,
     anchor_code: u8,
 ) -> std::sync::Arc<[crate::renderer::types::TextPath]> {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    thread_local! {
-        static CACHE: RefCell<HashMap<(usize, u8), AnchorShiftEntry>> = RefCell::new(HashMap::new());
-    }
     let key = (std::sync::Arc::as_ptr(compiled) as *const () as usize, anchor_code);
-    CACHE.with(|cache| {
+    ANCHOR_SHIFT_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(entry) = cache.get(&key)
             && std::sync::Arc::ptr_eq(&entry.source, compiled)

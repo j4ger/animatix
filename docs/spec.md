@@ -766,6 +766,14 @@ circle: Ellipse, at: (100, 100) [2s]
 > Both carry the property's own source span, and `// lint-disable:
 > inapplicable-property` suppresses them per file.
 
+> **Icon and motion lints.** The analyzer warns at compile time when a literal
+> `Path` `icon: "<name>"` string is not in `animatix_core::stroke_icons`
+> (`unknown-icon`; see [Icon names](primitives.md#icon-names)) or when a literal
+> `pulse(..., intensity: x)` argument has `x > 1.0` (`pulse-intensity-high`,
+> since `pulse` scales multiplicatively to `start_scale * (1.0 + intensity)`).
+> Suppress either per file with `// lint-disable: unknown-icon` or
+> `// lint-disable: pulse-intensity-high`.
+
 **Shipped morph modifiers** (timed path-morphing only):
 ```animatix
 [2s, strategy: auto]     // Engine decides (default)
@@ -3571,7 +3579,9 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 | `--fps` | 30 (video), 15 (GIF) | Output framerate |
 | `--width` / `--height` | Authored canvas, else 1280×720 (image/video), 640×360 (GIF) | Output pixels. One explicit axis derives the other from the canvas ratio. |
 | `--preset` | *none* | Named preset: `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, `article-gif`; automatically syncs logical `--canvas` when aspect orientation differs and `--canvas` is not explicitly set |
+| `--codec` | `auto` | Video encoder: `auto`, `libx264`, `h264_nvenc`, `h264_vaapi`, `vp9`, or `prores_4444` (aliases `prores4444`, `prores`) |
 | `--encode-speed` | `medium` | H.264 encoder speed (`ultrafast`..`veryslow`) |
+| `--transparent` | *off* | Render with a transparent alpha background (`webm`, `mov`, `png`, `webp`, `gif`, `frames`; exits with code 2 on opaque-only targets) |
 | `--incremental[=MODE]` | `auto` | Chapter cache mode: `auto` (default for multi-scene MP4), `always` (bare `--incremental`), or `never` |
 | `--scene NAME` | whole composition | Export one named chapter (video) |
 | `--no-audio` | include audio | Omit the audio track (video) |
@@ -3580,7 +3590,7 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 also declare `config { export_preset: "1080p30" }`; CLI export uses it
 when no explicit `--preset` flag is provided. Explicit output dimensions
 take precedence over the preset's dimensions. A different output aspect ratio
-fits the logical canvas inside the frame with centered black padding (except
+fits the logical canvas inside the frame with centered black padding, or transparent padding when `--transparent` is set (except
 when `--preset` automatically syncs the logical canvas for portrait/square
 presets). GUI export defaults to the canvas and lets you unlock the output aspect
 ratio. Web playback adapts raster pixels to the displayed element and device
@@ -3641,6 +3651,14 @@ animatix render crates/animatix-web/tests/fixtures/amx/composition/14_multiscene
 ```bash
 # Low-FPS quick preview
 animatix render web/content/scenes/quiet-carriage.amx -o out.gif --fps 10
+```
+
+**Transparent / alpha export (`--transparent`):** Preserves the scene's uncomposited alpha channel (clearing the canvas and any aspect-ratio padding to transparent instead of the theme background) across single scenes and multi-scene transitions. Supported targets are `.webm` (VP9 `yuva420p`), `.mov` (Apple ProRes 4444 `prores_ks` `yuva444p10le`, auto-selected when `--codec auto` is paired with `--transparent`), `.png`, `.webp`, `.gif` (1-bit transparent index with `DisposalMethod::Background`, plus transparent non-JPEG `--poster` frames), and `--format frames` (`png` or `webp`). Passing `--transparent` with opaque-only formats (`.mp4`, `.jpg`) or H.264 codecs exits with status code `2`.
+
+```bash
+# Transparent WebM (VP9 yuva420p) or MOV overlay (ProRes 4444 yuva444p10le)
+animatix render overlay.amx -o overlay.webm --transparent
+animatix render overlay.amx -o overlay.mov --transparent
 ```
 
 **Image export (`animatix render --at <TIME> -o <file.png|webp|jpg>`):** Renders a single frame at `--at` (default `0s`). No trailing hold or parallelization applies. Use `--grayscale` to convert the final rendered RGB image to grayscale while preserving alpha; this works for single scenes and for the final composite of multi-scene compositions and transitions. Without the flag, image colors are unchanged. PNG, WebP, and JPG output are supported.

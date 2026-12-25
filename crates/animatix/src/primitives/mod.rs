@@ -80,7 +80,8 @@ pub(crate) use styling::{ShapeCommandMemo, evaluate_shape_render, stamp_stroke_d
 pub(crate) use r#trait::clip_bezpath_from_commands;
 pub use r#trait::{Primitive, evaluate_text_paths};
 pub(crate) use r#trait::{
-    evaluate_text_paths_with_content, resolve_half_size, text_frame_values, unreadable_layout_value,
+    clear_anchor_shift_cache, evaluate_text_paths_with_content, resolve_half_size,
+    text_frame_values, unreadable_layout_value,
 };
 
 /// Child-rendering strategy selected by a primitive.

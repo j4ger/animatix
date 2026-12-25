@@ -172,6 +172,7 @@ impl Timeline {
                 property_plan: self.world.property_plan(child_id),
                 caps: self.world.caps(child_id),
                 payload: None,
+                shape_bounds_hint: std::cell::Cell::new(None),
             };
             if let Some(cue) = def.caption_cue(&ctx) {
                 let start_s = cue.start_ms as f64 / 1000.0;

@@ -2,10 +2,11 @@
 
 use std::sync::Arc;
 
-use animatix_syntax::ast::CallArgument;
+use animatix_syntax::ast::{CallArgument, Expr};
 
 use super::super::hir::{
-    ExprId, FormatPart, FormatSpec, HirBinaryOp, HirConst, HirExpr, HirTernaryOp, HirTy, HirUnaryOp,
+    ExprId, FormatPart, FormatSpec, HirBinaryOp, HirConst, HirExpr, HirStmt, HirTernaryOp, HirTy,
+    HirUnaryOp, TypedList,
 };
 use super::{CompileError, Lowerer};
 
@@ -20,6 +21,36 @@ impl<'a> Lowerer<'a> {
         }
         if name == "format" {
             return self.lower_format_call(args).map(Some);
+        }
+        if name == "len"
+            && args.len() == 1
+            && let Expr::Ident(id_name) = &args[0].value
+            && self.lookup_slot(id_name).is_none()
+        {
+            if let Some(rows) = self.ctx.nested_consts.get(id_name) {
+                return Ok(Some(self.module.push_expr(
+                    HirExpr::Const(HirConst::Scalar(rows.len() as f64)),
+                    HirTy::Scalar,
+                )));
+            }
+            if let Some(list) = self.lookup_const_list(id_name) {
+                return Ok(Some(self.module.push_expr(
+                    HirExpr::Const(HirConst::Scalar(list.len() as f64)),
+                    HirTy::Scalar,
+                )));
+            }
+        }
+        if name == "list_map" {
+            return self.lower_list_map_call(args).map(Some);
+        }
+        if matches!(name, "sum" | "stats::sum")
+            && args.len() == 1
+            && let Expr::Call(inner_callee, inner_args) = &args[0].value
+            && inner_callee.callable_name().as_deref() == Some("list_map")
+            && inner_args.len() == 2
+            && inner_args.iter().all(|a| !a.is_named())
+        {
+            return self.lower_sum_list_map(&inner_args[0].value, &inner_args[1].value).map(Some);
         }
         let arg_ids: Vec<ExprId> =
             args.iter().map(|a| self.lower_expr(&a.value)).collect::<Result<_, _>>()?;
@@ -269,6 +300,8 @@ impl<'a> Lowerer<'a> {
                     })
                 }
             },
+            "list_min" | "stats::min" => self.lower_list_extremum_id(name, args, false).map(Some),
+            "list_max" | "stats::max" => self.lower_list_extremum_id(name, args, true).map(Some),
             "curve_at" | "curve::at" => {
                 if args.len() != 2 {
                     return Err(CompileError::InvalidArity {
@@ -320,6 +353,336 @@ impl<'a> Lowerer<'a> {
             },
             _ => Ok(None),
         }
+    }
+
+    fn lower_list_extremum_id(
+        &mut self,
+        name: &str,
+        args: &[ExprId],
+        is_max: bool,
+    ) -> Result<ExprId, CompileError> {
+        if args.len() != 1 {
+            return Err(CompileError::InvalidArity {
+                name: name.to_string(),
+                expected: "1".to_string(),
+                actual: args.len(),
+            });
+        }
+        let arg = args[0];
+        let ty = self.module.expr(arg).ty;
+        if ty != HirTy::ListScalar {
+            return Err(CompileError::TypeMismatch {
+                context: format!("{name}()"),
+                expected: "ListScalar".to_string(),
+                actual: format!("{ty:?}"),
+            });
+        }
+        match &self.module.expr(arg).expr {
+            HirExpr::Const(HirConst::List(list)) if list.is_empty() => {
+                return Err(CompileError::UnsupportedExpr(format!(
+                    "{name}() on empty constant list"
+                )));
+            },
+            HirExpr::MakeList { items, .. } if items.is_empty() => {
+                return Err(CompileError::UnsupportedExpr(format!(
+                    "{name}() on empty constant list"
+                )));
+            },
+            _ => {},
+        }
+        let hir = if is_max {
+            HirExpr::ListMax(arg)
+        } else {
+            HirExpr::ListMin(arg)
+        };
+        Ok(self.module.push_expr(hir, HirTy::Scalar))
+    }
+
+    fn resolve_unary_map_cb(&self, cb_expr: &Expr) -> Result<(String, Expr), CompileError> {
+        match cb_expr {
+            Expr::Closure(params, body) => {
+                if params.len() != 1 {
+                    return Err(CompileError::InvalidArity {
+                        name: "list_map callback".to_string(),
+                        expected: "1".to_string(),
+                        actual: params.len(),
+                    });
+                }
+                Ok((params[0].clone(), (**body).clone()))
+            },
+            Expr::Ident(fn_name) => {
+                let Some(def) = self.ctx.functions.get(fn_name) else {
+                    return Err(CompileError::UnsupportedExpr(format!(
+                        "list_map callback `{fn_name}` is not a known pure function"
+                    )));
+                };
+                if def.params.len() != 1 {
+                    return Err(CompileError::InvalidArity {
+                        name: fn_name.clone(),
+                        expected: "1".to_string(),
+                        actual: def.params.len(),
+                    });
+                }
+                let param_name = def.params[0].0.clone();
+                let call = Expr::Call(
+                    Box::new(Expr::Ident(fn_name.clone())),
+                    vec![CallArgument::positional(Expr::Ident(param_name.clone()))],
+                );
+                Ok((param_name, call))
+            },
+            other => Err(CompileError::UnsupportedExpr(format!(
+                "list_map callback must be a unary closure or function ident, got {other:?}"
+            ))),
+        }
+    }
+
+    fn eval_map_cb_const_list(
+        &mut self,
+        param: &str,
+        body: &Expr,
+        row: &TypedList,
+    ) -> Result<ExprId, CompileError> {
+        self.push_scope();
+        self.record_const_list(param.to_string(), row.clone());
+        let res = self.lower_expr(body);
+        self.pop_scope();
+        res
+    }
+
+    fn eval_map_cb_item_expr(
+        &mut self,
+        param: &str,
+        body: &Expr,
+        item_expr: ExprId,
+    ) -> Result<ExprId, CompileError> {
+        let item_ty = self.module.expr(item_expr).ty;
+        let tmp = self.module.push_slot(
+            format!("__map_item_{}", self.module.slots.len()),
+            item_ty,
+            false,
+            false,
+        );
+        let store = self.module.push_stmt(HirStmt::StoreSlot {
+            slot: tmp,
+            value: item_expr,
+        });
+        self.pending_stmts.push(store);
+        self.push_scope();
+        let slot = self.bind_slot(param.to_string(), item_ty);
+        let load_tmp = self.module.push_expr(HirExpr::LoadSlot(tmp), item_ty);
+        let bind_stmt = self.module.push_stmt(HirStmt::StoreSlot {
+            slot,
+            value: load_tmp,
+        });
+        self.pending_stmts.push(bind_stmt);
+        let res = self.lower_expr(body);
+        self.pop_scope();
+        res
+    }
+
+    fn lower_list_map_call(&mut self, args: &[CallArgument]) -> Result<ExprId, CompileError> {
+        if args.len() != 2 {
+            return Err(CompileError::InvalidArity {
+                name: "list_map".to_string(),
+                expected: "2".to_string(),
+                actual: args.len(),
+            });
+        }
+        let (param, body) = self.resolve_unary_map_cb(&args[1].value)?;
+        if let Expr::Ident(src_name) = &args[0].value
+            && self.lookup_slot(src_name).is_none()
+            && let Some(rows) = self.ctx.nested_consts.get(src_name).cloned()
+        {
+            if rows.is_empty() {
+                return Ok(self.module.push_expr(
+                    HirExpr::MakeList {
+                        elem_ty: HirTy::Scalar,
+                        items: Vec::new(),
+                    },
+                    HirTy::ListScalar,
+                ));
+            }
+            let mut mapped = Vec::with_capacity(rows.len());
+            for row in &rows {
+                mapped.push(self.eval_map_cb_const_list(&param, &body, row)?);
+            }
+            let elem_ty = self.module.expr(mapped[0]).ty;
+            let Some(list_ty) = HirTy::list_of(elem_ty) else {
+                return Err(CompileError::TypeMismatch {
+                    context: "list_map() result".to_string(),
+                    expected: "supported list element type".to_string(),
+                    actual: format!("{elem_ty:?}"),
+                });
+            };
+            for &id in &mapped[1..] {
+                let ty = self.module.expr(id).ty;
+                if ty != elem_ty {
+                    return Err(CompileError::TypeMismatch {
+                        context: "list_map() homogeneous result".to_string(),
+                        expected: format!("{elem_ty:?}"),
+                        actual: format!("{ty:?}"),
+                    });
+                }
+            }
+            return Ok(self.module.push_expr(
+                HirExpr::MakeList {
+                    elem_ty,
+                    items: mapped,
+                },
+                list_ty,
+            ));
+        }
+
+        if let Expr::List(elems) = &args[0].value {
+            if elems.is_empty() {
+                return Ok(self.module.push_expr(
+                    HirExpr::MakeList {
+                        elem_ty: HirTy::Scalar,
+                        items: Vec::new(),
+                    },
+                    HirTy::ListScalar,
+                ));
+            }
+            let mut mapped = Vec::with_capacity(elems.len());
+            for elem in elems {
+                let item_id = self.lower_expr(elem)?;
+                mapped.push(self.eval_map_cb_item_expr(&param, &body, item_id)?);
+            }
+            let elem_ty = self.module.expr(mapped[0]).ty;
+            let Some(list_ty) = HirTy::list_of(elem_ty) else {
+                return Err(CompileError::TypeMismatch {
+                    context: "list_map() result".to_string(),
+                    expected: "supported list element type".to_string(),
+                    actual: format!("{elem_ty:?}"),
+                });
+            };
+            for &id in &mapped[1..] {
+                let ty = self.module.expr(id).ty;
+                if ty != elem_ty {
+                    return Err(CompileError::TypeMismatch {
+                        context: "list_map() homogeneous result".to_string(),
+                        expected: format!("{elem_ty:?}"),
+                        actual: format!("{ty:?}"),
+                    });
+                }
+            }
+            return Ok(self.module.push_expr(
+                HirExpr::MakeList {
+                    elem_ty,
+                    items: mapped,
+                },
+                list_ty,
+            ));
+        }
+
+        Err(CompileError::UnsupportedExpr(
+            "list_map() in static HIR requires a 2D constant list or inline list literal (or wrapped in sum(list_map(...)))".to_string(),
+        ))
+    }
+
+    fn lower_sum_list_map(
+        &mut self,
+        src_expr: &Expr,
+        cb_expr: &Expr,
+    ) -> Result<ExprId, CompileError> {
+        let (param, body) = self.resolve_unary_map_cb(cb_expr)?;
+        // Static unroll for 2D constant lists.
+        if let Expr::Ident(src_name) = src_expr
+            && self.lookup_slot(src_name).is_none()
+            && let Some(rows) = self.ctx.nested_consts.get(src_name).cloned()
+        {
+            if rows.is_empty() {
+                return Ok(self
+                    .module
+                    .push_expr(HirExpr::Const(HirConst::Scalar(0.0)), HirTy::Scalar));
+            }
+            let mut acc = self.eval_map_cb_const_list(&param, &body, &rows[0])?;
+            for row in &rows[1..] {
+                let val = self.eval_map_cb_const_list(&param, &body, row)?;
+                acc = self.module.push_expr(
+                    HirExpr::Binary {
+                        op: HirBinaryOp::Add,
+                        lhs: acc,
+                        rhs: val,
+                    },
+                    HirTy::Scalar,
+                );
+            }
+            return Ok(acc);
+        }
+
+        let list_id = self.lower_expr(src_expr)?;
+        let list_ty = self.module.expr(list_id).ty;
+        if list_ty != HirTy::ListScalar {
+            return Err(CompileError::TypeMismatch {
+                context: "sum(list_map(...))".to_string(),
+                expected: "ListScalar".to_string(),
+                actual: format!("{list_ty:?}"),
+            });
+        }
+
+        let acc_slot = self.module.push_slot(
+            format!("__sum_map_acc_{}", self.module.slots.len()),
+            HirTy::Scalar,
+            false,
+            false,
+        );
+        let zero = self.module.push_expr(HirExpr::Const(HirConst::Scalar(0.0)), HirTy::Scalar);
+        let init_acc = self.module.push_stmt(HirStmt::StoreSlot {
+            slot: acc_slot,
+            value: zero,
+        });
+        self.pending_stmts.push(init_acc);
+
+        let list_slot = self.module.push_slot(
+            format!("__sum_map_list_{}", self.module.slots.len()),
+            list_ty,
+            false,
+            false,
+        );
+        let store_list = self.module.push_stmt(HirStmt::StoreSlot {
+            slot: list_slot,
+            value: list_id,
+        });
+        self.pending_stmts.push(store_list);
+        let list_load = self.module.push_expr(HirExpr::LoadSlot(list_slot), list_ty);
+
+        let saved_pending = std::mem::take(&mut self.pending_stmts);
+        self.push_scope();
+        let elem_slot = self.bind_slot(param, HirTy::Scalar);
+        let body_res = self.lower_expr(&body);
+        self.pop_scope();
+        let mut loop_body = std::mem::replace(&mut self.pending_stmts, saved_pending);
+        let mapped_val = body_res?;
+        let mapped_ty = self.module.expr(mapped_val).ty;
+        if mapped_ty != HirTy::Scalar {
+            return Err(CompileError::TypeMismatch {
+                context: "sum(list_map(...)) callback".to_string(),
+                expected: "Scalar".to_string(),
+                actual: format!("{mapped_ty:?}"),
+            });
+        }
+        let acc_load = self.module.push_expr(HirExpr::LoadSlot(acc_slot), HirTy::Scalar);
+        let next_acc = self.module.push_expr(
+            HirExpr::Binary {
+                op: HirBinaryOp::Add,
+                lhs: acc_load,
+                rhs: mapped_val,
+            },
+            HirTy::Scalar,
+        );
+        loop_body.push(self.module.push_stmt(HirStmt::StoreSlot {
+            slot: acc_slot,
+            value: next_acc,
+        }));
+        let for_stmt = self.module.push_stmt(HirStmt::ForList {
+            var_slot: elem_slot,
+            index_slot: None,
+            list: list_load,
+            body: loop_body,
+        });
+        self.pending_stmts.push(for_stmt);
+        Ok(self.module.push_expr(HirExpr::LoadSlot(acc_slot), HirTy::Scalar))
     }
 
     fn lower_vec_ctor(&mut self, name: &str, args: &[ExprId]) -> Result<ExprId, CompileError> {

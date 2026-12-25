@@ -245,6 +245,8 @@ fn cse_expr(
         },
         HirExpr::ListLen(l) => (HirExpr::ListLen(cse_expr(module, l, table)), None),
         HirExpr::SumList(l) => (HirExpr::SumList(cse_expr(module, l, table)), None),
+        HirExpr::ListMin(l) => (HirExpr::ListMin(cse_expr(module, l, table)), None),
+        HirExpr::ListMax(l) => (HirExpr::ListMax(cse_expr(module, l, table)), None),
         HirExpr::Format { spec, args } => {
             let na = args.into_iter().map(|e| cse_expr(module, e, table)).collect();
             (HirExpr::Format { spec, args: na }, None)

@@ -57,11 +57,13 @@ fn expand_statements_in_context(
 }
 
 use component::*;
+use component_disambiguate::*;
 use inline::*;
 use slots::*;
 use stmt::*;
 
 mod component;
+mod component_disambiguate;
 mod finish;
 mod inline;
 mod slots;
