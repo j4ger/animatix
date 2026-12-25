@@ -229,6 +229,7 @@ stage.orb.roughness = 0.8 [1s]
         emissive: 0.4,
         pattern: crate::scene::SpatialPattern::Brushed,
         pattern_phase: 0.0,
+        ..Default::default()
     };
     assert!(!mat_gold.is_legacy_diffuse());
     let base = [0.88_f32, 0.70, 0.33];
@@ -861,4 +862,52 @@ fn lighting_none_darkroom_skips_directional_shadows_and_accepts_aliases() {
     assert_eq!(P::from_str_opt("studio"), Some(P::StudioPbr));
     assert_eq!(P::from_str_opt("cyber"), Some(P::CyberRim));
     assert_eq!(P::from_str_opt("matte"), Some(P::MatteDraft));
+}
+
+#[test]
+fn section_cap_color_and_hatch_propagate_to_spatial_material() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            cut: Group, section_normal: (0, 1, 0), section_offset: 0,
+                section_cap_color: #f59e0b, section_hatch: true {
+                block: Box3D, size: (80, 80, 60), color: #334155
+            }
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 400,
+            height: 300,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = find_spatial_layer(&scene);
+    let mats: Vec<_> = layer
+        .patches
+        .iter()
+        .filter_map(|p| match &p.shape {
+            crate::scene::SpatialShape::Mesh { material, .. } => Some(*material),
+            _ => None,
+        })
+        .collect();
+    assert!(!mats.is_empty(), "expected mesh patches for sliced Box3D");
+    for mat in mats {
+        assert!(mat.section_hatch, "section_hatch must propagate to child mesh");
+        assert!(
+            mat.section_cap_color[3] > 0.99 && mat.section_cap_color[0] > 0.9,
+            "section_cap_color must propagate to child mesh: {:?}",
+            mat.section_cap_color
+        );
+    }
 }

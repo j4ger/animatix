@@ -716,6 +716,8 @@ declare_property_descriptors! {
     "hidden_stroke" => (Applicable::Actors(&["Line", "Arrow", "PlotCurve"]), Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
     "section_normal" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "section_offset" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "section_cap_color" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), Vec4, Color) @ "style"; F::SPATIAL_AI,
+    "section_hatch" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), Bool) @ "style"; F::SPATIAL_AI,
 
     "texture" => (Applicable::Actors(&["Mesh3D"]), String) @ "media",
     "unit_scale" => (Applicable::Actors(&["Mesh3D"]), F32) @ "geometry",

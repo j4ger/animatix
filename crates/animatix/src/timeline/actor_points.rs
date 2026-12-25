@@ -138,7 +138,7 @@ impl Timeline {
         projected: bool,
     ) -> Option<Point> {
         if self.world.actor_type(id) == "Anchor" {
-            if point != ActorPoint::Bounds(SceneAnchor::Center)
+            if !matches!(point, ActorPoint::Origin | ActorPoint::Bounds(SceneAnchor::Center))
                 || !self.actor_point_is_available(id, frame.time_ms)
             {
                 return None;

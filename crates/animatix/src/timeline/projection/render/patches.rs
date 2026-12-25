@@ -1193,6 +1193,15 @@ pub(super) fn mesh(
     let model_bounds = data.bounds;
     let light = light.map(|l| [pose.u, pose.v, pose.n].map(|axis| dot(l, axis) as f32));
     let view_dir = [pose.u, pose.v, pose.n].map(|axis| dot(cam.eye, axis) as f32);
+    let mut material = material;
+    if let Some(planes) = sections {
+        if let Some(cap) = planes.iter().rev().find(|p| p.cap_color[3] > 0.0) {
+            material.section_cap_color = cap.cap_color;
+        }
+        if planes.iter().any(|p| p.hatch) {
+            material.section_hatch = true;
+        }
+    }
     let mut patch = primitive(
         owner,
         [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],

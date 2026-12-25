@@ -114,6 +114,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `role`: `Enum(title, body, note, formula, metric, eyebrow, reference, focus)` [I] — Text, Math, Counter, PlotCurve
 - `contact_shadow`: `Any` [I] — all except Anchor
 - `hidden_stroke`: `Color` [AS] — Line, Arrow, PlotCurve
+- `section_cap_color`: `Color` [AS] — Group, Space3D, Group3D
+- `section_hatch`: `Bool` [AS] — Group, Space3D, Group3D
 - `stroke_start`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
 - `stroke_end`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
 - `sketch_roughness`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean

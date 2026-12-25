@@ -430,8 +430,8 @@ impl<'s> Placement<'s> {
         {
             target.has_section = true;
         }
-        if matches!(info.ty.as_str(), "Group" | "Space3D")
-            && property == "section_offset"
+        if matches!(info.ty.as_str(), "Group" | "Group3D" | "Space3D")
+            && matches!(property, "section_offset" | "section_cap_color" | "section_hatch")
             && !info.has_section
             && !matches!(support, Support::Denied(Restriction::Spatial(_)))
         {
@@ -439,7 +439,7 @@ impl<'s> Placement<'s> {
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,
                     DiagnosticPhase::Build,
-                    "Declare section_normal before animating section_offset",
+                    format!("Declare section_normal before animating {property}"),
                 )
                 .with_subject(format!("{path}.{property}"))
                 .with_ast_span(span)
@@ -681,11 +681,13 @@ impl<'s> Placement<'s> {
             || props.iter().any(|p| p.name == "section_normal");
         if !has_section
             && matches!(role, SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D)
-            && let Some(p) = props.iter().find(|p| p.name == "section_offset")
+            && let Some(p) = props
+                .iter()
+                .find(|p| matches!(p.name.as_str(), "section_offset" | "section_cap_color" | "section_hatch"))
         {
             self.report(
                 label.unwrap_or(ty),
-                "Declare section_normal to use section_offset",
+                &format!("Declare section_normal to use {}", p.name),
                 Some(p),
             );
         }

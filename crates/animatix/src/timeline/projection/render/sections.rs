@@ -12,6 +12,8 @@ pub(super) struct SectionPlane {
     pub(super) normal: V3,
     pub(super) offset: f64,
     pub(super) projected_normal: V3,
+    pub(super) cap_color: [f32; 4],
+    pub(super) hatch: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,7 +24,14 @@ pub(super) enum Cut {
 }
 
 impl SectionPlane {
-    fn from_local(normal: V3, offset: f64, pose: Pose, camera: Camera) -> Self {
+    fn from_local(
+        normal: V3,
+        offset: f64,
+        pose: Pose,
+        camera: Camera,
+        cap_color: [f32; 4],
+        hatch: bool,
+    ) -> Self {
         let normal = unit(normal);
         let point = add(pose.o, pose.vector(mul(normal, offset)));
         let normal = unit(pose.vector(normal));
@@ -30,6 +39,8 @@ impl SectionPlane {
             normal,
             offset: dot(point, normal),
             projected_normal: [camera.right, camera.down, camera.eye].map(|axis| dot(normal, axis)),
+            cap_color,
+            hatch,
         }
     }
 
@@ -87,7 +98,14 @@ pub(super) fn section_planes(
         return inherited;
     };
     let mut sections = inherited.as_deref().map_or_else(Vec::new, <[_]>::to_vec);
-    sections.push(SectionPlane::from_local(normal, f64::from(offset), pose, camera));
+    sections.push(SectionPlane::from_local(
+        normal,
+        f64::from(offset),
+        pose,
+        camera,
+        sample.section_cap_color,
+        sample.section_hatch,
+    ));
     Some(sections.into())
 }
 

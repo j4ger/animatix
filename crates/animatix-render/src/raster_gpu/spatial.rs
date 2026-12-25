@@ -22,7 +22,7 @@ use std::ops::Range;
 use wgpu::{Device, Queue, TextureView};
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
 pub(super) const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
-const MESH_UNIFORM_WORDS: usize = 56 + 4 * SECTION_PLANES;
+const MESH_UNIFORM_WORDS: usize = 60 + 4 * SECTION_PLANES;
 pub(super) const MESH_UNIFORM_BYTES: u64 = (MESH_UNIFORM_WORDS * size_of::<f32>()) as u64;
 const INITIAL_MESH_SLOTS: usize = 64;
 const INITIAL_CROP_SLOTS: usize = 64;
@@ -954,7 +954,12 @@ impl SpatialGpu {
         uniform[20..23].copy_from_slice(&light.unwrap_or_default());
         uniform[23] = f32::from(light.is_some());
         uniform[24] = f32::from(texture.is_some());
-        uniform[25] = 0.0;
+        uniform[25] = if data.uv.is_some() {
+            0.0
+        } else {
+            let z_span = (data.bounds[1][2] - data.bounds[0][2]) as f32;
+            if z_span > 1e-4 { 1.0 / z_span } else { 0.008 }
+        };
         uniform[26] = f32::from(data.two_sided);
         uniform[27] = mat.metallic;
         uniform[28] = mat.roughness;
@@ -974,6 +979,7 @@ impl SpatialGpu {
             model_origin,
         );
         uniform[36 + 4 * SECTION_PLANES] = mat.pattern_phase;
+        uniform[39 + 4 * SECTION_PLANES] = f32::from(mat.section_hatch);
         if let Some(wf) = wireframe {
             uniform[37 + 4 * SECTION_PLANES] = wf.width_px;
             uniform[38 + 4 * SECTION_PLANES] = wf.cells;
@@ -986,6 +992,8 @@ impl SpatialGpu {
                 uniform[world_base + r * 4 + c] = shifted_world[r][c] as f32;
             }
         }
+        uniform[56 + 4 * SECTION_PLANES..60 + 4 * SECTION_PLANES]
+            .copy_from_slice(&mat.section_cap_color);
 
         let stride = self.mesh_uniform_stride as usize;
         let dst_start = mesh_index * stride;

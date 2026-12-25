@@ -313,6 +313,8 @@ impl MaterialTracks {
 struct SectionTracks {
     normal: PropertyTrack<[f32; 3]>,
     offset: PropertyTrack<f32>,
+    cap_color: PropertyTrack<[f32; 4]>,
+    hatch: PropertyTrack<bool>,
 }
 
 impl Interpolate for [f32; 3] {
@@ -404,6 +406,8 @@ fn spatial_key(n: &str) -> bool {
             | "sweep_deg"
             | "section_normal"
             | "section_offset"
+            | "section_cap_color"
+            | "section_hatch"
             | "anchor_z"
             | "intensity"
             | "spot_dir"
@@ -543,7 +547,10 @@ impl ProjectedGeometry {
             || self.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
             || self.local_light.as_ref().is_some_and(|ll| ll.has_keyframes())
             || self.section.as_ref().is_some_and(|section| {
-                section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
+                section.offset.keyframes.len() > 1
+                    || section.normal.keyframes.len() > 1
+                    || section.cap_color.keyframes.len() > 1
+                    || section.hatch.keyframes.len() > 1
             })
             || self.material.as_ref().is_some_and(|m| m.animated())
     }
@@ -618,6 +625,8 @@ impl ProjectedGeometry {
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
             section.offset = track(section.offset.evaluate(t));
+            section.cap_color = track(section.cap_color.evaluate(t));
+            section.hatch = track(section.hatch.evaluate(t));
         }
         if let Some(material) = &mut self.material {
             material.freeze(t);
@@ -718,6 +727,9 @@ impl ProjectedGeometry {
             "section_offset" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
             },
+            "section_hatch" if matches!(self.kind, Kind::Space | Kind::Group) => {
+                Some(ModelTrack::Bool(&self.section.as_ref()?.hatch))
+            },
             "radius"
                 if matches!(
                     self.kind,
@@ -788,6 +800,12 @@ impl ProjectedGeometry {
             ("fog_color", Kind::Space) => Value::Color(
                 self.fog.as_ref().map_or([0.0; 4], |f| f.color.evaluate(t).map(f64::from)),
             ),
+            ("section_cap_color", Kind::Space | Kind::Group) => Value::Color(
+                self.section
+                    .as_ref()
+                    .map_or([0.0; 4], |s| s.cap_color.evaluate(t).map(f64::from)),
+            ),
+            ("section_hatch", Kind::Space | Kind::Group) => Value::Bool(false),
             ("spot_dir", Kind::PointLight) => Value::Vec3([0.0, 0.0, -1.0]),
             ("cone_deg" | "penumbra", Kind::PointLight) => Value::Num(0.0),
             ("intensity", Kind::PointLight) => Value::Num(1.0),
@@ -860,6 +878,8 @@ impl ProjectedGeometry {
             }),
             self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
+            self.section.as_ref().and_then(|section| section.cap_color.last_keyframe_time()),
+            self.section.as_ref().and_then(|section| section.hatch.last_keyframe_time()),
             self.radius.last_keyframe_time(),
             self.scale.as_ref().and_then(|t| t.last_keyframe_time()),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
@@ -1027,6 +1047,8 @@ impl ProjectedGeometry {
                     self.section = Some(Box::new(SectionTracks {
                         normal,
                         offset: track(0.),
+                        cap_color: track([0.0; 4]),
+                        hatch: track(false),
                     }));
                 }
             },
@@ -1034,6 +1056,16 @@ impl ProjectedGeometry {
                 let section =
                     self.section.as_mut().ok_or("section_offset requires section_normal")?;
                 write(&mut section.offset, offset, start, end, e);
+            },
+            ProjectionProp::SectionCapColor(color) => {
+                let section =
+                    self.section.as_mut().ok_or("section_cap_color requires section_normal")?;
+                write(&mut section.cap_color, color, start, end, e);
+            },
+            ProjectionProp::SectionHatch(hatch) => {
+                let section =
+                    self.section.as_mut().ok_or("section_hatch requires section_normal")?;
+                write_stepped(&mut section.hatch, hatch, start, end);
             },
             ProjectionProp::Metallic(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));

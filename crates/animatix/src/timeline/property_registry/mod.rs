@@ -689,6 +689,14 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("scale_x", f32 1.0),
     tagged!("scale_y", f32 1.0),
     b!(
+        "section_cap_color",
+        V::Color,
+        NoStorage,
+        val!(color 0.0, 0.0, 0.0, 0.0),
+        ReadSource::None_
+    ),
+    b!("section_hatch", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
+    b!(
         "section_normal",
         V::Vec3,
         NoStorage,
