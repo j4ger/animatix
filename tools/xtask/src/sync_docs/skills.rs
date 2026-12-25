@@ -21,13 +21,7 @@ pub const STD_MODULES_END: &str = "<!-- END GENERATED: std-modules -->";
 /// Replace the `config-keys` generated block inside `crates/animatix-mcp/spec/engine.md`.
 pub fn render_engine_essentials(existing: &str) -> Result<String, String> {
     let body = render_config_keys_table();
-    replace_marker_block(
-        existing,
-        CONFIG_KEYS_BEGIN,
-        CONFIG_KEYS_END,
-        &body,
-        "engine.md",
-    )
+    replace_marker_block(existing, CONFIG_KEYS_BEGIN, CONFIG_KEYS_END, &body, "engine.md")
 }
 
 /// Replace the `builtin-themes` generated block inside `colors.md`.
@@ -39,13 +33,7 @@ pub fn render_colors(existing: &str) -> Result<String, String> {
 /// Replace the `std-modules` generated block inside `crates/animatix-mcp/spec/components.md`.
 pub fn render_components_cheatsheet(existing: &str) -> Result<String, String> {
     let body = render_std_modules_block();
-    replace_marker_block(
-        existing,
-        STD_MODULES_BEGIN,
-        STD_MODULES_END,
-        &body,
-        "components.md",
-    )
+    replace_marker_block(existing, STD_MODULES_BEGIN, STD_MODULES_END, &body, "components.md")
 }
 
 fn render_config_keys_table() -> String {
