@@ -438,13 +438,13 @@ fn build_with_context_writes_extension_property_on_builtin_actor() {
     use animatix_syntax::schema::PropertyValueKind;
 
     let (ast, errors) =
-        animatix_syntax::parser::parse_source("r: Rect, intensity: 5\n#1s\n r.intensity = 10");
+        animatix_syntax::parser::parse_source("r: Rect, glow_power: 5\n#1s\n r.glow_power = 10");
     assert!(errors.is_empty(), "parse errors: {errors:?}");
     let ast = ast.expect("parsed AST");
 
     let mut ctx = ExtensionContext::new();
-    ctx.register_property("Rect", "intensity", PropertyValueKind::F32, true)
-        .expect("register intensity");
+    ctx.register_property("Rect", "glow_power", PropertyValueKind::F32, true)
+        .expect("register glow_power");
 
     let report =
         Timeline::build_with_context(&ast, &std::collections::HashMap::new(), Arc::new(ctx));

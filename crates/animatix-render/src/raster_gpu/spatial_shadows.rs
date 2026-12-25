@@ -1,7 +1,7 @@
 //! Directional shadow-map pass, tight light-space framing, and camera-orbit cache for [`super::SpatialGpu`].
 
 use animatix::scene::{
-    SpatialLayer, SpatialLightingPreset, SpatialPatch, SpatialPointLight,
+    SpatialFog, SpatialLayer, SpatialLightingPreset, SpatialPatch, SpatialPointLight,
     SpatialPointLightsUniform, SpatialShadowConfig, SpatialShape,
 };
 use std::collections::hash_map::DefaultHasher;
@@ -23,7 +23,7 @@ const SHADOW_DRAW_UNIFORM_WORDS: usize = 32; // clip_x/y/z (12) + sections[4] (1
 const SHADOW_DRAW_UNIFORM_BYTES: u64 = (SHADOW_DRAW_UNIFORM_WORDS * size_of::<f32>()) as u64;
 const SHADOW_SAMPLE_UNIFORM_BYTES: u64 = (16 * size_of::<f32>()) as u64;
 const LIGHTING_PROFILE_BYTES: u64 = (16 * size_of::<f32>()) as u64;
-pub(super) const POINT_LIGHTS_BYTES: u64 = (16 * size_of::<f32>()) as u64;
+pub(super) const POINT_LIGHTS_BYTES: u64 = size_of::<SpatialPointLightsUniform>() as u64;
 const INITIAL_POINT_LIGHT_SLOTS: usize = 16;
 const INITIAL_SHADOW_DRAW_SLOTS: usize = 64;
 
@@ -204,9 +204,12 @@ impl ShadowGpu {
         &mut self,
         device: &Device,
         queue: &Queue,
-        lights: [SpatialPointLight; 2],
+        lights: [SpatialPointLight; 4],
+        fog: SpatialFog,
+        depth_decode: [f32; 4],
+        ref_z: f32,
     ) -> u32 {
-        if !lights[0].is_active() && !lights[1].is_active() {
+        if !lights.iter().any(|l| l.is_active()) && !fog.is_active() {
             return 0;
         }
         if self.point_lights_cursor >= self.point_lights_capacity {
@@ -238,7 +241,8 @@ impl ShadowGpu {
         let slot = self.point_lights_cursor;
         self.point_lights_cursor += 1;
         let offset = (slot as u64) * self.point_lights_stride;
-        let data = SpatialPointLightsUniform::from_lights(lights).to_f32_array();
+        let data = SpatialPointLightsUniform::from_lights_and_fog(lights, fog, depth_decode, ref_z)
+            .to_f32_array();
         queue.write_buffer(&self.point_lights_buf, offset, bytemuck::cast_slice(&data));
         offset as u32
     }

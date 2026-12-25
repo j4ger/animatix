@@ -14,6 +14,7 @@ pub(super) struct ModelSample {
     pub depth: f32,
     pub bevel: f32,
     pub sweep_deg: f32,
+    pub scale: f32,
     pub view: [f32; 2],
     pub inverse_distance: f32,
     pub look_at: V3,
@@ -23,12 +24,68 @@ pub(super) struct ModelSample {
     pub shadows: bool,
     pub shadow_bias: f32,
     pub point_lights: [crate::scene::SpatialPointLight; 2],
+    pub fog: crate::scene::SpatialFog,
+    pub spot_dir: [f32; 3],
+    pub cone_deg: f32,
+    pub penumbra: f32,
+    pub intensity: f32,
     pub section_normal: Option<V3>,
     pub section_offset: Option<f32>,
     pub material: crate::scene::SpatialMaterial,
 }
 
 impl ModelSample {
+    pub fn with_scale(mut self, scale: f64) -> Self {
+        let s = scale as f32;
+        self.dimensions = self.dimensions.map(|d| d * s);
+        self.radius *= s;
+        self.height *= s;
+        self.top_radius = self.top_radius.map(|r| r * s);
+        self.tube_radius *= s;
+        self.depth *= s;
+        self.bevel *= s;
+        self.scale = s;
+        self
+    }
+
+    pub fn anchor_z_offset(self, g: &ProjectedGeometry, scale: f64) -> f64 {
+        if g.anchor_z == AnchorZ::Center {
+            return 0.0;
+        }
+        let bounds = match g.kind {
+            Kind::Box => {
+                let h = f64::from(self.dimensions[2]) * scale * 0.5;
+                Some((-h, h))
+            },
+            Kind::Cylinder => {
+                let h = f64::from(self.height) * scale * 0.5;
+                Some((-h, h))
+            },
+            Kind::Sphere => {
+                let r = f64::from(self.radius) * scale;
+                Some((-r, r))
+            },
+            Kind::Torus => {
+                let r = f64::from(self.tube_radius) * scale;
+                Some((-r, r))
+            },
+            Kind::Extrude => {
+                let d = f64::from(self.depth) * scale * 0.5;
+                Some((-d, d))
+            },
+            Kind::Mesh => g.mesh.as_deref().map(|m| {
+                let [lo, hi] = m.scaled_bounds();
+                (lo[2] * scale, hi[2] * scale)
+            }),
+            _ => None,
+        };
+        match bounds {
+            Some((z_min, _)) if g.anchor_z == AnchorZ::Bottom => -z_min,
+            Some((_, z_max)) if g.anchor_z == AnchorZ::Top => -z_max,
+            _ => 0.0,
+        }
+    }
+
     pub fn cylinder_is_tapered(self) -> bool {
         self.top_radius.is_some_and(|tr| (tr - self.radius).abs() > 1e-4)
     }
@@ -52,13 +109,27 @@ impl ModelSample {
         }
     }
 
-    pub fn local_pose(&self, g: &ProjectedGeometry, owner: Option<[f32; 3]>) -> Pose {
-        let authored = Pose::rigid(self.xyz, self.angles);
+    pub fn local_pose(
+        &self,
+        g: &ProjectedGeometry,
+        owner: Option<[f32; 3]>,
+        parent_scale: f64,
+    ) -> Pose {
+        let authored = Pose::rigid(self.xyz.map(|c| c * parent_scale), self.angles);
+        let offset_z = self.anchor_z_offset(g, parent_scale);
+        let authored = if offset_z.abs() > 1e-12 {
+            authored.compose(Pose {
+                o: [0.0, 0.0, offset_z],
+                ..Pose::ID
+            })
+        } else {
+            authored
+        };
         let mut pose = if let Some(mesh) = g.mesh.as_deref()
             && let Some(node) = mesh.node_pose
         {
             Pose {
-                o: node.origin.map(|value| value * mesh.scale),
+                o: node.origin.map(|value| value * mesh.scale * parent_scale),
                 u: node.u,
                 v: node.v,
                 n: node.n,
@@ -83,8 +154,9 @@ impl ModelSample {
         parent: Pose,
         owner: Option<[f32; 3]>,
         camera: Camera,
+        parent_scale: f64,
     ) -> Pose {
-        let mut pose = parent.compose(self.local_pose(g, owner));
+        let mut pose = parent.compose(self.local_pose(g, owner, parent_scale));
         if g.kind == Kind::Plane && g.mount == "camera" {
             pose.u = camera.right;
             pose.v = camera.down;
@@ -111,6 +183,8 @@ impl ModelSample {
             ProjectionProp::Depth(d) => self.depth = d,
             ProjectionProp::Bevel(b) => self.bevel = b,
             ProjectionProp::SweepDeg(deg) => self.sweep_deg = deg,
+            ProjectionProp::Scale(s) => self.scale = s,
+            ProjectionProp::AnchorZ(_) => {},
             ProjectionProp::View { view, inverse, .. } => {
                 self.view = view;
                 self.inverse_distance = inverse;
@@ -127,6 +201,14 @@ impl ModelSample {
             ProjectionProp::PointLightColor(idx, c) => self.point_lights[idx].color = c,
             ProjectionProp::PointLightRadius(idx, r) => self.point_lights[idx].radius = r,
             ProjectionProp::PointLightIntensity(idx, i) => self.point_lights[idx].intensity = i,
+            ProjectionProp::FogColor(c) => self.fog.color = c,
+            ProjectionProp::FogDensity(d) => self.fog.density = d,
+            ProjectionProp::FogNear(n) => self.fog.near = n,
+            ProjectionProp::FogFar(f) => self.fog.far = f,
+            ProjectionProp::SpotDir(d) => self.spot_dir = d,
+            ProjectionProp::ConeDeg(c) => self.cone_deg = c,
+            ProjectionProp::Penumbra(p) => self.penumbra = p,
+            ProjectionProp::Intensity(i) => self.intensity = i,
             ProjectionProp::SectionNormal(normal) => {
                 if self.section_normal.is_none() {
                     return Err("invalid spatial override");

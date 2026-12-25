@@ -10,6 +10,9 @@ mod assignment;
 mod authoring;
 pub(super) use authoring::{face_size, face_slots, register};
 mod contact;
+mod lighting;
+mod props;
+use props::ProjectionProp;
 mod math;
 mod model;
 mod plot;
@@ -49,11 +52,40 @@ enum Kind {
     Extrude,
     Lathe,
     Boolean,
+    PointLight,
 }
 
 impl Kind {
     fn has_faces(self) -> bool {
         matches!(self, Self::Box | Self::Cylinder)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) enum AnchorZ {
+    #[default]
+    Center,
+    Bottom,
+    Top,
+}
+
+impl AnchorZ {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "center" => Some(Self::Center),
+            "bottom" => Some(Self::Bottom),
+            "top" => Some(Self::Top),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Center => "center",
+            Self::Bottom => "bottom",
+            Self::Top => "top",
+        }
     }
 }
 
@@ -70,6 +102,10 @@ pub(crate) struct ProjectedGeometry {
     mount: String,
     double_sided: bool,
     flat: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    anchor_z: AnchorZ,
+    #[cfg_attr(feature = "serde", serde(default))]
+    scale: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     light: Option<Box<PropertyTrack<[f32; 3]>>>,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -114,6 +150,10 @@ pub(crate) struct ProjectedGeometry {
     #[cfg_attr(feature = "serde", serde(default))]
     point_lights: Option<Box<[PointLightTracks; 2]>>,
     #[cfg_attr(feature = "serde", serde(default))]
+    fog: Option<Box<lighting::FogTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    local_light: Option<Box<lighting::LocalLightTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
 }
 
@@ -142,6 +182,7 @@ impl PointLightTracks {
             color: self.color.evaluate(t),
             radius: self.radius.evaluate(t).max(0.0),
             intensity: self.intensity.evaluate(t).max(0.0),
+            ..Default::default()
         }
     }
 
@@ -236,6 +277,9 @@ impl MaterialTracks {
             7 => crate::scene::SpatialPattern::Pulse,
             8 => crate::scene::SpatialPattern::Star,
             9 => crate::scene::SpatialPattern::Magma,
+            10 => crate::scene::SpatialPattern::WetAsphalt,
+            11 => crate::scene::SpatialPattern::Tile,
+            12 => crate::scene::SpatialPattern::Ripple,
             _ => crate::scene::SpatialPattern::None,
         }
     }
@@ -360,6 +404,15 @@ fn spatial_key(n: &str) -> bool {
             | "sweep_deg"
             | "section_normal"
             | "section_offset"
+            | "anchor_z"
+            | "intensity"
+            | "spot_dir"
+            | "cone_deg"
+            | "penumbra"
+            | "fog_color"
+            | "fog_density"
+            | "fog_near"
+            | "fog_far"
     )
 }
 pub(super) fn ordinary_props<'a>(
@@ -375,6 +428,8 @@ pub(super) fn ordinary_props<'a>(
                     !(spatial_key(&p.name)
                         || matches!(plot, SpatialRole::Box | SpatialRole::Space)
                             && p.name == "size"
+                        || matches!(plot, SpatialRole::Group | SpatialRole::Group3D)
+                            && p.name == "scale"
                         || plot == SpatialRole::Cylinder && p.name == "height"
                         || plot == SpatialRole::Mesh && model::declaration_property(&p.name)
                         || plot::model_path_property(plot, &p.name)
@@ -397,13 +452,18 @@ fn finite_f32(v: f64) -> bool {
 }
 
 fn valid_radius(kind: Kind, radius: f64) -> bool {
-    matches!(kind, Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus)
-        && positive_length(radius)
+    matches!(
+        kind,
+        Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::PointLight
+    ) && positive_length(radius)
         && (kind != Kind::Cylinder || positive_length(2. * radius))
 }
 
 fn owns_dimension(kind: Kind, name: &str) -> bool {
-    matches!((kind, name), (Kind::Box | Kind::Space, "size") | (Kind::Cylinder, "height"))
+    matches!(
+        (kind, name),
+        (Kind::Box | Kind::Space, "size") | (Kind::Cylinder, "height") | (Kind::Group, "scale")
+    )
 }
 
 fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
@@ -467,6 +527,7 @@ impl ProjectedGeometry {
             || self.depth.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.bevel.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.sweep_deg.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.scale.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.azimuth_deg.keyframes.len() > 1
             || self.pitch_deg.keyframes.len() > 1
             || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
@@ -479,6 +540,8 @@ impl ProjectedGeometry {
                 .point_lights
                 .as_ref()
                 .is_some_and(|lights| lights[0].animated() || lights[1].animated())
+            || self.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
+            || self.local_light.as_ref().is_some_and(|ll| ll.has_keyframes())
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
             })
@@ -498,6 +561,9 @@ impl ProjectedGeometry {
         self.angles = track(self.angles.evaluate(t));
         self.dimensions = track(self.dimensions.evaluate(t));
         self.radius = track(self.radius.evaluate(t));
+        if let Some(scale) = &mut self.scale {
+            **scale = track(scale.evaluate(t));
+        }
         if let Some(height) = &mut self.height {
             **height = track(height.evaluate(t));
         }
@@ -542,6 +608,12 @@ impl ProjectedGeometry {
         if let Some(point_lights) = &mut self.point_lights {
             point_lights[0].freeze(t);
             point_lights[1].freeze(t);
+        }
+        if let Some(fog) = &mut self.fog {
+            fog.freeze(t);
+        }
+        if let Some(ll) = &mut self.local_light {
+            ll.freeze(t);
         }
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
@@ -618,6 +690,27 @@ impl ProjectedGeometry {
             "point_light_2_intensity" if self.kind == Kind::Space => {
                 Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[1].intensity))
             },
+            "fog_density" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.fog.as_ref()?.density))
+            },
+            "fog_near" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.fog.as_ref()?.near))
+            },
+            "fog_far" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.fog.as_ref()?.far))
+            },
+            "spot_dir" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Vec3(&self.local_light.as_ref()?.direction))
+            },
+            "cone_deg" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.cone_deg))
+            },
+            "penumbra" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.penumbra))
+            },
+            "intensity" if self.kind == Kind::PointLight => {
+                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.intensity))
+            },
             "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Vec3(&self.section.as_ref()?.normal))
             },
@@ -627,7 +720,7 @@ impl ProjectedGeometry {
             "radius"
                 if matches!(
                     self.kind,
-                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus
+                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::PointLight
                 ) =>
             {
                 Some(ModelTrack::Scalar(&self.radius))
@@ -642,7 +735,10 @@ impl ProjectedGeometry {
                 self.segments.as_deref().map(ModelTrack::Scalar)
             },
             "depth" if self.kind == Kind::Extrude => self.depth.as_deref().map(ModelTrack::Scalar),
-            "bevel" if self.kind == Kind::Extrude => self.bevel.as_deref().map(ModelTrack::Scalar),
+            "bevel" if matches!(self.kind, Kind::Extrude | Kind::Box) => {
+                self.bevel.as_deref().map(ModelTrack::Scalar)
+            },
+            "scale" if self.kind == Kind::Group => self.scale.as_deref().map(ModelTrack::Scalar),
             "sweep_deg" if self.kind == Kind::Lathe => {
                 self.sweep_deg.as_deref().map(ModelTrack::Scalar)
             },
@@ -682,9 +778,18 @@ impl ProjectedGeometry {
                 "point_light_1_radius"
                 | "point_light_2_radius"
                 | "point_light_1_intensity"
-                | "point_light_2_intensity",
+                | "point_light_2_intensity"
+                | "fog_density"
+                | "fog_near"
+                | "fog_far",
                 Kind::Space,
             ) => Value::Num(0.0),
+            ("fog_color", Kind::Space) => Value::Color(
+                self.fog.as_ref().map_or([0.0; 4], |f| f.color.evaluate(t).map(f64::from)),
+            ),
+            ("spot_dir", Kind::PointLight) => Value::Vec3([0.0, 0.0, -1.0]),
+            ("cone_deg" | "penumbra", Kind::PointLight) => Value::Num(0.0),
+            ("intensity", Kind::PointLight) => Value::Num(1.0),
             ("shade", k) if is_shaded_solid(k) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
@@ -692,6 +797,8 @@ impl ProjectedGeometry {
                 Value::Num(0.0)
             },
             ("roughness", k) if is_shaded_solid(k) => Value::Num(1.0),
+            ("scale", Kind::Group) => Value::Num(1.0),
+            ("anchor_z", k) if supports_anchor_z(k) => Value::Str(self.anchor_z.as_str().into()),
             ("taper", Kind::Tube) => Value::Num(0.0),
             ("top_radius", Kind::Cylinder) => Value::Num(self.radius.evaluate(t) as f64),
             ("surface_pattern", k) if is_shaded_solid(k) => Value::Str(
@@ -728,9 +835,32 @@ impl ProjectedGeometry {
             self.shadow_bias.as_ref().and_then(|t| t.last_keyframe_time()),
             self.point_lights.as_ref().and_then(|l| l[0].latest()),
             self.point_lights.as_ref().and_then(|l| l[1].latest()),
+            self.fog.as_ref().and_then(|f| {
+                [
+                    f.color.last_keyframe_time(),
+                    f.density.last_keyframe_time(),
+                    f.near.last_keyframe_time(),
+                    f.far.last_keyframe_time(),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+            }),
+            self.local_light.as_ref().and_then(|ll| {
+                [
+                    ll.direction.last_keyframe_time(),
+                    ll.cone_deg.last_keyframe_time(),
+                    ll.penumbra.last_keyframe_time(),
+                    ll.intensity.last_keyframe_time(),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+            }),
             self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
+            self.scale.as_ref().and_then(|t| t.last_keyframe_time()),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
             self.top_radius.as_ref().and_then(|t| t.last_keyframe_time()),
             self.tube_radius.as_ref().and_then(|t| t.last_keyframe_time()),
@@ -760,13 +890,19 @@ impl ProjectedGeometry {
             xyz: track([0.; 3]),
             angles: track([0.; 3]),
             dimensions: track([1.; 3]),
-            radius: track(if kind == Kind::Torus { 60. } else { 1. }),
+            radius: track(if kind == Kind::Torus {
+                60.
+            } else if kind == Kind::PointLight {
+                200.
+            } else {
+                1.
+            }),
             height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
             top_radius: None,
             tube_radius: (kind == Kind::Torus).then(|| Box::new(track(18.))),
             segments: matches!(kind, Kind::Torus | Kind::Lathe).then(|| Box::new(track(48.))),
             depth: (kind == Kind::Extrude).then(|| Box::new(track(40.))),
-            bevel: (kind == Kind::Extrude).then(|| Box::new(track(0.))),
+            bevel: matches!(kind, Kind::Extrude | Kind::Box).then(|| Box::new(track(0.))),
             sweep_deg: (kind == Kind::Lathe).then(|| Box::new(track(360.))),
             mesh: None,
             azimuth_deg: track(ISO[0]),
@@ -778,9 +914,13 @@ impl ProjectedGeometry {
             shadows: None,
             shadow_bias: None,
             point_lights: None,
+            fog: None,
+            local_light: None,
             mount: "top".into(),
             double_sided: true,
             flat: false,
+            anchor_z: AnchorZ::Center,
+            scale: (kind == Kind::Group).then(|| Box::new(track(1.))),
             light: None,
             lighting: 0,
             section: None,
@@ -969,11 +1109,76 @@ impl ProjectedGeometry {
                 });
                 write(&mut lights[idx].intensity, i, start, end, e);
             },
+            ProjectionProp::FogColor(c) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.color, c, start, end, e);
+            },
+            ProjectionProp::FogDensity(d) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.density, d, start, end, e);
+            },
+            ProjectionProp::FogNear(n) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.near, n, start, end, e);
+            },
+            ProjectionProp::FogFar(f) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.far, f, start, end, e);
+            },
+            ProjectionProp::SpotDir(d) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.direction, d, start, end, e);
+            },
+            ProjectionProp::ConeDeg(c) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.cone_deg, c, start, end, e);
+            },
+            ProjectionProp::Penumbra(p) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.penumbra, p, start, end, e);
+            },
+            ProjectionProp::Intensity(i) => {
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.intensity, i, start, end, e);
+            },
             ProjectionProp::FlatShade(f) => self.flat = f,
+            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
+            ProjectionProp::Scale(s) => {
+                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
+                write(scale.as_mut(), s, start, end, e);
+            },
         }
         Ok(())
     }
 }
 
-mod lighting;
-use lighting::{ProjectionProp, is_shaded_solid};
+fn supports_anchor_z(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Box | Kind::Cylinder | Kind::Sphere | Kind::Torus | Kind::Extrude | Kind::Mesh
+    )
+}
+
+fn is_shaded_solid(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Sphere
+            | Kind::Box
+            | Kind::Cylinder
+            | Kind::HeightField
+            | Kind::Tube
+            | Kind::Mesh
+            | Kind::Torus
+            | Kind::Extrude
+            | Kind::Lathe
+            | Kind::Boolean
+    )
+}

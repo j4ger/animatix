@@ -82,6 +82,7 @@ impl Projection {
             shadows: None,
             lighting: crate::scene::SpatialLightingPreset::Default,
             point_lights: Default::default(),
+            fog: Default::default(),
         });
         result
     }

@@ -76,6 +76,142 @@ pub fn mesh_box(size: [f64; 3]) -> SpatialMesh {
     build_spatial_mesh(vertices, triangles, Some(normals))
 }
 
+/// Generate a centered chamfered (1-segment beveled) axis-aligned box with
+/// dimensions `size = [sx, sy, sz]` and chamfer radius `bevel`.
+///
+/// `bevel` is clamped to `[0.0, 0.45 * min(sx, sy, sz)]`. When the clamped
+/// bevel is `<= 1e-6`, delegates directly to [`mesh_box`].
+/// Produces 44 triangles and 96 vertices with outward CCW winding.
+pub fn mesh_beveled_box(size: [f64; 3], bevel: f64) -> SpatialMesh {
+    let sx = size[0].abs().max(1e-9);
+    let sy = size[1].abs().max(1e-9);
+    let sz = size[2].abs().max(1e-9);
+    let min_dim = sx.min(sy).min(sz);
+    let b = bevel.clamp(0.0, 0.45 * min_dim);
+    if !b.is_finite() || b <= 1e-6 {
+        return mesh_box(size);
+    }
+
+    let hx = 0.5 * sx;
+    let hy = 0.5 * sy;
+    let hz = 0.5 * sz;
+    let ix = hx - b;
+    let iy = hy - b;
+    let iz = hz - b;
+
+    let mut vertices = Vec::with_capacity(96);
+    let mut normals = Vec::with_capacity(96);
+    let mut triangles = Vec::with_capacity(44);
+
+    let mut push_quad = |c: [Vec3; 4], n_f64: Vec3| {
+        let e1 = sub3(c[1], c[0]);
+        let e2 = sub3(c[2], c[0]);
+        let cr = cross3(e1, e2);
+        let flip = cr[0] * n_f64[0] + cr[1] * n_f64[1] + cr[2] * n_f64[2] < 0.0;
+        let ordered = if flip { [c[0], c[3], c[2], c[1]] } else { c };
+        let n = to_f32_3(n_f64);
+        let base = vertices.len();
+        vertices.extend_from_slice(&ordered);
+        normals.extend_from_slice(&[n; 4]);
+        triangles.push([base, base + 1, base + 2]);
+        triangles.push([base, base + 2, base + 3]);
+    };
+
+    // 6 main flat face quads (24 verts, 12 tris).
+    push_quad([[-ix, -iy, hz], [ix, -iy, hz], [ix, iy, hz], [-ix, iy, hz]], [0.0, 0.0, 1.0]);
+    push_quad(
+        [
+            [-ix, iy, -hz],
+            [ix, iy, -hz],
+            [ix, -iy, -hz],
+            [-ix, -iy, -hz],
+        ],
+        [0.0, 0.0, -1.0],
+    );
+    push_quad([[hx, -iy, -iz], [hx, iy, -iz], [hx, iy, iz], [hx, -iy, iz]], [1.0, 0.0, 0.0]);
+    push_quad(
+        [
+            [-hx, iy, -iz],
+            [-hx, -iy, -iz],
+            [-hx, -iy, iz],
+            [-hx, iy, iz],
+        ],
+        [-1.0, 0.0, 0.0],
+    );
+    push_quad([[ix, hy, -iz], [-ix, hy, -iz], [-ix, hy, iz], [ix, hy, iz]], [0.0, 1.0, 0.0]);
+    push_quad(
+        [
+            [-ix, -hy, -iz],
+            [ix, -hy, -iz],
+            [ix, -hy, iz],
+            [-ix, -hy, iz],
+        ],
+        [0.0, -1.0, 0.0],
+    );
+
+    // 12 edge bevel quads (48 verts, 24 tris).
+    let inv_s2 = std::f64::consts::FRAC_1_SQRT_2;
+    for &(sa, sb) in &[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        // X-Y edge bevel along Z.
+        push_quad(
+            [
+                [sa * hx, sb * iy, -iz],
+                [sa * hx, sb * iy, iz],
+                [sa * ix, sb * hy, iz],
+                [sa * ix, sb * hy, -iz],
+            ],
+            [sa * inv_s2, sb * inv_s2, 0.0],
+        );
+        // X-Z edge bevel along Y.
+        push_quad(
+            [
+                [sa * hx, -iy, sb * iz],
+                [sa * hx, iy, sb * iz],
+                [sa * ix, iy, sb * hz],
+                [sa * ix, -iy, sb * hz],
+            ],
+            [sa * inv_s2, 0.0, sb * inv_s2],
+        );
+        // Y-Z edge bevel along X.
+        push_quad(
+            [
+                [-ix, sa * hy, sb * iz],
+                [ix, sa * hy, sb * iz],
+                [ix, sa * iy, sb * hz],
+                [-ix, sa * iy, sb * hz],
+            ],
+            [0.0, sa * inv_s2, sb * inv_s2],
+        );
+    }
+
+    // 8 corner bevel triangles (24 verts, 8 tris).
+    let mut push_tri = |a: Vec3, b_pt: Vec3, c: Vec3, n_f64: Vec3| {
+        let cr = cross3(sub3(b_pt, a), sub3(c, a));
+        let flip = cr[0] * n_f64[0] + cr[1] * n_f64[1] + cr[2] * n_f64[2] < 0.0;
+        let ordered = if flip { [a, c, b_pt] } else { [a, b_pt, c] };
+        let n = to_f32_3(n_f64);
+        let base = vertices.len();
+        vertices.extend_from_slice(&ordered);
+        normals.extend_from_slice(&[n; 3]);
+        triangles.push([base, base + 1, base + 2]);
+    };
+    let inv_s3 = 1.0 / 3.0_f64.sqrt();
+    for &sx_s in &[-1.0, 1.0] {
+        for &sy_s in &[-1.0, 1.0] {
+            for &sz_s in &[-1.0, 1.0] {
+                push_tri(
+                    [sx_s * hx, sy_s * iy, sz_s * iz],
+                    [sx_s * ix, sy_s * hy, sz_s * iz],
+                    [sx_s * ix, sy_s * iy, sz_s * hz],
+                    [sx_s * inv_s3, sy_s * inv_s3, sz_s * inv_s3],
+                );
+            }
+        }
+    }
+
+    build_spatial_mesh(vertices, triangles, Some(normals))
+}
+
 /// Generate a UV sphere centered at the origin with smooth outward normals
 /// and watertight pole fans (no duplicate pole vertices or degenerate triangles).
 pub fn mesh_sphere(radius: f64, lon_segs: usize, lat_segs: usize) -> SpatialMesh {
@@ -741,5 +877,79 @@ fn emit_lathe_partial_caps(
         if orient2d(coords[i0], coords[i1], coords[i2]) > 1e-12 {
             triangles.push([end_base + i0, end_base + i2, end_base + i1]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::geom_kernel::math::mesh_signed_volume;
+
+    #[test]
+    fn test_mesh_beveled_box_topology_bounds_and_winding() {
+        let size = [4.0, 2.0, 3.0];
+        let bevel = 0.25;
+        let mesh = mesh_beveled_box(size, bevel);
+        assert_eq!(mesh.triangles.len(), 44, "expected 44 triangles");
+        assert_eq!(mesh.vertices.len(), 96, "expected 96 vertices");
+
+        let normals = mesh.normals.as_ref().expect("normals must be present");
+        assert_eq!(normals.len(), mesh.vertices.len());
+
+        // Check bounding box matches [-hx..hx, -hy..hy, -hz..hz].
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for v in &mesh.vertices {
+            for k in 0..3 {
+                min[k] = min[k].min(v[k]);
+                max[k] = max[k].max(v[k]);
+            }
+        }
+        for k in 0..3 {
+            let h = 0.5 * size[k];
+            assert!((min[k] + h).abs() < 1e-9, "min[{k}] = {}, expected -{h}", min[k]);
+            assert!((max[k] - h).abs() < 1e-9, "max[{k}] = {}, expected +{h}", max[k]);
+        }
+
+        // Every triangle must have consistent outward CCW winding matching its vertex normals.
+        for (ti, &[i0, i1, i2]) in mesh.triangles.iter().enumerate() {
+            let v0 = mesh.vertices[i0];
+            let v1 = mesh.vertices[i1];
+            let v2 = mesh.vertices[i2];
+            let cr = cross3(sub3(v1, v0), sub3(v2, v0));
+            for &vi in &[i0, i1, i2] {
+                let n = normals[vi];
+                let d = cr[0] * n[0] as f64 + cr[1] * n[1] as f64 + cr[2] * n[2] as f64;
+                assert!(
+                    d > 0.0,
+                    "triangle {ti} vertex {vi} winding disagrees with normal: dot={d}"
+                );
+                let nl = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                assert!((nl - 1.0).abs() < 1e-4, "non-unit normal at {vi}: len={nl}");
+            }
+        }
+
+        // Volume must be strictly positive and smaller than un-beveled box (24.0).
+        let vol = mesh_signed_volume(&mesh);
+        assert!(vol > 0.0 && vol < 24.0, "unexpected beveled box volume: {vol}");
+    }
+
+    #[test]
+    fn test_mesh_beveled_box_clamp_and_fallback() {
+        let size = [2.0, 4.0, 6.0];
+        let zero = mesh_beveled_box(size, 0.0);
+        let neg = mesh_beveled_box(size, -0.5);
+        let plain = mesh_box(size);
+        assert_eq!(zero.triangles.len(), plain.triangles.len());
+        assert_eq!(zero.vertices.len(), plain.vertices.len());
+        assert_eq!(neg.triangles.len(), plain.triangles.len());
+        assert_eq!(neg.vertices.len(), plain.vertices.len());
+
+        // Oversized bevel clamps to 0.45 * min_dim = 0.9.
+        let huge = mesh_beveled_box(size, 100.0);
+        let clamped = mesh_beveled_box(size, 0.45 * 2.0);
+        assert_eq!(huge.triangles.len(), 44);
+        assert_eq!(huge.vertices.len(), 96);
+        assert!((mesh_signed_volume(&huge) - mesh_signed_volume(&clamped)).abs() < 1e-9);
     }
 }

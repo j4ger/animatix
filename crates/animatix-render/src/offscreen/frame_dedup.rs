@@ -864,7 +864,18 @@ impl FnvHasher {
                 self.write_f32(v);
             }
             self.write_f32(light.intensity);
+            for v in light.direction {
+                self.write_f32(v);
+            }
+            self.write_f32(light.cos_outer);
+            self.write_f32(light.cos_inner);
         }
+        for v in layer.fog.color {
+            self.write_f32(v);
+        }
+        self.write_f32(layer.fog.density);
+        self.write_f32(layer.fog.near);
+        self.write_f32(layer.fog.far);
         self.write_usize(layer.patches.len());
         for patch in &layer.patches {
             self.write_spatial_patch(patch);

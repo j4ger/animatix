@@ -534,3 +534,279 @@ fn surface_plot_accepts_stroke_and_stroke_width_for_gpu_wireframe() {
     );
     assert!(!ref_scene.draws().is_empty());
 }
+
+fn find_spatial_layer(scene: &crate::scene::Scene) -> crate::scene::SpatialLayer {
+    let mut stack = vec![scene];
+    while let Some(cur) = stack.pop() {
+        for draw in cur.draws() {
+            match draw {
+                crate::scene::Draw::Sampled(s) => {
+                    stack.push(&s.scene);
+                    if let Some((alt, _)) = &s.alternative {
+                        stack.push(alt);
+                    }
+                },
+                crate::scene::Draw::Filter(f) => stack.push(&f.scene),
+                crate::scene::Draw::Backdrop(b) => stack.push(&b.children),
+                crate::scene::Draw::Spatial { layer, .. } => return layer.as_ref().clone(),
+                _ => {},
+            }
+        }
+    }
+    panic!("expected SpatialLayer in evaluated scene");
+}
+
+#[test]
+fn declarative_point_and_spot_lights_inherit_group3d_and_coexist_with_legacy() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
+            look_at: (10, 0, 0),
+            point_light_1_pos: (30, 0, 0),
+            point_light_1_color: #ffaa00,
+            point_light_1_radius: 100,
+            point_light_1_intensity: 0.8 {
+            floor: Box3D, size: (120, 120, 8), color: #888888
+            rig: Group3D, xyz: (20, 0, 10), rotate_deg: (0, 0, 90), scale: 2.0 {
+                head: SpotLight, xyz: (5, 0, 0), radius: 50, intensity: 1.5,
+                    spot_dir: (1, 0, 0), cone_deg: 30, penumbra: 0.5, color: #00ffff
+                bulb: PointLight, xyz: (0, 10, 0), radius: 40, intensity: 0.6, color: #ff00ff
+            }
+            hidden_rig: Group3D, xyz: (0, 0, 0), opacity: 0.0 {
+                off: PointLight, xyz: (0, 0, 5), radius: 80, intensity: 2.0, color: #ffffff
+            }
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 400,
+            height: 300,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = find_spatial_layer(&scene);
+    // Slot 0: declarative SpotLight (rotated +90 deg around Z: (1,0,0) -> (0,1,0),
+    // local (5,0,0) scaled by 2 -> (0,10,0), plus rig (20,0,10) minus look_at (10,0,0) = (10,10,10))
+    let spot = layer.point_lights[0];
+    assert!(spot.is_active(), "spot should be active: {spot:?}");
+    assert!((spot.position[0] - 10.0).abs() < 1e-2, "spot pos={:?}", spot.position);
+    assert!((spot.position[1] - 10.0).abs() < 1e-2, "spot pos={:?}", spot.position);
+    assert!((spot.position[2] - 10.0).abs() < 1e-2, "spot pos={:?}", spot.position);
+    assert!((spot.radius - 100.0).abs() < 1e-2, "radius scaled by Group3D: {}", spot.radius);
+    assert!(
+        spot.direction[0].abs() < 1e-2 && (spot.direction[1] - 1.0).abs() < 1e-2,
+        "spot dir={:?}",
+        spot.direction
+    );
+    assert!((spot.cos_outer - 30.0_f32.to_radians().cos()).abs() < 1e-3);
+    assert!((spot.cos_inner - 15.0_f32.to_radians().cos()).abs() < 1e-3);
+
+    // Slot 1: declarative PointLight (omni, cos_outer < -1.0)
+    let bulb = layer.point_lights[1];
+    assert!(bulb.is_active());
+    assert!(bulb.cos_outer < -1.0, "PointLight should be omni: {}", bulb.cos_outer);
+    assert!((bulb.radius - 80.0).abs() < 1e-2, "bulb radius={}", bulb.radius);
+
+    // Slot 2: legacy point_light_1 shifted by root_pose.o = -look_at = (-10,0,0) -> (20,0,0)
+    let legacy = layer.point_lights[2];
+    assert!(legacy.is_active(), "legacy light should coexist in slot 2");
+    assert!((legacy.position[0] - 20.0).abs() < 1e-2, "legacy pos={:?}", legacy.position);
+    assert!((legacy.intensity - 0.8).abs() < 1e-3);
+
+    // Slot 3: empty (hidden_rig opacity 0.0 skipped)
+    assert!(!layer.point_lights[3].is_active(), "hidden light must not occupy slot 3");
+}
+
+#[test]
+fn space3d_fog_properties_reach_spatial_layer() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
+            fog_color: #112233, fog_density: 0.004, fog_near: 100.0, fog_far: 500.0 {
+            cube: Box3D, size: (40, 40, 40), color: #cccccc
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 400,
+            height: 300,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = find_spatial_layer(&scene);
+    assert!(layer.fog.is_active(), "fog should be active: {:?}", layer.fog);
+    assert!((layer.fog.density - 0.004).abs() < 1e-6);
+    assert!((layer.fog.near - 100.0).abs() < 1e-3);
+    assert!((layer.fog.far - 500.0).abs() < 1e-3);
+    assert!(
+        layer.fog.color[2] > layer.fog.color[0],
+        "expected cool blue fog color: {:?}",
+        layer.fog.color
+    );
+}
+
+#[test]
+fn group3d_hierarchy_transforms_and_rejects_2d_canvas() {
+    let valid = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            rig: Group3D, xyz: (10, 0, 0), rotate_deg: (0, 0, 90), scale: 2.0 {
+                part: Box3D, xyz: (5, 0, 0), size: (10, 10, 10), color: #ff5555
+            }
+        }
+    "#;
+    let report = build(valid);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let b = report
+        .output
+        .spatial_actor_box("stage.rig.part", 0)
+        .or_else(|| report.output.spatial_actor_box("part", 0))
+        .expect("Group3D child actor box");
+    let center = [
+        (b.model_min[0] + b.model_max[0]) * 0.5,
+        (b.model_min[1] + b.model_max[1]) * 0.5,
+        (b.model_min[2] + b.model_max[2]) * 0.5,
+    ];
+    assert!((center[0] - 10.0).abs() < 1e-2, "center={center:?}");
+    assert!((center[1] - 10.0).abs() < 1e-2, "center={center:?}");
+
+    let invalid = r#"
+        config { duration: 1s }
+        #0s
+        bad: Group3D, xyz: (0, 0, 0) {
+            box: Rect(20, 20)
+        }
+    "#;
+    let bad_report = build(invalid);
+    assert!(
+        bad_report.diagnostics.iter().any(|d| d.is_error()),
+        "Group3D on 2D canvas must emit an error diagnostic: {:?}",
+        bad_report.diagnostics
+    );
+}
+
+#[test]
+fn anchor_z_positions_box_cylinder_sphere_with_rotate_deg() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            b_bot: Box3D, size: (20, 20, 40), anchor_z: bottom, rotate_deg: (0, 0, 45)
+            b_top: Box3D, size: (20, 20, 40), anchor_z: top
+            c_bot: Cylinder, radius: 10, height: 30, anchor_z: bottom
+            s_bot: Sphere, radius: 12, anchor_z: bottom
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let box_of = |name: &str| {
+        report
+            .output
+            .spatial_actor_box(&format!("stage.{name}"), 0)
+            .or_else(|| report.output.spatial_actor_box(name, 0))
+            .unwrap_or_else(|| panic!("missing box for {name}"))
+    };
+    let b_bot = box_of("b_bot");
+    let b_top = box_of("b_top");
+    let c_bot = box_of("c_bot");
+    let s_bot = box_of("s_bot");
+    assert!(
+        b_bot.model_min[2].abs() < 1e-2 && (b_bot.model_max[2] - 40.0).abs() < 1e-2,
+        "b_bot={b_bot:?}"
+    );
+    assert!(
+        (b_top.model_min[2] + 40.0).abs() < 1e-2 && b_top.model_max[2].abs() < 1e-2,
+        "b_top={b_top:?}"
+    );
+    assert!(
+        c_bot.model_min[2].abs() < 1e-2 && (c_bot.model_max[2] - 30.0).abs() < 1e-2,
+        "c_bot={c_bot:?}"
+    );
+    assert!(
+        s_bot.model_min[2].abs() < 1e-2 && (s_bot.model_max[2] - 24.0).abs() < 1e-2,
+        "s_bot={s_bot:?}"
+    );
+}
+
+#[test]
+fn box3d_bevel_and_new_surface_patterns_route_to_mesh_unless_face_children() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            beveled: Box3D, size: (40, 40, 20), bevel: 3.0, surface_pattern: wet_asphalt, color: #222222
+            tiled: Box3D, size: (30, 30, 10), surface_pattern: tile, color: #cccccc
+            rippled: Box3D, size: (30, 30, 10), surface_pattern: ripple, color: #3366aa
+            faced: Box3D, size: (40, 40, 40), bevel: 3.0, color: #999999 {
+                @front { lbl: Text("Hi") }
+            }
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 400,
+            height: 300,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = find_spatial_layer(&scene);
+    let mut mesh_patterns = Vec::new();
+    let mut saw_plain_box_plane = false;
+    for patch in &layer.patches {
+        match &patch.shape {
+            crate::scene::SpatialShape::Mesh { material, .. } => {
+                mesh_patterns.push(material.pattern);
+            },
+            crate::scene::SpatialShape::Face => {
+                saw_plain_box_plane = true;
+            },
+            _ => {},
+        }
+    }
+    assert!(
+        mesh_patterns.contains(&crate::scene::SpatialPattern::WetAsphalt),
+        "patterns={mesh_patterns:?}"
+    );
+    assert!(
+        mesh_patterns.contains(&crate::scene::SpatialPattern::Tile),
+        "patterns={mesh_patterns:?}"
+    );
+    assert!(
+        mesh_patterns.contains(&crate::scene::SpatialPattern::Ripple),
+        "patterns={mesh_patterns:?}"
+    );
+    assert!(saw_plain_box_plane, "Box3D with face children must fall back to face planes");
+}

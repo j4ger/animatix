@@ -312,6 +312,17 @@ pub static BUILT_INS: &[BuiltIn] = &[
         crate::timeline::particles::build
     ),
     builtin!(SPACE3D, &SpatialPrimitive("Space3D"), builtin::container::evaluate_container),
+    builtin!(GROUP3D, &SpatialPrimitive("Group3D"), builtin::container::evaluate_container),
+    builtin!(
+        POINT_LIGHT,
+        &SpatialPrimitive("PointLight"),
+        builtin::container::evaluate_container
+    ),
+    builtin!(
+        SPOT_LIGHT,
+        &SpatialPrimitive("SpotLight"),
+        builtin::container::evaluate_container
+    ),
     builtin!(PLANE, &SpatialPrimitive("Plane"), builtin::container::evaluate_container),
     builtin!(BOX3D, &SpatialPrimitive("Box3D"), builtin::container::evaluate_container),
     builtin!(SPHERE, &SpatialPrimitive("Sphere"), builtin::container::evaluate_container),

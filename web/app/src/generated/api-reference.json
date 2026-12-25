@@ -722,6 +722,54 @@
       "advanced": false
     },
     {
+      "type_name": "Group3D",
+      "display_name": "Group3D",
+      "category": "container",
+      "category_label": "Containers",
+      "doc": "A 3D local coordinate hierarchy container with uniform scale inside Space3D.",
+      "default_stub": null,
+      "positional_keys": [],
+      "value_prop": null,
+      "placement": [
+        "Model"
+      ],
+      "children": "—",
+      "own_properties": [],
+      "advanced": false
+    },
+    {
+      "type_name": "PointLight",
+      "display_name": "PointLight",
+      "category": "shape",
+      "category_label": "Shapes",
+      "doc": "An unshadowed omnidirectional local point light inside Space3D.",
+      "default_stub": null,
+      "positional_keys": [],
+      "value_prop": null,
+      "placement": [
+        "Model"
+      ],
+      "children": "No child slots",
+      "own_properties": [],
+      "advanced": false
+    },
+    {
+      "type_name": "SpotLight",
+      "display_name": "SpotLight",
+      "category": "shape",
+      "category_label": "Shapes",
+      "doc": "An unshadowed directional cone spotlight inside Space3D.",
+      "default_stub": null,
+      "positional_keys": [],
+      "value_prop": null,
+      "placement": [
+        "Model"
+      ],
+      "children": "No child slots",
+      "own_properties": [],
+      "advanced": false
+    },
+    {
       "type_name": "Plane",
       "display_name": "Plane",
       "category": "container",
@@ -8610,6 +8658,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -9121,6 +9172,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Sphere",
             "SurfacePlot",
@@ -9432,6 +9486,9 @@
             "Arrow",
             "PlotCurve",
             "Group",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -9457,6 +9514,7 @@
             "Arrow",
             "PlotCurve",
             "Group",
+            "Group3D",
             "Plane",
             "Box3D",
             "Sphere",
@@ -9498,6 +9556,8 @@
           "assignable": true,
           "actors": [
             "Ellipse",
+            "PointLight",
+            "SpotLight",
             "Sphere",
             "Cylinder",
             "Tube",
@@ -9552,6 +9612,7 @@
           "animated": true,
           "assignable": true,
           "actors": [
+            "Box3D",
             "Extrude"
           ]
         },
@@ -9662,8 +9723,8 @@
         },
         {
           "name": "surface_pattern",
-          "authored_type": "Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma)",
-          "runtime_kind": "Enum<none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma>",
+          "authored_type": "Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)",
+          "runtime_kind": "Enum<none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple>",
           "animated": true,
           "assignable": true,
           "actors": [
@@ -9736,7 +9797,8 @@
           "assignable": true,
           "actors": [
             "Group",
-            "Space3D"
+            "Space3D",
+            "Group3D"
           ]
         },
         {
@@ -9747,7 +9809,8 @@
           "assignable": true,
           "actors": [
             "Group",
-            "Space3D"
+            "Space3D",
+            "Group3D"
           ]
         },
         {
@@ -10035,6 +10098,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10094,6 +10160,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10153,6 +10222,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10212,6 +10284,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10335,6 +10410,105 @@
           "actors": [
             "Space3D"
           ]
+        },
+        {
+          "name": "anchor_z",
+          "authored_type": "Enum(center, bottom, top)",
+          "runtime_kind": "Enum<center, bottom, top>",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "Cylinder",
+            "Mesh3D",
+            "Torus",
+            "Extrude"
+          ]
+        },
+        {
+          "name": "intensity",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "spot_dir",
+          "authored_type": "Vec3",
+          "runtime_kind": "Vec3",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "cone_deg",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "penumbra",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "fog_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "fog_density",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "fog_near",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "fog_far",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
         }
       ]
     },
@@ -10378,6 +10552,8 @@
             "Video",
             "Emitter",
             "Snapshot",
+            "PointLight",
+            "SpotLight",
             "Box3D",
             "Sphere",
             "SurfacePlot",
@@ -10453,6 +10629,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10512,6 +10691,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10842,6 +11024,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10937,6 +11122,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -11009,6 +11197,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -13677,6 +13868,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -13736,6 +13930,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",
@@ -13795,6 +13992,9 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Group3D",
+            "PointLight",
+            "SpotLight",
             "Plane",
             "Box3D",
             "Sphere",

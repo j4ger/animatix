@@ -53,7 +53,7 @@ impl Timeline {
         let role = role_for_type(ty);
         let kind = match (domain, role) {
             (_, SpatialRole::Space) => Kind::Space,
-            (Domain::Model, SpatialRole::Group) => Kind::Group,
+            (Domain::Model, SpatialRole::Group | SpatialRole::Group3D) => Kind::Group,
             (Domain::Model, SpatialRole::Anchor) => Kind::Anchor,
             (Domain::Model, SpatialRole::Plane) => Kind::Plane,
             (Domain::Model, SpatialRole::Sphere) => Kind::Sphere,
@@ -69,6 +69,7 @@ impl Timeline {
             (Domain::Model, SpatialRole::Extrude) => Kind::Extrude,
             (Domain::Model, SpatialRole::Lathe) => Kind::Lathe,
             (Domain::Model, SpatialRole::Boolean) => Kind::Boolean,
+            (Domain::Model, SpatialRole::PointLight | SpatialRole::SpotLight) => Kind::PointLight,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
@@ -76,7 +77,14 @@ impl Timeline {
                 return None;
             },
         };
-        let mut g = old.cloned().unwrap_or_else(|| ProjectedGeometry::new(kind));
+        let mut g = old.cloned().unwrap_or_else(|| {
+            let mut g = ProjectedGeometry::new(kind);
+            if kind == Kind::PointLight {
+                g.local_light =
+                    Some(Box::new(lighting::LocalLightTracks::new(role == SpatialRole::SpotLight)));
+            }
+            g
+        });
         let env = self.build_eval_env(t as u64);
         let ordered_props = props
             .iter()
@@ -84,6 +92,7 @@ impl Timeline {
             .chain(props.iter().filter(|p| p.name != "section_normal"));
         for p in ordered_props {
             if kind != Kind::Space
+                && !(kind == Kind::Group && p.name == "scale")
                 && let Some(message) = animatix_core::spatial::Domain::Model.property_error(&p.name)
             {
                 diag.push(error(label, message).with_byte_span(p.value_span));
@@ -235,6 +244,7 @@ impl Timeline {
             depth: g.depth.as_ref().map_or(40., |d| d.evaluate(t)),
             bevel: g.bevel.as_ref().map_or(0., |b| b.evaluate(t)),
             sweep_deg: g.sweep_deg.as_ref().map_or(360., |s| s.evaluate(t)),
+            scale: g.scale.as_ref().map_or(1., |s| s.evaluate(t)),
             light_dir: g
                 .light
                 .as_ref()
@@ -248,6 +258,14 @@ impl Timeline {
             point_lights: g.point_lights.as_deref().map_or_else(Default::default, |lights| {
                 std::array::from_fn(|i| lights[i].evaluate(t))
             }),
+            fog: g.fog.as_deref().map_or_else(Default::default, |fog| fog.evaluate(t)),
+            spot_dir: g
+                .local_light
+                .as_deref()
+                .map_or([0.0, 0.0, -1.0], |ll| ll.direction.evaluate(t)),
+            cone_deg: g.local_light.as_deref().map_or(0.0, |ll| ll.cone_deg.evaluate(t)),
+            penumbra: g.local_light.as_deref().map_or(0.0, |ll| ll.penumbra.evaluate(t)),
+            intensity: g.local_light.as_deref().map_or(1.0, |ll| ll.intensity.evaluate(t)),
             section_normal: g
                 .section
                 .as_ref()
@@ -296,21 +314,40 @@ impl Timeline {
         t: u64,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<(Camera, Pose, Pose)> {
+        let (cam, pose, par, _) = self.model_pose_and_scale_at(id, t, overrides)?;
+        Some((cam, pose, par))
+    }
+    pub(super) fn model_pose_and_scale_at(
+        &self,
+        id: EntityId,
+        t: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> Option<(Camera, Pose, Pose, f64)> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let s = self.model_sample(id, t, overrides)?;
         if g.kind == Kind::Space {
-            return Some((s.camera(), s.root_pose(), Pose::ID));
+            return Some((s.camera(), s.root_pose(), Pose::ID, 1.0));
         }
         let parent = self.world.hierarchy(id).parent?;
-        let (cam, par, _) = self.model_pose_at(parent, t, overrides)?;
+        let (cam, par, _, parent_scale) = self.model_pose_and_scale_at(parent, t, overrides)?;
         let owner = self
             .world
             .geometry(parent)
             .projection
             .as_ref()
             .filter(|g| g.kind.has_faces())
-            .and_then(|g| self.model_sample(parent, t, overrides)?.face_owner(g.kind));
-        Some((cam, s.placed(g, par, owner, cam), par))
+            .and_then(|g| {
+                self.model_sample(parent, t, overrides)?
+                    .with_scale(parent_scale)
+                    .face_owner(g.kind)
+            });
+        let pose = s.placed(g, par, owner, cam, parent_scale);
+        let accumulated_scale = if g.kind == Kind::Group {
+            parent_scale * f64::from(s.scale)
+        } else {
+            parent_scale
+        };
+        Some((cam, pose, par, accumulated_scale))
     }
     pub(in crate::timeline) fn inject_build_face_members(
         &self,

@@ -48,6 +48,29 @@ impl ClipDepth {
         (self.near - depth) * self.scale + self.bias * self.w(depth)
     }
 
+    /// Inverse clip-depth parameters `[clip_near, inv_scale, bias, inverse_distance]` and `ref_z`.
+    pub(super) fn fog_decode_params(&self) -> ([f32; 4], f32) {
+        let inv_scale = if self.scale.abs() > 1e-12 {
+            1.0 / self.scale
+        } else {
+            0.0
+        };
+        let ref_z = if self.inverse_distance > 0.0 {
+            1.0 / self.inverse_distance
+        } else {
+            0.0
+        };
+        (
+            [
+                self.near as f32,
+                inv_scale as f32,
+                self.bias as f32,
+                self.inverse_distance as f32,
+            ],
+            ref_z as f32,
+        )
+    }
+
     pub(super) fn mesh_rows(
         &self,
         rows: [[f64; 4]; 3],

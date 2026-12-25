@@ -67,9 +67,10 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             let metallic = v.params.y;
             let roughness = v.params.z;
             let rim = v.params.w;
-            let has_pl = point_lights.color_power[0].w > 0.0 || point_lights.color_power[1].w > 0.0;
+            let has_pl = spatial_has_point_lights();
+            let has_fog = spatial_has_fog();
             let out_a = spatial_glass_alpha(color.a, n, vec3f(0., 0., 1.), false, roughness, metallic);
-            if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && lighting_profile.shadow_ao.w < 0.5 && !has_pl {
+            if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && lighting_profile.shadow_ao.w < 0.5 && !has_pl && !has_fog {
                 let shaded = spatial_legacy_diffuse(color.rgb, n, v.light.xyz, false, sphere_shadow);
                 color = vec4f(floor(shaded * out_a * 255.) / 255., out_a);
             } else {
@@ -104,11 +105,19 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
                         roughness,
                     );
                 }
+                if has_fog {
+                    linear = spatial_apply_fog(linear, depth, v.position.w, 0.0);
+                }
                 let gamma = spatial_tonemap_srgb(linear);
                 color = vec4f(floor(gamma * out_a * 255.) / 255., out_a);
             }
         } else {
-            color = vec4f(color.rgb * color.a, color.a);
+            var s_rgb = color.rgb;
+            if spatial_has_fog() {
+                let s_lin = spatial_apply_fog(pow(clamp(s_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2)), depth, v.position.w, 0.0);
+                s_rgb = spatial_tonemap_srgb(s_lin);
+            }
+            color = vec4f(s_rgb * color.a, color.a);
         }
     } else if v.params.y >= 0. {
         let span = v.params.y;
@@ -135,7 +144,12 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             if dot(delta,delta)>1. { discard; }
             depth = mix(v.params.z,v.params.w,along/max(span,1e-12));
         }
-        color = vec4f(color.rgb * color.a, color.a);
+        var st_rgb = color.rgb;
+        if spatial_has_fog() {
+            let st_lin = spatial_apply_fog(pow(clamp(st_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2)), depth, v.position.w, 0.0);
+            st_rgb = spatial_tonemap_srgb(st_lin);
+        }
+        color = vec4f(st_rgb * color.a, color.a);
     } else if v.params.z > 0. {
         let ink = textureSampleLevel(face, face_sampler, v.uv, 0.);
         color = ink * v.color.a;
@@ -150,21 +164,33 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             let albedo_lin = pow(clamp(face_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
             let face_shadow = sample_shadow_pcf(world_pos, world_n);
             face_rgb = mix(v.light.xyz, face_rgb, face_shadow);
-            if point_lights.color_power[0].w > 0.0 || point_lights.color_power[1].w > 0.0 {
-                let pl = spatial_eval_point_lights(
-                    albedo_lin,
-                    world_pos,
-                    world_n,
-                    world_n,
-                    false,
-                    0.0,
-                    1.0,
+            let has_pl = spatial_has_point_lights();
+            let has_fog = spatial_has_fog();
+            if has_pl || has_fog {
+                let pl = select(
+                    vec3f(0.0),
+                    spatial_eval_point_lights(
+                        albedo_lin,
+                        world_pos,
+                        world_n,
+                        world_n,
+                        false,
+                        0.0,
+                        1.0,
+                    ),
+                    has_pl,
                 );
-                if any(pl > vec3f(0.0)) {
-                    let face_lin = pow(clamp(face_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
-                    face_rgb = spatial_tonemap_srgb(face_lin + pl);
+                if has_fog || any(pl > vec3f(0.0)) {
+                    var face_lin = pow(clamp(face_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2)) + pl;
+                    if has_fog {
+                        face_lin = spatial_apply_fog(face_lin, depth, v.position.w, 0.0);
+                    }
+                    face_rgb = spatial_tonemap_srgb(face_lin);
                 }
             }
+        } else if spatial_has_fog() {
+            let f_lin = spatial_apply_fog(pow(clamp(face_rgb, vec3f(0.0), vec3f(1.0)), vec3f(2.2)), depth, v.position.w, 0.0);
+            face_rgb = spatial_tonemap_srgb(f_lin);
         }
         color = ink + vec4f(face_rgb * color.a, color.a) * (1.-ink.a);
     }

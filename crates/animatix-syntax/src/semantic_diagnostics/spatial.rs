@@ -140,10 +140,21 @@ fn value_error(
         {
             Some("Extrude depth must be finite and positive")
         },
-        ("Extrude", "bevel", v)
+        ("Extrude" | "Box3D", "bevel", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) < 0.) =>
         {
-            Some("Extrude bevel must be finite and non-negative")
+            Some("bevel must be finite and non-negative")
+        },
+        ("Group3D", "scale", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) <= 0.) =>
+        {
+            Some("Group3D scale must be finite and positive")
+        },
+        ("Group", "scale", v)
+            if domain == Some(Domain::Model)
+                && number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) <= 0.) =>
+        {
+            Some("Group scale must be finite and positive in Space3D")
         },
         ("Lathe", "sweep_deg", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n <= 0. || n > 360.) =>
@@ -161,14 +172,14 @@ fn value_error(
         {
             Some("light_dir requires a nonzero three-dimensional vector")
         },
-        ("Space3D" | "Group", "section_normal", Expr::Tuple(values))
+        ("Space3D" | "Group" | "Group3D", "section_normal", Expr::Tuple(values))
             if values.len() != 3
                 || values.iter().all(|value| number(value) == Some(0.))
                 || values.iter().filter_map(number).any(|value| !value.is_finite()) =>
         {
             Some("section_normal requires a finite nonzero Vec3 in local model coordinates")
         },
-        ("Space3D" | "Group", "section_offset", value)
+        ("Space3D" | "Group" | "Group3D", "section_offset", value)
             if number(value).is_some_and(|n| !(n as f32).is_finite()) =>
         {
             Some("section_offset requires a finite model distance")
@@ -669,7 +680,7 @@ impl<'s> Placement<'s> {
         let has_section = previous.is_some_and(|info| info.has_section)
             || props.iter().any(|p| p.name == "section_normal");
         if !has_section
-            && matches!(role, SpatialRole::Space | SpatialRole::Group)
+            && matches!(role, SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D)
             && let Some(p) = props.iter().find(|p| p.name == "section_offset")
         {
             self.report(

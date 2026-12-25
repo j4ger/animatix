@@ -37,7 +37,9 @@ pub use poly2d::{
     Polygon2D, bezpath_to_polygons, boolean_2d, boolean_polygons_2d, polygons_to_bezpath,
     ring_signed_area, triangulate_polygon,
 };
-pub use primitives::{mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe, mesh_sphere, mesh_torus};
+pub use primitives::{
+    mesh_beveled_box, mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe, mesh_sphere, mesh_torus,
+};
 
 #[cfg(test)]
 mod tests {

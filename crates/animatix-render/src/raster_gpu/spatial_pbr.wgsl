@@ -13,8 +13,13 @@ struct LightingProfile {
     shadow_ao: vec4f,       // [shadow_strength, pcf_radius_scale, hemi_ao_strength, use_profile_linear]
 }
 struct PointLightsUniform {
-    pos_radius: array<vec4f, 2>,   // [x, y, z, inv_radius_sq]
-    color_power: array<vec4f, 2>,  // [lin_r, lin_g, lin_b, intensity]
+    pos_radius: array<vec4f, 4>,      // 64B  [x, y, z, inv_radius_sq]
+    color_power: array<vec4f, 4>,     // 64B  [lin_r, lin_g, lin_b, intensity]
+    spot_dir_outer: array<vec4f, 4>,  // 64B  [dir_x, dir_y, dir_z, cos_outer]
+    spot_inner: vec4f,                // 16B  [cos_inner_0..3]
+    fog_color_density: vec4f,         // 16B  [lin_r, lin_g, lin_b, density]
+    fog_range_mode: vec4f,            // 16B  [near, far, mode (0=off,1=linear,2=exp2), ref_z]
+    fog_depth_decode: vec4f,          // 16B  [clip_near, inv_clip_scale, clip_bias, inverse_distance]
 }
 @group(1) @binding(0) var<uniform> shadow_uniform: ShadowUniform;
 @group(1) @binding(1) var shadow_map: texture_depth_2d;
@@ -212,6 +217,39 @@ fn spatial_glass_alpha(
     return clamp(base_a + fresnel * (1.0 - base_a) * 0.65, 0.0, 1.0);
 }
 
+fn spatial_has_point_lights() -> bool {
+    return point_lights.color_power[0].w > 0.0
+        || point_lights.color_power[1].w > 0.0
+        || point_lights.color_power[2].w > 0.0
+        || point_lights.color_power[3].w > 0.0;
+}
+
+fn spatial_has_fog() -> bool {
+    return point_lights.fog_range_mode.z > 0.5;
+}
+
+fn spatial_apply_fog(linear_rgb: vec3f, depth: f32, inv_w: f32, total_emissive: f32) -> vec3f {
+    let mode = point_lights.fog_range_mode.z;
+    if mode < 0.5 {
+        return linear_rgb;
+    }
+    let clip_near = point_lights.fog_depth_decode.x;
+    let inv_scale = point_lights.fog_depth_decode.y;
+    let clip_bias = point_lights.fog_depth_decode.z;
+    let z_cam = clip_near - (depth - clip_bias) * inv_scale / max(inv_w, 1e-6);
+    let cam_dist = max(0.0, point_lights.fog_range_mode.w - z_cam);
+    var fog_f = 0.0;
+    if mode < 1.5 {
+        fog_f = smoothstep(point_lights.fog_range_mode.x, point_lights.fog_range_mode.y, cam_dist);
+    } else {
+        let d = cam_dist * point_lights.fog_color_density.w;
+        fog_f = clamp(1.0 - exp(-(d * d)), 0.0, 1.0);
+    }
+    // Emissive punch-through so neon signs and bulbs shine through atmospheric haze.
+    fog_f = fog_f / (1.0 + max(total_emissive, 0.0) * 0.6);
+    return mix(linear_rgb, point_lights.fog_color_density.rgb, fog_f);
+}
+
 fn spatial_eval_point_lights(
     base_lin: vec3f,
     world_pos: vec3f,
@@ -221,7 +259,7 @@ fn spatial_eval_point_lights(
     metallic: f32,
     roughness: f32,
 ) -> vec3f {
-    if point_lights.color_power[0].w <= 0.0 && point_lights.color_power[1].w <= 0.0 {
+    if !spatial_has_point_lights() {
         return vec3f(0.0);
     }
     let nlen = length(world_normal);
@@ -246,7 +284,7 @@ fn spatial_eval_point_lights(
     let diff_scale = mix(0.78, 0.28, m);
 
     var total = vec3f(0.0);
-    for (var i = 0u; i < 2u; i = i + 1u) {
+    for (var i = 0u; i < 4u; i = i + 1u) {
         let pr = point_lights.pos_radius[i];
         let cp = point_lights.color_power[i];
         if cp.w <= 0.0 || pr.w <= 0.0 {
@@ -258,8 +296,18 @@ fn spatial_eval_point_lights(
         if w <= 0.0 {
             continue;
         }
-        let atten = ((w * w) / (1.0 + dist_sq * pr.w * 2.0)) * cp.w;
         let l = to_l / max(sqrt(dist_sq), 1e-6);
+        let spot_dir = point_lights.spot_dir_outer[i];
+        var spot = 1.0;
+        if spot_dir.w > -1.0 {
+            let cos_inner = max(point_lights.spot_inner[i], spot_dir.w + 1e-4);
+            let cos_theta = dot(-l, spot_dir.xyz);
+            spot = smoothstep(spot_dir.w, cos_inner, cos_theta);
+            if spot <= 0.0 {
+                continue;
+            }
+        }
+        let atten = ((w * w) / (1.0 + dist_sq * pr.w * 2.0)) * cp.w * spot;
         let ndl = dot(n, l);
         let lit = select(max(0.0, ndl), abs(ndl), two_sided);
         let h_raw = l + v;
