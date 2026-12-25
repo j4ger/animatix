@@ -12,6 +12,50 @@ workspace_version() {
   sed -nE '/^\[workspace\.package\]/,/^\[/s/^version = "([^"]+)".*/\1/p' Cargo.toml | head -1
 }
 
+
+mcp_smoke_check() {
+  local bin="$1"
+  python3 - "$bin" << 'PY'
+import json, subprocess, sys
+
+bin_path = sys.argv[1]
+
+# 1. Verify --print-config JSON and TOML outputs
+cfg_json = subprocess.check_output([bin_path, "mcp", "--print-config", "--format", "json"], text=True, encoding="utf-8")
+parsed = json.loads(cfg_json)
+assert "animatix" in parsed.get("mcpServers", {}), f"missing mcpServers.animatix: {parsed}"
+
+cfg_toml = subprocess.check_output([bin_path, "mcp", "--print-config", "--headless", "--format", "toml"], text=True, encoding="utf-8")
+assert "[mcp_servers.animatix]" in cfg_toml and "--headless" in cfg_toml, f"bad toml config: {cfg_toml}"
+
+# 2. Verify live MCP stdio JSON-RPC handshake + tools/list + resources/list with clean fd-1
+payload = "\n".join([
+    json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}),
+    json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+    json.dumps({"jsonrpc": "2.0", "id": 3, "method": "resources/list"}),
+]) + "\n"
+proc = subprocess.run(
+    [bin_path, "mcp", "--headless"],
+    input=payload,
+    text=True,
+    encoding="utf-8",
+    capture_output=True,
+    timeout=30,
+    check=True,
+)
+lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+assert len(lines) == 3, f"expected 3 JSON-RPC response lines, got {len(lines)}: {proc.stdout!r}"
+resps = [json.loads(ln) for ln in lines]
+assert resps[0]["result"]["protocolVersion"] == "2025-03-26"
+tools = resps[1]["result"]["tools"]
+resources = resps[2]["result"]["resources"]
+assert len(tools) == 7, f"expected 7 MCP tools, got {len(tools)}"
+assert len(resources) == 10, f"expected 10 MCP resources, got {len(resources)}"
+print(f"MCP smoke OK ({bin_path}): {len(tools)} tools, {len(resources)} resources")
+PY
+}
+
 cmd="${1:-}"
 shift || true
 
@@ -63,6 +107,7 @@ case "$cmd" in
       -p animatix-gui --bin animatix-gui
 
     target/dist/animatix --version
+    mcp_smoke_check target/dist/animatix
 
     mkdir -p dist stage-cli
     cp target/dist/animatix target/dist/animatix-lsp stage-cli/
@@ -111,6 +156,7 @@ APPRUN
       -p animatix-lsp --bin animatix-lsp
 
     target/dist/animatix --version
+    mcp_smoke_check target/dist/animatix
 
     mkdir -p dist stage-cli
     cp target/dist/animatix target/dist/animatix-lsp stage-cli/
@@ -132,6 +178,7 @@ APPRUN
     if { [ "$host_arch" = arm64 ] && [ "$target" = aarch64-apple-darwin ]; } || \
        { [ "$host_arch" = x86_64 ] && [ "$target" = x86_64-apple-darwin ]; }; then
       "target/${target}/dist/animatix" --version
+      mcp_smoke_check "target/${target}/dist/animatix"
     fi
 
     python3 tools/release/native-package-check.py macos "target/${target}/dist"
@@ -162,6 +209,7 @@ APPRUN
       -p animatix-gui --bin animatix-gui
 
     target/dist/animatix.exe --version
+    mcp_smoke_check target/dist/animatix.exe
     python3 tools/release/native-package-check.py windows target/dist
     python3 crates/animatix-gui/tools/packaging/platform-icon-check.py windows target/dist/animatix-gui.exe
 
@@ -182,6 +230,10 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
     bundle_dir="${1:-bundle}"
     [ -d "$bundle_dir" ] || { echo "error: bundle directory not found: $bundle_dir" >&2; exit 2; }
     cp tools/release/install.sh tools/release/install.ps1 "$bundle_dir/"
+    if [ -d ".agents/skills" ]; then
+      skills_label="${LABEL:-$(workspace_version)}"
+      tar -C .agents -czf "${bundle_dir}/animatix-skills-${skills_label}.tar.gz" skills
+    fi
     (
       cd "$bundle_dir"
       rm -f SHA256SUMS.txt

@@ -107,10 +107,27 @@ enum Commands {
     Render(commands::render::RenderArgs),
     /// Build, audition, retake, list voices, or normalize narration transcripts
     Narration(commands::narration::NarrationArgs),
+    /// Run the Model Context Protocol (MCP) stdio server for AI coding agents
+    Mcp(commands::mcp::McpArgs),
 }
 
 fn main() {
     let args = Args::parse();
+    let is_mcp_stdio = matches!(&args.command, Commands::Mcp(mcp) if !mcp.print_config);
+
+    // Isolate fd 1 -> stderr BEFORE any logging or GPU driver initializes so
+    // stdout remains 100% pure newline-delimited JSON-RPC 2.0 for MCP clients.
+    let mcp_writer = if is_mcp_stdio {
+        match commands::mcp::stdio::isolate_stdout_for_mcp() {
+            Ok(writer) => Some(writer),
+            Err(err) => {
+                eprintln!("failed to isolate MCP stdout: {err}");
+                std::process::exit(1);
+            },
+        }
+    } else {
+        None
+    };
 
     if args.quiet {
         io_paths::set_quiet(true);
@@ -131,10 +148,10 @@ fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
-        .with_ansi(!args.no_color)
+        .with_ansi(!args.no_color && !is_mcp_stdio)
         .init();
 
-    dispatch(args.command);
+    dispatch(args.command, mcp_writer);
 }
 
 fn exit_on_error(result: Result<(), String>) {
@@ -193,7 +210,7 @@ fn eject_std_module(module: &str, output: Option<PathBuf>) -> Result<(String, Pa
     Ok((canonical, destination))
 }
 
-fn dispatch(command: Commands) {
+fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
     match command {
         Commands::Init {
             directory,
@@ -259,6 +276,11 @@ fn dispatch(command: Commands) {
         Commands::Audit(args) => commands::audit::run(args),
         Commands::Fmt { paths, check } => {
             commands::fmt::run(&paths, check);
+        },
+        Commands::Mcp(args) => {
+            let writer =
+                mcp_writer.unwrap_or_else(|| Box::new(std::io::BufWriter::new(std::io::stdout())));
+            exit_on_error(commands::mcp::run(args, cli_version(), writer));
         },
     }
 }

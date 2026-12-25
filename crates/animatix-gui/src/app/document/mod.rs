@@ -5,7 +5,7 @@ mod load;
 pub(crate) mod narration;
 mod query;
 mod save;
-mod session_rebuild;
+pub(crate) mod session_rebuild;
 pub(crate) mod source_timing;
 mod timing;
 

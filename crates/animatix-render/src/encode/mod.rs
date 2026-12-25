@@ -40,9 +40,9 @@ pub use image::{
 };
 #[cfg(feature = "raster-encode")]
 pub use storyboard::{
-    StoryboardSettings, render_storyboard_comparison, render_storyboard_composition,
-    render_storyboard_cuts, render_storyboard_interval, render_storyboard_timeline,
-    save_storyboard_from_frames,
+    StoryboardSettings, assemble_labeled_grid, render_storyboard_comparison,
+    render_storyboard_composition, render_storyboard_cuts, render_storyboard_interval,
+    render_storyboard_timeline, save_storyboard_from_frames,
 };
 
 #[cfg(feature = "raster-encode")]

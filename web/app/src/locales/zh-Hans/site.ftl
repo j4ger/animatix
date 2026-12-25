@@ -100,6 +100,8 @@ web-client-error-resource = 播放器无法加载所需资源。
 web-client-error-version = 播放器运行时与此页面不兼容。
 web-sdk-guide-title = Web SDK
 web-sdk-guide-summary = 一行标签把 AMX 动画嵌进网页并绑定章节跳转。
+web-mcp-guide-title = AI Agent 与 MCP
+web-mcp-guide-summary = 将 Claude Code、Cursor、Codex 等客户端接入 Animatix Headless 或 Live Studio。
 
 web-diagnostics-title = 诊断
 

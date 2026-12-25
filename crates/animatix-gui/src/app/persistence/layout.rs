@@ -422,6 +422,9 @@ pub(crate) struct SettingsPersistence {
     /// True when the user prefers reduced motion. Defaults to false.
     #[serde(default)]
     pub reduce_motion: bool,
+    /// True when the local Live Studio MCP Bridge is enabled. Defaults to true.
+    #[serde(default = "default_mcp_bridge_enabled")]
+    pub mcp_bridge_enabled: bool,
     /// Density preference: "default" or "compact". Defaults to "default".
     #[serde(default = "default_density")]
     pub density: String,
@@ -443,6 +446,10 @@ pub(crate) fn default_density() -> String {
 
 pub(crate) fn default_app_theme() -> String {
     "auto".to_string()
+}
+
+pub(crate) fn default_mcp_bridge_enabled() -> bool {
+    true
 }
 
 pub(crate) const WORKSPACE_LAYOUT_VERSION: u8 = 2;

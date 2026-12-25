@@ -185,6 +185,7 @@ dependencies = [
  "animatix",
  "animatix-analyzer",
  "animatix-core",
+ "animatix-mcp",
  "animatix-narration",
  "animatix-render",
  "animatix-syntax",
@@ -192,6 +193,7 @@ dependencies = [
  "clap",
  "image",
  "indexmap",
+ "libc",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -219,6 +221,7 @@ dependencies = [
  "animatix-analyzer",
  "animatix-core",
  "animatix-i18n",
+ "animatix-mcp",
  "animatix-narration",
  "animatix-render",
  "animatix-syntax",
@@ -271,6 +274,18 @@ dependencies = [
  "tokio",
  "tower-lsp",
  "url",
+]
+
+[[package]]
+name = "animatix-mcp"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
 ]
 
 [[package]]

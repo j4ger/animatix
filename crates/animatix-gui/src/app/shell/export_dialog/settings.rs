@@ -353,11 +353,12 @@ impl GuiShell {
                             .with_icon(egui_phosphor::regular::FOLDER_OPEN)
                             .with_size(eparts::Size::Sm),
                     );
-                    if browse.clicked()
-                        && let Some(path) = export_file_dialog(state, suggested_path).save_file()
-                    {
-                        state.output_path = path.to_string_lossy().to_string();
-                        ui.data_mut(|d| d.insert_temp(edit_id, false));
+                    if browse.clicked() {
+                        let _modal_guard = crate::app::mcp_bridge::acquire_global_modal_guard();
+                        if let Some(path) = export_file_dialog(state, suggested_path).save_file() {
+                            state.output_path = path.to_string_lossy().to_string();
+                            ui.data_mut(|d| d.insert_temp(edit_id, false));
+                        }
                     }
 
                     let field_w = ui.available_width().max(40.0);

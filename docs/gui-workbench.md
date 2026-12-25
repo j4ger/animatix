@@ -199,6 +199,16 @@ place a guide.
 Action descriptions and keyboard shortcuts belong in tooltips. Iconification does
 not expand editing permissions: timeline controls still change review state only.
 
+
+### Live Studio MCP Bridge
+
+Animatix Studio includes a built-in local MCP Bridge (enabled by default and toggleable in Settings) so `animatix mcp` can collaborate directly with the active Studio window without leaving the source-first boundary:
+
+- **Transport & auth**: Binds to a user-private Unix domain socket (or loopback TCP on Windows with discovery records under `%LOCALAPPDATA%\Animatix\mcp`) authenticated by a per-session 256-bit OS-random Bearer token.
+- **Atomic compile-before-commit edits**: `apply_patch` and `replace_scene` validate edits off-thread before touching the live buffer, commit as a single `Ctrl+Z` Undo step (`SourcePatch`), preserve `///` narration anchors, auto-seek the playhead to the earliest changed keyframe, and show a transient Toast.
+- **Modal & persistence safety**: Incoming edits are rejected while any native file dialog, unsaved-changes prompt, or crash-recovery prompt is active. Disk persistence follows `save_policy` (`auto_if_clean` by default, `buffer_only`, or `save`).
+- **Live buffer inspection**: `check_scene`, `inspect_visual`, and the `animatix://studio/active-source` resource read the current in-memory buffer directly, including unsaved edits.
+
 ### Remaining platform checks
 
 - Audible preview playback and audio/video synchronization with a working output device.
