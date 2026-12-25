@@ -379,6 +379,26 @@ impl SpatialPointLight {
     }
 }
 
+/// Optional depth-of-field post-pass configuration for a `Space3D` layer.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpatialDof {
+    /// Max bokeh blur radius in pixels (`<= 0` disables DoF with zero GPU overhead).
+    pub blur: f32,
+    /// Focus depth in Space3D model units (camera distance in perspective, signed depth offset in ortho;
+    /// `<= 0` in perspective defaults to the `look_at` plane).
+    pub focus: f32,
+    /// Half-width of the sharp in-focus band around `focus` in model units.
+    pub range: f32,
+}
+
+impl SpatialDof {
+    /// Returns true when depth-of-field blur is enabled.
+    #[inline]
+    pub fn is_active(self) -> bool {
+        self.blur.is_finite() && self.blur > 0.0
+    }
+}
+
 /// Lightweight atmospheric fog packed into the shared 256-byte local-lights/fog GPU uniform.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialFog {
@@ -1060,6 +1080,8 @@ pub struct SpatialLayer {
     pub point_lights: [SpatialPointLight; 4],
     /// Optional lightweight atmospheric fog packed with local lights.
     pub fog: SpatialFog,
+    /// Optional depth-of-field post-pass configuration.
+    pub dof: SpatialDof,
 }
 
 impl Scene {

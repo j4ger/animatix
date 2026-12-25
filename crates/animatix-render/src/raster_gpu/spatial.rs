@@ -1,4 +1,6 @@
 //! Rasterize depth-tested geometry in destination-aligned 2× tiles.
+#[path = "spatial_dof.rs"]
+mod dof;
 #[path = "spatial_materials.rs"]
 mod materials;
 #[path = "spatial_mesh.rs"]
@@ -20,7 +22,7 @@ use near_clip::{ClipDepth, QUAD_WORDS, SECTION_PLANES, emit_quad_instances, mesh
 use std::collections::HashMap;
 use std::ops::Range;
 use wgpu::{Device, Queue, TextureView};
-const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
+pub(super) const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
 pub(super) const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
 const MESH_UNIFORM_WORDS: usize = 56 + 4 * SECTION_PLANES;
 pub(super) const MESH_UNIFORM_BYTES: u64 = (MESH_UNIFORM_WORDS * size_of::<f32>()) as u64;
@@ -70,7 +72,7 @@ enum ActiveBindGroup<'a> {
     Mesh(&'a wgpu::BindGroup, u32, u32),
 }
 
-enum Batch {
+pub(super) enum Batch {
     Quads {
         range: Range<u32>,
         kind: usize,
@@ -92,6 +94,7 @@ pub(super) struct SpatialGpu {
     mesh: wgpu::RenderPipeline,
     mesh_blend: wgpu::RenderPipeline,
     shadows: shadows::ShadowGpu,
+    dof: dof::DofGpu,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
     mesh_blank_group: wgpu::BindGroup,
@@ -200,6 +203,7 @@ impl SpatialGpu {
         let mesh_uniform_stride = (MESH_UNIFORM_BYTES.div_ceil(align) * align).div_ceil(4) * 4;
         let mesh_uniform_buf =
             create_mesh_uniform_buffer(device, INITIAL_MESH_SLOTS, mesh_uniform_stride);
+        let dof = dof::DofGpu::new(device, &quad_bgl, &mesh_bgl, &QUAD, &MESH);
         let mesh_blank_group = create_mesh_bind_group(
             device,
             &mesh_bgl,
@@ -215,6 +219,7 @@ impl SpatialGpu {
             mesh,
             mesh_blend,
             shadows,
+            dof,
             geometry: Default::default(),
             transient_msaa: None,
             slots: Default::default(),
@@ -374,7 +379,8 @@ impl SpatialGpu {
         };
         // Allocate point-lights/fog slot BEFORE prepare() so any buffer growth
         // rebuilds shadow bind groups before shadow_bg is cloned.
-        let (depth_decode, ref_z) = if layer.fog.is_active() {
+        let dof_active = layer.dof.is_active();
+        let (depth_decode, ref_z, depth_near, depth_far) = if layer.fog.is_active() || dof_active {
             let mut near = f64::NEG_INFINITY;
             let mut far = f64::INFINITY;
             for patch in &layer.patches {
@@ -388,10 +394,22 @@ impl SpatialGpu {
                     far = far.min(p[2]);
                 }
             }
-            ClipDepth::new(layer.inverse_distance, near, far).fog_decode_params()
+            let (dd, rz) = ClipDepth::new(layer.inverse_distance, near, far).fog_decode_params();
+            (dd, rz, near, far)
         } else {
-            ([0.0; 4], 0.0)
+            ([0.0; 4], 0.0, 0.0, -1.0)
         };
+        if dof_active {
+            self.dof.write_coc_uniform(
+                queue,
+                slot,
+                layer.dof,
+                depth_decode,
+                ref_z,
+                depth_near,
+                depth_far,
+            );
+        }
         let point_lights_offset = self.shadows.alloc_point_lights_offset(
             device,
             queue,
@@ -403,11 +421,23 @@ impl SpatialGpu {
         let shadow_bg =
             self.shadows.prepare(device, queue, encoder, layer, &mut self.geometry).clone();
         let lighting_offset = self.shadows.lighting_offset(layer.lighting);
+        let mut any_translucent = false;
         for tile in raster_tiles(grid.size(), max_tile) {
             let extent = tile.size;
             let crop = grid.crop(layer.bounds, tile.origin, tile.size);
             let crop_dyn_offset = self.alloc_crop_offset(device, queue, crop);
             let buffer = self.batches(device, queue, layer, faces, grid, tile);
+            let has_translucent = dof_active
+                && self.batches_scratch.iter().any(|b| {
+                    matches!(
+                        b,
+                        Batch::Mesh {
+                            translucent: true,
+                            ..
+                        }
+                    )
+                });
+            any_translucent |= has_translucent;
             self.draw_batches(
                 encoder,
                 &msaa_color,
@@ -417,9 +447,50 @@ impl SpatialGpu {
                 lighting_offset,
                 point_lights_offset,
                 extent,
-                buffer,
+                buffer.as_ref(),
                 crop_dyn_offset,
+                has_translucent,
             );
+            if has_translucent {
+                let (trans_msaa, trans_res) = self.dof.ensure_trans_color_tile(device, extent);
+                self.draw_translucent_batches(
+                    encoder,
+                    &trans_msaa,
+                    &trans_res,
+                    &depth,
+                    &shadow_bg,
+                    lighting_offset,
+                    point_lights_offset,
+                    extent,
+                    crop_dyn_offset,
+                );
+                if !single {
+                    self.dof.copy_trans_color_tile(
+                        device,
+                        encoder,
+                        tile.origin,
+                        extent,
+                        [width, height],
+                    );
+                }
+            }
+            if dof_active {
+                self.dof.draw_coc_tile(
+                    device,
+                    encoder,
+                    &self.batches_scratch,
+                    buffer.as_ref(),
+                    &self.blank,
+                    &self.mesh_blank_group,
+                    crop_dyn_offset,
+                    slot,
+                    extent,
+                    tile.origin,
+                    !single,
+                    [width, height],
+                    has_translucent,
+                );
+            }
             // Release per-tile Buffer/BindGroup handles while keeping Vec capacity.
             self.batches_scratch.clear();
             if let Some(output) = &output {
@@ -448,9 +519,25 @@ impl SpatialGpu {
                 );
             }
         }
-        match output {
+        let (resolved, resolved_extent) = match output {
             Some(output) => (output, grid.size()),
             None => (color, scratch_extent),
+        };
+        if dof_active {
+            let dof_view = self.dof.apply_gather(
+                device,
+                queue,
+                encoder,
+                &resolved,
+                resolved_extent,
+                slot,
+                !single,
+                layer.dof.blur,
+                any_translucent,
+            );
+            (dof_view, resolved_extent)
+        } else {
+            (resolved, resolved_extent)
         }
     }
 
@@ -465,8 +552,9 @@ impl SpatialGpu {
         lighting_offset: u32,
         point_lights_offset: u32,
         extent: [u32; 2],
-        buffer: Option<(wgpu::Buffer, u64)>,
+        buffer: Option<&(wgpu::Buffer, u64)>,
         crop_dyn_offset: u32,
+        split_translucent: bool,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial depth"),
@@ -483,7 +571,11 @@ impl SpatialGpu {
                 view: depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.),
-                    store: wgpu::StoreOp::Discard,
+                    store: if split_translucent {
+                        wgpu::StoreOp::Store
+                    } else {
+                        wgpu::StoreOp::Discard
+                    },
                 }),
                 stencil_ops: None,
             }),
@@ -502,7 +594,7 @@ impl SpatialGpu {
                     kind,
                     material,
                 } => {
-                    let Some((vbuf, base_offset)) = buffer.as_ref() else {
+                    let Some((vbuf, base_offset)) = buffer else {
                         continue;
                     };
                     let pipeline = ActivePipeline::Quad(*kind);
@@ -530,6 +622,9 @@ impl SpatialGpu {
                     vertices,
                     translucent,
                 } => {
+                    if split_translucent && *translucent {
+                        continue;
+                    }
                     let pipeline = if *translucent {
                         ActivePipeline::MeshBlend
                     } else {
@@ -555,6 +650,71 @@ impl SpatialGpu {
                     }
                     pass.draw(vertices.clone(), 0..1);
                 },
+            }
+        }
+        drop(pass);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_translucent_batches(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        msaa_color: &TextureView,
+        resolve_color: &TextureView,
+        depth: &TextureView,
+        shadow_bg: &wgpu::BindGroup,
+        lighting_offset: u32,
+        point_lights_offset: u32,
+        extent: [u32; 2],
+        crop_dyn_offset: u32,
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Animatix spatial separate translucency"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: msaa_color,
+                depth_slice: None,
+                resolve_target: Some(resolve_color),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Discard,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        pass.set_viewport(0., 0., extent[0] as f32, extent[1] as f32, 0., 1.);
+        pass.set_scissor_rect(0, 0, extent[0], extent[1]);
+        pass.set_bind_group(1, shadow_bg, &[lighting_offset, point_lights_offset]);
+        pass.set_pipeline(&self.mesh_blend);
+        let mut active_bind_group: Option<ActiveBindGroup<'_>> = None;
+        let mut active_vertex_buffer: Option<(&wgpu::Buffer, u64)> = None;
+        for batch in &self.batches_scratch {
+            if let Batch::Mesh {
+                buffer,
+                group,
+                dyn_offset,
+                vertices,
+                translucent: true,
+            } = batch
+            {
+                if active_vertex_buffer != Some((buffer, 0)) {
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    active_vertex_buffer = Some((buffer, 0));
+                }
+                let bg = group.as_ref().unwrap_or(&self.mesh_blank_group);
+                let bind_group = ActiveBindGroup::Mesh(bg, *dyn_offset, crop_dyn_offset);
+                if active_bind_group != Some(bind_group) {
+                    pass.set_bind_group(0, bg, &[*dyn_offset, crop_dyn_offset]);
+                    active_bind_group = Some(bind_group);
+                }
+                pass.draw(vertices.clone(), 0..1);
             }
         }
         drop(pass);
@@ -593,6 +753,7 @@ impl SpatialGpu {
         self.transient_msaa = None;
         self.slots = Default::default();
         self.resolve_outputs = Default::default();
+        self.dof.clear_attachments();
     }
 
     fn attachments(

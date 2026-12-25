@@ -152,6 +152,8 @@ pub(crate) struct ProjectedGeometry {
     #[cfg_attr(feature = "serde", serde(default))]
     fog: Option<Box<lighting::FogTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
+    dof: Option<Box<lighting::DofTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
     local_light: Option<Box<lighting::LocalLightTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
@@ -413,6 +415,9 @@ fn spatial_key(n: &str) -> bool {
             | "fog_density"
             | "fog_near"
             | "fog_far"
+            | "dof_blur"
+            | "dof_focus"
+            | "dof_range"
     )
 }
 pub(super) fn ordinary_props<'a>(
@@ -541,6 +546,7 @@ impl ProjectedGeometry {
                 .as_ref()
                 .is_some_and(|lights| lights[0].animated() || lights[1].animated())
             || self.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
+            || self.dof.as_ref().is_some_and(|dof| dof.has_keyframes())
             || self.local_light.as_ref().is_some_and(|ll| ll.has_keyframes())
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
@@ -611,6 +617,9 @@ impl ProjectedGeometry {
         }
         if let Some(fog) = &mut self.fog {
             fog.freeze(t);
+        }
+        if let Some(dof) = &mut self.dof {
+            dof.freeze(t);
         }
         if let Some(ll) = &mut self.local_light {
             ll.freeze(t);
@@ -700,6 +709,15 @@ impl ProjectedGeometry {
             "fog_far" if self.kind == Kind::Space => {
                 Some(ModelTrack::Scalar(&self.fog.as_ref()?.far))
             },
+            "dof_blur" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.dof.as_ref()?.blur))
+            },
+            "dof_focus" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.dof.as_ref()?.focus))
+            },
+            "dof_range" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.dof.as_ref()?.range))
+            },
             "spot_dir" if self.kind == Kind::PointLight => {
                 Some(ModelTrack::Vec3(&self.local_light.as_ref()?.direction))
             },
@@ -782,7 +800,10 @@ impl ProjectedGeometry {
                 | "point_light_2_intensity"
                 | "fog_density"
                 | "fog_near"
-                | "fog_far",
+                | "fog_far"
+                | "dof_blur"
+                | "dof_focus"
+                | "dof_range",
                 Kind::Space,
             ) => Value::Num(0.0),
             ("fog_color", Kind::Space) => Value::Color(
@@ -916,6 +937,7 @@ impl ProjectedGeometry {
             shadow_bias: None,
             point_lights: None,
             fog: None,
+            dof: None,
             local_light: None,
             mount: "top".into(),
             double_sided: true,
@@ -1125,6 +1147,18 @@ impl ProjectedGeometry {
             ProjectionProp::FogFar(f) => {
                 let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
                 write(&mut fog.far, f, start, end, e);
+            },
+            ProjectionProp::DofBlur(b) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.blur, b, start, end, e);
+            },
+            ProjectionProp::DofFocus(f) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.focus, f, start, end, e);
+            },
+            ProjectionProp::DofRange(r) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.range, r, start, end, e);
             },
             ProjectionProp::SpotDir(d) => {
                 let ll = self

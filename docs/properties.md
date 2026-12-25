@@ -141,6 +141,9 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `fog_density` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `fog_near` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `fog_far` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `dof_blur` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `dof_focus` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `dof_range` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 <!-- generated-property-table:geometry:end -->
 
 ## Style

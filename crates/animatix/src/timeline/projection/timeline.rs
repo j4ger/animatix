@@ -259,6 +259,7 @@ impl Timeline {
                 std::array::from_fn(|i| lights[i].evaluate(t))
             }),
             fog: g.fog.as_deref().map_or_else(Default::default, |fog| fog.evaluate(t)),
+            dof: g.dof.as_deref().map_or_else(Default::default, |dof| dof.evaluate(t)),
             spot_dir: g
                 .local_light
                 .as_deref()

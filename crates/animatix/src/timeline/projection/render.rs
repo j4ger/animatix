@@ -150,6 +150,7 @@ struct Contents {
     shadows: Option<crate::scene::SpatialShadowConfig>,
     point_lights: [crate::scene::SpatialPointLight; 4],
     fog: crate::scene::SpatialFog,
+    dof: crate::scene::SpatialDof,
     raster_scale: f64,
     pick_bounds: Option<Rect>,
 }
@@ -242,6 +243,7 @@ impl Timeline {
                 }),
             point_lights: Default::default(),
             fog: root_sample.fog,
+            dof: root_sample.dof,
             raster_scale: scale,
             pick_bounds,
         };

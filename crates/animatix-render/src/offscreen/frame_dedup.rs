@@ -876,6 +876,9 @@ impl FnvHasher {
         self.write_f32(layer.fog.density);
         self.write_f32(layer.fog.near);
         self.write_f32(layer.fog.far);
+        self.write_f32(layer.dof.blur);
+        self.write_f32(layer.dof.focus);
+        self.write_f32(layer.dof.range);
         self.write_usize(layer.patches.len());
         for patch in &layer.patches {
             self.write_spatial_patch(patch);

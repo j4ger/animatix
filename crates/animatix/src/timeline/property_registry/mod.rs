@@ -364,6 +364,9 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("fog_density", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fog_far", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("dof_blur", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("dof_focus", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("dof_range", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fog_near", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!(
         "font_family",
