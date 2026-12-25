@@ -579,6 +579,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("path_offset", f32 0.0),
     tagged!("path_upright", bool false),
     b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("pattern_speed", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("penumbra", V::F32, NoStorage, val!(f32 0.3), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
     b!("pivot", V::Vec2, Pivot, val!(vec2 0.0, 0.0)),

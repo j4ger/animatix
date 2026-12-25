@@ -709,6 +709,7 @@ declare_property_descriptors! {
     "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
     "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), String, Enum(&["none", "brushed", "grain", "grid", "marble", "trail", "dashed", "pulse", "star", "magma", "wet_asphalt", "tile", "ripple"])) @ "geometry"; F::SPATIAL_AI,
     "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "pattern_speed" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
     "taper" => (Applicable::Actors(&["Tube"]), F32) @ "geometry"; F::SPATIAL_AI,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool) @ "geometry"; F::INJECTABLE,

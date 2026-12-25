@@ -234,6 +234,8 @@ struct MaterialTracks {
     #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
     pattern_phase: PropertyTrack<f32>,
     #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
+    pattern_speed: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
     taper: PropertyTrack<f32>,
     #[cfg_attr(feature = "serde", serde(default))]
     authored: u8,
@@ -254,6 +256,7 @@ impl MaterialTracks {
             pattern: 0,
             pattern_keys: Vec::new(),
             pattern_phase: track(0.0),
+            pattern_speed: track(0.0),
             taper: track(0.0),
             authored: 0,
         }
@@ -284,12 +287,23 @@ impl MaterialTracks {
         }
     }
 
+    fn has_nonzero_pattern_speed(&self) -> bool {
+        let slice = self.pattern_speed.keyframes.as_slice();
+        if slice.is_empty() {
+            self.pattern_speed.default_value.abs() > 1e-6
+        } else {
+            slice.iter().any(|k| k.payload.0.abs() > 1e-6)
+        }
+    }
+
     fn animated(&self) -> bool {
         self.metallic.keyframes.len() > 1
             || self.roughness.keyframes.len() > 1
             || self.rim.keyframes.len() > 1
             || self.emissive.keyframes.len() > 1
             || self.pattern_phase.keyframes.len() > 1
+            || self.pattern_speed.keyframes.len() > 1
+            || self.has_nonzero_pattern_speed()
             || self.taper.keyframes.len() > 1
             || self.pattern_keys.len() > 1
             || self.pattern_keys.first().is_some_and(|(t, _)| *t > 0)
@@ -300,7 +314,9 @@ impl MaterialTracks {
         self.roughness = track(self.roughness.evaluate(t));
         self.rim = track(self.rim.evaluate(t));
         self.emissive = track(self.emissive.evaluate(t));
-        self.pattern_phase = track(self.pattern_phase.evaluate(t));
+        let eff_phase = self.pattern_phase.evaluate(t) + self.pattern_speed.integrate_seconds(t);
+        self.pattern_phase = track(eff_phase);
+        self.pattern_speed = track(0.0);
         self.taper = track(self.taper.evaluate(t));
         self.pattern = self.spatial_pattern_at(t) as u8;
         self.pattern_keys.clear();
@@ -382,6 +398,7 @@ fn spatial_key(n: &str) -> bool {
             | "emissive"
             | "surface_pattern"
             | "pattern_phase"
+            | "pattern_speed"
             | "taper"
             | "light_dir"
             | "lighting"
@@ -767,6 +784,12 @@ impl ProjectedGeometry {
             "emissive" if is_shaded_solid(self.kind) => {
                 Some(ModelTrack::Scalar(&self.material.as_ref()?.emissive))
             },
+            "pattern_phase" if is_shaded_solid(self.kind) => {
+                Some(ModelTrack::Scalar(&self.material.as_ref()?.pattern_phase))
+            },
+            "pattern_speed" if is_shaded_solid(self.kind) => {
+                Some(ModelTrack::Scalar(&self.material.as_ref()?.pattern_speed))
+            },
             "height" => self.height.as_deref().map(ModelTrack::Scalar),
             "from" | "to" => self.path.as_ref()?.endpoint(n).map(ModelTrack::Vec3),
             _ => None,
@@ -812,7 +835,8 @@ impl ProjectedGeometry {
             ("shade", k) if is_shaded_solid(k) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
-            ("metallic" | "rim" | "emissive" | "pattern_phase", k) if is_shaded_solid(k) => {
+            ("metallic" | "rim" | "emissive" | "pattern_phase" | "pattern_speed", k)
+                if is_shaded_solid(k) => {
                 Value::Num(0.0)
             },
             ("roughness", k) if is_shaded_solid(k) => Value::Num(1.0),
@@ -895,6 +919,7 @@ impl ProjectedGeometry {
             self.material.as_ref().and_then(|m| m.rim.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.emissive.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.pattern_phase.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.pattern_speed.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.taper.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.pattern_keys.last().map(|(k, _)| *k)),
         ]
@@ -1089,6 +1114,10 @@ impl ProjectedGeometry {
             ProjectionProp::PatternPhase(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
                 write(&mut mat.pattern_phase, v, start, end, e);
+            },
+            ProjectionProp::PatternSpeed(v) => {
+                let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                write(&mut mat.pattern_speed, v, start, end, e);
             },
             ProjectionProp::Taper(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));

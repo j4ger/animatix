@@ -36,6 +36,7 @@ pub(super) enum ProjectionProp<'a> {
     Rim(f32),
     Emissive(f32),
     PatternPhase(f32),
+    PatternSpeed(f32),
     Taper(f32),
     SurfacePattern(crate::scene::SpatialPattern),
     Mount(&'a str),
@@ -236,7 +237,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "taper" => {
+            "metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "pattern_speed" | "taper" => {
                 match value {
                     Value::Num(val)
                         if (key != "taper" || kind == Kind::Tube)
@@ -250,6 +251,7 @@ impl<'a> ProjectionProp<'a> {
                             "rim" => Self::Rim(v.clamp(0.0, 2.0)),
                             "emissive" => Self::Emissive(v.clamp(0.0, 3.0)),
                             "pattern_phase" => Self::PatternPhase(v),
+                            "pattern_speed" => Self::PatternSpeed(v),
                             "taper" => Self::Taper(v.clamp(0.0, 1.0)),
                             _ => unreachable!(),
                         })

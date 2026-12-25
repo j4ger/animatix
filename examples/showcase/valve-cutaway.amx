@@ -118,7 +118,7 @@ let valve_angle = 0
     // Animated 3D flow indicator stream through the full-port bore when valve opens
     flow_stream: Group, xyz: (0, 0, 0), opacity: 0 {
       flow_core: Cylinder, xyz: (0, 0, 0), radius: 4.0, height: 246, rotate_deg: (0, 90, 0),
-        color: #5eead4, surface_pattern: pulse, pattern_phase: 0, emissive: 1.25, metallic: 0.10, roughness: 0.25
+        color: #5eead4, surface_pattern: pulse, pattern_speed: 0, emissive: 1.25, metallic: 0.10, roughness: 0.25
       flow_arrow_in: Cone, xyz: (-74, 0, 0), radius: 8.2, height: 16, rotate_deg: (0, 90, 0),
         color: #5eead4, emissive: 1.35
       flow_arrow_out: Cone, xyz: (74, 0, 0), radius: 8.2, height: 16, rotate_deg: (0, 90, 0),
@@ -199,7 +199,6 @@ let valve_angle = 0
 
   always {
     angle_num.value = valve_angle
-    rig.flow_stream.flow_core.pattern_phase = t * 0.65
   }
 
 // Beat 1: Section plane slices open only the hollow housing to centerline (y = 0)
@@ -231,6 +230,7 @@ let valve_angle = 0
 // Beat 5: Glowing flow stream illuminates open full-port bore
 #3.4s
   rig.flow_stream.opacity = 0.92 [0.5s, out]
+  rig.flow_stream.flow_core.pattern_speed = 0.65 [0.6s, out]
 
 // Heroic isometric orbit revealing hollow chamber, PTFE seats, gland packing & open bore
 #4.4s
@@ -239,6 +239,7 @@ let valve_angle = 0
 // Flow stops just before valve closes
 #7.8s
   rig.flow_stream.opacity = 0 [0.4s, in_out]
+  rig.flow_stream.flow_core.pattern_speed = 0 [0.4s, in_out]
 
 // Reassemble and close section back to hero rest pose
 #8.2s

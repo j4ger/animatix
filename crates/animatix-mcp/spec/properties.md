@@ -53,6 +53,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `emissive`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `surface_pattern`: `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `pattern_phase`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `pattern_speed`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `taper`: `Num` [AS] — Tube
 - `light_dir`: `Vec3` [AS] — Space3D
 - `double_sided`: `Bool` [I] — Plane

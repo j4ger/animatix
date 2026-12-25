@@ -9760,6 +9760,25 @@
           ]
         },
         {
+          "name": "pattern_speed",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
           "name": "taper",
           "authored_type": "Num",
           "runtime_kind": "F32",

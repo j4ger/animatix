@@ -216,7 +216,7 @@ impl Timeline {
                 },
                 emissive: m.emissive.evaluate(t),
                 pattern: m.spatial_pattern_at(t),
-                pattern_phase: m.pattern_phase.evaluate(t),
+                pattern_phase: m.pattern_phase.evaluate(t) + m.pattern_speed.integrate_seconds(t),
                 ..crate::scene::SpatialMaterial::default()
             },
             None => match mat_default {
