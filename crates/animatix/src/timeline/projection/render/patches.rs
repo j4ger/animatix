@@ -517,14 +517,12 @@ fn push_section_cap(
         sections,
     );
     patch.face = SECTION_CAP_FACE;
-    if cap_index > 0 {
-        let bias = cap_index as f64 * SECTION_CAP_DEPTH_BIAS;
-        if let SpatialShape::Mesh { rows, .. } = &mut patch.ink.shape {
-            rows[2][3] += bias;
-        }
-        for corner in &mut patch.ink.corners {
-            corner[2] += bias;
-        }
+    let bias = (cap_index + 1) as f64 * SECTION_CAP_DEPTH_BIAS;
+    if let SpatialShape::Mesh { rows, .. } = &mut patch.ink.shape {
+        rows[2][3] += bias;
+    }
+    for corner in &mut patch.ink.corners {
+        corner[2] += bias;
     }
     patches.push(patch);
 }
