@@ -2,7 +2,7 @@
 name: animatix-explainer
 description: Turn an existing article into paired animations (Mode A), turn a topic or rough notes into an illustrated explainer article with animations (Mode B), or produce a narrated/launch video with native TTS, word-timestamp cues, storyboard gate, and incremental MP4 assembly (Mode C). Use for full explanation planning, article pairing, and multi-chapter video production, not standalone single-scene AMX edits.
 metadata:
-  version: "0.12.0"
+  version: "0.13.0"
 ---
 
 # Animatix explainer
@@ -94,6 +94,6 @@ When a project contains **2 or more figures or chapters**, establish a **Shared 
 - Prefer built-in `import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"` (eject with `animatix eject std/<module>` when customizing).
 - Put shared color tokens or reusable widgets in `shared/theme.amx` (via `animatix-component`).
 
-Send `animatix-scene` the approved cards (or `auto-proceeded (unapproved)` cards under fast-track), Shared Style Bible, publish target/canvas constraints, and component ownership. Preserve approved claims; report blockers instead of substituting a different story.
+Send `animatix-scene` the approved cards (or `auto-proceeded (unapproved)` cards under fast-track), Shared Style Bible, publish target/canvas constraints, and component ownership. When `animatix` MCP is connected, `animatix-scene` and `animatix-component` run their authoring, audit, and visual QA loops directly inside MCP, while Mode C narration (`animatix narration`), `animatix storyboard --mode animatic`, and final multi-chapter MP4/GIF exports (`animatix render`) stay on CLI. Preserve approved claims; report blockers instead of substituting a different story.
 
 For fragile inferences, run the First-look check in `references/internal-review.md`. If the runtime cannot spawn an isolated multimodal reviewer, report `blind review pass: skipped (no isolated multimodal reviewer)` instead of claiming a pass.

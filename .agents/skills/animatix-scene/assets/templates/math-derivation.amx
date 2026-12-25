@@ -1,17 +1,43 @@
-config { canvas: (960, 540), theme: "studio", duration: 5 }
+import "std/fx"
 
-result: Math, text: "c = sqrt(@sum{a^2 + b^2})", at: (480, 360), font_size: 46, color: theme.color.ink
+config { canvas: (960, 540), theme: "paper", appearance: light, duration: 6.2 }
 
+// Declare Backdrop inside #0s so it appears immediately with zero warnings
 #0s
-heading: Text("Pythagorean result"), at: (480, 86), font_size: 36, color: theme.color.ink
-given: Math, text: "a^2 + b^2 = c^2", at: (480, 210), font_size: 46, color: theme.color.ink
-note: Text("Square both legs, add, then take the root."), at: (480, 468), font_size: 20,
-  color: theme.color.ink_secondary
+bg: Backdrop("paper_grain", grain_amount: 0.03)
 
-#0.6s
-fade_in(result) [450ms]
-#1.4s
-highlight(target: result, term: "sum", color: with_alpha(theme.color.accent, 0.28), blend: normal,
-  padding: 6, radius: 5) [700ms]
-#2.6s
-result.text = "c = sqrt(9 + 16) = 5" [700ms]
+eyebrow: Text("GEOMETRY NOTES · NO. 01"), at: (72, 52), text_anchor: left, font_size: 13, color: theme.color.accent, opacity: 0
+heading: Text("Pythagorean Result"), at: (72, 92), text_anchor: left, font_size: 36, color: theme.color.ink, opacity: 0
+rule: Line, from: (72, 118), to: (888, 118), stroke: theme.color.line_subtle, stroke_width: 1.2, opacity: 0
+
+card: Rect((816, 264)), at: (480, 276), color: theme.color.surface, stroke: theme.color.line_subtle, stroke_width: 1.2, corner_radius: 16, opacity: 0
+given: Math, text: "a^2 + b^2 = c^2", at: (480, 212), font_size: 40, color: theme.color.ink_secondary, opacity: 0
+result: Math, text: "c = sqrt(@sum{a^2 + b^2})", at: (480, 326), font_size: 46, color: theme.color.ink, opacity: 0
+
+note_bg: Rect((816, 56)), at: (480, 466), color: theme.color.surface_raised, stroke: theme.color.line_subtle, stroke_width: 1, corner_radius: 12, opacity: 0
+note_bar: Rect((4, 28)), at: (92, 466), color: theme.color.accent, corner_radius: 2, opacity: 0
+note: Text("Square both legs, add them, then take the positive root."), at: (114, 466), text_anchor: left, font_size: 16, color: theme.color.ink, opacity: 0
+
+#0.15s
+reveal_in(eyebrow) [0.4s, out]
+#+0.12s
+reveal_in(heading) [0.55s, out]
+#+0.15s
+draw_in(rule) [0.5s, out]
+
+#1.0s
+fade_in(card) [0.4s, out]
+#+0.2s
+fade_in(given) [0.45s, out]
+
+#2.0s
+fade_in(result) [0.45s, out]
+
+#2.9s
+highlight(target: result, term: "sum", color: with_alpha(theme.color.accent, 0.24), blend: normal,
+  padding: 6, radius: 5) [0.65s]
+
+#4.0s
+result.text = "c = sqrt(9 + 16) = 5" [0.65s]
+#+0.5s
+fade_in({note_bg, note_bar, note}) [0.45s, out]

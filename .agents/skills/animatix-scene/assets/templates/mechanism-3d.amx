@@ -1,17 +1,47 @@
-config { canvas: (960, 540), theme: "studio", duration: 5 }
+import "std/fx"
 
+config { canvas: (960, 540), theme: "studio", appearance: dark, duration: 6.0 }
+
+// Declare Backdrop & Atmosphere inside #0s, then Space3D, then 2D HUD overlays (later declarations paint on top)
 #0s
-heading: Text("Crank mechanism"), at: (480, 74), font_size: 36, color: theme.color.ink
-rig: Space3D, at: (480, 300), scale: 1.5, view: perspective(28, 24, 760) {
+bg: Backdrop("cross_grid"), opacity: 0.18
+atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.18, vignette_amount: 0.38)
+
+rig: Space3D, at: (420, 296), scale: 1.45, view: perspective(28, 24, 760), lighting: studio_pbr, shadows: true, opacity: 0 {
   assembly: Group {
     base: Box3D, xyz: (0, 0, -48), size: (190, 112, 16), color: theme.color.surface_raised
     crank: Box3D, xyz: (0, 0, 18), size: (38, 118, 38), color: theme.color.accent
     pin: Cylinder, xyz: (0, 42, 54), radius: 11, height: 34, color: theme.color.ok
   }
 }
-caption: Text("The camera reveals depth; the assembly then turns."), at: (480, 482),
-  font_size: 20, color: theme.color.ink_secondary
 
-#1s
-rig.view = perspective(58, 32, 680) [2s]
-assembly.rotate_deg = (0, 0, 36) [2s]
+eyebrow: Text("MECHANISM STUDY"), at: (64, 48), text_anchor: left, font_size: 13, color: theme.color.accent, opacity: 0
+heading: Text("Crank Mechanism"), at: (64, 86), text_anchor: left, font_size: 36, color: theme.color.ink, opacity: 0
+rule: Line, from: (64, 112), to: (320, 112), stroke: theme.color.line_subtle, stroke_width: 1.5, opacity: 0
+
+hud: Group, at: (804, 424), opacity: 0, scale: 0.94 {
+  panel: Rect((216, 112)), color: theme.color.surface, stroke: theme.color.line_subtle, stroke_width: 1.2, corner_radius: 14
+  h_lbl: Text("DRIVE TELEMETRY"), at: (-88, -34), text_anchor: left, font_size: 11, color: theme.color.ink_muted
+  h_val: Text("36 deg sweep"), at: (-88, 0), text_anchor: left, font_size: 20, color: theme.color.ink
+  h_sub: Text("Studio PBR · Shadows ON"), at: (-88, 28), text_anchor: left, font_size: 13, color: theme.color.ok
+}
+
+caption: Text("Camera reveals depth; the assembly then turns."), at: (64, 488), text_anchor: left, font_size: 15, color: theme.color.ink_secondary, opacity: 0
+
+#0.15s
+reveal_in(eyebrow) [0.4s, out]
+#+0.12s
+reveal_in(heading) [0.55s, out]
+#+0.15s
+draw_in(rule) [0.5s, out]
+fade_in(rig) [0.7s, out]
+
+#1.2s
+rig.view = perspective(58, 32, 680) [2.4s, in_out]
+assembly.rotate_deg = (0, 0, 36) [2.4s, in_out]
+
+#2.0s
+fade_in(hud) [0.4s, out]
+hud.scale = 1.0 [0.45s, spring_snappy]
+#+0.4s
+fade_in(caption) [0.45s, out]

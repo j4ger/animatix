@@ -1,27 +1,50 @@
-config { canvas: (960, 540), theme: "studio", duration: 5 }
+import "std/fx"
 
-component Step(label: Str, tone: Color) {
-  plate: Rect((208, 92)), color: theme.color.surface, stroke: tone, stroke_width: 2, corner_radius: 14
-  name: Text(label), font_size: 25, color: theme.color.ink
-}
+config { canvas: (960, 540), theme: "studio", appearance: dark, duration: 5.8 }
 
-flow: Row, at: (480, 292), gap: 90, opacity: 1 {
-  discover: Step("Discover", theme.color.info)
-  design: Step("Design", theme.color.accent)
-  ship: Step("Ship", theme.color.ok)
+component Step(num: Str, label: Str, sub: Str, tone: Color) {
+  pub self.plate.stroke as border
+  plate: Rect((216, 128)), color: theme.color.surface, stroke: theme.color.line_subtle, stroke_width: 1.5, corner_radius: 16
+  bar: Rect((44, 4)), at: (-68, -44), color: tone, corner_radius: 2
+  badge: Text(num), at: (76, -44), font_size: 13, color: tone
+  name: Text(label), at: (-88, -8), text_anchor: left, font_size: 24, color: theme.color.ink
+  desc: Text(sub), at: (-88, 24), text_anchor: left, font_size: 14, color: theme.color.ink_secondary
 }
-to_design: Arrow, from: discover.right, to: design.left, stroke: theme.color.ink_muted, stroke_width: 3
-to_ship: Arrow, from: design.right, to: ship.left, stroke: theme.color.ink_muted, stroke_width: 3
-note: Text("Each step earns the next reveal."), at: (480, 450), font_size: 20, color: theme.color.ink_secondary
 
 #0s
-title: Text("From idea to release"), at: (480, 76), font_size: 38, color: theme.color.ink
+bg: Backdrop("dot_grid"), opacity: 0.22
+atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.16, vignette_amount: 0.35)
+eyebrow: Text("WORKFLOW ARCHITECTURE"), at: (480, 52), font_size: 13, color: theme.color.accent, opacity: 0
+title: Text("From Idea to Release"), at: (480, 90), font_size: 38, color: theme.color.ink, opacity: 0
+flow: Row, at: (480, 282), gap: 76, opacity: 1 {
+  discover: Step("01", "Discover", "Frame the user problem", theme.color.accent), opacity: 0
+  design: Step("02", "Design", "Validate the core flow", theme.color.accent_2), opacity: 0
+  ship: Step("03", "Ship", "Measure real impact", theme.color.ok), opacity: 0
+}
+to_design: Arrow, from: discover.right, to: design.left, stroke: theme.color.accent, stroke_width: 2.5, opacity: 0
+to_ship: Arrow, from: design.right, to: ship.left, stroke: theme.color.accent_2, stroke_width: 2.5, opacity: 0
+note: Text("Each stage earns the next reveal through explicit handoff contracts."), at: (480, 464), font_size: 16, color: theme.color.ink_secondary, opacity: 0
 
-#0.4s
-fade_in(discover) [350ms]
-#1s
-fade_in({to_design, design}) [350ms]
-#1.8s
-fade_in({to_ship, ship}) [350ms]
-#2.6s
-fade_in(note) [400ms]
+#0.15s
+reveal_in(eyebrow) [0.4s, out]
+#+0.15s
+reveal_in(title) [0.55s, out]
+#0.9s
+fade_in(discover) [0.35s, out]
+#1.6s
+draw_in(to_design) [0.45s, out]
+#+0.2s
+fade_in(design) [0.35s, out]
+#2.5s
+draw_in(to_ship) [0.45s, out]
+#+0.2s
+fade_in(ship) [0.35s, out]
+#3.5s
+discover.opacity = 0.55 [0.3s, out]
+ship.opacity = 0.55 [0.3s, out]
+design.border = theme.color.accent_2 [0.35s, out]
+#4.4s
+discover.opacity = 1.0 [0.35s, out]
+ship.opacity = 1.0 [0.35s, out]
+design.border = theme.color.line_subtle [0.35s, out]
+fade_in(note) [0.45s, out]
