@@ -43,7 +43,48 @@ fn check_and_lint_json_share_one_diagnostic_shape() {
     }
     assert_eq!(semantic["severity"], "warning");
     assert_eq!(semantic["phase"], "build");
-    assert_eq!(semantic["line"], 3);
+    assert_eq!(semantic["line"], 4);
+    assert_eq!(semantic["col"], 5);
+    assert_eq!(semantic["end_line"], 4);
+    assert_eq!(semantic["end_col"], 10);
+}
+
+#[test]
+fn std_fx_backdrop_and_atmosphere_before_first_keyframe_do_not_warn_never_revealed() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+import "std/fx"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+_: Backdrop("dot_grid"), opacity: 0.2
+_: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.14)
+
+#0s
+title: Text("Hello"), at: (50%, 50%), color: theme.color.ink
+"#;
+    let mut graph = ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(Path::new("std-fx-backdrop.amx"), Some(source))
+        .unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    let never_revealed: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::NeverRevealed)
+        .collect();
+    assert!(
+        never_revealed.is_empty(),
+        "Backdrop/Atmosphere floor must not emit never-revealed warnings, got: {never_revealed:?}"
+    );
 }
 
 #[test]

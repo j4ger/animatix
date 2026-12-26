@@ -50,6 +50,8 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(a) [0.4s, out]`, `fade_in({a, b}) [0.4s, out]`, `draw_in(a) [0.8s, out]`, `wipe_in(a, direction: left | right | top | bottom) [0.5s, out]`, `reveal_in(title) [0.6s, out]`, `highlight(eq, term: \"x\", color: theme.color.accent) [0.4s]`.\n\
          - **Bare-ident enums**: `appearance: dark | light | auto`, `ease: linear | in | out | in_out | spring_snappy | spring_smooth | spring_gentle | spring_bouncy`, `render_style: none | sketch | risograph | blueprint | ink | chalk`.\n\
          - **Layouts**: `Row`, `Col`, `Grid`, `Stack`, `Group` (flat scene namespace — use unique child labels or `component`).\n\
+         - **Concise composition**: wrap cards/chapters in `Group` / `Row` / `Col` or a `component` so you can `fade_out(stage) [0.25s, out]` instead of listing dozens of flat actors; use `for i in range(0, n) { ... }` or `for label, i in {\"A\", \"B\"} { ... }` for grids/token rows instead of unrolling manual copies.\n\
+         - **Anonymous decor & clean `#0s`**: prefix static backdrops/dividers with `_:` (`_: Backdrop(\"dot_grid\"), opacity: 0.2`) to avoid `unused-label` hints, and omit empty `#0s` blocks when the first animation starts later (start directly at `#0.4s` to avoid `keyframe.redundant`).\n\
          - **Themes**: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`.\n\
          - **Narration safety**: `///` lines drive voice takes and `#narration@__narration_v2_*` anchors. Never delete or edit `///` prose unless explicitly asked.\n\n\
          ## 3. Common Actors & Shorthands\n\
@@ -75,7 +77,7 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - **Math syntax**: `Math` parses AsciiMath (`frac(a, b)`), not LaTeX (`\\frac`).\n\
          - **Strings & partial opacity**: write literal UTF-8 symbols (`·`, `×`, `°`, `→`) directly in strings (never `\\uXXXX` escapes); `fade_in` has no `to:` parameter—assign `actor.opacity = 0.55 [0.3s, out]` directly to dim or spotlight.\n\
          - **Visibility & duration**: actors before `#0s` stay invisible unless revealed (`fade_in(...)` or `opacity: 1`); omit `duration` in `config` to auto-infer, or ensure `duration` >= last keyframe end.\n\n\
-         ## 6. Deep-Dive Topics (query via `lookup_spec` with `filter` only on demand)\n\
+         ## 6. Deep-Dive Topics (query via `lookup_spec` with `filter` only on demand; never dump all topics to local files)\n\
          - `actors`: full 2D/3D actor catalog and actor-exclusive properties\n\
          - `properties`: property types, enum variants, and `[AS]`/`[I]` animatability flags\n\
          - `stdlib`: `std/*` modules, math/stats/curve helpers, and signatures\n\
