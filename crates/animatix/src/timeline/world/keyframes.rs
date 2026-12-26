@@ -65,9 +65,10 @@ impl World {
                 Value::Num(n) => PropertyValue::F32(n as f32),
                 Value::Vec3(v) => PropertyValue::Vec3(v.map(|n| n as f32)),
                 Value::Vec2(v) => PropertyValue::Vec2(v.map(|n| n as f32)),
+                Value::Color(c) | Value::Vec4(c) => PropertyValue::Vec4(c.map(|n| n as f32)),
                 Value::Bool(b) => PropertyValue::Bool(b),
                 Value::Str(s) => PropertyValue::String(s),
-                _ => unreachable!("scalar and vector spatial properties"),
+                _ => unreachable!("scalar, vector, and color spatial properties"),
             };
         }
         let caps = self.caps(id);
@@ -83,17 +84,13 @@ impl World {
             slot,
             time_ms,
         )
-        .map(|value| {
-            if schema.name == "radius"
-                && actor_type == "Ellipse"
-                && let crate::timeline::PropertyValue::Vec2([rx, ry]) = value
-            {
-                crate::timeline::PropertyValue::F32(rx.min(ry))
-            } else {
-                value
-            }
-        })
         .or_else(|| match schema.name {
+            "radius" if actor_type == "Ellipse" => {
+                use crate::timeline::TrackAccessor as _;
+                let [rx, ry] =
+                    self.geometry(id).size.get(time_ms, crate::timeline::DEFAULT_LAYOUT_HALF_SIZE);
+                Some(crate::timeline::PropertyValue::F32(rx.min(ry)))
+            },
             "bar_width" => self.bar_layout(id)?.spacing_property(schema.name),
             "gap" => self.bar_layout(id).and_then(|layout| layout.spacing_property("gap")).or_else(
                 || self.legend(id).map(|legend| crate::timeline::PropertyValue::F32(legend.gap)),

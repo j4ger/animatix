@@ -8,6 +8,41 @@ use crate::timeline::plot::{
     DEFAULT_PLOT_TOLERANCE,
 };
 
+/// Evaluate a single scalar size dimension (`width`, `height`, or one tuple axis) into a half-extent.
+/// Relative keywords and percentages belong to layout and return `None`.
+pub(super) fn evaluate_numeric_size_axis(
+    item: &Expr,
+    eval_env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+    subject: &str,
+) -> Option<f32> {
+    let is_percent = match item {
+        Expr::Percent(_) => true,
+        Expr::Str(value) => value.strip_suffix('%').is_some_and(|pct| pct.parse::<f32>().is_ok()),
+        _ => false,
+    };
+    let is_auto_keyword = matches!(
+        item,
+        Expr::Ident(value) | Expr::Str(value)
+            if matches!(value.as_str(), "auto" | "fit" | "fill")
+    );
+    if is_percent || is_auto_keyword {
+        return None;
+    }
+    match evaluate_expr_with_lookup_diagnostic(item, eval_env, diagnostics, subject) {
+        Some(Value::Num(value)) => Some(value as f32 / 2.0),
+        Some(value) => {
+            tracing::warn!(
+                "{}: numeric size dimension expected a number, got {:?}",
+                subject,
+                value
+            );
+            None
+        },
+        None => None,
+    }
+}
+
 /// Evaluate only the authored numeric axes of one size property.
 /// Relative keywords and percentages belong to layout and leave their axis unchanged.
 pub(super) fn evaluate_numeric_size_axes(
@@ -21,35 +56,7 @@ pub(super) fn evaluate_numeric_size_axes(
         && items.len() == 2
     {
         for (axis, item) in items.iter().enumerate() {
-            // A mixed fixed/auto tuple cannot evaluate as a Vec2.
-            // Seed each numeric axis independently so the fixed
-            // dimension survives while auto remains content-sized.
-            let is_percent = match item {
-                Expr::Percent(_) => true,
-                Expr::Str(value) => {
-                    value.strip_suffix('%').is_some_and(|pct| pct.parse::<f32>().is_ok())
-                },
-                _ => false,
-            };
-            let is_auto_keyword = matches!(
-                item,
-                Expr::Ident(value) | Expr::Str(value)
-                    if matches!(value.as_str(), "auto" | "fit" | "fill")
-            );
-            if is_percent || is_auto_keyword {
-                continue;
-            }
-            match evaluate_expr_with_lookup_diagnostic(item, eval_env, diagnostics, subject) {
-                Some(Value::Num(value)) => {
-                    axes[axis] = Some(value as f32 / 2.0);
-                },
-                Some(value) => tracing::warn!(
-                    "{}: numeric size dimension expected a number, got {:?}",
-                    subject,
-                    value
-                ),
-                None => {}, // Evaluation failure already produced a diagnostic.
-            }
+            axes[axis] = evaluate_numeric_size_axis(item, eval_env, diagnostics, subject);
         }
     } else if let Some(Value::Vec2([w, h])) =
         evaluate_expr_with_lookup_diagnostic(value, eval_env, diagnostics, subject)
@@ -122,12 +129,13 @@ impl PlotPropBag {
     pub(super) fn from_props(
         props: &[Property],
         label: &str,
+        stroke_primary: bool,
         eval_env: &Environment,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> Self {
         let mut bag = Self::default();
         for prop in props {
-            bag.parse_prop(prop, label, eval_env, diagnostics);
+            bag.parse_prop(prop, label, stroke_primary, eval_env, diagnostics);
         }
         bag
     }
@@ -136,6 +144,7 @@ impl PlotPropBag {
         &mut self,
         prop: &Property,
         label: &str,
+        stroke_primary: bool,
         eval_env: &Environment,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
@@ -164,6 +173,22 @@ impl PlotPropBag {
                         self.initial_size[axis] = value;
                         self.numeric_size_axes[axis] = true;
                     }
+                }
+            },
+            "width" if !stroke_primary => {
+                if let Some(half_w) =
+                    evaluate_numeric_size_axis(&prop.value, eval_env, diagnostics, &prop_subject)
+                {
+                    self.initial_size[0] = half_w;
+                    self.numeric_size_axes[0] = true;
+                }
+            },
+            "height" if !stroke_primary => {
+                if let Some(half_h) =
+                    evaluate_numeric_size_axis(&prop.value, eval_env, diagnostics, &prop_subject)
+                {
+                    self.initial_size[1] = half_h;
+                    self.numeric_size_axes[1] = true;
                 }
             },
             "radius" => {
@@ -218,6 +243,7 @@ impl Timeline {
     pub(super) fn extract_actor_properties(
         &self,
         label: &str,
+        stroke_primary: bool,
         props: &[Property],
         initial_eval_env: &Environment,
         diagnostics: &mut Vec<Diagnostic>,
@@ -233,7 +259,7 @@ impl Timeline {
             max_depth,
             resolution,
             kind,
-        } = PlotPropBag::from_props(props, label, initial_eval_env, diagnostics);
+        } = PlotPropBag::from_props(props, label, stroke_primary, initial_eval_env, diagnostics);
         let mut at_expr: Option<Expr> = None;
         let mut anchor_expr: Option<Expr> = None;
         let mut offset_expr: Option<Expr> = None;
@@ -262,6 +288,36 @@ impl Timeline {
                         spec,
                         value: prop.value.clone(),
                     });
+                },
+                "width" if !stroke_primary => {
+                    let axis_spec = if numeric_size_axes[0] {
+                        crate::timeline::taffy_layout::SizeSpec::Fixed(initial_size[0] * 2.0)
+                    } else {
+                        crate::timeline::taffy_layout::parse_dimension_spec(&prop.value)
+                    };
+                    let entry = size_decl.get_or_insert_with(|| ParsedSizeDecl {
+                        spec: crate::timeline::taffy_layout::ChildSizeSpec::fixed(initial_size),
+                        value: Expr::Tuple(vec![
+                            Expr::Num(f64::from(initial_size[0] * 2.0)),
+                            Expr::Num(f64::from(initial_size[1] * 2.0)),
+                        ]),
+                    });
+                    entry.spec.width = axis_spec;
+                },
+                "height" if !stroke_primary => {
+                    let axis_spec = if numeric_size_axes[1] {
+                        crate::timeline::taffy_layout::SizeSpec::Fixed(initial_size[1] * 2.0)
+                    } else {
+                        crate::timeline::taffy_layout::parse_dimension_spec(&prop.value)
+                    };
+                    let entry = size_decl.get_or_insert_with(|| ParsedSizeDecl {
+                        spec: crate::timeline::taffy_layout::ChildSizeSpec::fixed(initial_size),
+                        value: Expr::Tuple(vec![
+                            Expr::Num(f64::from(initial_size[0] * 2.0)),
+                            Expr::Num(f64::from(initial_size[1] * 2.0)),
+                        ]),
+                    });
+                    entry.spec.height = axis_spec;
                 },
                 _ => {}, // shared plot keys and the generic pipeline handle the rest
             }

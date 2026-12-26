@@ -169,7 +169,7 @@ pub fn render_properties_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String 
     out.push_str(GENERATED_HEADER);
     out.push_str("# Properties Cheatsheet\n\n");
     out.push_str(
-        "Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animated (`always` / action-driven), `[S]` = assignable at keyframes (`actor.prop = val`), `[I]` = declaration-only.\n",
+        "Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animated (`always` / action-driven), `[S]` = assignable at keyframes (`actor.prop = val`), `[I]` = declaration-only, `[!always]` = no per-frame `always` override.\n",
     );
 
     for group in &export.property_groups {
@@ -180,11 +180,16 @@ pub fn render_properties_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String 
         }
         let _ = writeln!(out, "\n## {}\n", group.label);
         for row in active_rows {
-            let flags = match (row.animated, row.assignable) {
+            let base = match (row.animated, row.assignable) {
                 (true, true) => "AS",
                 (true, false) => "A",
                 (false, true) => "S",
                 (false, false) => "I",
+            };
+            let flags = if row.no_frame_override {
+                format!("{base}, !always")
+            } else {
+                base.to_owned()
             };
             let scope =
                 summarize_actors(&row.actors, &all_actors, &canvas_actors, &canvas_non_anchor);

@@ -128,8 +128,8 @@ fn flow_sample_pos(points: List<Vec3>, frac: Num) -> Vec3 {
 fn flow_dir_to_rot(d: Vec3) -> Vec3 {
   return (
     0,
-    deg(acos(clamp(d[2] / max(0.0001, length(d)), -1, 1))),
-    deg(atan2(d[1], d[0]))
+    rad_to_deg(acos(clamp(d[2] / max(0.0001, length(d)), -1, 1))),
+    rad_to_deg(atan2(d[1], d[0]))
   )
 }
 

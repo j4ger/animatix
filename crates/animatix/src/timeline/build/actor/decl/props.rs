@@ -241,7 +241,17 @@ impl Timeline {
                     }
                 },
 
-                "stroke_width" | "width" => {
+                "stroke_width" => {
+                    let v = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    )
+                    .unwrap_or(Value::Num(0.0));
+                    state.stroke_width = v.as_num() as f32;
+                },
+                "width" if primitive.caps.stroke_primary => {
                     let v = evaluate_expr_with_lookup_diagnostic(
                         &prop.value,
                         eval_env,

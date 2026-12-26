@@ -23,6 +23,7 @@ pub struct ResolvedPropertyRow {
     pub runtime_kind: String,
     pub animated: bool,
     pub assignable: bool,
+    pub no_frame_override: bool,
     pub actors: Vec<String>,
 }
 
@@ -54,7 +55,11 @@ pub fn load_validated_groups() -> Result<Vec<ResolvedPropertyGroup>, String> {
 pub fn groups_from_descriptors() -> Result<Vec<Group>, String> {
     let mut by_id: HashMap<&'static str, Vec<String>> = HashMap::with_capacity(DOC_GROUPS.len());
     for &id in DOC_GROUPS {
-        if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'-') {
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        {
             return Err(format!("invalid property group id `{id}`"));
         }
         if by_id.insert(id, Vec::new()).is_some() {
@@ -159,6 +164,7 @@ pub fn resolve_group_rows(
                 runtime_kind: "BuildTimeOnly".to_owned(),
                 animated: false,
                 assignable: false,
+                no_frame_override: false,
                 actors: spec.actor_types.iter().map(|actor| (*actor).to_owned()).collect(),
             });
             continue;
@@ -171,29 +177,32 @@ pub fn resolve_group_rows(
         let mut actors_by_kind = BTreeMap::new();
         for &actor in spec.actor_types.iter() {
             let runtime_kind = schema.value_type_for_actor(actor);
-            let kinds = if runtime_kind == schema.value_type {
-                default_kinds.clone()
+            let source_type = if name == "role" {
+                spec.ty.clone()
             } else {
-                let source_type = animatix_syntax::typing::property_type(actor, name)
-                    .ok_or_else(|| format!("missing property type for {actor}.{name}"))?;
-                (
-                    source_type.to_string(),
-                    format_runtime_kind(runtime_kind),
-                    runtime_kind == ValueType::BuildTimeOnly,
-                )
+                animatix_syntax::typing::property_type(actor, name)
+                    .ok_or_else(|| format!("missing property type for {actor}.{name}"))?
             };
+            let kinds = (
+                source_type.to_string(),
+                format_runtime_kind(runtime_kind),
+                runtime_kind == ValueType::BuildTimeOnly,
+            );
             actors_by_kind.entry(kinds).or_insert_with(Vec::new).push(actor.to_owned());
         }
         if actors_by_kind.is_empty() {
             actors_by_kind.insert(default_kinds, Vec::new());
         }
         for ((authored_type, runtime_kind, build_only), actors) in actors_by_kind {
+            let animated = !build_only && schema.flags.contains(PropertyFlags::ANIMATED);
             rows.push(ResolvedPropertyRow {
                 name: name.clone(),
                 authored_type,
                 runtime_kind,
-                animated: !build_only && schema.flags.contains(PropertyFlags::ANIMATED),
+                animated,
                 assignable: !build_only && schema.flags.contains(PropertyFlags::ASSIGNABLE),
+                no_frame_override: animated
+                    && schema.flags.contains(PropertyFlags::NO_FRAME_OVERRIDE),
                 actors,
             });
         }

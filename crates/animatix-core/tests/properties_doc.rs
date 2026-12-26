@@ -137,9 +137,15 @@ fn property_reference_matches_descriptors() {
         ("size", "`Box3D`", ("`Vec3`", "`Vec3`"), ("`Vec2`", "`Vec2`")),
         (
             "source",
-            "`Snapshot`",
+            "`Snapshot`, `Space3D`",
             ("`Actor(Actor)`", "`BuildTimeOnly`"),
             ("`Str`", "`String`"),
+        ),
+        (
+            "points",
+            "`Tube`",
+            ("`List<Vec3>`", "`PointList`"),
+            ("`List<Vec2>`", "`PointList`"),
         ),
     ];
     let mut actor_rows = BTreeSet::new();
@@ -164,7 +170,10 @@ fn property_reference_matches_descriptors() {
             }
             assert_eq!((authored_type, runtime_kind), default);
             assert!(
-                !actors.split(',').any(|listed| listed.trim() == actor),
+                !actor
+                    .split(',')
+                    .map(str::trim)
+                    .any(|spec_actor| actors.split(',').any(|listed| listed.trim() == spec_actor)),
                 "default {name} row at line {line} also lists {actor}"
             );
         }

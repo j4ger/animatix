@@ -96,6 +96,8 @@ pub struct PropertyRowExport {
     pub runtime_kind: String,
     pub animated: bool,
     pub assignable: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_frame_override: bool,
     pub actors: Vec<String>,
 }
 
@@ -214,6 +216,7 @@ pub fn build_export(groups: &[ResolvedPropertyGroup]) -> ApiReferenceExport {
                     runtime_kind: row.runtime_kind.clone(),
                     animated: row.animated,
                     assignable: row.assignable,
+                    no_frame_override: row.no_frame_override,
                     actors: row.actors.clone(),
                 })
                 .collect(),
@@ -323,7 +326,9 @@ fn property_group_label(id: &str) -> String {
         "particles" => "Particles".to_owned(),
         "plotting" => "Plotting & Graphs".to_owned(),
         "containers" => "Containers & Stage".to_owned(),
-        "scene" => "Scene & 3D".to_owned(),
+        "3d-material" => "3D Material & Section".to_owned(),
+        "3d-lighting" => "3D Lighting & Atmosphere".to_owned(),
+        "scene" => "Scene & Camera".to_owned(),
         other => other
             .split('-')
             .map(|part| {

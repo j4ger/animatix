@@ -489,6 +489,14 @@ pub(super) fn ordinary_props<'a>(
         Cow::Borrowed(p)
     }
 }
+fn track_ever_positive(t: &PropertyTrack<f32>) -> bool {
+    if t.keyframes.is_empty() {
+        t.evaluate(0) > 0.0
+    } else {
+        t.keyframes.values().any(|&(v, _)| v > 0.0)
+    }
+}
+
 fn positive_length(v: f64) -> bool {
     (v as f32).is_finite() && (v as f32) > 0.
 }
@@ -846,7 +854,44 @@ impl ProjectedGeometry {
             _ => None,
         }
     }
+    pub(crate) fn has_positive_bevel(&self) -> bool {
+        self.bevel.as_ref().is_some_and(|b| track_ever_positive(b))
+    }
+
+    pub(crate) fn has_active_surface_pattern(&self) -> bool {
+        self.material
+            .as_ref()
+            .is_some_and(|m| m.pattern != 0 || m.pattern_keys.iter().any(|(_, p)| *p != 0))
+    }
+
+    pub(crate) fn active_legacy_light_count(&self) -> usize {
+        self.point_lights.as_ref().map_or(0, |pls| {
+            pls.iter()
+                .filter(|pl| track_ever_positive(&pl.radius) && track_ever_positive(&pl.intensity))
+                .count()
+        })
+    }
+
+    pub(crate) fn is_active_local_light_node(&self) -> bool {
+        self.kind == Kind::PointLight
+            && track_ever_positive(&self.radius)
+            && self.local_light.as_ref().is_none_or(|ll| track_ever_positive(&ll.intensity))
+    }
+
     pub(super) fn read(&self, n: &str, t: u64) -> Option<Value> {
+        if self.kind == Kind::Space && matches!(n, "point_light_1_color" | "point_light_2_color") {
+            let idx = usize::from(n == "point_light_2_color");
+            let rgb = self
+                .point_lights
+                .as_ref()
+                .map_or([1.0, 1.0, 1.0], |pls| pls[idx].color.evaluate(t));
+            return Some(Value::Color([
+                f64::from(rgb[0]),
+                f64::from(rgb[1]),
+                f64::from(rgb[2]),
+                1.0,
+            ]));
+        }
         if let Some(track) = self.track(n) {
             return Some(track.read(t));
         }
@@ -1154,6 +1199,25 @@ impl ProjectedGeometry {
                     self.section.as_mut().ok_or("section_hatch requires section_normal")?;
                 write_stepped(&mut section.hatch, hatch, start, end);
             },
+            ProjectionProp::FlatShade(f) => self.flat = f,
+            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
+            ProjectionProp::Scale(s) => {
+                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
+                write(scale.as_mut(), s, start, end, e);
+            },
+            other => self.set_material_or_lighting(other, start, end, e),
+        }
+        Ok(())
+    }
+
+    fn set_material_or_lighting(
+        &mut self,
+        prop: ProjectionProp<'_>,
+        start: u64,
+        end: u64,
+        e: Easing,
+    ) {
+        match prop {
             ProjectionProp::Metallic(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
                 mat.authored |= AUTH_METALLIC;
@@ -1289,14 +1353,8 @@ impl ProjectedGeometry {
                     .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
                 write(&mut ll.intensity, i, start, end, e);
             },
-            ProjectionProp::FlatShade(f) => self.flat = f,
-            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
-            ProjectionProp::Scale(s) => {
-                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
-                write(scale.as_mut(), s, start, end, e);
-            },
+            _ => unreachable!("only material and lighting props routed here"),
         }
-        Ok(())
     }
 }
 
