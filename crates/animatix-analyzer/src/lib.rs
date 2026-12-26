@@ -35,6 +35,7 @@ mod tests;
 pub mod themes;
 mod types;
 mod unresolved;
+mod unresolved_enums;
 mod workspace;
 
 // chumsky::Parser trait is not needed directly; parser functions are called via module API.
