@@ -661,7 +661,7 @@ impl ProjectedGeometry {
     }
 
     pub(crate) fn is_visible_at(&self, t: u64) -> bool {
-        self.visible.as_deref().map_or(true, |tr| tr.evaluate(t))
+        self.visible.as_deref().is_none_or(|tr| tr.evaluate(t))
     }
 
     pub(super) fn lighting_preset(&self) -> crate::scene::SpatialLightingPreset {

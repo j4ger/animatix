@@ -190,14 +190,11 @@ impl Timeline {
         let Some(settings) = self.world.geometry(root).projection.as_ref() else {
             return;
         };
-        let visible = match frame
-            .overrides
-            .get_by_id(&self.world, root)
-            .and_then(|p| p.get("visible"))
-        {
-            Some(crate::timeline::Value::Bool(b)) => *b,
-            _ => settings.is_visible_at(frame.time_ms),
-        };
+        let visible =
+            match frame.overrides.get_by_id(&self.world, root).and_then(|p| p.get("visible")) {
+                Some(crate::timeline::Value::Bool(b)) => *b,
+                _ => settings.is_visible_at(frame.time_ms),
+            };
         if !visible {
             return;
         }
@@ -357,11 +354,7 @@ impl Timeline {
         } else {
             derived.map_or(root_sample.point_lights, |(_, _, _, _, os)| os.point_lights)
         };
-        super::lighting::merge_legacy_lights(
-            &mut items.point_lights,
-            legacy_lights,
-            root_pose.o,
-        );
+        super::lighting::merge_legacy_lights(&mut items.point_lights, legacy_lights, root_pose.o);
         let Some(bounds) = items.bounds else { return };
         let opacity = if items.opacity_scopes.is_empty() {
             opacity

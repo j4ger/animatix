@@ -123,7 +123,8 @@ impl Timeline {
         for prop in props {
             let subject = format!("{}.{}", label, prop.name);
             if ctx.property_spec(ty, &prop.name).is_none()
-                && let Some(schema) = crate::timeline::property_registry::lookup_property(&prop.name)
+                && let Some(schema) =
+                    crate::timeline::property_registry::lookup_property(&prop.name)
             {
                 if primitive.is_some_and(|primitive| primitive.declares_property(&prop.name))
                     && let Some(pv) = crate::timeline::property_engine::parse_property_value(

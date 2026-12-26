@@ -120,8 +120,10 @@ impl Timeline {
             }
         }
 
-        if let Some(proj) =
-            std::sync::Arc::make_mut(&mut self.world).geometry_mut(id).projection.as_deref_mut()
+        if let Some(proj) = std::sync::Arc::make_mut(&mut self.world)
+            .geometry_mut(id)
+            .projection
+            .as_deref_mut()
         {
             proj.space_source = Some(Box::new(SpaceSource {
                 source_label,

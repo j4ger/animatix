@@ -597,32 +597,20 @@ impl DofGpu {
         let byte_offset = uniform_slot_index(slot) * UNIFORM_STRIDE;
         let dyn_offset = byte_offset as u32;
 
-        let half_color = ensure_float16_hwm(
-            &mut self.half_color,
-            device,
-            half_size,
-            "Animatix DoF half color",
-        );
+        let half_color =
+            ensure_float16_hwm(&mut self.half_color, device, half_size, "Animatix DoF half color");
         let half_coc =
             ensure_float16_hwm(&mut self.half_coc, device, half_size, "Animatix DoF half CoC");
-        let half_far_a = ensure_float16_hwm(
-            &mut self.half_far_a,
-            device,
-            half_size,
-            "Animatix DoF half far A",
-        );
+        let half_far_a =
+            ensure_float16_hwm(&mut self.half_far_a, device, half_size, "Animatix DoF half far A");
         let half_near_a = ensure_float16_hwm(
             &mut self.half_near_a,
             device,
             half_size,
             "Animatix DoF half near A",
         );
-        let half_far_b = ensure_float16_hwm(
-            &mut self.half_far_b,
-            device,
-            half_size,
-            "Animatix DoF half far B",
-        );
+        let half_far_b =
+            ensure_float16_hwm(&mut self.half_far_b, device, half_size, "Animatix DoF half far B");
         let half_near_b = ensure_float16_hwm(
             &mut self.half_near_b,
             device,

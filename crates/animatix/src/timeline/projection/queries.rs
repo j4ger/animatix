@@ -464,20 +464,20 @@ impl Timeline {
         });
         let clip_viewport = settings.clip_viewport;
         let mut fallback: Option<String> = None;
-        let (inspect_root, hide_ids, owner_sections) =
-            if let Some(src) = settings.space_source.as_deref()
-                && let (Some(owner), Some(target)) = (src.owner_space, src.source_target)
-            {
-                let owner_sec = self
-                    .world
-                    .geometry(owner)
-                    .projection
-                    .as_ref()
-                    .map_or(0, |p| usize::from(p.section.is_some()));
-                (target, src.hide_ids.as_slice(), owner_sec)
-            } else {
-                (root, &[][..], 0)
-            };
+        let (inspect_root, hide_ids, owner_sections) = if let Some(src) =
+            settings.space_source.as_deref()
+            && let (Some(owner), Some(target)) = (src.owner_space, src.source_target)
+        {
+            let owner_sec = self
+                .world
+                .geometry(owner)
+                .projection
+                .as_ref()
+                .map_or(0, |p| usize::from(p.section.is_some()));
+            (target, src.hide_ids.as_slice(), owner_sec)
+        } else {
+            (root, &[][..], 0)
+        };
         let root_sections = usize::from(settings.section.is_some()) + owner_sections;
         self.inspect_spatial_render_path(
             inspect_root,

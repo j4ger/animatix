@@ -87,7 +87,10 @@ fn headless_source_space_with_visible_false_still_drives_derived_camera() {
     assert_eq!(hit(&tl, 32, 32), None, "visible:false space must not hit-test");
     // Derived Space3D still renders the shared world cleanly.
     let right = color(&scene, 96, 32);
-    assert!(right[0] > 180 && right[3] == 255, "expected red block on derived cam, got {right:?}");
+    assert!(
+        right[0] > 180 && right[3] == 255,
+        "expected red block on derived cam, got {right:?}"
+    );
 }
 
 #[test]
@@ -187,7 +190,8 @@ fn derived_space_rejects_invalid_configurations() {
         "#,
     );
     assert!(
-        errs.iter().any(|m| m.contains("fixed at declaration") || m.contains("BuildTimeOnly")),
+        errs.iter()
+            .any(|m| m.contains("fixed at declaration") || m.contains("BuildTimeOnly")),
         "expected fixed-at-declaration error, got {errs:?}"
     );
 }
