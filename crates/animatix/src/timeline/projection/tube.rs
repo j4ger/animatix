@@ -332,27 +332,23 @@ impl SweepBasis {
             data: full.mesh.clone(),
             triangle_count,
         });
-        let total_len = *self.distances.last().unwrap_or(&0.0);
+        let d_pen = self.distances[end_index - 1];
+        let trimmed_len = d_pen + distance_sq(preceding, tip).sqrt();
+        let denom = end_index.max(1) as f64;
         let mut u_coords = Vec::with_capacity(unchanged + 2);
-        for &d in &self.distances[..unchanged] {
-            u_coords.push(if total_len > 1e-12 {
-                (d / total_len) as f32
+        for (i, &d) in self.distances[..unchanged].iter().enumerate() {
+            u_coords.push(if trimmed_len > 1e-12 {
+                (d / trimmed_len) as f32
             } else {
-                0.0
+                (i as f64 / denom) as f32
             });
         }
-        let d_pen = self.distances[end_index - 1];
-        let d_tip = d_pen + distance_sq(preceding, tip).sqrt();
-        u_coords.push(if total_len > 1e-12 {
-            (d_pen / total_len) as f32
+        u_coords.push(if trimmed_len > 1e-12 {
+            (d_pen / trimmed_len) as f32
         } else {
-            0.0
+            ((end_index - 1) as f64 / denom) as f32
         });
-        u_coords.push(if total_len > 1e-12 {
-            (d_tip / total_len) as f32
-        } else {
-            1.0
-        });
+        u_coords.push(1.0);
         Ok(build_mesh(
             vertices,
             normals,
