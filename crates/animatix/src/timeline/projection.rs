@@ -152,9 +152,30 @@ pub(crate) struct ProjectedGeometry {
     #[cfg_attr(feature = "serde", serde(default))]
     fog: Option<Box<lighting::FogTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
+    dof: Option<Box<lighting::DofTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
     local_light: Option<Box<lighting::LocalLightTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    visible: Option<Box<PropertyTrack<bool>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    lighting_explicit: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub(crate) space_source: Option<Box<SpaceSource>>,
+}
+
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(crate) struct SpaceSource {
+    pub(crate) source_label: String,
+    pub(crate) hide_labels: Vec<String>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) owner_space: Option<EntityId>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) source_target: Option<EntityId>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) hide_ids: Vec<EntityId>,
 }
 
 #[derive(Clone, Debug)]
@@ -403,6 +424,7 @@ fn spatial_key(n: &str) -> bool {
             | "light_dir"
             | "lighting"
             | "shadows"
+            | "visible"
             | "shadow_bias"
             | "point_light_1_pos"
             | "point_light_1_color"
@@ -434,6 +456,9 @@ fn spatial_key(n: &str) -> bool {
             | "fog_density"
             | "fog_near"
             | "fog_far"
+            | "dof_blur"
+            | "dof_focus"
+            | "dof_range"
     )
 }
 pub(super) fn ordinary_props<'a>(
@@ -523,7 +548,7 @@ impl ProjectedGeometry {
             .map_or(0.0, |m| f64::from(m.taper.evaluate(t).clamp(0.0, 1.0)))
     }
 
-    pub(super) fn is_space(&self) -> bool {
+    pub(crate) fn is_space(&self) -> bool {
         self.kind == Kind::Space
     }
 
@@ -556,12 +581,14 @@ impl ProjectedGeometry {
             || self.viewport_size.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.light.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.shadows.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.visible.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.shadow_bias.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self
                 .point_lights
                 .as_ref()
                 .is_some_and(|lights| lights[0].animated() || lights[1].animated())
             || self.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
+            || self.dof.as_ref().is_some_and(|dof| dof.has_keyframes())
             || self.local_light.as_ref().is_some_and(|ll| ll.has_keyframes())
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1
@@ -626,6 +653,9 @@ impl ProjectedGeometry {
         if let Some(shadows) = &mut self.shadows {
             **shadows = track(shadows.evaluate(t));
         }
+        if let Some(visible) = &mut self.visible {
+            **visible = track(visible.evaluate(t));
+        }
         if let Some(shadow_bias) = &mut self.shadow_bias {
             **shadow_bias = track(shadow_bias.evaluate(t));
         }
@@ -635,6 +665,9 @@ impl ProjectedGeometry {
         }
         if let Some(fog) = &mut self.fog {
             fog.freeze(t);
+        }
+        if let Some(dof) = &mut self.dof {
+            dof.freeze(t);
         }
         if let Some(ll) = &mut self.local_light {
             ll.freeze(t);
@@ -649,6 +682,14 @@ impl ProjectedGeometry {
             material.freeze(t);
         }
     }
+    pub(crate) fn is_light(&self) -> bool {
+        self.kind == Kind::PointLight
+    }
+
+    pub(crate) fn is_visible_at(&self, t: u64) -> bool {
+        self.visible.as_deref().is_none_or(|tr| tr.evaluate(t))
+    }
+
     pub(super) fn lighting_preset(&self) -> crate::scene::SpatialLightingPreset {
         match self.lighting {
             1 => crate::scene::SpatialLightingPreset::StudioPbr,
@@ -690,6 +731,7 @@ impl ProjectedGeometry {
             "look_at" if self.kind == Kind::Space => self.look_at.as_deref().map(ModelTrack::Vec3),
             "light_dir" if self.kind == Kind::Space => self.light.as_deref().map(ModelTrack::Vec3),
             "shadows" if self.kind == Kind::Space => self.shadows.as_deref().map(ModelTrack::Bool),
+            "visible" if self.kind == Kind::Space => self.visible.as_deref().map(ModelTrack::Bool),
             "shadow_bias" if self.kind == Kind::Space => {
                 self.shadow_bias.as_deref().map(ModelTrack::Scalar)
             },
@@ -725,6 +767,15 @@ impl ProjectedGeometry {
             },
             "fog_far" if self.kind == Kind::Space => {
                 Some(ModelTrack::Scalar(&self.fog.as_ref()?.far))
+            },
+            "dof_blur" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.dof.as_ref()?.blur))
+            },
+            "dof_focus" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.dof.as_ref()?.focus))
+            },
+            "dof_range" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.dof.as_ref()?.range))
             },
             "spot_dir" if self.kind == Kind::PointLight => {
                 Some(ModelTrack::Vec3(&self.local_light.as_ref()?.direction))
@@ -805,6 +856,7 @@ impl ProjectedGeometry {
             ("lighting", Kind::Space) => Value::Str(self.lighting_preset().as_str().into()),
             ("clip_viewport", Kind::Space) => Value::Bool(self.clip_viewport),
             ("shadows", Kind::Space) => Value::Bool(true),
+            ("visible", Kind::Space) => Value::Bool(true),
             ("shadow_bias", Kind::Space) => Value::Num(f64::from(DEFAULT_SHADOW_BIAS)),
             ("point_light_1_pos" | "point_light_2_pos", Kind::Space) => Value::Vec3([0.0; 3]),
             ("point_light_1_color" | "point_light_2_color", Kind::Space) => {
@@ -817,7 +869,10 @@ impl ProjectedGeometry {
                 | "point_light_2_intensity"
                 | "fog_density"
                 | "fog_near"
-                | "fog_far",
+                | "fog_far"
+                | "dof_blur"
+                | "dof_focus"
+                | "dof_range",
                 Kind::Space,
             ) => Value::Num(0.0),
             ("fog_color", Kind::Space) => Value::Color(
@@ -876,6 +931,7 @@ impl ProjectedGeometry {
             self.viewport_size.as_ref().and_then(|t| t.last_keyframe_time()),
             self.light.as_ref().and_then(|t| t.last_keyframe_time()),
             self.shadows.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.visible.as_ref().and_then(|t| t.last_keyframe_time()),
             self.shadow_bias.as_ref().and_then(|t| t.last_keyframe_time()),
             self.point_lights.as_ref().and_then(|l| l[0].latest()),
             self.point_lights.as_ref().and_then(|l| l[1].latest()),
@@ -962,6 +1018,7 @@ impl ProjectedGeometry {
             shadow_bias: None,
             point_lights: None,
             fog: None,
+            dof: None,
             local_light: None,
             mount: "top".into(),
             double_sided: true,
@@ -972,6 +1029,9 @@ impl ProjectedGeometry {
             lighting: 0,
             section: None,
             material: None,
+            visible: None,
+            lighting_explicit: false,
+            space_source: None,
         }
     }
     fn set(&mut self, n: &str, v: Value, start: u64, end: u64, e: Easing) -> Result<(), String> {
@@ -1060,6 +1120,7 @@ impl ProjectedGeometry {
             },
             ProjectionProp::Lighting(preset) => {
                 self.lighting = preset as u8;
+                self.lighting_explicit = true;
             },
             ProjectionProp::SectionNormal(normal) => {
                 let unit_normal = normal.map(|v| v as f32);
@@ -1143,6 +1204,10 @@ impl ProjectedGeometry {
                 let shadows = self.shadows.get_or_insert_with(|| Box::new(track(true)));
                 write_stepped(shadows, b, start, end);
             },
+            ProjectionProp::Visible(b) => {
+                let visible = self.visible.get_or_insert_with(|| Box::new(track(true)));
+                write_stepped(visible, b, start, end);
+            },
             ProjectionProp::ShadowBias(b) => {
                 let bias =
                     self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
@@ -1187,6 +1252,18 @@ impl ProjectedGeometry {
             ProjectionProp::FogFar(f) => {
                 let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
                 write(&mut fog.far, f, start, end, e);
+            },
+            ProjectionProp::DofBlur(b) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.blur, b, start, end, e);
+            },
+            ProjectionProp::DofFocus(f) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.focus, f, start, end, e);
+            },
+            ProjectionProp::DofRange(r) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.range, r, start, end, e);
             },
             ProjectionProp::SpotDir(d) => {
                 let ll = self

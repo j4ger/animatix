@@ -43,6 +43,7 @@ pub(super) enum ProjectionProp<'a> {
     DoubleSided(bool),
     ClipViewport(bool),
     Shadows(bool),
+    Visible(bool),
     ShadowBias(f32),
     PointLightPos(usize, [f32; 3]),
     PointLightColor(usize, [f32; 3]),
@@ -52,6 +53,9 @@ pub(super) enum ProjectionProp<'a> {
     FogDensity(f32),
     FogNear(f32),
     FogFar(f32),
+    DofBlur(f32),
+    DofFocus(f32),
+    DofRange(f32),
     SpotDir([f32; 3]),
     ConeDeg(f32),
     Penumbra(f32),
@@ -298,6 +302,11 @@ impl<'a> ProjectionProp<'a> {
                 Value::Bool(b) if kind == Kind::Space => Ok(Self::ClipViewport(*b)),
                 _ => Err(PropError::IgnoreApply),
             },
+            "visible" => match value {
+                Value::Bool(b) if kind == Kind::Space => Ok(Self::Visible(*b)),
+                _ if kind == Kind::Space => Err(PropError::Both("visible must be a boolean")),
+                _ => Err(PropError::IgnoreApply),
+            },
             _ => Self::parse_lighting_and_fog(kind, key, value),
         }
     }
@@ -390,6 +399,29 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ if kind == Kind::Space => {
                     Err(PropError::Both("fog parameter must be a finite non-negative number"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "dof_blur" | "dof_range" => match value {
+                Value::Num(v) if kind == Kind::Space && finite_f32(*v) && *v >= 0. => {
+                    let v = *v as f32;
+                    Ok(if key == "dof_blur" {
+                        Self::DofBlur(v.clamp(0.0, 32.0))
+                    } else {
+                        Self::DofRange(v)
+                    })
+                },
+                _ if kind == Kind::Space => {
+                    Err(PropError::Both("dof parameter must be a finite non-negative number"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "dof_focus" => match value {
+                Value::Num(v) if kind == Kind::Space && finite_f32(*v) => {
+                    Ok(Self::DofFocus(*v as f32))
+                },
+                _ if kind == Kind::Space => {
+                    Err(PropError::Both("dof_focus must be a finite number"))
                 },
                 _ => Err(PropError::IgnoreApply),
             },

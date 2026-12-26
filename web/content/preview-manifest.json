@@ -310,9 +310,9 @@
     {
       "id": "camera-lens",
       "source": "scenes/camera-lens.amx",
-      "source_sha256": "9090e52ba11783fbaaf56ad9d7528953b8cd1a8f4407e5af5a7cd000a918ea34",
+      "source_sha256": "2433d1dbe38990eaeed8bcbd8170d73f56e3020d6d2d229f1422ac32ab92b8c4",
       "poster": "posters/camera-lens.webp",
-      "poster_sha256": "eee497188ed0c5670d4337fcbae122aebdfd26193852ff018ccbdd9b6193b947",
+      "poster_sha256": "f655a8e2218b31b7b6fe1a310062e74e713c262b47800f127f0a24b9ecb2de60",
       "width": 1280,
       "height": 720,
       "fps": "24/1",

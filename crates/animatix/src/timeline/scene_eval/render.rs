@@ -497,7 +497,15 @@ impl Timeline {
         } else {
             &[]
         };
-        let primitive_dispatch = if self.world.actor_type(node_id) == "Boolean"
+        let space_hidden = self
+            .world
+            .geometry(node_id)
+            .projection
+            .as_deref()
+            .is_some_and(|p| p.is_space() && !p.is_visible_at(time_ms));
+        let primitive_dispatch = if space_hidden {
+            None
+        } else if self.world.actor_type(node_id) == "Boolean"
             && self.world.geometry(node_id).projection.is_none()
         {
             Some(super::actor_behavior::EvaluatedNodeDraw::Commands {

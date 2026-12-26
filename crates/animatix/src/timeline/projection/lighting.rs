@@ -1,7 +1,7 @@
 //! Declarative local point/spot lights and Space3D atmospheric fog tracks and evaluation.
 use super::math::{Pose, V3};
 use super::{PropertyTrack, track};
-use crate::scene::{SpatialFog, SpatialPointLight};
+use crate::scene::{SpatialDof, SpatialFog, SpatialPointLight};
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -47,6 +47,47 @@ impl FogTracks {
             || self.density.keyframes.len() > 1
             || self.near.keyframes.len() > 1
             || self.far.keyframes.len() > 1
+    }
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) struct DofTracks {
+    pub blur: PropertyTrack<f32>,
+    pub focus: PropertyTrack<f32>,
+    pub range: PropertyTrack<f32>,
+}
+
+impl DofTracks {
+    pub(super) fn new() -> Self {
+        Self {
+            blur: track(0.0),
+            focus: track(0.0),
+            range: track(0.0),
+        }
+    }
+
+    pub(super) fn freeze(&mut self, t: u64) {
+        let b = self.blur.evaluate(t);
+        let f = self.focus.evaluate(t);
+        let r = self.range.evaluate(t);
+        self.blur = track(b);
+        self.focus = track(f);
+        self.range = track(r);
+    }
+
+    pub(super) fn evaluate(&self, t: u64) -> SpatialDof {
+        SpatialDof {
+            blur: self.blur.evaluate(t).clamp(0.0, 32.0),
+            focus: self.focus.evaluate(t),
+            range: self.range.evaluate(t).max(0.0),
+        }
+    }
+
+    pub(super) fn has_keyframes(&self) -> bool {
+        self.blur.keyframes.len() > 1
+            || self.focus.keyframes.len() > 1
+            || self.range.keyframes.len() > 1
     }
 }
 

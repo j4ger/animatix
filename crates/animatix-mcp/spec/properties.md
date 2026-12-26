@@ -91,6 +91,11 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `fog_density`: `Num` [AS] — Space3D
 - `fog_near`: `Num` [AS] — Space3D
 - `fog_far`: `Num` [AS] — Space3D
+- `dof_blur`: `Num` [AS] — Space3D
+- `dof_focus`: `Num` [AS] — Space3D
+- `dof_range`: `Num` [AS] — Space3D
+- `hide`: `List<Actor(Actor)>` [I] — Space3D
+- `visible`: `Bool` [S] — Space3D
 
 ## Style & Appearance
 
@@ -254,7 +259,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 ## Media & Snapshot
 
-- `source`: `Actor(Actor)` [I] — Snapshot
+- `source`: `Actor(Actor)` [I] — Snapshot, Space3D
 - `source`: `Str` [S] — Image, Svg, Audio, Captions, Video, Mesh3D
 - `url`: `Str` [S] — Image, Svg
 - `volume`: `Num` [AS] — Audio, Video

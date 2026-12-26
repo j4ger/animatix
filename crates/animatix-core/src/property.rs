@@ -136,6 +136,8 @@ pub enum AuthoredTypeHint {
     Vec4,
     /// A reference to an actor.
     Actor,
+    /// List of actor references.
+    ActorList,
     /// Time duration such as `250ms` or `3s`.
     Duration,
     /// Named orthographic view preset or camera parameters (`(az, pitch)` / `(az, pitch, dist)`).
@@ -513,7 +515,7 @@ declare_property_descriptors! {
     "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "style"; F::ASSIGNABLE,
-    "source" => (Applicable::Actors(&["Audio", "Captions", "Image", "Svg", "Video", "Mesh3D", "Snapshot"]), String) @ "media"; F::ASSIGNABLE,
+    "source" => (Applicable::Actors(&["Audio", "Captions", "Image", "Svg", "Video", "Mesh3D", "Snapshot", "Space3D"]), String) @ "media"; F::ASSIGNABLE,
     "standoff" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Brace"])]), F32) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "stroke" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["SurfacePlot"])]), Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
@@ -801,6 +803,11 @@ declare_property_descriptors! {
     "fog_density" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
     "fog_near" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
     "fog_far" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "dof_blur" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "dof_focus" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "dof_range" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "hide" => (Applicable::Actors(&["Space3D"]), Generic, ActorList) @ "geometry"; F::ASSIGNABLE,
+    "visible" => (Applicable::Actors(&["Space3D"]), Bool) @ "geometry"; F::ASSIGNABLE,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

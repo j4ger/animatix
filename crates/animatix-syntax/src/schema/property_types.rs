@@ -77,6 +77,7 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::Vec3 => Type::Vec3,
         AuthoredTypeHint::Vec4 => Type::Vec4,
         AuthoredTypeHint::Actor => Type::Actor("Actor".to_string()),
+        AuthoredTypeHint::ActorList => Type::List(Box::new(Type::Actor("Actor".to_string()))),
         AuthoredTypeHint::Duration => Type::Duration,
         AuthoredTypeHint::CameraView => Type::Union(vec![
             Type::Enum(

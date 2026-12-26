@@ -36,6 +36,14 @@ impl Timeline {
             .as_deref_mut()
         else {
             if spatial_key(n) && n != "radius" {
+                let actor_type = self.world.actor_type(id);
+                if self
+                    .extensions
+                    .as_ref()
+                    .is_some_and(|ctx| ctx.property_spec(actor_type, n).is_some())
+                {
+                    return false;
+                }
                 diag.push(issue(format!("{n} requires a spatial actor")));
                 return true;
             }

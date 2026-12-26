@@ -10582,6 +10582,56 @@
           "actors": [
             "Space3D"
           ]
+        },
+        {
+          "name": "dof_blur",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "dof_focus",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "dof_range",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "hide",
+          "authored_type": "List<Actor(Actor)>",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "visible",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": false,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
         }
       ]
     },
@@ -12943,7 +12993,8 @@
           "animated": false,
           "assignable": false,
           "actors": [
-            "Snapshot"
+            "Snapshot",
+            "Space3D"
           ]
         },
         {

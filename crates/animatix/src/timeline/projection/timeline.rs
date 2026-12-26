@@ -71,7 +71,14 @@ impl Timeline {
             (Domain::Model, SpatialRole::Boolean) => Kind::Boolean,
             (Domain::Model, SpatialRole::PointLight | SpatialRole::SpotLight) => Kind::PointLight,
             _ => {
-                for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
+                for p in props.iter().filter(|p| {
+                    spatial_key(&p.name)
+                        && p.name != "radius"
+                        && !self
+                            .extensions
+                            .as_ref()
+                            .is_some_and(|ctx| ctx.property_spec(ty, &p.name).is_some())
+                }) {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
                 }
                 return None;
@@ -260,6 +267,7 @@ impl Timeline {
                 std::array::from_fn(|i| lights[i].evaluate(t))
             }),
             fog: g.fog.as_deref().map_or_else(Default::default, |fog| fog.evaluate(t)),
+            dof: g.dof.as_deref().map_or_else(Default::default, |dof| dof.evaluate(t)),
             spot_dir: g
                 .local_light
                 .as_deref()

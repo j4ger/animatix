@@ -85,4 +85,4 @@ fade_in(target: t2, duration: 400ms)
 - `engine`: config keys, keyframes, `evolve`, layout, and rendering semantics
 - `colors`: theme palettes, brand overrides, and color expressions
 
-_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (76), `style` (35), `filter` (1), `shape-specific` (23), `text-math-code` (36), `split-text` (4), `captions-and-cues` (27), `counter` (6), `math-highlights` (4), `media` (19), `particles` (22), `plotting` (38), `containers` (9), `scene` (5)_
+_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (81), `style` (35), `filter` (1), `shape-specific` (23), `text-math-code` (36), `split-text` (4), `captions-and-cues` (27), `counter` (6), `math-highlights` (4), `media` (19), `particles` (22), `plotting` (38), `containers` (9), `scene` (5)_

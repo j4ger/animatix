@@ -25,6 +25,7 @@ pub(super) struct ModelSample {
     pub shadow_bias: f32,
     pub point_lights: [crate::scene::SpatialPointLight; 2],
     pub fog: crate::scene::SpatialFog,
+    pub dof: crate::scene::SpatialDof,
     pub spot_dir: [f32; 3],
     pub cone_deg: f32,
     pub penumbra: f32,
@@ -207,6 +208,9 @@ impl ModelSample {
             ProjectionProp::FogDensity(d) => self.fog.density = d,
             ProjectionProp::FogNear(n) => self.fog.near = n,
             ProjectionProp::FogFar(f) => self.fog.far = f,
+            ProjectionProp::DofBlur(b) => self.dof.blur = b,
+            ProjectionProp::DofFocus(f) => self.dof.focus = f,
+            ProjectionProp::DofRange(r) => self.dof.range = r,
             ProjectionProp::SpotDir(d) => self.spot_dir = d,
             ProjectionProp::ConeDeg(c) => self.cone_deg = c,
             ProjectionProp::Penumbra(p) => self.penumbra = p,
@@ -246,7 +250,8 @@ impl ModelSample {
             | ProjectionProp::Mount(_)
             | ProjectionProp::DoubleSided(_)
             | ProjectionProp::ClipViewport(_)
-            | ProjectionProp::FlatShade(_) => {},
+            | ProjectionProp::FlatShade(_)
+            | ProjectionProp::Visible(_) => {},
         }
         Ok(())
     }
