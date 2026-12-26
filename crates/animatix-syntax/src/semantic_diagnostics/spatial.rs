@@ -154,7 +154,7 @@ fn value_error(
             if domain == Some(Domain::Model)
                 && number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) <= 0.) =>
         {
-            Some("Group scale must be finite and positive in Space3D")
+            Some("Group scale in Space3D must be finite and positive")
         },
         ("Lathe", "sweep_deg", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n <= 0. || n > 360.) =>

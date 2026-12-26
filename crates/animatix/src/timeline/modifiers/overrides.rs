@@ -367,6 +367,7 @@ pub(crate) struct HotPropertyIds {
     pub(crate) stroke: Option<PropertyId>,
     pub(crate) stroke_width: Option<PropertyId>,
     pub(crate) width: Option<PropertyId>,
+    pub(crate) height: Option<PropertyId>,
     pub(crate) fill_opacity: Option<PropertyId>,
     pub(crate) line_cap: Option<PropertyId>,
     pub(crate) line_join: Option<PropertyId>,
@@ -429,6 +430,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let stroke = resolve_property_id("stroke");
         let stroke_width = resolve_property_id("stroke_width");
         let width = resolve_property_id("width");
+        let height = resolve_property_id("height");
         let fill_opacity = resolve_property_id("fill_opacity");
         let line_cap = resolve_property_id("line_cap");
         let line_join = resolve_property_id("line_join");
@@ -463,6 +465,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             stroke,
             stroke_width,
             width,
+            height,
             fill_opacity,
             line_cap,
             line_join,
@@ -475,7 +478,9 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             corner_radius,
             commands,
             z_index,
-            half_size_mask: mask_for_ids(&[size, extent, radius, radius_x, radius_y]),
+            half_size_mask: mask_for_ids(&[
+                size, extent, radius, radius_x, radius_y, width, height,
+            ]),
             shape_style_mask: mask_for_ids(&[
                 color,
                 stroke,
@@ -487,7 +492,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             ]),
             transform_mask: mask_for_ids(&[
                 at, position, shift, pivot, rotation, scale, scale_x, scale_y, opacity, size,
-                extent, radius, radius_x, radius_y, transform, elevation,
+                extent, radius, radius_x, radius_y, width, height, transform, elevation,
             ]),
             stylize_mask: mask_for_ids(&[
                 resolve_property_id("render_style"),

@@ -274,7 +274,7 @@ impl<'a> ProjectionProp<'a> {
             },
             "scale" => match (kind, value) {
                 (Kind::Group, Value::Num(s)) if positive_length(*s) => Ok(Self::Scale(*s as f32)),
-                (Kind::Group, _) => Err(PropError::Both("Group3D scale must be finite and positive")),
+                (Kind::Group, _) => Err(PropError::Both("Group scale in Space3D must be finite and positive")),
                 _ => Err(PropError::IgnoreApply),
             },
             "anchor_z" => match value {

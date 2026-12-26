@@ -61,13 +61,13 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - `Math(\"frac(P(B|A) P(A), P(B))\")` — AsciiMath notation (`frac(a, b)`, `sqrt(x)`, `sigma(x)`, `e^-x`; supports `@name{...}` highlights)\n\
          - `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`\n\
          - `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (-1.5, 1.5), grid: true, ticks: true { curve: PlotCurve(x => sin(x), (-6, 6)), color: theme.color.accent, stroke_width: 3 }`\n\
-         - `BarChart` (named props only, no positional args) — `BarChart, data: zip({\"Q1\", \"Q2\"}, {28, 45}), size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`\n\n\
+         - `BarChart(zip({\"Q1\", \"Q2\"}, {28, 45}))` — `size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`\n\n\
          ## 4. Theme Color Tokens (`theme.color.*`)\n\
          - **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`\n\
          - **Ink & lines**: `ink`, `ink_secondary`, `ink_muted`, `line`, `line_subtle`\n\
          - **Accents & semantic**: `accent`, `accent_2`, `info`, `ok`, `warn`, `danger` (use `with_alpha(c, 0.5)` for translucent fills/strokes)\n\n\
          ## 5. Common Pitfalls (Avoid These)\n\
-         - **Size & position animations**: animate `actor.size = (w, h)` or `actor.scale` — **never** `actor.width = ...` / `actor.height = ...` (not assignable); animate `actor.at = (x, y)` — **never** `.x` / `.y`.\n\
+         - **Size & position animations**: animate `actor.size = (w, h)`, `actor.width`, `actor.height`, or `actor.scale`; animate `actor.at = (x, y)` — **never** `.x` / `.y`.\n\
          - **Named properties outside parens**: write `a: Arrow, from: (0, 0), to: (100, 100), stroke: theme.color.accent` or `Arrow((0, 0), (100, 100)), stroke: ...` — never put `stroke:` inside `Arrow(...)`.\n\
          - **Style names**: use `color` (not `fill`/`background`), `opacity` (not `alpha`), `rotate` in radians (not `rotation`/`angle`).\n\
          - **Lists use `{...}`, NEVER `[...]`**: write `{\"Q1\", \"Q2\"}` and `bar_colors: {theme.color.ok, theme.color.accent}` — `[...]` is strictly reserved for animation timing/easing options like `[0.5s, out]`.\n\

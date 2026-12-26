@@ -7,7 +7,7 @@
 
 ## Contents
 
-[Legend](#legend) · [Legend Participation](#legend-participation) · [Legend Primitive](#legend-primitive) · [Geometry](#geometry) · [Style](#style) · [Filter](#filter) · [Shape-Specific](#shape-specific) · [Text / Math / Code](#text--math--code) · [Media](#media) · [Particle emitters](#particle-emitters) · [Plotting](#plotting) · [Containers](#containers) · [Scene](#scene) · [Value Types](#value-types) · [Animatable vs assignable](#animatable-vs-assignable) · [Environment Injection](#environment-injection) · [Spatial, Presence, and Vector Path Semantics](#spatial-presence-and-vector-path-semantics)
+[Legend](#legend) · [Legend Participation](#legend-participation) · [Legend Primitive](#legend-primitive) · [Geometry](#geometry) · [Style](#style) · [Filter](#filter) · [Shape-Specific](#shape-specific) · [Text / Math / Code](#text--math--code) · [Media](#media) · [Particle emitters](#particle-emitters) · [Plotting](#plotting) · [Containers](#containers) · [3D Material & Section](#3d-material--section) · [3D Lighting & Atmosphere](#3d-lighting--atmosphere) · [Scene](#scene) · [Value Types](#value-types) · [Animatable vs assignable](#animatable-vs-assignable) · [Environment Injection](#environment-injection) · [Spatial, Presence, and Vector Path Semantics](#spatial-presence-and-vector-path-semantics)
 
 ---
 
@@ -68,7 +68,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 |----------|------|--------------|----------|------------|------------|
 | `anchor` | `Any` | `SceneAnchor` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Boolean`, `Colorbar` |
 | `at` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Anchor`, `Boolean`, `Colorbar` |
-| `height` | `Num` | `F32` | ✓ | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Filter`, `Cylinder` |
+| `height` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Filter`, `Cylinder` |
 | `max_height` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
 | `min_height` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
 | `min_width` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
@@ -79,7 +79,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `size` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `PointLight`, `SpotLight`, `Plane`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `size` | `Vec3` | `Vec3` | ✓ | ✓ | `Box3D` |
 | `transform` | `Vec2 \| Vec4 \| (Num, Num, Num, Num, Num, Num)` | `Transform` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Boolean`, `Colorbar` |
-| `width` | `Num` | `F32` | ✓ | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
+| `width` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
 | `corner_radius` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Image`, `Group`, `Mask`, `Filter`, `Connector` |
 | `rotate_x` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Boolean`, `Colorbar` |
 | `rotate_y` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Boolean`, `Colorbar` |
@@ -97,16 +97,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `depth` | `Num` | `F32` | ✓ | ✓ | `Extrude` |
 | `bevel` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Extrude` |
 | `sweep_deg` | `Num` | `F32` | ✓ | ✓ | `Lathe` |
-| `shade` | `Enum(matte, flat)` | `Enum<matte, flat>` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `metallic` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `roughness` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `rim` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `emissive` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `surface_pattern` | `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` | `Enum<none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple>` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `pattern_phase` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `pattern_speed` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
 | `taper` | `Num` | `F32` | ✓ | ✓ | `Tube` |
-| `light_dir` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
 | `double_sided` | `Bool` | `Bool` | — | — | `Plane` |
 | `section_normal` | `Vec3` | `Vec3` | ✓ | ✓ | `Group`, `Space3D`, `Group3D` |
 | `section_offset` | `Num` | `F32` | ✓ | ✓ | `Group`, `Space3D`, `Group3D` |
@@ -122,26 +113,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `scale_x` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `PointLight`, `SpotLight`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `scale_y` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `PointLight`, `SpotLight`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `coord` | `Enum(local, data)` | `Enum<local, data>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `PointLight`, `SpotLight`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
-| `shadows` | `Bool` | `Bool` | ✓ | ✓ | `Space3D` |
-| `shadow_bias` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
-| `lighting` | `Enum(default, studio_pbr, cyber_rim, matte_draft, none)` | `Enum<default, studio_pbr, cyber_rim, matte_draft, none>` | — | — | `Space3D` |
-| `point_light_1_pos` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
-| `point_light_1_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
-| `point_light_1_radius` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
-| `point_light_1_intensity` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
-| `point_light_2_pos` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
-| `point_light_2_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
-| `point_light_2_radius` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
-| `point_light_2_intensity` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `anchor_z` | `Enum(center, bottom, top)` | `Enum<center, bottom, top>` | — | — | `Box3D`, `Sphere`, `Cylinder`, `Mesh3D`, `Torus`, `Extrude` |
-| `intensity` | `Num` | `F32` | ✓ | ✓ | `PointLight`, `SpotLight` |
-| `spot_dir` | `Vec3` | `Vec3` | ✓ | ✓ | `PointLight`, `SpotLight` |
-| `cone_deg` | `Num` | `F32` | ✓ | ✓ | `PointLight`, `SpotLight` |
-| `penumbra` | `Num` | `F32` | ✓ | ✓ | `PointLight`, `SpotLight` |
-| `fog_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
-| `fog_density` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
-| `fog_near` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
-| `fog_far` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `dof_blur` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `dof_focus` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `dof_range` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
@@ -172,11 +144,15 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `shadow` | `Vec4` | `Vec4` | ✓ | ✓ | `Rect`, `Ellipse`, `Arrow`, `Polygon`, `Path`, `Row`, `Col`, `Grid`, `Stack` |
 | `shadow_color` | `Color` | `Color` | ✓ | ✓ | `Rect`, `Ellipse`, `Arrow`, `Polygon`, `Path`, `Row`, `Col`, `Grid`, `Stack` |
 | `z_index` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `PointLight`, `SpotLight`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
+| `backdrop` | `Bool` | `Bool` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack`, `Captions` |
+| `backdrop_color` | `Color` | `Color` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack`, `Captions` |
+| `backdrop_radius` | `Num` | `F32` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack`, `Captions` |
+| `backdrop_padding` | `Vec2` | `Vec2` | ✓ | ✓ | `Text`, `Captions` |
 | `role` | `Enum(title, body, note, formula, metric, eyebrow, reference, focus)` | `String` | — | — | `Text`, `Math`, `Counter`, `PlotCurve` |
+| `backdrop_stroke` | `Color` | `Color` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
+| `backdrop_stroke_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
 | `contact_shadow` | `Any` | `BuildTimeOnly` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `PointLight`, `SpotLight`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `hidden_stroke` | `Color` | `Color` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve` |
-| `section_cap_color` | `Color` | `Color` | ✓ | ✓ | `Group`, `Space3D`, `Group3D` |
-| `section_hatch` | `Bool` | `Bool` | ✓ | ✓ | `Group`, `Space3D`, `Group3D` |
 | `stroke_start` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Svg`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Tube`, `Boolean` |
 | `stroke_end` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Svg`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Tube`, `Boolean` |
 | `sketch_roughness` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Boolean` |
@@ -277,7 +253,8 @@ parameter and identity tables.
 | `line_cap` | `Enum(butt, round, square)` | `Enum<butt, round, square>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
 | `line_join` | `Enum(miter, round, bevel)` | `Enum<miter, round, bevel>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
 | `place` | `Enum(auto, top, bottom, left, right, above, below)` | `Enum<auto, top, bottom, left, right, above, below>` | — | ✓ | `Callout` |
-| `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon`, `PlotCurve`, `ScatterPlot`, `Tube` |
+| `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon`, `PlotCurve`, `ScatterPlot` |
+| `points` | `List<Vec3>` | `PointList` | ✓ | ✓ | `Tube` |
 | `radius_x` | `Num` | `F32` | ✓ | ✓ | `Ellipse` |
 | `radius_y` | `Num` | `F32` | ✓ | ✓ | `Ellipse` |
 | `shift` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Boolean`, `Colorbar` |
@@ -366,18 +343,12 @@ other `color`.
 | `caption_mode` | `Enum(word, line, pop, karaoke, karaoke_sweep, block)` | `Enum<word, line, pop, karaoke, karaoke_sweep, block>` | ✓ | ✓ | `Captions` |
 | `active_color` | `Color` | `Color` | ✓ | ✓ | `Captions`, `Cue` |
 | `inactive_color` | `Color` | `Color` | ✓ | ✓ | `Captions` |
-| `backdrop` | `Bool` | `Bool` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack`, `Captions` |
-| `backdrop_color` | `Color` | `Color` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack`, `Captions` |
-| `backdrop_radius` | `Num` | `F32` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack`, `Captions` |
-| `backdrop_padding` | `Vec2` | `Vec2` | ✓ | ✓ | `Text`, `Captions` |
 | `pop_scale` | `Num` | `F32` | ✓ | ✓ | `Captions` |
 | `max_lines` | `Num` | `U32` | ✓ | ✓ | `Captions` |
 | `transition_time` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `start` | `Duration` | `F32` | ✓ | ✓ | `Cue` |
 | `end` | `Duration` | `F32` | ✓ | ✓ | `Cue` |
 | `word_timings` | `List<Duration \| Num>` | `F32List` | — | — | `Cue` |
-| `backdrop_stroke` | `Color` | `Color` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
-| `backdrop_stroke_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
 | `caption_pause` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_outline` | `Color` | `Color` | ✓ | ✓ | `Captions` |
 | `caption_outline_width` | `Num` | `F32` | ✓ | ✓ | `Captions` |
@@ -593,7 +564,7 @@ match bars and captions by key.
 |----------|------|--------------|----------|------------|------------|
 | `align` | `Enum(start, center, end)` | `Enum<start, center, end>` | — | — | `Row`, `Col`, `Grid`, `Stack` |
 | `cols` | `Num` | `U32` | — | — | `Grid` |
-| `gap` | `Num \| Enum(auto)` | `F32` | — | — | `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Legend` |
+| `gap` | `Num \| Enum(auto)` | `F32` | — | — | `BarChart`, `Row`, `Col`, `Grid`, `Group`, `Mask`, `Legend` |
 | `padding` | `Num` | `F32` | — | — | `Graph`, `Row`, `Col`, `Grid`, `Stack` |
 | `vertical_align` | `Enum(center, baseline, top, bottom)` | `Enum<center, baseline, top, bottom>` | — | — | `Row`, `Col` |
 | `clip` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Mask` |
@@ -604,6 +575,50 @@ match bars and captions by key.
 
 `BarChart.gap` also accepts `auto` to derive spacing from the available chart
 width.
+
+## 3D Material & Section
+
+<!-- generated-property-table:3d-material:start -->
+| Property | Type | Runtime kind | Animated | Assignable | Applies to |
+|----------|------|--------------|----------|------------|------------|
+| `shade` | `Enum(matte, flat)` | `Enum<matte, flat>` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `metallic` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `roughness` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `rim` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `emissive` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `surface_pattern` | `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` | `Enum<none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple>` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `pattern_phase` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `pattern_speed` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
+| `section_cap_color` | `Color` | `Color` | ✓ | ✓ | `Group`, `Space3D`, `Group3D` |
+| `section_hatch` | `Bool` | `Bool` | ✓ | ✓ | `Group`, `Space3D`, `Group3D` |
+<!-- generated-property-table:3d-material:end -->
+
+## 3D Lighting & Atmosphere
+
+<!-- generated-property-table:3d-lighting:start -->
+| Property | Type | Runtime kind | Animated | Assignable | Applies to |
+|----------|------|--------------|----------|------------|------------|
+| `light_dir` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
+| `shadows` | `Bool` | `Bool` | ✓ | ✓ | `Space3D` |
+| `shadow_bias` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `lighting` | `Enum(default, studio_pbr, cyber_rim, matte_draft, none)` | `Enum<default, studio_pbr, cyber_rim, matte_draft, none>` | — | — | `Space3D` |
+| `point_light_1_pos` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
+| `point_light_1_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
+| `point_light_1_radius` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `point_light_1_intensity` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `point_light_2_pos` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
+| `point_light_2_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
+| `point_light_2_radius` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `point_light_2_intensity` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `intensity` | `Num` | `F32` | ✓ | ✓ | `PointLight`, `SpotLight` |
+| `spot_dir` | `Vec3` | `Vec3` | ✓ | ✓ | `PointLight`, `SpotLight` |
+| `cone_deg` | `Num` | `F32` | ✓ | ✓ | `PointLight`, `SpotLight` |
+| `penumbra` | `Num` | `F32` | ✓ | ✓ | `PointLight`, `SpotLight` |
+| `fog_color` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
+| `fog_density` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `fog_near` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `fog_far` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+<!-- generated-property-table:3d-lighting:end -->
 
 ## Scene
 

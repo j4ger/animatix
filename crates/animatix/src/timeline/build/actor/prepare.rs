@@ -438,7 +438,10 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> (ExtractedActorProperties, Option<Box<Environment>>) {
         let eval_env = self.build_declaration_eval_env(ty, props_ref, time_ms as u64);
-        let extracted = self.extract_actor_properties(label, props_ref, &eval_env, diagnostics);
+        let stroke_primary =
+            animatix_core::builtins::caps_for_type(ty).is_some_and(|caps| caps.stroke_primary);
+        let extracted =
+            self.extract_actor_properties(label, stroke_primary, props_ref, &eval_env, diagnostics);
         let reused = reuse_if_dynamic.then(|| Box::new(eval_env));
         (extracted, reused)
     }

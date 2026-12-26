@@ -313,7 +313,20 @@ pub(crate) fn read_property_value_resolved(
         return Some(value);
     }
     let field = schema.field_for_actor(&fields.caps, actor_type);
-    fields.read_property_value(field, time_ms)
+    let pv = fields.read_property_value(field, time_ms)?;
+    if let crate::timeline::property_registry::ReadSource::Component { index, scale, .. } =
+        schema.read_source
+        && let PropertyValue::Vec2(v) = pv
+    {
+        return Some(PropertyValue::F32(v[index] * scale as f32));
+    }
+    if schema.name == "radius"
+        && actor_type == "Ellipse"
+        && let PropertyValue::Vec2([rx, ry]) = pv
+    {
+        return Some(PropertyValue::F32(rx.min(ry)));
+    }
+    Some(pv)
 }
 
 /// Read an effective f32 property value, preferring modifier overrides over

@@ -796,6 +796,7 @@ impl ModifierWriteValidator<'_> {
                         _ => (!schema.supports_frame_override(
                             actor_type,
                             self.timeline.world.caps(member_id),
+                            self.timeline.world.placement_domain(member_id),
                         ))
                         .then_some(None),
                     };
@@ -901,8 +902,11 @@ impl ModifierWriteValidator<'_> {
                     Support::Allowed => return None,
                     _ => {},
                 }
-                let support =
-                    schema.supports_frame_override(actor_type, self.timeline.world.caps(id));
+                let support = schema.supports_frame_override(
+                    actor_type,
+                    self.timeline.world.caps(id),
+                    self.timeline.world.placement_domain(id),
+                );
                 return (!support).then_some((actor_type, None));
             }
             None
@@ -983,12 +987,90 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
         }
     }
 
+    validate_spatial_degradations(&timeline.world, diagnostics);
+
     let mut validator = ModifierWriteValidator {
         timeline,
         diagnostics,
     };
     for stmt in &timeline.modifiers {
         validator.visit_stmt(stmt);
+    }
+}
+
+fn count_active_declarative_lights(
+    world: &crate::timeline::World,
+    node: crate::timeline::EntityId,
+) -> usize {
+    let mut count = 0;
+    for &child in &world.hierarchy(node).children {
+        if world
+            .geometry(child)
+            .projection
+            .as_ref()
+            .is_some_and(|p| p.is_active_local_light_node())
+        {
+            count += 1;
+        }
+        count += count_active_declarative_lights(world, child);
+    }
+    count
+}
+
+fn validate_spatial_degradations(
+    world: &crate::timeline::World,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (label, id) in world.tracks.iter() {
+        let actor_type = world.actor_type(id);
+        let Some(proj) = world.geometry(id).projection.as_ref() else {
+            continue;
+        };
+        if actor_type == "Box3D" {
+            let has_face_artwork = world
+                .hierarchy(id)
+                .children
+                .iter()
+                .any(|&face| !world.hierarchy(face).children.is_empty());
+            if has_face_artwork {
+                let bevel = proj.has_positive_bevel();
+                let pattern = proj.has_active_surface_pattern();
+                if bevel || pattern {
+                    let what = match (bevel, pattern) {
+                        (true, true) => "`bevel > 0` and `surface_pattern`",
+                        (true, false) => "`bevel > 0`",
+                        (false, true) => "`surface_pattern`",
+                        (false, false) => unreachable!(),
+                    };
+                    diagnostics.push(
+                        Diagnostic::warning(
+                            DiagnosticCode::InapplicableProperty,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "Box3D `{label}` combines face slot artwork with {what}; face slot artwork renders on planar box faces without bevel rounding or 3D procedural surface patterns."
+                            ),
+                        )
+                        .with_subject(label),
+                    );
+                }
+            }
+        } else if actor_type == "Space3D" {
+            let decl_lights = count_active_declarative_lights(world, id);
+            let legacy_lights = proj.active_legacy_light_count();
+            let total = decl_lights + legacy_lights;
+            if total > 4 {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InapplicableProperty,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Space3D `{label}` activates {total} local lights ({decl_lights} PointLight/SpotLight actors + {legacy_lights} legacy point_light slots), exceeding the 4-light limit; extra lights are ignored."
+                        ),
+                    )
+                    .with_subject(label),
+                );
+            }
+        }
     }
 }
 

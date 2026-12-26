@@ -44,7 +44,7 @@
       "display_name": "Line",
       "category": "shape",
       "category_label": "Shapes",
-      "doc": "Line segment or arrow with optional head.",
+      "doc": "Straight line segment between two endpoints.",
       "default_stub": "from: (0, 0), to: (100, 0)",
       "positional_keys": [
         "from",
@@ -88,7 +88,9 @@
       "category_label": "Shapes",
       "doc": "Polygon or regular polygon shape.",
       "default_stub": "points: {(0, 0), (100, 0), (50, 80)}",
-      "positional_keys": [],
+      "positional_keys": [
+        "points"
+      ],
       "value_prop": null,
       "placement": [
         "Canvas",
@@ -105,7 +107,9 @@
       "category_label": "Shapes",
       "doc": "SVG path element.",
       "default_stub": "commands: \"M 0 0 L 100 0\"",
-      "positional_keys": [],
+      "positional_keys": [
+        "commands"
+      ],
       "value_prop": null,
       "placement": [
         "Canvas",
@@ -250,8 +254,10 @@
       "category_label": "Media",
       "doc": "Audio track playback and synchronization element.",
       "default_stub": "source: \"sound.mp3\"",
-      "positional_keys": [],
-      "value_prop": null,
+      "positional_keys": [
+        "source"
+      ],
+      "value_prop": "source",
       "placement": [
         "Canvas",
         "Surface"
@@ -380,7 +386,9 @@
       "category_label": "Plots",
       "doc": "Categorical bar chart visualization.",
       "default_stub": "data: {(\"A\", 10), (\"B\", 20)}",
-      "positional_keys": [],
+      "positional_keys": [
+        "data"
+      ],
       "value_prop": null,
       "placement": [
         "Canvas",
@@ -567,7 +575,7 @@
       "category": "text",
       "category_label": "Text",
       "doc": "Individual timed subtitle cue inside a Captions container.",
-      "default_stub": "text: \"Subtitle\", start: 0, end: 2",
+      "default_stub": "text: \"Subtitle\", start: 0s, end: 2s",
       "positional_keys": [],
       "value_prop": null,
       "placement": [
@@ -619,7 +627,10 @@
       "category_label": "Annotations",
       "doc": "Connecting line or curve between two actor anchors.",
       "default_stub": null,
-      "positional_keys": [],
+      "positional_keys": [
+        "from",
+        "to"
+      ],
       "value_prop": null,
       "placement": [
         "Canvas",
@@ -661,8 +672,10 @@
       "category_label": "Media",
       "doc": "Timeline-scheduled local video clip.",
       "default_stub": "source: \"recording.mp4\"",
-      "positional_keys": [],
-      "value_prop": null,
+      "positional_keys": [
+        "source"
+      ],
+      "value_prop": "source",
       "placement": [
         "Canvas",
         "Surface"
@@ -677,7 +690,7 @@
       "category": "shape",
       "category_label": "Shapes",
       "doc": "Deterministic burst, stream and pulse particles, sampled at their birth positions.",
-      "default_stub": "rate: 8, lifetime: 2",
+      "default_stub": "rate: 8, lifetime: 2s",
       "positional_keys": [],
       "value_prop": null,
       "placement": [
@@ -792,7 +805,9 @@
       "category_label": "Containers",
       "doc": "A solid box with width, depth and height and six named artwork faces.",
       "default_stub": null,
-      "positional_keys": [],
+      "positional_keys": [
+        "size"
+      ],
       "value_prop": null,
       "placement": [
         "Model"
@@ -808,7 +823,9 @@
       "category_label": "Containers",
       "doc": "A solid sphere centered at xyz.",
       "default_stub": null,
-      "positional_keys": [],
+      "positional_keys": [
+        "radius"
+      ],
       "value_prop": null,
       "placement": [
         "Model"
@@ -840,7 +857,10 @@
       "category_label": "Containers",
       "doc": "An upright solid cylinder with radius, axial height, and top and bottom artwork caps.",
       "default_stub": "radius: 30, height: 60",
-      "positional_keys": [],
+      "positional_keys": [
+        "radius",
+        "height"
+      ],
       "value_prop": null,
       "placement": [
         "Model"
@@ -976,7 +996,7 @@
       "category": "annotation",
       "category_label": "Annotations",
       "doc": "Continuous scientific color scale bar synchronized with a target plot or Graph.",
-      "default_stub": "orientation: \"vertical\"",
+      "default_stub": "orientation: vertical",
       "positional_keys": [],
       "value_prop": null,
       "placement": [
@@ -8741,6 +8761,7 @@
           "runtime_kind": "Color",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Legend",
             "Colorbar"
@@ -8752,6 +8773,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Legend"
           ]
@@ -8762,6 +8784,7 @@
           "runtime_kind": "String",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Legend",
             "Colorbar"
@@ -8779,6 +8802,7 @@
           "runtime_kind": "SceneAnchor",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -8877,7 +8901,7 @@
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
-          "assignable": false,
+          "assignable": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -8908,6 +8932,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -8937,6 +8962,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -8966,6 +8992,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -8995,6 +9022,7 @@
           "runtime_kind": "Vec2",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -9306,7 +9334,7 @@
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
-          "assignable": false,
+          "assignable": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -9681,158 +9709,6 @@
           ]
         },
         {
-          "name": "shade",
-          "authored_type": "Enum(matte, flat)",
-          "runtime_kind": "Enum<matte, flat>",
-          "animated": false,
-          "assignable": false,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
-          "name": "metallic",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
-          "name": "roughness",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
-          "name": "rim",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
-          "name": "emissive",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
-          "name": "surface_pattern",
-          "authored_type": "Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)",
-          "runtime_kind": "Enum<none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple>",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
-          "name": "pattern_phase",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
-          "name": "pattern_speed",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
           "name": "taper",
           "authored_type": "Num",
           "runtime_kind": "F32",
@@ -9840,16 +9716,6 @@
           "assignable": true,
           "actors": [
             "Tube"
-          ]
-        },
-        {
-          "name": "light_dir",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
           ]
         },
         {
@@ -9902,6 +9768,7 @@
           "runtime_kind": "PositionBinding",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -9952,6 +9819,7 @@
           "runtime_kind": "PositionBinding",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -10002,6 +9870,7 @@
           "runtime_kind": "PositionBinding",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -10052,6 +9921,7 @@
           "runtime_kind": "PositionBinding",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -10375,116 +10245,6 @@
           ]
         },
         {
-          "name": "shadows",
-          "authored_type": "Bool",
-          "runtime_kind": "Bool",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "shadow_bias",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "lighting",
-          "authored_type": "Enum(default, studio_pbr, cyber_rim, matte_draft, none)",
-          "runtime_kind": "Enum<default, studio_pbr, cyber_rim, matte_draft, none>",
-          "animated": false,
-          "assignable": false,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_1_pos",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_1_color",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_1_radius",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_1_intensity",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_pos",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_color",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_radius",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_intensity",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
           "name": "anchor_z",
           "authored_type": "Enum(center, bottom, top)",
           "runtime_kind": "Enum<center, bottom, top>",
@@ -10497,90 +10257,6 @@
             "Mesh3D",
             "Torus",
             "Extrude"
-          ]
-        },
-        {
-          "name": "intensity",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "PointLight",
-            "SpotLight"
-          ]
-        },
-        {
-          "name": "spot_dir",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "PointLight",
-            "SpotLight"
-          ]
-        },
-        {
-          "name": "cone_deg",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "PointLight",
-            "SpotLight"
-          ]
-        },
-        {
-          "name": "penumbra",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "PointLight",
-            "SpotLight"
-          ]
-        },
-        {
-          "name": "fog_color",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "fog_density",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "fog_near",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "fog_far",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
           ]
         },
         {
@@ -10966,6 +10642,7 @@
           "runtime_kind": "Enum<normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity>",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -11263,6 +10940,62 @@
           ]
         },
         {
+          "name": "backdrop",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack",
+            "Captions"
+          ]
+        },
+        {
+          "name": "backdrop_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack",
+            "Captions"
+          ]
+        },
+        {
+          "name": "backdrop_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack",
+            "Captions"
+          ]
+        },
+        {
+          "name": "backdrop_padding",
+          "authored_type": "Vec2",
+          "runtime_kind": "Vec2",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text",
+            "Captions"
+          ]
+        },
+        {
           "name": "role",
           "authored_type": "Enum(title, body, note, formula, metric, eyebrow, reference, focus)",
           "runtime_kind": "String",
@@ -11273,6 +11006,34 @@
             "Math",
             "Counter",
             "PlotCurve"
+          ]
+        },
+        {
+          "name": "backdrop_stroke",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack"
+          ]
+        },
+        {
+          "name": "backdrop_stroke_width",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack"
           ]
         },
         {
@@ -11347,30 +11108,6 @@
             "Line",
             "Arrow",
             "PlotCurve"
-          ]
-        },
-        {
-          "name": "section_cap_color",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Group",
-            "Space3D",
-            "Group3D"
-          ]
-        },
-        {
-          "name": "section_hatch",
-          "authored_type": "Bool",
-          "runtime_kind": "Bool",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Group",
-            "Space3D",
-            "Group3D"
           ]
         },
         {
@@ -11695,6 +11432,7 @@
           "runtime_kind": "Vec4",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Filter"
           ]
@@ -11807,10 +11545,21 @@
           "runtime_kind": "PointList",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Polygon",
             "PlotCurve",
-            "ScatterPlot",
+            "ScatterPlot"
+          ]
+        },
+        {
+          "name": "points",
+          "authored_type": "List<Vec3>",
+          "runtime_kind": "PointList",
+          "animated": true,
+          "assignable": true,
+          "no_frame_override": true,
+          "actors": [
             "Tube"
           ]
         },
@@ -11889,6 +11638,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Callout",
             "Brace"
@@ -11925,6 +11675,7 @@
           "runtime_kind": "Vec2",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Callout"
           ]
@@ -12011,6 +11762,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Text",
             "Code",
@@ -12521,62 +12273,6 @@
           ]
         },
         {
-          "name": "backdrop",
-          "authored_type": "Bool",
-          "runtime_kind": "Bool",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Captions"
-          ]
-        },
-        {
-          "name": "backdrop_color",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Captions"
-          ]
-        },
-        {
-          "name": "backdrop_radius",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Captions"
-          ]
-        },
-        {
-          "name": "backdrop_padding",
-          "authored_type": "Vec2",
-          "runtime_kind": "Vec2",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Captions"
-          ]
-        },
-        {
           "name": "pop_scale",
           "authored_type": "Num",
           "runtime_kind": "F32",
@@ -12634,34 +12330,6 @@
           "assignable": false,
           "actors": [
             "Cue"
-          ]
-        },
-        {
-          "name": "backdrop_stroke",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack"
-          ]
-        },
-        {
-          "name": "backdrop_stroke_width",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack"
           ]
         },
         {
@@ -12862,6 +12530,7 @@
           "runtime_kind": "Color",
           "animated": true,
           "assignable": false,
+          "no_frame_override": true,
           "actors": [
             "Math"
           ]
@@ -12872,6 +12541,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": false,
+          "no_frame_override": true,
           "actors": [
             "Math"
           ]
@@ -12882,6 +12552,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": false,
+          "no_frame_override": true,
           "actors": [
             "Math"
           ]
@@ -12892,6 +12563,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": false,
+          "no_frame_override": true,
           "actors": [
             "Math"
           ]
@@ -12908,6 +12580,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": false,
+          "no_frame_override": true,
           "actors": []
         },
         {
@@ -12916,6 +12589,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": false,
+          "no_frame_override": true,
           "actors": []
         },
         {
@@ -12924,6 +12598,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": false,
+          "no_frame_override": true,
           "actors": []
         }
       ]
@@ -13029,6 +12704,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Audio",
             "Video"
@@ -13201,6 +12877,7 @@
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Emitter"
           ]
@@ -13794,6 +13471,7 @@
           "runtime_kind": "Enum<vertical, horizontal, v, h>",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Colorbar"
           ]
@@ -13804,6 +13482,7 @@
           "runtime_kind": "String",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Colorbar"
           ]
@@ -13814,6 +13493,7 @@
           "runtime_kind": "U32",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Colorbar"
           ]
@@ -13888,7 +13568,6 @@
             "Row",
             "Col",
             "Grid",
-            "Stack",
             "Group",
             "Mask",
             "Legend"
@@ -13962,8 +13641,400 @@
       ]
     },
     {
+      "id": "3d-material",
+      "label": "3D Material & Section",
+      "properties": [
+        {
+          "name": "shade",
+          "authored_type": "Enum(matte, flat)",
+          "runtime_kind": "Enum<matte, flat>",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "metallic",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "roughness",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "rim",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "emissive",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "surface_pattern",
+          "authored_type": "Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)",
+          "runtime_kind": "Enum<none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple>",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "pattern_phase",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "pattern_speed",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "section_cap_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Group",
+            "Space3D",
+            "Group3D"
+          ]
+        },
+        {
+          "name": "section_hatch",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Group",
+            "Space3D",
+            "Group3D"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3d-lighting",
+      "label": "3D Lighting & Atmosphere",
+      "properties": [
+        {
+          "name": "light_dir",
+          "authored_type": "Vec3",
+          "runtime_kind": "Vec3",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "shadows",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "shadow_bias",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "lighting",
+          "authored_type": "Enum(default, studio_pbr, cyber_rim, matte_draft, none)",
+          "runtime_kind": "Enum<default, studio_pbr, cyber_rim, matte_draft, none>",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_1_pos",
+          "authored_type": "Vec3",
+          "runtime_kind": "Vec3",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_1_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_1_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_1_intensity",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_pos",
+          "authored_type": "Vec3",
+          "runtime_kind": "Vec3",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "point_light_2_intensity",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "intensity",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "spot_dir",
+          "authored_type": "Vec3",
+          "runtime_kind": "Vec3",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "cone_deg",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "penumbra",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "PointLight",
+            "SpotLight"
+          ]
+        },
+        {
+          "name": "fog_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "fog_density",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "fog_near",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        },
+        {
+          "name": "fog_far",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Space3D"
+          ]
+        }
+      ]
+    },
+    {
       "id": "scene",
-      "label": "Scene & 3D",
+      "label": "Scene & Camera",
       "properties": [
         {
           "name": "background_color",
@@ -13971,6 +14042,7 @@
           "runtime_kind": "Color",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": []
         },
         {
@@ -14165,6 +14237,7 @@
           "runtime_kind": "Enum<none, fade_through>",
           "animated": true,
           "assignable": true,
+          "no_frame_override": true,
           "actors": [
             "Text"
           ]

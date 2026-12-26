@@ -554,6 +554,12 @@ pub(crate) fn resolve_half_size(
     if let Some(Value::Num(r)) = overrides.get_by_id(hot.radius_y, "radius_y") {
         half[1] = *r as f32;
     }
+    if let Some(Value::Num(w)) = overrides.get_by_id(hot.width, "width") {
+        half[0] = *w as f32 / 2.0;
+    }
+    if let Some(Value::Num(h)) = overrides.get_by_id(hot.height, "height") {
+        half[1] = *h as f32 / 2.0;
+    }
     half
 }
 

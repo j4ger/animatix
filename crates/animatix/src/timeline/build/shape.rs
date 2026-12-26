@@ -102,6 +102,28 @@ impl Timeline {
                         ));
                     }
                 },
+                "width" if vector_shape_state.size_mut().is_some() => {
+                    if let Some(half_w) = super::property::evaluate_numeric_size_axis(
+                        &prop.value,
+                        eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) && let Some(size) = vector_shape_state.size_mut()
+                    {
+                        size[0] = half_w;
+                    }
+                },
+                "height" if vector_shape_state.size_mut().is_some() => {
+                    if let Some(half_h) = super::property::evaluate_numeric_size_axis(
+                        &prop.value,
+                        eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) && let Some(size) = vector_shape_state.size_mut()
+                    {
+                        size[1] = half_h;
+                    }
+                },
                 _ => {
                     let _ = apply_vector_shape_property(
                         ty,

@@ -520,11 +520,9 @@ fn expected_plot_func_type(ty: &str, props: &[Property], value: &Expr) -> Option
                 },
             }
         },
-        "ImplicitCurve" | "Heatmap" | "ContourSet" => Some(fn_ty(2, Type::Num)),
+        "Heatmap" | "ContourSet" => Some(fn_ty(2, Type::Num)),
         "VectorField" => Some(fn_ty(2, Type::Union(vec![Type::Vec2, Type::Vec3]))),
-        "SurfacePlot" | "ParametricSurface" => {
-            Some(fn_ty(2, Type::Union(vec![Type::Num, Type::Vec3])))
-        },
+        "SurfacePlot" => Some(fn_ty(2, Type::Union(vec![Type::Num, Type::Vec3]))),
         "Tube" => Some(fn_ty(1, Type::Vec3)),
         _ => None,
     }

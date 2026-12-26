@@ -489,6 +489,14 @@ pub(super) fn ordinary_props<'a>(
         Cow::Borrowed(p)
     }
 }
+fn track_ever_positive(t: &PropertyTrack<f32>) -> bool {
+    if t.keyframes.is_empty() {
+        t.evaluate(0) > 0.0
+    } else {
+        t.keyframes.values().any(|&(v, _)| v > 0.0)
+    }
+}
+
 fn positive_length(v: f64) -> bool {
     (v as f32).is_finite() && (v as f32) > 0.
 }
@@ -846,7 +854,44 @@ impl ProjectedGeometry {
             _ => None,
         }
     }
+    pub(crate) fn has_positive_bevel(&self) -> bool {
+        self.bevel.as_ref().is_some_and(|b| track_ever_positive(b))
+    }
+
+    pub(crate) fn has_active_surface_pattern(&self) -> bool {
+        self.material
+            .as_ref()
+            .is_some_and(|m| m.pattern != 0 || m.pattern_keys.iter().any(|(_, p)| *p != 0))
+    }
+
+    pub(crate) fn active_legacy_light_count(&self) -> usize {
+        self.point_lights.as_ref().map_or(0, |pls| {
+            pls.iter()
+                .filter(|pl| track_ever_positive(&pl.radius) && track_ever_positive(&pl.intensity))
+                .count()
+        })
+    }
+
+    pub(crate) fn is_active_local_light_node(&self) -> bool {
+        self.kind == Kind::PointLight
+            && track_ever_positive(&self.radius)
+            && self.local_light.as_ref().is_none_or(|ll| track_ever_positive(&ll.intensity))
+    }
+
     pub(super) fn read(&self, n: &str, t: u64) -> Option<Value> {
+        if self.kind == Kind::Space && matches!(n, "point_light_1_color" | "point_light_2_color") {
+            let idx = usize::from(n == "point_light_2_color");
+            let rgb = self
+                .point_lights
+                .as_ref()
+                .map_or([1.0, 1.0, 1.0], |pls| pls[idx].color.evaluate(t));
+            return Some(Value::Color([
+                f64::from(rgb[0]),
+                f64::from(rgb[1]),
+                f64::from(rgb[2]),
+                1.0,
+            ]));
+        }
         if let Some(track) = self.track(n) {
             return Some(track.read(t));
         }
@@ -1154,6 +1199,25 @@ impl ProjectedGeometry {
                     self.section.as_mut().ok_or("section_hatch requires section_normal")?;
                 write_stepped(&mut section.hatch, hatch, start, end);
             },
+            ProjectionProp::FlatShade(f) => self.flat = f,
+            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
+            ProjectionProp::Scale(s) => {
+                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
+                write(scale.as_mut(), s, start, end, e);
+            },
+            other => self.set_material_or_lighting(other, start, end, e),
+        }
+        Ok(())
+    }
+
+    fn set_material_or_lighting(
+        &mut self,
+        prop: ProjectionProp<'_>,
+        start: u64,
+        end: u64,
+        e: Easing,
+    ) {
+        match prop {
             ProjectionProp::Metallic(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
                 mat.authored |= AUTH_METALLIC;
@@ -1213,67 +1277,83 @@ impl ProjectedGeometry {
                     self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
                 write(bias, b, start, end, e);
             },
-            ProjectionProp::FlatShade(f) => self.flat = f,
-            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
-            ProjectionProp::Scale(s) => {
-                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
-                write(scale.as_mut(), s, start, end, e);
-            },
-            other => self.set_atmosphere_or_light(other, start, end, e),
-        }
-        Ok(())
-    }
-
-    fn set_atmosphere_or_light(&mut self, prop: ProjectionProp, start: u64, end: u64, e: Easing) {
-        fn lights(slot: &mut Option<Box<[PointLightTracks; 2]>>) -> &mut [PointLightTracks; 2] {
-            slot.get_or_insert_with(|| Box::new([PointLightTracks::new(), PointLightTracks::new()]))
-        }
-        fn fog(slot: &mut Option<Box<lighting::FogTracks>>) -> &mut lighting::FogTracks {
-            slot.get_or_insert_with(|| Box::new(lighting::FogTracks::new()))
-        }
-        fn dof(slot: &mut Option<Box<lighting::DofTracks>>) -> &mut lighting::DofTracks {
-            slot.get_or_insert_with(|| Box::new(lighting::DofTracks::new()))
-        }
-        fn local(
-            slot: &mut Option<Box<lighting::LocalLightTracks>>,
-        ) -> &mut lighting::LocalLightTracks {
-            slot.get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)))
-        }
-        match prop {
             ProjectionProp::PointLightPos(idx, p) => {
-                write(&mut lights(&mut self.point_lights)[idx].position, p, start, end, e);
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].position, p, start, end, e);
             },
             ProjectionProp::PointLightColor(idx, c) => {
-                write(&mut lights(&mut self.point_lights)[idx].color, c, start, end, e);
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].color, c, start, end, e);
             },
             ProjectionProp::PointLightRadius(idx, r) => {
-                write(&mut lights(&mut self.point_lights)[idx].radius, r, start, end, e);
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].radius, r, start, end, e);
             },
             ProjectionProp::PointLightIntensity(idx, i) => {
-                write(&mut lights(&mut self.point_lights)[idx].intensity, i, start, end, e);
+                let lights = self.point_lights.get_or_insert_with(|| {
+                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
+                });
+                write(&mut lights[idx].intensity, i, start, end, e);
             },
-            ProjectionProp::FogColor(c) => write(&mut fog(&mut self.fog).color, c, start, end, e),
+            ProjectionProp::FogColor(c) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.color, c, start, end, e);
+            },
             ProjectionProp::FogDensity(d) => {
-                write(&mut fog(&mut self.fog).density, d, start, end, e);
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.density, d, start, end, e);
             },
-            ProjectionProp::FogNear(n) => write(&mut fog(&mut self.fog).near, n, start, end, e),
-            ProjectionProp::FogFar(f) => write(&mut fog(&mut self.fog).far, f, start, end, e),
-            ProjectionProp::DofBlur(b) => write(&mut dof(&mut self.dof).blur, b, start, end, e),
-            ProjectionProp::DofFocus(f) => write(&mut dof(&mut self.dof).focus, f, start, end, e),
-            ProjectionProp::DofRange(r) => write(&mut dof(&mut self.dof).range, r, start, end, e),
+            ProjectionProp::FogNear(n) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.near, n, start, end, e);
+            },
+            ProjectionProp::FogFar(f) => {
+                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
+                write(&mut fog.far, f, start, end, e);
+            },
+            ProjectionProp::DofBlur(b) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.blur, b, start, end, e);
+            },
+            ProjectionProp::DofFocus(f) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.focus, f, start, end, e);
+            },
+            ProjectionProp::DofRange(r) => {
+                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
+                write(&mut dof.range, r, start, end, e);
+            },
             ProjectionProp::SpotDir(d) => {
-                write(&mut local(&mut self.local_light).direction, d, start, end, e);
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.direction, d, start, end, e);
             },
             ProjectionProp::ConeDeg(c) => {
-                write(&mut local(&mut self.local_light).cone_deg, c, start, end, e);
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.cone_deg, c, start, end, e);
             },
             ProjectionProp::Penumbra(p) => {
-                write(&mut local(&mut self.local_light).penumbra, p, start, end, e);
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.penumbra, p, start, end, e);
             },
             ProjectionProp::Intensity(i) => {
-                write(&mut local(&mut self.local_light).intensity, i, start, end, e);
+                let ll = self
+                    .local_light
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                write(&mut ll.intensity, i, start, end, e);
             },
-            _ => unreachable!("handled in Projection::set"),
+            _ => unreachable!("only material and lighting props routed here"),
         }
     }
 }
