@@ -538,3 +538,78 @@ pic: Image, url: unresolved_asset, size: (10, 10)
         prepared.analysis.diagnostics
     );
 }
+
+#[test]
+fn work_input_schema_and_structured_inputs_work_across_single_and_multi_scene() {
+    let multi = r#"
+config {
+  inputs: {
+    title(type: str, default: "Hello"),
+    mode(type: enum, options: {"fast", "slow"}, default: "fast"),
+    bars(type: int, default: 2, min: 1, max: 6),
+    meta(type: object, default: Object { region: "US" })
+  }
+}
+# Intro
+#0s
+h: Text, text: format("{} {}", title, meta.region)
+
+# Outro
+#0s
+for i in range(0, bars) {
+  b[i]: Rect, size: (20, 20), at: (40 + i * 30, 40)
+}
+"#;
+    let doc = build_document(multi, Arc::new(FontContext::new()), BuildQuality::Draft);
+    assert!(doc.result.ok, "diagnostics: {:?}", doc.result.diagnostics);
+    assert_eq!(doc.result.input_schema.len(), 4);
+    assert_eq!(doc.result.input_schema[0].name, "title");
+    assert_eq!(doc.result.input_schema[1].options, vec!["fast", "slow"]);
+    assert_eq!(doc.result.input_schema[2].min, Some(1.0));
+    assert_eq!(doc.result.input_schema[2].max, Some(6.0));
+
+    let mut overrides = std::collections::BTreeMap::new();
+    overrides.insert("title".into(), animatix::timeline::Value::Str("Back\\slash\nLine".into()));
+    overrides.insert("bars".into(), animatix::timeline::Value::Num(4.0));
+    let mut fields = std::collections::HashMap::new();
+    fields.insert("region".into(), animatix::timeline::Value::Str("APAC".into()));
+    overrides.insert(
+        "meta".into(),
+        animatix::timeline::Value::Object("Object".into(), std::sync::Arc::new(fields)),
+    );
+    let custom = crate::host::build_document_with_inputs_and_cache(
+        multi,
+        &[],
+        Arc::new(FontContext::new()),
+        BuildQuality::Draft,
+        None,
+        &[],
+        &overrides,
+        None,
+    );
+    assert!(custom.result.ok, "diagnostics: {:?}", custom.result.diagnostics);
+
+    // Out-of-bounds override is rejected via unified contract
+    let mut bad = std::collections::BTreeMap::new();
+    bad.insert("bars".into(), animatix::timeline::Value::Num(99.0));
+    let failed = crate::host::build_document_with_inputs_and_cache(
+        multi,
+        &[],
+        Arc::new(FontContext::new()),
+        BuildQuality::Draft,
+        None,
+        &[],
+        &bad,
+        None,
+    );
+    assert!(!failed.result.ok);
+    assert!(
+        failed
+            .result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("bars") && d.message.contains("outside [1, 6]")),
+        "expected bounds diagnostic: {:?}",
+        failed.result.diagnostics
+    );
+}

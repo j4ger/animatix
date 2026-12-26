@@ -728,6 +728,7 @@ pub fn hash_easing<H: CanonicalHasher + ?Sized>(h: &mut H, easing: &Easing) {
         },
         Easing::BounceOut => h.tag(13),
         Easing::ElasticOut => h.tag(14),
+        Easing::ElasticInOut => h.tag(18),
         Easing::BackOut => h.tag(15),
         Easing::SpringOut { damping, frequency } => {
             h.tag(16);

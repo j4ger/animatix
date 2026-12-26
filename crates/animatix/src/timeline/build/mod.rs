@@ -28,6 +28,7 @@ pub use inputs::{bind_input_loop, install_input_methods, prepare_input_environme
 use keyframe_utils::{insert_start_keyframes, preserve_delayed_values};
 pub(super) use plot::{PlotCurveParams, build_graph_axis_paths, build_plot_curve_paths};
 pub(crate) use process::{bind_loop_var, parse_for_loop_step, pattern_matches};
+pub(crate) use runtime_input_config::parse_work_input_schema as parse_work_input_schema_standalone;
 
 use super::*;
 use crate::timeline::plot::PlotCurveKind;

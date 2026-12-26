@@ -156,6 +156,31 @@ pub fn stroke_icon_path_data(name: &str) -> Option<&'static [&'static str]> {
     stroke_icon(name).map(|icon| icon.path_data)
 }
 
+/// Convert a `snake_case` `icons::<ident>` segment into its canonical kebab-case
+/// [`StrokeIcon::name`] (`"arrow_down"` -> `"arrow-down"`).
+pub fn normalize_icon_ident(ident: &str) -> String {
+    ident.replace('_', "-")
+}
+
+/// Convert a canonical kebab-case [`StrokeIcon::name`] into its typed
+/// `icons::<ident>` identifier (`"arrow-down"` -> `"arrow_down"`).
+pub fn stroke_icon_ident(name: &str) -> String {
+    name.replace('-', "_")
+}
+
+/// Look up a bundled icon by either its canonical kebab-case name or its
+/// `snake_case` `icons::<ident>` spelling.
+pub fn stroke_icon_from_ident(ident: &str) -> Option<&'static StrokeIcon> {
+    if let Some(icon) = stroke_icon(ident) {
+        return Some(icon);
+    }
+    if ident.contains('_') {
+        let normalized = normalize_icon_ident(ident);
+        return stroke_icon(&normalized);
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,6 +244,12 @@ mod tests {
         }
         assert!(stroke_icon("not-an-icon").is_none());
         assert!(stroke_icon_path_data("check").is_some());
+        for name in stroke_icon_names() {
+            let ident = stroke_icon_ident(name);
+            assert!(!ident.contains('-'), "ident `{ident}` must be valid snake_case");
+            assert_eq!(stroke_icon_from_ident(&ident).map(|i| i.name), Some(*name));
+        }
+        assert!(stroke_icon_from_ident("not_an_icon").is_none());
     }
 
     fn is_command(tok: &str) -> bool {

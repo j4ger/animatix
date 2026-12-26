@@ -15,8 +15,22 @@ use crate::error::GuiError;
 pub(crate) type ModifierCache = std::sync::Arc<animatix::timeline::ModifierCache>;
 
 impl DocumentSession {
+    pub(crate) fn work_inputs_hash(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.work_input_overrides.len().hash(&mut hasher);
+        for (name, value) in &self.work_input_overrides {
+            name.hash(&mut hasher);
+            std::mem::discriminant(value).hash(&mut hasher);
+            animatix::timeline::input_schema::value_to_json(value)
+                .map(|json| json.to_string())
+                .hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
     pub(crate) fn invalidate_build_context(&mut self) {
         self.last_source_hash = None;
+        self.last_work_inputs_hash = None;
         self.record_build_sources(Default::default(), true);
         self.cached_expanded = None;
         self.source_timing = Default::default();
@@ -68,7 +82,9 @@ impl DocumentSession {
         let mut hasher = DefaultHasher::new();
         self.source_text.hash(&mut hasher);
         let source_hash = hasher.finish();
+        let work_inputs_hash = self.work_inputs_hash();
         if self.last_source_hash == Some(source_hash)
+            && self.last_work_inputs_hash == Some(work_inputs_hash)
             && self.last_rebuild_error.is_none()
             && !self.build_sources.iter().any(|(path, observed)| observed.changed(path))
             && (self.timeline.is_some() || self.composition.is_some())
@@ -176,6 +192,9 @@ impl DocumentSession {
         if !theme_catalog.is_empty() {
             build_options = build_options.with_theme_catalog(std::sync::Arc::clone(&theme_catalog));
         }
+        if !self.work_input_overrides.is_empty() {
+            build_options = build_options.with_input_values(&self.work_input_overrides);
+        }
 
         let report = BuildTarget::build_with_options(
             &expanded.statements,
@@ -250,6 +269,7 @@ impl DocumentSession {
         self.apply_asset_base_dirs();
 
         self.last_source_hash = Some(source_hash);
+        self.last_work_inputs_hash = Some(work_inputs_hash);
 
         Ok(())
     }
@@ -301,6 +321,7 @@ impl DocumentSession {
         self.scene_dimensions = output.scene_dimensions;
         self.theme_catalog = output.theme_catalog;
         self.last_source_hash = Some(source_hash);
+        self.last_work_inputs_hash = Some(output.work_inputs_hash);
 
         if let Some(mut timeline) = output.timeline {
             timeline.plot_path_cache = old_plot_cache;

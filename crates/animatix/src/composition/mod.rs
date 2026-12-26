@@ -72,6 +72,10 @@ pub struct Composition {
     pub scheduled_cut_limits: BTreeMap<String, f64>,
     /// Interactive pause points across the entire composition in global milliseconds.
     pub pause_points: Vec<f64>,
+    /// Typed work-level input schema declared in the top-level prelude `config { inputs: { ... } }`.
+    pub input_schema: crate::timeline::WorkInputSchema,
+    /// Effective work-level input values resolved for this composition build.
+    pub effective_inputs: BTreeMap<String, crate::timeline::Value>,
 }
 
 /// Read-only summary of a composition's scene graph — the data a human (or

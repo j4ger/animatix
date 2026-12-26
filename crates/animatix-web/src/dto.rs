@@ -169,6 +169,102 @@ pub struct LoadResultDto {
     /// Numeric names declared in `config.runtime_inputs` for a single scene.
     /// Multi-scene documents do not expose runtime inputs in v1.
     pub runtime_inputs: Vec<String>,
+    /// Typed work-level parameter schema declared in `config.inputs` (single- and multi-scene).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub input_schema: Vec<WorkInputSpecDto>,
+}
+
+/// Untagged JSON-compatible default value for [`WorkInputSpecDto`] without linking `serde_json` into WASM.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum WorkInputDefaultDto {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Str(String),
+    List(Vec<WorkInputDefaultDto>),
+    Object(std::collections::BTreeMap<String, WorkInputDefaultDto>),
+}
+
+impl WorkInputDefaultDto {
+    pub fn from_value(value: &animatix::timeline::Value) -> Option<Self> {
+        use animatix::timeline::Value;
+        match value {
+            Value::Null => Some(Self::Null),
+            Value::Bool(b) => Some(Self::Bool(*b)),
+            Value::Num(n) if n.is_finite() => {
+                if n.fract() == 0.0 && (*n >= i64::MIN as f64) && (*n <= i64::MAX as f64) {
+                    Some(Self::Int(*n as i64))
+                } else {
+                    Some(Self::Float(*n))
+                }
+            },
+            Value::Str(s) => Some(Self::Str(s.clone())),
+            Value::Vec2([x, y]) => Some(Self::List(vec![Self::Float(*x), Self::Float(*y)])),
+            Value::Vec3([x, y, z]) => {
+                Some(Self::List(vec![Self::Float(*x), Self::Float(*y), Self::Float(*z)]))
+            },
+            Value::Vec4([x, y, z, w]) => Some(Self::List(vec![
+                Self::Float(*x),
+                Self::Float(*y),
+                Self::Float(*z),
+                Self::Float(*w),
+            ])),
+            Value::Color([r, g, b, a]) => {
+                let to_u8 = |c: f64| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let (rb, gb, bb, ab) = (to_u8(*r), to_u8(*g), to_u8(*b), to_u8(*a));
+                if ab == 255 {
+                    Some(Self::Str(format!("#{rb:02x}{gb:02x}{bb:02x}")))
+                } else {
+                    Some(Self::Str(format!("#{rb:02x}{gb:02x}{bb:02x}{ab:02x}")))
+                }
+            },
+            Value::List(items) => {
+                items.iter().map(Self::from_value).collect::<Option<Vec<_>>>().map(Self::List)
+            },
+            Value::Object(_, fields) => {
+                let mut map = std::collections::BTreeMap::new();
+                for (k, v) in fields.iter() {
+                    map.insert(k.clone(), Self::from_value(v)?);
+                }
+                Some(Self::Object(map))
+            },
+            _ => None,
+        }
+    }
+}
+
+/// One typed work-level parameter declared in `config { inputs: { ... } }`.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct WorkInputSpecDto {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<WorkInputDefaultDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+impl WorkInputSpecDto {
+    pub fn from_spec(spec: &animatix::timeline::InputSpec) -> Self {
+        Self {
+            name: spec.name.clone(),
+            ty: spec.ty.as_str().to_string(),
+            default: spec.default.as_ref().and_then(WorkInputDefaultDto::from_value),
+            min: spec.min,
+            max: spec.max,
+            options: spec.options.clone(),
+            description: spec.description.clone(),
+        }
+    }
 }
 
 /// Build-time override, equivalent to a repeatable CLI `--set NAME=VALUE`.

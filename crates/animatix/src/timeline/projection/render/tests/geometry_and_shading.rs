@@ -116,7 +116,13 @@ space: Space3D, at:(32,32), view:"top" {
         layer
             .patches
             .iter()
-            .all(|patch| matches!(patch.shape, crate::scene::SpatialShape::Mesh { .. }))
+            .any(|patch| matches!(patch.shape, crate::scene::SpatialShape::Mesh { .. }))
+    );
+    assert!(
+        layer
+            .patches
+            .iter()
+            .any(|patch| matches!(patch.shape, crate::scene::SpatialShape::Cylinder { .. }))
     );
 }
 
@@ -145,11 +151,15 @@ space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
     assert!(layer.inverse_distance > 0.);
     assert_eq!(layer.patches.len(), 1);
     match &layer.patches[0].shape {
-        crate::scene::SpatialShape::Mesh { data, .. } => {
-            assert!(data.normals.is_some());
-            assert!(!data.triangles.is_empty());
+        crate::scene::SpatialShape::Sphere {
+            radius,
+            canvas_rect,
+            ..
+        } => {
+            assert_eq!(*radius, 14.0);
+            assert!(!canvas_rect.is_zero_area());
         },
-        _ => panic!("expected smooth unit-sphere mesh patch"),
+        _ => panic!("expected analytic perspective SpatialShape::Sphere patch"),
     }
 }
 

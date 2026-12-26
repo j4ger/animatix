@@ -39,27 +39,27 @@ pub(super) fn collect(
     namespaces: &HashMap<String, Namespace>,
     function_context: &FunctionContext,
     vars: &[(String, String)],
+    input_values: &std::collections::BTreeMap<String, Value>,
     analysis: &mut AnalysisDto,
 ) {
     let statements = &expanded.statements;
-    let locale_overrides: Vec<_>;
-    let vars = if statements.iter().any(|stmt| matches!(stmt, Stmt::Scene { .. })) {
-        locale_overrides = vars.iter().filter(|(name, _)| name == "locale").cloned().collect();
-        &locale_overrides[..]
-    } else {
-        vars
-    };
-    let (env, diagnostics) = prepare_input_environment(
+    let (mut env, diagnostics) = prepare_input_environment(
         statements,
         namespaces,
         vars,
         Some(function_context),
         Some(&expanded.instance_methods),
     );
+    for (name, val) in input_values {
+        env.set_host_global(name, val.clone());
+    }
     analysis
         .diagnostics
         .extend(diagnostics.iter().map(crate::dto::DiagnosticDto::from_diagnostic));
-    let overrides = vars.iter().map(|(name, _)| name.as_str()).collect();
+    let mut overrides: HashSet<&str> = vars.iter().map(|(name, _)| name.as_str()).collect();
+    for name in input_values.keys() {
+        overrides.insert(name.as_str());
+    }
     let mut visitor = Requirements {
         env,
         function_context,

@@ -31,6 +31,7 @@ impl AmxPlayer {
             font_context: None,
             modules: Vec::new(),
             vars: Vec::new(),
+            input_values: std::collections::BTreeMap::new(),
             runtime_inputs: animatix::timeline::RuntimeInputs::default(),
             quality: BuildQuality::Draft,
             offscreen: None,

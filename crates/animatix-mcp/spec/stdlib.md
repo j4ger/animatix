@@ -14,7 +14,7 @@ pi (PI), tau (TAU, two_pi), e (E), phi (PHI)
 ### Scalar & easing
 
 (x): abs, acos, acosh, asin, asinh, atan, atanh, cbrt, ceil, cos, cosh, deg, deg_to_rad, erf, erfc, exp, exp2, expm1, factorial, floor, fract, gamma, lgamma, ln, ln_1p, log, log10, log1p, log2, noise, rad, rad_to_deg, round, sigmoid, sign, signum, sin, sinc, sinh, sqrt, tan, tanh, trunc
-(t): back, bounce_in, ease_in, ease_in_out, ease_linear, ease_out, elastic, expo, expo_in_out, expo_out, spring_curve
+(t): back, bounce_in, ease_in, ease_in_out, ease_linear, ease_out, elastic, elastic_in, elastic_in_out, elastic_out, expo, expo_in_out, expo_out, spring_curve
 (a, b): atan2, hypot, max, min, mod_euclid, noise2, pow, rem, rem_euclid, step
 binomial(n, k)
 clamp(value, min, max)

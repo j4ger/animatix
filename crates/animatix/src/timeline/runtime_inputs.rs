@@ -5,14 +5,18 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use crate::timeline::input_schema::{
+    InputSpec, OutOfBoundsPolicy, WorkInputValidationError, hash_runtime_value, validate_spec_value,
+};
 use crate::timeline::{Timeline, Value};
 
-/// A validated, immutable snapshot of runtime numeric inputs.
+/// A validated, immutable snapshot of runtime inputs.
 ///
 /// Create snapshots with [`Timeline::validate_runtime_inputs`], which checks
-/// the scene's `config { runtime_inputs: { ... } }` allow-list. An empty
-/// snapshot exposes no values and lets frame-time drivers such as `always`
-/// assignments and keyframe variable tracks provide their normal values.
+/// the scene's `config { runtime_inputs: { ... } }` allow-list and optional
+/// `[min, max]` bounds. An empty snapshot exposes no values and lets frame-time
+/// drivers such as `always` assignments and keyframe variable tracks provide
+/// their normal values.
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeInputs {
     pub(crate) values: Option<Arc<BTreeMap<String, Value>>>,
@@ -37,12 +41,23 @@ impl RuntimeInputs {
 
 /// Error returned when runtime input values do not match the declared input
 /// contract.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RuntimeInputError {
     /// The provided name is not listed in `config.runtime_inputs`.
     UnknownName(String),
     /// Runtime inputs accept finite numeric values only.
     NonFiniteValue(String),
+    /// Value falls outside the input's declared `[min, max]` bounds.
+    OutOfBounds {
+        /// Declared input name.
+        name: String,
+        /// Supplied numeric value.
+        value: f64,
+        /// Optional inclusive lower bound.
+        min: Option<f64>,
+        /// Optional inclusive upper bound.
+        max: Option<f64>,
+    },
     /// A snapshot validated for another input whitelist cannot be reused here.
     IncompatibleTimeline,
 }
@@ -55,6 +70,23 @@ impl fmt::Display for RuntimeInputError {
             },
             Self::NonFiniteValue(name) => {
                 write!(f, "runtime input '{name}' must be a finite number")
+            },
+            Self::OutOfBounds {
+                name,
+                value,
+                min,
+                max,
+            } => match (min, max) {
+                (Some(lo), Some(hi)) => {
+                    write!(f, "runtime input '{name}' value {value} is outside [{lo}, {hi}]")
+                },
+                (Some(lo), None) => {
+                    write!(f, "runtime input '{name}' value {value} is less than min {lo}")
+                },
+                (None, Some(hi)) => {
+                    write!(f, "runtime input '{name}' value {value} exceeds max {hi}")
+                },
+                (None, None) => write!(f, "runtime input '{name}' value {value} is out of bounds"),
             },
             Self::IncompatibleTimeline => write!(
                 f,
@@ -73,13 +105,40 @@ impl Timeline {
         &self.runtime_input_names
     }
 
+    /// Typed metadata (`default`, `min`, `max`, `description`) declared in `config.runtime_inputs`.
+    #[inline]
+    pub fn runtime_input_specs(&self) -> &BTreeMap<String, InputSpec> {
+        &self.runtime_input_specs
+    }
+
+    /// Work-level parameter schema declared in `config.inputs`.
+    #[inline]
+    pub fn work_input_schema(&self) -> &crate::timeline::WorkInputSchema {
+        &self.work_input_schema
+    }
+
+    /// Resolved effective work-level parameter values (`defaults` merged with build overrides).
+    #[inline]
+    pub fn effective_work_inputs(&self) -> &BTreeMap<String, Value> {
+        &self.effective_work_inputs
+    }
+
     /// Validate a complete input snapshot against this timeline's declared
-    /// whitelist. Missing names are allowed and fall back to the current frame
-    /// driver; unknown names and non-finite values reject the whole snapshot.
+    /// whitelist and bounds (`OutOfBoundsPolicy::Reject`).
     pub fn validate_runtime_inputs(
         &self,
         values: &BTreeMap<String, f64>,
     ) -> Result<RuntimeInputs, RuntimeInputError> {
+        self.validate_runtime_inputs_with_policy(values, OutOfBoundsPolicy::Reject)
+    }
+
+    /// Validate a runtime input snapshot using an explicit [`OutOfBoundsPolicy`].
+    pub fn validate_runtime_inputs_with_policy(
+        &self,
+        values: &BTreeMap<String, f64>,
+        policy: OutOfBoundsPolicy,
+    ) -> Result<RuntimeInputs, RuntimeInputError> {
+        let mut env_values = BTreeMap::new();
         for (name, value) in values {
             if self.runtime_input_names.binary_search(name).is_err() {
                 return Err(RuntimeInputError::UnknownName(name.clone()));
@@ -87,18 +146,35 @@ impl Timeline {
             if !value.is_finite() {
                 return Err(RuntimeInputError::NonFiniteValue(name.clone()));
             }
+            let validated = if let Some(spec) = self.runtime_input_specs.get(name) {
+                validate_spec_value(spec, &Value::Num(*value), policy).map_err(|err| match err {
+                    WorkInputValidationError::OutOfBounds {
+                        name,
+                        value,
+                        min,
+                        max,
+                    } => RuntimeInputError::OutOfBounds {
+                        name,
+                        value,
+                        min,
+                        max,
+                    },
+                    _ => RuntimeInputError::NonFiniteValue(name.clone()),
+                })?
+            } else {
+                Value::Num(*value)
+            };
+            env_values.insert(name.clone(), validated);
         }
 
-        if values.is_empty() {
+        if env_values.is_empty() {
             return Ok(RuntimeInputs::default());
         }
 
-        let env_values: BTreeMap<String, Value> =
-            values.iter().map(|(name, value)| (name.clone(), Value::Num(*value))).collect();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        for (name, value) in values {
+        for (name, value) in &env_values {
             name.hash(&mut hasher);
-            value.to_bits().hash(&mut hasher);
+            hash_runtime_value(value, &mut hasher);
         }
         let cache_key = hasher.finish();
         let schema_key = runtime_input_schema_key(&self.runtime_input_names);

@@ -164,6 +164,12 @@ pub fn sample_shape_style(
         }
     }
 
+    let fill_opacity = if fill_opacity.is_finite() {
+        fill_opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+
     VectorShapeStyle {
         color,
         stroke_width,

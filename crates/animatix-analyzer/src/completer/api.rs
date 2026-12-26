@@ -116,6 +116,12 @@ fn completions_at_byte(
                     .map(|&(_, name)| name.to_owned())
                     .collect::<Vec<_>>();
                 items.extend(enum_completions(&roles));
+            } else if prefix == "icons" {
+                let icons = animatix_core::stroke_icons::stroke_icon_names()
+                    .iter()
+                    .map(|name| animatix_core::stroke_icons::stroke_icon_ident(name))
+                    .collect::<Vec<_>>();
+                items.extend(enum_completions(&icons));
             }
             let prefix = format!("{prefix}::");
             items.extend(callable_completions(symbols, manifest).into_iter().filter_map(

@@ -174,8 +174,23 @@ impl<'a> TypeEnv<'a> {
             } => {
                 self.check_fn_decl(*is_pub, name, params, return_type, body, *span, diagnostics);
             },
-            Stmt::Config { .. } => {
-                // Config is handled at the program level, not per-statement
+            Stmt::Config { settings, .. } => {
+                for setting in settings {
+                    if setting.name == "inputs" {
+                        let mut ignored = Vec::new();
+                        for decl in crate::work_inputs::parse_work_input_decls(
+                            &setting.value,
+                            true,
+                            "inputs",
+                            &mut ignored,
+                        ) {
+                            let ty = decl.ty.to_static_type();
+                            self.typed.bind(&decl.name, ty.clone());
+                            self.record_symbol_type(&decl.name, ty);
+                            self.mark_local(decl.name);
+                        }
+                    }
+                }
             },
             _ => {},
         }

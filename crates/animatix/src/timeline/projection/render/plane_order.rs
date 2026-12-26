@@ -36,12 +36,11 @@ fn overlaps_depth(plane: &SpatialPatch, solid: &SpatialPatch) -> bool {
     if extent(plane).intersect(extent(solid)).is_zero_area() {
         return false;
     }
-    let radius = match solid.shape {
-        SpatialShape::Sphere { radius, .. } => f64::from(radius),
-        _ => 0.,
-    };
-    // Mesh corners encode independent extrema, not a bounding polyhedron.
-    if matches!(solid.shape, SpatialShape::Mesh { .. } | SpatialShape::Stroke { .. }) {
+    let radius = 0.;
+    // Volumetric solid corners encode independent extrema, not a planar quad.
+    if solid.shape.volumetric_q_bounds().is_some()
+        || matches!(solid.shape, SpatialShape::Stroke { .. })
+    {
         let mut d_min = f64::INFINITY;
         let mut d_max = f64::NEG_INFINITY;
         for p in solid.corners {
@@ -143,37 +142,24 @@ fn plane_half_space_order(
         min_s = min_s.min(s);
         max_s = max_s.max(s);
     };
-    match &other.shape {
-        SpatialShape::Mesh { rows, data, .. } => {
-            for mask in 0..8usize {
-                let p = [
-                    data.bounds[mask & 1][0],
-                    data.bounds[(mask >> 1) & 1][1],
-                    data.bounds[(mask >> 2) & 1][2],
-                ];
-                let q = [
-                    rows[0][0] * p[0] + rows[0][1] * p[1] + rows[0][2] * p[2] + rows[0][3],
-                    rows[1][0] * p[0] + rows[1][1] * p[1] + rows[1][2] * p[2] + rows[1][3],
-                    rows[2][0] * p[0] + rows[2][1] * p[1] + rows[2][2] * p[2] + rows[2][3],
-                ];
-                observe(q);
-            }
-        },
-        SpatialShape::Sphere { radius, .. } => {
-            let r = f64::from(*radius);
-            for [x, y, z] in other.corners {
-                observe([x, y, z - r]);
-                observe([x, y, z + r]);
-            }
-        },
-        SpatialShape::Plane { .. }
-        | SpatialShape::Face
-        | SpatialShape::Stroke { .. }
-        | SpatialShape::HiddenStroke { .. } => {
-            for v in other.corners {
-                observe(v);
-            }
-        },
+    if let Some((rows, bounds)) = other.shape.volumetric_q_bounds() {
+        for mask in 0..8usize {
+            let p = [
+                bounds[mask & 1][0],
+                bounds[(mask >> 1) & 1][1],
+                bounds[(mask >> 2) & 1][2],
+            ];
+            let q = [
+                rows[0][0] * p[0] + rows[0][1] * p[1] + rows[0][2] * p[2] + rows[0][3],
+                rows[1][0] * p[0] + rows[1][1] * p[1] + rows[1][2] * p[2] + rows[1][3],
+                rows[2][0] * p[0] + rows[2][1] * p[1] + rows[2][2] * p[2] + rows[2][3],
+            ];
+            observe(q);
+        }
+    } else {
+        for v in other.corners {
+            observe(v);
+        }
     }
     if !min_s.is_finite() || !max_s.is_finite() {
         return None;
@@ -445,10 +431,7 @@ fn ordered_exact<'a>(
         opaque
             .iter()
             .map(|&(j, p)| {
-                let radius = match p.shape {
-                    SpatialShape::Sphere { radius, .. } => f64::from(radius),
-                    _ => 0.,
-                };
+                let radius = 0.;
                 (j, clip_patch(p, camera, viewport), radius)
             })
             .collect()

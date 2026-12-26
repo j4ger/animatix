@@ -923,20 +923,53 @@ pub struct SpatialWireframe {
 pub enum SpatialShape {
     /// Planar, opaque face or arrow head.
     Face,
-    /// Analytic sphere with optional camera-space lighting.
+    /// Analytic sphere (orthographic or perspective) ray-cast per pixel on GPU.
     Sphere {
-        /// Radius in camera-space units.
+        /// Enclosing logical canvas bounding box (post-`world` 2D affine).
+        canvas_rect: Rect,
+        /// Affine inverse of `world`, mapping logical canvas `(X, Y)` to camera target-plane `pt`.
+        canvas_to_camera: Affine,
+        /// Affine 3x4 transform from camera-aligned `[-radius, radius]^3` into homogeneous `q`-space.
+        q_rows: [[f64; 4]; 3],
+        /// Radius in camera/world units.
         radius: f32,
-        /// Unit lighting direction in the shape’s coordinate system.
+        /// Unit lighting direction in camera coordinates `(right, down, eye)`.
         light: Option<[f32; 3]>,
         /// Surface material response.
         material: SpatialMaterial,
         /// Sphere center in Space3D world coordinates (camera-independent).
         world_center: [f64; 3],
+        /// Sphere center in camera coordinates `[dot(right, o), dot(down, o), dot(eye, o)]`.
+        camera_center: [f64; 3],
         /// Unit camera right vector in Space3D world space.
         camera_right: [f32; 3],
         /// Unit camera down vector in Space3D world space.
         camera_down: [f32; 3],
+        /// Unit camera eye vector in Space3D world space.
+        camera_eye: [f32; 3],
+    },
+    /// Analytic capped cylinder (orthographic or perspective) ray-cast per pixel on GPU.
+    Cylinder {
+        /// Enclosing logical canvas bounding box (post-`world` 2D affine).
+        canvas_rect: Rect,
+        /// Affine inverse of `world`, mapping logical canvas `(X, Y)` to camera target-plane `pt`.
+        canvas_to_camera: Affine,
+        /// Affine 3x4 transform from cylinder-local bounds into homogeneous `q`-space.
+        q_rows: [[f64; 4]; 3],
+        /// Cylinder radius in local/world units.
+        radius: f32,
+        /// Half of cylinder axial height (`height * 0.5`).
+        half_height: f32,
+        /// Unit lighting direction in camera coordinates `(right, down, eye)`.
+        light: Option<[f32; 3]>,
+        /// Surface material response.
+        material: SpatialMaterial,
+        /// Cylinder center (`pose.o`) in Space3D world coordinates.
+        world_center: [f64; 3],
+        /// Unit local axes `(pose.u, pose.v, pose.n)` in Space3D world coordinates.
+        pose_axes: [[f64; 3]; 3],
+        /// Camera basis `(right, down, eye)` projected into cylinder local coordinates.
+        camera_in_local: [[f64; 3]; 3],
     },
     /// Round-ended line. The span is measured in stroke radii.
     Stroke {
@@ -982,6 +1015,35 @@ pub enum SpatialShape {
         /// Shared immutable samples.
         data: std::sync::Arc<SpatialMesh>,
     },
+}
+
+/// Homogeneous `q`-space 3x4 transform paired with local 3D `[min, max]` bounds.
+pub type VolumetricQuadricBounds = ([[f64; 4]; 3], [[f64; 3]; 2]);
+
+impl SpatialShape {
+    /// Homogeneous `q`-space 3x4 transform and local 3D bounds `[min, max]` for
+    /// volumetric shapes (`Mesh`, `Sphere`, `Cylinder`), enabling exact shared
+    /// near-plane clipping and 3D half-space plane ordering.
+    pub fn volumetric_q_bounds(&self) -> Option<VolumetricQuadricBounds> {
+        match self {
+            Self::Mesh { rows, data, .. } => Some((*rows, data.bounds)),
+            Self::Sphere { q_rows, radius, .. } => {
+                let r = f64::from(*radius);
+                Some((*q_rows, [[-r, -r, -r], [r, r, r]]))
+            },
+            Self::Cylinder {
+                q_rows,
+                radius,
+                half_height,
+                ..
+            } => {
+                let r = f64::from(*radius);
+                let hh = f64::from(*half_height);
+                Some((*q_rows, [[-r, -r, -hh], [r, r, hh]]))
+            },
+            _ => None,
+        }
+    }
 }
 
 /// One draw of a depth-tested model. Its bounds are in
@@ -1093,189 +1155,5 @@ impl Scene {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn point_lights_uniform_is_256_bytes_and_packs_active_lights_and_fog() {
-        assert_eq!(std::mem::size_of::<SpatialPointLightsUniform>(), 256);
-        assert_eq!(std::mem::size_of::<LightingProfile>(), 64);
-
-        let inactive = SpatialPointLight::default();
-        let active = SpatialPointLight {
-            position: [1.0, 2.0, 3.0],
-            radius: 10.0,
-            color: [1.0, 0.5, 0.0],
-            intensity: 2.5,
-            direction: [0.0, -3.0, -4.0],
-            cos_outer: 0.7,
-            cos_inner: 0.9,
-        };
-        let fog = SpatialFog {
-            color: [0.2, 0.4, 0.8, 1.0],
-            density: 0.05,
-            near: 100.0,
-            far: 500.0,
-        };
-        let packed = SpatialPointLightsUniform::from_lights_and_fog(
-            [active, inactive, inactive, inactive],
-            fog,
-            [10.0, 0.5, 0.05, 0.001],
-            1000.0,
-        );
-        assert_eq!(packed.pos_radius[0], [1.0, 2.0, 3.0, 0.01]);
-        assert!((packed.color_power[0][0] - 1.0).abs() < 1e-6);
-        assert!(packed.color_power[0][1] < 0.5 && packed.color_power[0][1] > 0.0);
-        assert_eq!(packed.color_power[0][2], 0.0);
-        assert_eq!(packed.color_power[0][3], 2.5);
-        assert!((packed.spot_dir_outer[0][1] + 0.6).abs() < 1e-5);
-        assert!((packed.spot_dir_outer[0][2] + 0.8).abs() < 1e-5);
-        assert_eq!(packed.spot_dir_outer[0][3], 0.7);
-        assert_eq!(packed.spot_inner[0], 0.9);
-        assert_eq!(packed.pos_radius[1], [0.0; 4]);
-        assert_eq!(packed.color_power[1], [0.0; 4]);
-        assert_eq!(packed.spot_dir_outer[1][3], -2.0);
-        assert_eq!(packed.fog_range_mode, [100.0, 500.0, 1.0, 1000.0]);
-        assert_eq!(packed.fog_depth_decode, [10.0, 0.5, 0.05, 0.001]);
-    }
-
-    #[test]
-    fn glass_edge_alpha_boosts_only_translucent_smooth_dielectrics() {
-        let glass = SpatialMaterial {
-            metallic: 0.0,
-            roughness: 0.1,
-            ..Default::default()
-        };
-        let center_a = glass.glass_edge_alpha(0.3, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], false);
-        let edge_a = glass.glass_edge_alpha(0.3, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false);
-        assert!(edge_a > center_a + 0.35);
-        assert_eq!(glass.glass_edge_alpha(1.0, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false), 1.0);
-
-        let rough = SpatialMaterial {
-            roughness: 0.8,
-            ..glass
-        };
-        assert_eq!(rough.glass_edge_alpha(0.3, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false), 0.3);
-
-        let metal = SpatialMaterial {
-            metallic: 0.5,
-            ..glass
-        };
-        assert_eq!(metal.glass_edge_alpha(0.3, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], false), 0.3);
-    }
-
-    #[test]
-    fn point_lights_attenuate_smoothly_and_zero_out_when_disabled() {
-        let mat = SpatialMaterial {
-            metallic: 0.0,
-            roughness: 0.4,
-            ..Default::default()
-        };
-        let profile = SpatialLightingPreset::StudioPbr.profile();
-        let zero = SpatialPointLightsUniform::default();
-        assert_eq!(
-            mat.eval_point_lights_linear(
-                [0.5; 3],
-                [0.0; 3],
-                [0.0, 0.0, 1.0],
-                [0.0, 0.0, 1.0],
-                false,
-                profile,
-                zero,
-            ),
-            [0.0; 3]
-        );
-
-        let light = SpatialPointLight {
-            position: [0.0, 0.0, 2.0],
-            radius: 5.0,
-            color: [1.0, 0.6, 0.2],
-            intensity: 2.0,
-            ..Default::default()
-        };
-        let packed = SpatialPointLightsUniform::from_lights([
-            light,
-            SpatialPointLight::default(),
-            SpatialPointLight::default(),
-            SpatialPointLight::default(),
-        ]);
-        let near = mat.eval_point_lights_linear(
-            [0.5; 3],
-            [0.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [0.0, 0.0, 1.0],
-            false,
-            profile,
-            packed,
-        );
-        let far = mat.eval_point_lights_linear(
-            [0.5; 3],
-            [0.0, 0.0, -4.0],
-            [0.0, 0.0, 1.0],
-            [0.0, 0.0, 1.0],
-            false,
-            profile,
-            packed,
-        );
-        assert!(near[0] > near[1] && near[1] > near[2] && near[2] > 0.0);
-        assert_eq!(far, [0.0; 3]);
-    }
-
-    #[test]
-    fn spotlight_cone_attenuates_inside_penumbra_and_outside_outer() {
-        let mat = SpatialMaterial {
-            metallic: 0.0,
-            roughness: 0.5,
-            ..Default::default()
-        };
-        let profile = SpatialLightingPreset::StudioPbr.profile();
-        let outer = 45.0_f32.to_radians().cos();
-        let inner = 20.0_f32.to_radians().cos();
-        let spot = SpatialPointLight {
-            position: [0.0, 0.0, 4.0],
-            radius: 20.0,
-            color: [1.0, 1.0, 1.0],
-            intensity: 2.0,
-            direction: [0.0, 0.0, -1.0],
-            cos_outer: outer,
-            cos_inner: inner,
-        };
-        let packed = SpatialPointLightsUniform::from_lights([
-            spot,
-            SpatialPointLight::default(),
-            SpatialPointLight::default(),
-            SpatialPointLight::default(),
-        ]);
-        let center = mat.eval_point_lights_linear(
-            [0.5; 3],
-            [0.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [0.0, 0.0, 1.0],
-            false,
-            profile,
-            packed,
-        );
-        // ~32 degrees off-axis (inside penumbra between 20 and 45 deg)
-        let penumbra = mat.eval_point_lights_linear(
-            [0.5; 3],
-            [2.5, 0.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [0.0, 0.0, 1.0],
-            false,
-            profile,
-            packed,
-        );
-        // > 60 degrees off-axis (outside 45 deg outer cone)
-        let outside = mat.eval_point_lights_linear(
-            [0.5; 3],
-            [8.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [0.0, 0.0, 1.0],
-            false,
-            profile,
-            packed,
-        );
-        assert!(center[0] > penumbra[0] && penumbra[0] > 0.0);
-        assert_eq!(outside, [0.0; 3]);
-    }
-}
+#[path = "spatial_tests.rs"]
+mod tests;

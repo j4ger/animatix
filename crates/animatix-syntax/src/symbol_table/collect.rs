@@ -239,6 +239,34 @@ impl SymbolTable {
                 self.type_aliases.insert(name.clone(), annotation.clone());
             },
 
+            Stmt::Config { settings, span } => {
+                for setting in settings {
+                    if setting.name == "inputs" {
+                        let mut ignored = Vec::new();
+                        for decl in crate::work_inputs::parse_work_input_decls(
+                            &setting.value,
+                            true,
+                            "inputs",
+                            &mut ignored,
+                        ) {
+                            let inferred = decl.ty.to_static_type();
+                            bind_in_collect_env(collect_env, &decl.name, &inferred);
+                            self.labels.entry(decl.name.clone()).or_insert(LabelInfo {
+                                name: decl.name,
+                                kind: LabelKind::Let,
+                                line: span.map_or(0, |s| s.start_line),
+                                col: span.map_or(0, |s| s.start_col),
+                                span: *span,
+                                ty: None,
+                                inferred_type: Some(inferred),
+                                is_pub: true,
+                                plot_params: Vec::new(),
+                            });
+                        }
+                    }
+                }
+            },
+
             // Actions, assignments, etc. — no symbols to extract
             _ => {},
         }

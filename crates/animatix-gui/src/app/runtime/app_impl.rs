@@ -6,6 +6,7 @@ impl AnimatixApp {
         cc: &eframe::CreationContext<'_>,
         initial_source: InitialLoadSource,
         perf_log: Option<crate::app::perf_log::PerfLogSink>,
+        demo_script: Option<demo_script::DemoScriptDriver>,
     ) -> Result<Self, String> {
         let render_state = cc
             .wgpu_render_state
@@ -83,6 +84,7 @@ impl AnimatixApp {
             #[cfg(feature = "theme-json")]
             theme_registry_watcher,
             perf_log,
+            demo_script,
             #[cfg(feature = "dev-screenshots")]
             screenshot: ScreenshotSession::from_env(),
         })

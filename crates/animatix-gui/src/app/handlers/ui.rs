@@ -82,6 +82,22 @@ pub fn handle_show_timeline(ui_store: &mut UiStore) -> Vec<Effect> {
     vec![]
 }
 
+/// Idempotently reveal and activate a named workspace tab or layout preset.
+pub fn handle_focus_tab(ui_store: &mut UiStore, tab: crate::app::commands::DemoTab) -> Vec<Effect> {
+    use crate::app::commands::DemoTab;
+    ui_store.view.settings_open = false;
+    match tab {
+        DemoTab::Inspector => handle_inspect_selection(ui_store),
+        DemoTab::Code => handle_apply_layout(ui_store, crate::app::LayoutPreset::Code),
+        DemoTab::Curves => {
+            crate::app::persistence::show_curve_comparison(&mut ui_store.view.tree);
+            vec![]
+        },
+        DemoTab::Timeline => handle_show_timeline(ui_store),
+        DemoTab::Animate => handle_apply_layout(ui_store, crate::app::LayoutPreset::Animate),
+    }
+}
+
 /// Apply a named layout preset to the current tree.
 pub fn handle_apply_layout(
     ui_store: &mut UiStore,

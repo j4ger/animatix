@@ -38,10 +38,12 @@ pub enum AnalyzerDiagnosticCode {
     UnresolvedImport,
     /// Identifier that does not resolve in lexical or imported scope.
     UnresolvedVariable,
-    /// `Path` `icon: "..."` literal referencing an unknown built-in stroke icon.
+    /// `Path` `icon: "..."` or `icons::...` referencing an unknown built-in stroke icon.
     UnknownIcon,
     /// `pulse(..., intensity: x)` where literal `x > 1.0`.
     PulseIntensityHigh,
+    /// Coupled spatial transform properties on the same actor/cue with mismatched explicit easings.
+    CoupledEaseMismatch,
 }
 
 impl AnalyzerDiagnosticCode {
@@ -58,6 +60,7 @@ impl AnalyzerDiagnosticCode {
         Self::UnresolvedVariable,
         Self::UnknownIcon,
         Self::PulseIntensityHigh,
+        Self::CoupledEaseMismatch,
     ];
 
     /// Stable kebab-case code string exposed to LSP clients and `// lint-disable`.
@@ -78,6 +81,7 @@ impl AnalyzerDiagnosticCode {
             Self::UnresolvedVariable => "unresolved-variable",
             Self::UnknownIcon => "unknown-icon",
             Self::PulseIntensityHigh => "pulse-intensity-high",
+            Self::CoupledEaseMismatch => "coupled-ease-mismatch",
         }
     }
 
@@ -98,7 +102,8 @@ impl AnalyzerDiagnosticCode {
             | Self::UnresolvedImport
             | Self::UnresolvedVariable
             | Self::UnknownIcon
-            | Self::PulseIntensityHigh => false,
+            | Self::PulseIntensityHigh
+            | Self::CoupledEaseMismatch => false,
         }
     }
 }

@@ -293,26 +293,98 @@ fn apply_cli_theme_overrides(
     }
 }
 
-/// Apply command-line bindings after namespace exports and carry inputs exist.
+/// Apply typed work-input values and command-line bindings after namespace exports and carry inputs exist.
 fn seed_cli_defines(
     timeline: &mut Timeline,
     options: &BuildOptions<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    use crate::timeline::input_schema::{OutOfBoundsPolicy, WorkInputType};
+
+    if let Some(input_values) = options.input_values {
+        for (name, raw_value) in input_values {
+            if !timeline.work_input_schema.is_empty() {
+                match timeline.work_input_schema.validate_value(
+                    name,
+                    raw_value,
+                    OutOfBoundsPolicy::Reject,
+                ) {
+                    Ok(validated) => {
+                        timeline.cli_defines.insert(name.clone());
+                        timeline.env.set_host_global(name, validated);
+                    },
+                    Err(err) => {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::InvalidConfigValue,
+                                DiagnosticPhase::Build,
+                                err.to_string(),
+                            )
+                            .with_subject(name.as_str()),
+                        );
+                    },
+                }
+            } else {
+                timeline.cli_defines.insert(name.clone());
+                timeline.env.set_host_global(name, raw_value.clone());
+            }
+        }
+    }
+
     // Overrides may read the colorscheme, exports, and carried values. Same-name
     // authored `let` declarations are defaults (see `process_body`).
     let cli_defines = super::defines::parse_defines(options.defines, diagnostics);
     for define in &cli_defines {
-        timeline.cli_defines.insert(define.name.clone());
+        let is_builtin_host_flag =
+            matches!(define.name.as_str(), "theme" | "appearance" | "locale");
         if define.name == "appearance"
+            && !timeline.work_input_schema.contains("appearance")
             && let crate::ast::Expr::Ident(name) = &define.value
         {
+            timeline.cli_defines.insert(define.name.clone());
             timeline.env.set_host_global(&define.name, Value::Str(name.clone()));
             continue;
         }
-        match crate::timeline::evaluate_expr(&define.value, &timeline.env) {
+
+        let evaluated = if let Some(spec) = timeline.work_input_schema.get(&define.name)
+            && matches!(spec.ty, WorkInputType::Enum | WorkInputType::Str)
+            && let crate::ast::Expr::Ident(ident) = &define.value
+            && timeline.env.get_ref_excluding_canvas(ident).is_none()
+        {
+            Ok(Value::Str(ident.clone()))
+        } else {
+            crate::timeline::evaluate_expr(&define.value, &timeline.env)
+        };
+
+        match evaluated {
             Ok(value) => {
-                timeline.env.set_host_global(&define.name, value);
+                if !timeline.work_input_schema.is_empty()
+                    && (!is_builtin_host_flag || timeline.work_input_schema.contains(&define.name))
+                {
+                    match timeline.work_input_schema.validate_value(
+                        &define.name,
+                        &value,
+                        OutOfBoundsPolicy::Reject,
+                    ) {
+                        Ok(validated) => {
+                            timeline.cli_defines.insert(define.name.clone());
+                            timeline.env.set_host_global(&define.name, validated);
+                        },
+                        Err(err) => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::InvalidConfigValue,
+                                    DiagnosticPhase::Build,
+                                    err.to_string(),
+                                )
+                                .with_subject(define.name.as_str()),
+                            );
+                        },
+                    }
+                } else {
+                    timeline.cli_defines.insert(define.name.clone());
+                    timeline.env.set_host_global(&define.name, value);
+                }
             },
             Err(err) => {
                 diagnostics.push(

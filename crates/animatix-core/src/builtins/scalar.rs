@@ -522,6 +522,14 @@ fn elastic_f64(t: f64) -> f64 {
     f64::from(apply_easing(t as f32, Easing::Elastic))
 }
 #[inline]
+fn elastic_out_f64(t: f64) -> f64 {
+    f64::from(apply_easing(t as f32, Easing::ElasticOut))
+}
+#[inline]
+fn elastic_in_out_f64(t: f64) -> f64 {
+    f64::from(apply_easing(t as f32, Easing::ElasticInOut))
+}
+#[inline]
 fn back_f64(t: f64) -> f64 {
     f64::from(apply_easing(t as f32, Easing::Back))
 }
@@ -730,7 +738,9 @@ define_scalar_ops! {
         EaseInOut   => "ease_in_out",  aliases: [],             caps: C_EASE,         fn: ease_in_out_f64,
         BounceIn    => "bounce_in",    aliases: [],             caps: C_EASE,         fn: bounce_in_f64,
         SpringCurve => "spring_curve", aliases: [],             caps: C_EASE,         fn: spring_curve_f64,
-        Elastic     => "elastic",      aliases: [],             caps: C_EASE,         fn: elastic_f64,
+        Elastic     => "elastic",      aliases: ["elastic_in"], caps: C_EASE,         fn: elastic_f64,
+        ElasticOut  => "elastic_out",  aliases: [],             caps: C_EASE,         fn: elastic_out_f64,
+        ElasticInOut => "elastic_in_out", aliases: [],          caps: C_EASE,         fn: elastic_in_out_f64,
         Back        => "back",         aliases: [],             caps: C_EASE,         fn: back_f64,
         Expo        => "expo",         aliases: [],             caps: C_EASE,         fn: expo_f64,
         ExpoOut     => "expo_out",     aliases: [],             caps: C_EASE,         fn: expo_out_f64,

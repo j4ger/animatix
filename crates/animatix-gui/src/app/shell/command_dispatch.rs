@@ -26,6 +26,9 @@ impl GuiShell {
             Command::ToggleExpandDir(path) => self.command_toggle_expand_dir(path),
             Command::SwitchWorkspace(path) => self.command_switch_workspace(path),
             Command::TogglePlayback => self.command_toggle_playback(),
+            Command::SetPlaying(playing) => {
+                playback::handle_set_playing(&mut self.preview_store, playing)
+            },
             Command::ScrubTo(time) => self.command_scrub_to(time),
             Command::PrevKeyframe | Command::NextKeyframe => playback::handle_keyframe_step(
                 &mut self.document_store,
@@ -479,9 +482,10 @@ mod tests {
 
         let effects = shell.handle_action(ShellAction::Command(Command::Reload));
 
+        let expected = i18n::text_for(shell.ui_store.view.language, "gui-recovery-before-reload");
         assert!(matches!(
             effects.first(),
-            Some(Effect::Toast(toast)) if toast.message.contains("before reloading")
+            Some(Effect::Toast(toast)) if toast.message == expected
         ));
         assert!(shell.recovery_prompt_pending());
         assert_eq!(shell.document_store.source.text(), disk_text);

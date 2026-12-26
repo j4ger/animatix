@@ -19,6 +19,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 | `export_preset` | Composition | Text | Export preset name the CLI video/GIF paths pick up (e.g. "1080p30"). |
 | `font_files` | Program | Names | Ordered project font files |
 | `font_files_only` | Program | Boolean | Use only the fonts declared by the project |
+| `inputs` | Composition | Names | Typed work-level parameters (defaults, bounds, enums, and structured values) shared across scenes, CLI, GUI, and web. |
 | `render_style` | Scene | Enum | Default vector render style (none, sketch, risograph, blueprint, ink, or chalk). |
 | `runtime_inputs` | Scene | Names | Names of finite numeric values that may be overridden while evaluating a single-scene timeline. |
 | `seamless_loop` | Scene | Boolean | Assert this scene is replayed as a loop; the build then checks the seam. |

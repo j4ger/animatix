@@ -419,6 +419,7 @@ gui-inspector-scene-time = 场景时间
 gui-inspector-selected-help = 选择其中一个，查看其源码和采样值。
 gui-inspector-selection-count = 已选择 { $count } 个对象
 gui-inspector-source = 源码
+gui-inspector-work-inputs = 工作级参数
 gui-inspector-value-choices = 可选值：{ $choices }
 gui-inspector-value-types = 支持 { $count } 种值类型
 gui-inspector-value-variants = 可选类型：{ $variants }

@@ -18,7 +18,6 @@ closed work lives in git history — do not re-add it here.
 - **Workbench source write-back:** Keep the workbench source-only; require comment-preserving diffs before any timeline write-back.
 
 ### P1 — Parameterized templates & portable corpus
-- **Work-level inputs:** Extend numeric `runtime_inputs` and `--set`/`--vars-file`/`data-vars`/`setVars()` to typed work-level inputs (defaults, bounds, enums, structured values) with one validation contract across CLI, GUI, and web; add JSON/CSV ingestion and a local batch queue with per-item progress, cancellation, retry, and effective-parameter provenance.
 - **Portable authoring & motion corpus:** Build tested landscape/portrait/square templates with content budgets and a small motion-coverage corpus (data reduction, rank overtaking, kinetic text, explanatory diagram) recording native/composed/unsupported status per case.
 
 ### P2 — Video footage & workbench acceptance
@@ -31,11 +30,8 @@ closed work lives in git history — do not re-add it here.
 
 | Area | Issue | Notes |
 |---|---|---|
-| Actions / Easing | Coupled ease sync & `elastic` naming | Add a motion-vocabulary lint, sync warnings for coupled ease pairs, and reconcile `elastic` naming vs scalar progress semantics. |
 | Effects / `Mask` | Backdrop region masks & soft matte feathering | Backdrop reads live target (no content underneath frost); overlapping backdrop scopes are unmerged; non-rectangular `Mask` scopes wrapping `BackdropBlur` need vector region masks beyond SDF rounded rects; `Mask` currently performs hard vector clipping only (soft alpha/luminance mattes and `feather` edge falloff deferred). |
 | `Code` | Custom syntax highlighting themes | Arbitrary per-role palettes / `.tmTheme` deferred until a concrete content need. |
-| `Icon` | Typed `icon` namespace | Typed `icons::...` namespace over `animatix_core::stroke_icons` ([Icon names](primitives.md#icon-names)) beyond string literals. |
-| GUI tests | Headless panel-level screenshot regression | Extend `--demo-script` beyond play/pause/scrub to switch tabs and open dialogs. |
 
 ## Governance & Architecture Follow-Ups
 
@@ -93,4 +89,3 @@ The release process requires an explicitly chosen version and tag with finalized
 - **In-frame parallel root-subtree evaluation (trigger-gated):** Deferred until evaluate-only CPU cost approaches a few milliseconds (currently ~15 µs for 60-actor modifier scenes); requires `World: Sync` and per-thread scratch caches.
 - **Timeline storage follow-ups (trigger-gated):** Only split `GeometryTracks`/`StyleTracks` into sparse components if they exceed 30% of live heap bytes in a real scene, or move `shape_memos` off `World` if profiling shows material per-entity overhead.
 - **Slot-table frame environment for arbitrary `Value` reads (trigger-gated):** Lower remaining host-side `Value` reads in `frame_env` to `(EntityId, PropertyId)` slots only if `stage/build_frame_env` dominates a real scene.
-- **`Space3D` perspective analytic shaders:** Add analytic perspective `Sphere`/`Cylinder` shaders to replace tessellated meshes on perspective views. (`SpatialDepthMode::Reference` golden pixel oracle, 1×1 `SpatialHitMode::Pixel` interactive picking, and non-finite `NaN`/`Inf` geometry guards remain CPU by design.)

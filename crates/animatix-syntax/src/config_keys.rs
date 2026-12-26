@@ -310,6 +310,12 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Logical canvas width and height; set once at the top level.",
     },
     ConfigKeyInfo {
+        name: "inputs",
+        scope: ConfigScope::Composition,
+        value: ConfigValueKind::Names,
+        summary: "Typed work-level parameters (defaults, bounds, enums, and structured values) shared across scenes, CLI, GUI, and web.",
+    },
+    ConfigKeyInfo {
         name: "render_style",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Enum,
@@ -374,6 +380,8 @@ pub enum ConfigKey {
     FontFiles,
     /// `font_files_only`: restrict to project-declared fonts only.
     FontFilesOnly,
+    /// `inputs`: typed work-level input schema.
+    Inputs,
     /// `render_style`: default vector stylization preset.
     RenderStyle,
     /// `runtime_inputs`: overridable numeric runtime inputs.
@@ -403,6 +411,7 @@ impl ConfigKey {
         Self::ExportPreset,
         Self::FontFiles,
         Self::FontFilesOnly,
+        Self::Inputs,
         Self::RenderStyle,
         Self::RuntimeInputs,
         Self::SeamlessLoop,
@@ -426,6 +435,7 @@ impl ConfigKey {
             "export_preset" => Some(Self::ExportPreset),
             "font_files" => Some(Self::FontFiles),
             "font_files_only" => Some(Self::FontFilesOnly),
+            "inputs" => Some(Self::Inputs),
             "render_style" => Some(Self::RenderStyle),
             "runtime_inputs" => Some(Self::RuntimeInputs),
             "seamless_loop" => Some(Self::SeamlessLoop),
@@ -451,6 +461,7 @@ impl ConfigKey {
             Self::ExportPreset => "export_preset",
             Self::FontFiles => "font_files",
             Self::FontFilesOnly => "font_files_only",
+            Self::Inputs => "inputs",
             Self::RenderStyle => "render_style",
             Self::RuntimeInputs => "runtime_inputs",
             Self::SeamlessLoop => "seamless_loop",

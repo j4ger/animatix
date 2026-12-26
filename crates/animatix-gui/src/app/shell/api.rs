@@ -28,6 +28,15 @@ impl GuiShell {
             ViewAction::ShowCode => ui::handle_show_code(&mut self.ui_store),
             ViewAction::ShowCurves => ui::handle_show_curves(&mut self.ui_store),
             ViewAction::ShowTimeline => ui::handle_show_timeline(&mut self.ui_store),
+            ViewAction::FocusTab(tab) => {
+                if matches!(
+                    tab,
+                    crate::app::commands::DemoTab::Code | crate::app::commands::DemoTab::Animate
+                ) {
+                    self.preview_store.preview.timeline_content_height = None;
+                }
+                ui::handle_focus_tab(&mut self.ui_store, tab)
+            },
             ViewAction::ApplyLayout(preset) => {
                 self.preview_store.preview.timeline_content_height = None;
                 ui::handle_apply_layout(&mut self.ui_store, preset)
@@ -187,6 +196,12 @@ impl GuiShell {
             },
             ViewAction::OpenVoiceover => {
                 self.open_narration_takes_current();
+                vec![]
+            },
+            ViewAction::CloseDialogs => {
+                self.close_transient_modals();
+                self.ui_store.view.settings_open = false;
+                self.ui_store.view.compact_drawer = None;
                 vec![]
             },
         }
