@@ -80,8 +80,8 @@ pub struct RasterGpu {
     image_views: ImageViewCache,
     spatial: Option<SpatialGpu>,
     sampled_blend: Option<crate::transition::TransitionCompositor>,
-    previous_layer: Option<SpatialKey>,
-    still_layer: Option<(SpatialKey, SpatialRaster)>,
+    previous_layers: VecDeque<SpatialKey>,
+    still_layers: VecDeque<(SpatialKey, SpatialRaster)>,
     faces: VecDeque<(FaceArtwork, TextureView)>,
     face_pool: Vec<TextureView>,
     retired_faces: Vec<TextureView>,
@@ -113,8 +113,8 @@ impl RasterGpu {
             image_views: ImageViewCache::default(),
             spatial: None,
             sampled_blend: None,
-            previous_layer: None,
-            still_layer: None,
+            previous_layers: VecDeque::new(),
+            still_layers: VecDeque::new(),
             faces: VecDeque::new(),
             face_pool: Vec::new(),
             retired_faces: Vec::new(),
@@ -481,12 +481,13 @@ impl RasterGpu {
             grid,
             fuse_resolve,
         };
-        if let Some((prior, view)) = &self.still_layer
-            && prior == &key
-        {
-            return Ok(Some(view.clone()));
+        if let Some(pos) = self.still_layers.iter().position(|(prior, _)| prior == &key) {
+            let entry = self.still_layers.remove(pos).expect("valid still layer index");
+            let view = entry.1.clone();
+            self.still_layers.push_back(entry);
+            return Ok(Some(view));
         }
-        let repeated = self.previous_layer.as_ref() == Some(&key);
+        let repeated = self.previous_layers.iter().any(|prior| prior == &key);
         let mut views = Vec::with_capacity(layer.patches.len());
         for patch in &layer.patches {
             let view = if let SpatialShape::Mesh {
@@ -586,9 +587,18 @@ impl RasterGpu {
             // A cache entry must survive a caller dropping its unsubmitted encoder.
             self.queue.submit([ready.finish()]);
             self.counters.queue_submits += 1;
-            self.still_layer = Some((key, result.clone()));
+            if self.still_layers.len() >= 4 {
+                self.still_layers.pop_front();
+            }
+            self.still_layers.push_back((key, result.clone()));
         } else {
-            self.previous_layer = Some(key);
+            if let Some(pos) = self.previous_layers.iter().position(|k| k == &key) {
+                self.previous_layers.remove(pos);
+            }
+            if self.previous_layers.len() >= 4 {
+                self.previous_layers.pop_front();
+            }
+            self.previous_layers.push_back(key);
         }
         Ok(Some(result))
     }
@@ -621,8 +631,8 @@ impl RasterGpu {
         self.faces.clear();
         self.face_pool.clear();
         self.retired_faces.clear();
-        self.still_layer = None;
-        self.previous_layer = None;
+        self.still_layers.clear();
+        self.previous_layers.clear();
         if let Some(blend) = &self.sampled_blend {
             blend.clear_cached_textures();
         }
@@ -649,8 +659,8 @@ impl RasterGpu {
         self.retired_faces.clear();
         self.spatial = None;
         self.sampled_blend = None;
-        self.still_layer = None;
-        self.previous_layer = None;
+        self.still_layers.clear();
+        self.previous_layers.clear();
     }
 }
 

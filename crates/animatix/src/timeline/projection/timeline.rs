@@ -71,7 +71,14 @@ impl Timeline {
             (Domain::Model, SpatialRole::Boolean) => Kind::Boolean,
             (Domain::Model, SpatialRole::PointLight | SpatialRole::SpotLight) => Kind::PointLight,
             _ => {
-                for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
+                for p in props.iter().filter(|p| {
+                    spatial_key(&p.name)
+                        && p.name != "radius"
+                        && !self
+                            .extensions
+                            .as_ref()
+                            .is_some_and(|ctx| ctx.property_spec(ty, &p.name).is_some())
+                }) {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
                 }
                 return None;

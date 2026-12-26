@@ -40,6 +40,7 @@ pub(super) enum ProjectionProp<'a> {
     DoubleSided(bool),
     ClipViewport(bool),
     Shadows(bool),
+    Visible(bool),
     ShadowBias(f32),
     PointLightPos(usize, [f32; 3]),
     PointLightColor(usize, [f32; 3]),
@@ -268,6 +269,11 @@ impl<'a> ProjectionProp<'a> {
             },
             "clip_viewport" => match value {
                 Value::Bool(b) if kind == Kind::Space => Ok(Self::ClipViewport(*b)),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "visible" => match value {
+                Value::Bool(b) if kind == Kind::Space => Ok(Self::Visible(*b)),
+                _ if kind == Kind::Space => Err(PropError::Both("visible must be a boolean")),
                 _ => Err(PropError::IgnoreApply),
             },
             _ => Self::parse_lighting_and_fog(kind, key, value),

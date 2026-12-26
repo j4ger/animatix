@@ -144,6 +144,8 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `dof_blur` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `dof_focus` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `dof_range` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `hide` | `List<Actor(Actor)>` | `BuildTimeOnly` | — | — | `Space3D` |
+| `visible` | `Bool` | `Bool` | — | ✓ | `Space3D` |
 <!-- generated-property-table:geometry:end -->
 
 ## Style
@@ -450,7 +452,7 @@ They are marked `Applicable::Never` (rejected in authored scenes) and remain in
 <!-- generated-property-table:media:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `source` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot` |
+| `source` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot`, `Space3D` |
 | `source` | `Str` | `String` | — | ✓ | `Image`, `Svg`, `Audio`, `Captions`, `Video`, `Mesh3D` |
 | `url` | `Str` | `String` | — | ✓ | `Image`, `Svg` |
 | `volume` | `Num` | `F32` | ✓ | ✓ | `Audio`, `Video` |

@@ -538,7 +538,13 @@ impl Timeline {
             let Some(descriptor) = animatix_core::property::descriptor(&prop.name) else {
                 continue; // an unknown name is the other warning's subject
             };
-            if descriptor.applies_to(&caps, ty) || (has_relative && prop.name == "gap") {
+            if descriptor.applies_to(&caps, ty)
+                || (has_relative && prop.name == "gap")
+                || self
+                    .extensions
+                    .as_ref()
+                    .is_some_and(|registry| registry.property_spec(ty, &prop.name).is_some())
+            {
                 continue;
             }
             let hint = property_suggestion_hint(&prop.name, ty, Some(&caps), declared.as_deref());

@@ -160,6 +160,24 @@ impl Contents {
         self.bounds = Some(self.bounds.map_or(b, |r| r.union(b)));
     }
 }
+struct SpaceTraversalFilter<'a> {
+    target: Option<EntityId>,
+    hide_ids: &'a [EntityId],
+}
+
+impl<'a> SpaceTraversalFilter<'a> {
+    fn none() -> Self {
+        Self {
+            target: None,
+            hide_ids: &[],
+        }
+    }
+
+    fn is_hidden(&self, id: EntityId) -> bool {
+        self.hide_ids.contains(&id)
+    }
+}
+
 impl Timeline {
     pub(in crate::timeline) fn render_space(
         &self,
@@ -172,12 +190,27 @@ impl Timeline {
         let Some(settings) = self.world.geometry(root).projection.as_ref() else {
             return;
         };
+        let visible =
+            match frame.overrides.get_by_id(&self.world, root).and_then(|p| p.get("visible")) {
+                Some(crate::timeline::Value::Bool(b)) => *b,
+                _ => settings.is_visible_at(frame.time_ms),
+            };
+        if !visible {
+            return;
+        }
         if world.determinant().abs() < 1e-12 {
             return;
         }
         let Some(root_sample) = self.model_sample(root, frame.time_ms, frame.overrides) else {
             return;
         };
+        let derived = settings.space_source.as_deref().and_then(|src| {
+            let owner = src.owner_space?;
+            let target = src.source_target?;
+            let owner_settings = self.world.geometry(owner).projection.as_ref()?;
+            let owner_sample = self.model_sample(owner, frame.time_ms, frame.overrides)?;
+            Some((src, owner, target, owner_settings, owner_sample))
+        });
         let camera = root_sample.camera();
         let hits = frame
             .debug_options
@@ -233,23 +266,73 @@ impl Timeline {
             translucent: false,
             opacity_scopes: vec![],
             art_opacity: None,
-            light: root_sample.light_dir,
-            lighting: root_sample.lighting,
-            shadows: (root_sample.shadows
-                && root_sample.lighting != crate::scene::SpatialLightingPreset::None)
-                .then(|| crate::scene::SpatialShadowConfig {
-                    light_dir: root_sample.light_dir.map(|v| v as f32),
-                    bias: root_sample.shadow_bias,
-                }),
+            light: if settings.light.is_some() {
+                root_sample.light_dir
+            } else {
+                derived.map_or(root_sample.light_dir, |(_, _, _, _, os)| os.light_dir)
+            },
+            lighting: if settings.lighting_explicit {
+                root_sample.lighting
+            } else {
+                derived.map_or(root_sample.lighting, |(_, _, _, _, os)| os.lighting)
+            },
+            shadows: {
+                let eff_lighting = if settings.lighting_explicit {
+                    root_sample.lighting
+                } else {
+                    derived.map_or(root_sample.lighting, |(_, _, _, _, os)| os.lighting)
+                };
+                let eff_shadows = if settings.shadows.is_some() {
+                    root_sample.shadows
+                } else {
+                    derived.map_or(root_sample.shadows, |(_, _, _, _, os)| os.shadows)
+                };
+                let eff_light_dir = if settings.light.is_some() {
+                    root_sample.light_dir
+                } else {
+                    derived.map_or(root_sample.light_dir, |(_, _, _, _, os)| os.light_dir)
+                };
+                let eff_bias = if settings.shadow_bias.is_some() {
+                    root_sample.shadow_bias
+                } else {
+                    derived.map_or(root_sample.shadow_bias, |(_, _, _, _, os)| os.shadow_bias)
+                };
+                (eff_shadows && eff_lighting != crate::scene::SpatialLightingPreset::None).then(
+                    || crate::scene::SpatialShadowConfig {
+                        light_dir: eff_light_dir.map(|v| v as f32),
+                        bias: eff_bias,
+                    },
+                )
+            },
             point_lights: Default::default(),
-            fog: root_sample.fog,
+            fog: if settings.fog.is_some() {
+                root_sample.fog
+            } else {
+                derived.map_or(root_sample.fog, |(_, _, _, _, os)| os.fog)
+            },
             dof: root_sample.dof,
             raster_scale: scale,
             pick_bounds,
         };
         let root_pose = root_sample.root_pose();
-        let root_sections = section_planes(settings, root_sample, root_pose, camera, None);
-        for &id in &self.world.hierarchy(root).children {
+        let owner_sections = derived.and_then(|(_, _, _, owner_settings, owner_sample)| {
+            section_planes(owner_settings, owner_sample, root_pose, camera, None)
+        });
+        let root_sections =
+            section_planes(settings, root_sample, root_pose, camera, owner_sections);
+        let (traverse_root, in_target, filter) = if let Some((src, owner, target, _, _)) = derived {
+            (
+                owner,
+                target == owner,
+                SpaceTraversalFilter {
+                    target: (target != owner).then_some(target),
+                    hide_ids: &src.hide_ids,
+                },
+            )
+        } else {
+            (root, true, SpaceTraversalFilter::none())
+        };
+        for &id in &self.world.hierarchy(traverse_root).children {
             self.collect_space(
                 id,
                 world,
@@ -259,16 +342,19 @@ impl Timeline {
                 root_sections.clone(),
                 1.,
                 1.,
+                in_target,
+                &filter,
                 frame,
                 out,
                 &mut items,
             );
         }
-        super::lighting::merge_legacy_lights(
-            &mut items.point_lights,
-            root_sample.point_lights,
-            root_pose.o,
-        );
+        let legacy_lights = if settings.point_lights.is_some() {
+            root_sample.point_lights
+        } else {
+            derived.map_or(root_sample.point_lights, |(_, _, _, _, os)| os.point_lights)
+        };
+        super::lighting::merge_legacy_lights(&mut items.point_lights, legacy_lights, root_pose.o);
         let Some(bounds) = items.bounds else { return };
         let opacity = if items.opacity_scopes.is_empty() {
             opacity
@@ -291,6 +377,9 @@ impl Timeline {
         }
         if bounds.width() <= 0. || bounds.height() <= 0. {
             return;
+        }
+        if !hit_only && let Some(root_label) = self.world.label(root) {
+            self.record_precise_bounds(root.0, root_label, bounds);
         }
         if let Some(viewport) = viewport_clip
             && !hit_only
@@ -589,6 +678,7 @@ impl Timeline {
             without_scope: None,
         }
     }
+    #[allow(clippy::too_many_arguments)]
     fn collect_space(
         &self,
         id: EntityId,
@@ -599,10 +689,16 @@ impl Timeline {
         inherited_sections: Option<Arc<[SectionPlane]>>,
         parent_opacity: f32,
         parent_scale: f64,
+        in_target: bool,
+        filter: &SpaceTraversalFilter<'_>,
         frame: &RenderFrame,
         out: &mut RenderOutputs,
         items: &mut Contents,
     ) {
+        if filter.is_hidden(id) {
+            return;
+        }
+        let in_target_here = in_target || filter.target == Some(id);
         let t = frame.time_ms;
         let Some(g) = &self.world.geometry(id).projection else {
             return;
@@ -666,7 +762,7 @@ impl Timeline {
             | Kind::Extrude
             | Kind::Lathe
             | Kind::Boolean
-                if draws_self && !omit =>
+                if draws_self && in_target_here && !omit =>
             {
                 self.collect_solid(
                     id,
@@ -683,19 +779,21 @@ impl Timeline {
                 );
             },
             Kind::Plane => {
-                self.collect_plane(
-                    id,
-                    world,
-                    cam,
-                    pose,
-                    owner_size,
-                    opacity,
-                    accumulated_scale,
-                    frame,
-                    out,
-                    items,
-                    sections,
-                );
+                if draws_self && in_target_here && !omit {
+                    self.collect_plane(
+                        id,
+                        world,
+                        cam,
+                        pose,
+                        owner_size,
+                        opacity,
+                        accumulated_scale,
+                        frame,
+                        out,
+                        items,
+                        sections,
+                    );
+                }
                 return;
             },
             Kind::PointLight if draws_self => {
@@ -742,6 +840,8 @@ impl Timeline {
                     sections.clone(),
                     opacity,
                     accumulated_scale,
+                    in_target_here,
+                    filter,
                     frame,
                     out,
                     items,

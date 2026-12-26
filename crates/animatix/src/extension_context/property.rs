@@ -62,7 +62,14 @@ impl PropertyRegistry {
         group: Option<String>,
         help: Option<String>,
     ) -> Result<PropertyId, PropertyRegistrationError> {
-        if crate::timeline::property_registry::property_id(name).is_some()
+        let builtin_conflict = match animatix_core::property::descriptor(name) {
+            Some(desc) => {
+                let caps = animatix_core::builtins::caps_for_type(actor_type).unwrap_or_default();
+                desc.applies_to(&caps, actor_type)
+            },
+            None => crate::timeline::property_registry::property_id(name).is_some(),
+        };
+        if builtin_conflict
             || self
                 .extensions
                 .iter()

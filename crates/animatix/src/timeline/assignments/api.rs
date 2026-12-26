@@ -87,6 +87,18 @@ impl Timeline {
             return;
         }
 
+        if plan.actor_type == "Space3D" && matches!(property, "source" | "hide") {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!("Space3D {property} is fixed at declaration"),
+                )
+                .with_subject(&plan.subject)
+                .with_ast_span(span),
+            );
+            return;
+        }
         if plan.actor_type == "Snapshot" && matches!(property, "source" | "relative_to") {
             diagnostics.push(
                 Diagnostic::error(
@@ -762,6 +774,14 @@ impl Timeline {
         value: &Expr,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        if self
+            .extensions
+            .as_ref()
+            .is_some_and(|ctx| ctx.property_spec(&plan.actor_type, property).is_some())
+        {
+            self.assign_extension_property(plan, property, value, diagnostics);
+            return;
+        }
         let schema = lookup_property(property);
         if let Some(schema) = schema {
             // Check if the property is assignable
