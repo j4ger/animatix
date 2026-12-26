@@ -145,7 +145,16 @@ pub(crate) fn collect_unresolved_variables_with_line_starts(
         // value (`ease: ease_in_out`, `place: bottom`), and a bare identifier
         // immediately before `:` is a keyword-argument name (`[intensity:
         // 1.05]`) — modifier/enum vocabulary, not variable reads.
-        if token_idx.is_some_and(|index| is_keyword_argument_token(tokens, index)) {
+        if token_idx.is_some_and(|index| {
+            is_keyword_argument_token(tokens, index)
+                || crate::unresolved_enums::is_typed_enum_literal(
+                    tokens,
+                    index,
+                    name,
+                    symbols,
+                    imported_namespaces,
+                )
+        }) {
             continue;
         }
 
@@ -970,6 +979,50 @@ pub component Caption(level: Str = roles::bogus) {
         assert!(
             bad_diags.iter().any(|d| d.contains("'bogus'")),
             "unknown role member should still flag: {bad_diags:?}"
+        );
+    }
+
+    #[test]
+    fn positional_and_nested_component_enum_literals_do_not_flag() {
+        let dir = tempfile::tempdir().expect("create temp dir");
+        let main_path = dir.path().join("main.amx");
+        let source = r#"import "std/fx"
+import "std/fx" as fx
+
+component ModeBadge(
+  mode: Enum(alpha_mode, beta_mode) = alpha_mode,
+  flag: Bool = true
+) {
+  if mode == alpha_mode {
+    r: Rect((40, 20))
+  } else {
+    r: Rect((20, 40))
+  }
+}
+
+fn pick_backdrop(flag: Bool, kind: Enum(dot_grid, cross_grid) = dot_grid) -> Num {
+  return if flag { 1 } else { 0 }
+}
+
+#0s
+bg1: Backdrop(dot_grid), opacity: 0.2
+bg2: Backdrop(paper_grain, grain_amount: 0.03)
+bg3: fx::Backdrop(cross_grid), opacity: 0.18
+bg4: Backdrop, kind: if true { blueprint_grid } else { solid }
+badge: ModeBadge(beta_mode)
+let chosen = pick_backdrop(true, cross_grid)
+"#;
+        std::fs::write(&main_path, source).expect("write main");
+        let mut analyzer = crate::Analyzer::new_with_path(source, Some(main_path));
+        analyzer.merge_import_symbols();
+        let diags: Vec<_> = analyzer
+            .diagnostics()
+            .into_iter()
+            .filter(|d| d.code.as_deref() == Some("unresolved-variable"))
+            .collect();
+        assert!(
+            diags.is_empty(),
+            "typed enum literals in positional, aliased, default, and conditional positions must not flag: {diags:?}"
         );
     }
 }
