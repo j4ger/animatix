@@ -218,8 +218,8 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "dc1f1aef9d959e0745c88d45c6875f6094aa14da988f72d0997ed112fb764ae8",
-      "poster_sha256": "0ea564d67274e465ff0cdac9ae69203c797153a8e3ebccc444e35875a8db2184"
+      "source_sha256": "a15e9b28f823906e0113c5067aaac91f14ba5e8622a5927d3b7ce44c779389dd",
+      "poster_sha256": "5d4bfa84ed0e991be98ee1c8ae1a737921972629330478683c1339cd3dde11f3"
     },
     {
       "id": "technique-sketch",
@@ -470,8 +470,8 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "2a5451e34f00c75470b633e676703bff2854d696241ed7e135bb9b9eea0835e7",
-      "poster_sha256": "53c8ae139ef7185065677fc2659f5c9fa43736dbe66ab169cca3715306b294e0"
+      "source_sha256": "8f3d5e7bd341f7b89a1e7fbd55ed80b69a060061b414cdce5d1a0ff0ea997542",
+      "poster_sha256": "920b9f533bcc077102a2cbdd1c9190a96d7647b29a69c6cd7cb36cd42f7e38d6"
     },
     {
       "id": "responsive-story",

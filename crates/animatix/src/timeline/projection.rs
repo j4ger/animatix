@@ -836,7 +836,8 @@ impl ProjectedGeometry {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
             ("metallic" | "rim" | "emissive" | "pattern_phase" | "pattern_speed", k)
-                if is_shaded_solid(k) => {
+                if is_shaded_solid(k) =>
+            {
                 Value::Num(0.0)
             },
             ("roughness", k) if is_shaded_solid(k) => Value::Num(1.0),

@@ -282,7 +282,13 @@ impl SweepBasis {
         let u_coords: Vec<f32> = arc
             .iter()
             .enumerate()
-            .map(|(i, &d)| if total_len > 1e-12 { (d / total_len) as f32 } else { (i as f64 / denom) as f32 })
+            .map(|(i, &d)| {
+                if total_len > 1e-12 {
+                    (d / total_len) as f32
+                } else {
+                    (i as f64 / denom) as f32
+                }
+            })
             .collect();
         for (i, (&center, &frame)) in points.iter().zip(&frames).enumerate() {
             let u = f64::from(u_coords[i]);
@@ -329,12 +335,24 @@ impl SweepBasis {
         let total_len = *self.distances.last().unwrap_or(&0.0);
         let mut u_coords = Vec::with_capacity(unchanged + 2);
         for &d in &self.distances[..unchanged] {
-            u_coords.push(if total_len > 1e-12 { (d / total_len) as f32 } else { 0.0 });
+            u_coords.push(if total_len > 1e-12 {
+                (d / total_len) as f32
+            } else {
+                0.0
+            });
         }
         let d_pen = self.distances[end_index - 1];
         let d_tip = d_pen + distance_sq(preceding, tip).sqrt();
-        u_coords.push(if total_len > 1e-12 { (d_pen / total_len) as f32 } else { 0.0 });
-        u_coords.push(if total_len > 1e-12 { (d_tip / total_len) as f32 } else { 1.0 });
+        u_coords.push(if total_len > 1e-12 {
+            (d_pen / total_len) as f32
+        } else {
+            0.0
+        });
+        u_coords.push(if total_len > 1e-12 {
+            (d_tip / total_len) as f32
+        } else {
+            1.0
+        });
         Ok(build_mesh(
             vertices,
             normals,
@@ -363,9 +381,17 @@ impl SweepBasis {
         let denom = end_index.max(1) as f64;
         let mut u_coords = Vec::with_capacity(total_rings);
         for (i, &d) in self.distances[..unchanged].iter().enumerate() {
-            u_coords.push(if trimmed_len > 1e-12 { (d / trimmed_len) as f32 } else { (i as f64 / denom) as f32 });
+            u_coords.push(if trimmed_len > 1e-12 {
+                (d / trimmed_len) as f32
+            } else {
+                (i as f64 / denom) as f32
+            });
         }
-        let u_pen_f = if trimmed_len > 1e-12 { d_pen / trimmed_len } else { (end_index - 1) as f64 / denom };
+        let u_pen_f = if trimmed_len > 1e-12 {
+            d_pen / trimmed_len
+        } else {
+            (end_index - 1) as f64 / denom
+        };
         u_coords.push(u_pen_f as f32);
         u_coords.push(1.0);
         let mut vertices = Vec::with_capacity(total_rings * SIDES + 2);
