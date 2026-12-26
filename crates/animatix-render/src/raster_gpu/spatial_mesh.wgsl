@@ -14,6 +14,7 @@ struct Params {
     world_x: vec4f,
     world_y: vec4f,
     world_z: vec4f,
+    section_cap_color: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var base_color: texture_2d<f32>;
@@ -437,6 +438,20 @@ fn shade_material(
     let uv_fw = abs(uv_dx) + abs(uv_dy);
     let model_fw = length(fwidth(v.model_pos));
     let sec_fw = fwidth(v.section_distance);
+    let inv_z_span = params.material.y;
+    let pat_u_fallback = v.model_pos.z * inv_z_span + 0.5;
+    let pat_u_fw_fallback = abs(fwidth(pat_u_fallback));
+    let pat_uv = select(vec2f(pat_u_fallback, 0.5), v.uv, inv_z_span <= 0.0);
+    let pat_uv_fw = select(vec2f(pat_u_fw_fallback, 0.01), uv_fw, inv_z_span <= 0.0);
+    let wn_abs = abs(v.world_normal);
+    var hatch_uv = v.world_pos.xy;
+    if wn_abs.x >= wn_abs.y && wn_abs.x >= wn_abs.z {
+        hatch_uv = v.world_pos.yz;
+    } else if wn_abs.y >= wn_abs.z {
+        hatch_uv = v.world_pos.xz;
+    }
+    let hatch_coord = (hatch_uv.x + hatch_uv.y) * 0.16;
+    let hatch_fw = max(fwidth(hatch_coord), 0.02);
     if crop.x.w != 0.0 {
         let pixel = vec3f(v.position.xy, 1.0);
         let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
@@ -445,8 +460,10 @@ fn shade_material(
     if any(v.section_distance < vec4f(-1e-5)) {
         discard;
     }
+    let has_sec_style = params.view_dir.w > 0.5
+        && (params.section_cap_color.a > 0.01 || params.extra.w > 0.5);
     var section_edge = 0.0;
-    if params.view_dir.w > 0.5 {
+    if params.view_dir.w > 0.5 && !has_sec_style {
         // Ignore section planes coplanar with the surface (e.g. generated section caps where
         // fwidth(section_distance) ≈ 0) so cap interiors keep their own material color & shading.
         var min_sec = 1e9;
@@ -464,6 +481,37 @@ fn shade_material(
     if params.material.x > 0. {
         let texel = textureSampleGrad(base_color, base_sampler, v.uv, uv_dx, uv_dy).rgb;
         base = base * texel;
+    }
+    var is_cut_surface = false;
+    var is_cut_backface = false;
+    if has_sec_style {
+        let is_coplanar_cap = (sec_fw.x <= 1e-4 && abs(v.section_distance.x) < 0.02)
+            || (sec_fw.y <= 1e-4 && abs(v.section_distance.y) < 0.02)
+            || (sec_fw.z <= 1e-4 && abs(v.section_distance.z) < 0.02)
+            || (sec_fw.w <= 1e-4 && abs(v.section_distance.w) < 0.02);
+        is_cut_backface = params.material.z <= 0.5 && dot(v.normal, params.view_dir.xyz) < -0.02;
+        is_cut_surface = is_coplanar_cap || is_cut_backface;
+        if is_cut_surface {
+            if params.section_cap_color.a > 0.01 {
+                base = mix(base, params.section_cap_color.rgb, params.section_cap_color.a);
+            }
+            if params.extra.w > 0.5 {
+                let h_dist = abs(fract(hatch_coord) - 0.5);
+                let hatch_aa_fade = clamp(1.0 - (hatch_fw - 0.35) * 1.6, 0.0, 1.0);
+                let hatch_line = (1.0 - smoothstep(
+                    max(0.0, 0.11 - hatch_fw * 0.5),
+                    0.11 + hatch_fw * 0.5,
+                    h_dist,
+                )) * hatch_aa_fade;
+                let luma = dot(base, vec3f(0.299, 0.587, 0.114));
+                let hatch_ink = select(
+                    clamp(base * 0.48, vec3f(0.0), vec3f(1.0)),
+                    clamp(base * 1.52 + vec3f(0.12), vec3f(0.0), vec3f(1.0)),
+                    luma < 0.35,
+                );
+                base = mix(base, hatch_ink, hatch_line * 0.72);
+            }
+        }
     }
     var wire_a = 0.0;
     if params.extra.y > 0.0 && params.extra.z > 0.0 && params.wireframe_color.a > 0.0 {
@@ -484,8 +532,10 @@ fn shade_material(
         wire_a = clamp(params.wireframe_color.a * max(cov_u, cov_v), 0.0, 1.0);
     }
 
+    let shade_normal = select(v.normal, -v.normal, is_cut_backface);
     let wn_len = length(v.world_normal);
-    let wn = select(vec3f(0.0, 0.0, 1.0), v.world_normal / wn_len, wn_len > 1e-6);
+    let wn_raw = select(vec3f(0.0, 0.0, 1.0), v.world_normal / wn_len, wn_len > 1e-6);
+    let wn = select(wn_raw, -wn_raw, is_cut_backface);
     var shadow = 1.0;
     if params.light.w > 0.0 {
         var shadow_n = wn;
@@ -503,12 +553,12 @@ fn shade_material(
         if params.light.w > 0. {
             let lit = shade_material(
                 base,
-                v.normal,
+                shade_normal,
                 v.model_pos,
                 v.world_pos,
                 wn,
                 world_view_dir,
-                v.uv,
+                pat_uv,
                 params.light.xyz,
                 params.view_dir.xyz,
                 params.material.z > 0.,
@@ -519,7 +569,7 @@ fn shade_material(
                 params.surface.w,
                 params.extra.x,
                 section_edge,
-                uv_fw,
+                pat_uv_fw,
                 model_fw,
                 shadow,
                 v.position.z,
@@ -556,12 +606,12 @@ fn shade_material(
     if fill_a > 0.0 && params.light.w > 0. {
         let lit = shade_material(
             base,
-            v.normal,
+            shade_normal,
             v.model_pos,
             v.world_pos,
             wn,
             world_view_dir,
-            v.uv,
+            pat_uv,
             params.light.xyz,
             params.view_dir.xyz,
             params.material.z > 0.,
@@ -572,7 +622,7 @@ fn shade_material(
             params.surface.w,
             params.extra.x,
             section_edge,
-            uv_fw,
+            pat_uv_fw,
             model_fw,
             shadow,
             v.position.z,

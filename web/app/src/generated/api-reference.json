@@ -9760,6 +9760,25 @@
           ]
         },
         {
+          "name": "pattern_speed",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean"
+          ]
+        },
+        {
           "name": "taper",
           "authored_type": "Num",
           "runtime_kind": "F32",
@@ -11224,6 +11243,30 @@
             "Line",
             "Arrow",
             "PlotCurve"
+          ]
+        },
+        {
+          "name": "section_cap_color",
+          "authored_type": "Color",
+          "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Group",
+            "Space3D",
+            "Group3D"
+          ]
+        },
+        {
+          "name": "section_hatch",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Group",
+            "Space3D",
+            "Group3D"
           ]
         },
         {

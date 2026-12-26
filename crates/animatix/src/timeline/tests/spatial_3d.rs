@@ -229,6 +229,7 @@ stage.orb.roughness = 0.8 [1s]
         emissive: 0.4,
         pattern: crate::scene::SpatialPattern::Brushed,
         pattern_phase: 0.0,
+        ..Default::default()
     };
     assert!(!mat_gold.is_legacy_diffuse());
     let base = [0.88_f32, 0.70, 0.33];
@@ -861,4 +862,176 @@ fn lighting_none_darkroom_skips_directional_shadows_and_accepts_aliases() {
     assert_eq!(P::from_str_opt("studio"), Some(P::StudioPbr));
     assert_eq!(P::from_str_opt("cyber"), Some(P::CyberRim));
     assert_eq!(P::from_str_opt("matte"), Some(P::MatteDraft));
+}
+
+#[test]
+fn section_cap_color_and_hatch_propagate_to_spatial_material() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            cut: Group, section_normal: (0, 1, 0), section_offset: 0,
+                section_cap_color: #f59e0b, section_hatch: true {
+                block: Box3D, size: (80, 80, 60), color: #334155
+            }
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 400,
+            height: 300,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = find_spatial_layer(&scene);
+    let mats: Vec<_> = layer
+        .patches
+        .iter()
+        .filter_map(|p| match &p.shape {
+            crate::scene::SpatialShape::Mesh { material, .. } => Some(*material),
+            _ => None,
+        })
+        .collect();
+    assert!(!mats.is_empty(), "expected mesh patches for sliced Box3D");
+    for mat in mats {
+        assert!(mat.section_hatch, "section_hatch must propagate to child mesh");
+        assert!(
+            mat.section_cap_color[3] > 0.99 && mat.section_cap_color[0] > 0.9,
+            "section_cap_color must propagate to child mesh: {:?}",
+            mat.section_cap_color
+        );
+    }
+}
+
+#[test]
+fn pattern_speed_integrates_smoothly_across_ramps_without_backward_flow() {
+    let source = r#"
+        config { duration: 3s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            steady: Cylinder, xyz: (-40, 0, 0), radius: 6, height: 60,
+                color: #5eead4, surface_pattern: pulse, pattern_phase: 0.25, pattern_speed: 0.5
+            ramped: Cylinder, xyz: (40, 0, 0), radius: 6, height: 60,
+                color: #5eead4, surface_pattern: pulse, pattern_speed: 0.0
+        }
+        #0.5s
+        stage.ramped.pattern_speed = 0.8 [0.6s, out]
+        #1.8s
+        stage.ramped.pattern_speed = 0.0 [0.4s, in_out]
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let eval_phases = |t_s: f64| -> (f32, f32) {
+        let scene = report.output.evaluate_with_debug(
+            t_s,
+            SceneDimensions {
+                width: 400,
+                height: 300,
+            },
+            DebugRenderOptions {
+                spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+                ..Default::default()
+            },
+            &mut None,
+        );
+        let layer = find_spatial_layer(&scene);
+        let phases: Vec<f32> = layer
+            .patches
+            .iter()
+            .filter_map(|p| match &p.shape {
+                crate::scene::SpatialShape::Mesh { material, .. } => Some(material.pattern_phase),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(phases.len(), 2, "expected 2 cylinder meshes, got {phases:?}");
+        (phases[0], phases[1])
+    };
+
+    // Constant speed: phase(t) = 0.25 + 0.5 * t
+    let (s0, _) = eval_phases(0.0);
+    let (s1, _) = eval_phases(1.0);
+    let (s2, _) = eval_phases(2.0);
+    assert!((s0 - 0.25).abs() < 1e-4, "s0={s0}");
+    assert!((s1 - 0.75).abs() < 1e-4, "s1={s1}");
+    assert!((s2 - 1.25).abs() < 1e-4, "s2={s2}");
+
+    // Ramped speed (0 -> 0.8 -> 0): strictly non-decreasing across entire timeline,
+    // and frozen once speed returns to 0 after t=2.2s.
+    let mut prev = -1.0_f32;
+    for step in 0..=30 {
+        let t_s = step as f64 * 0.1;
+        let (_, r) = eval_phases(t_s);
+        assert!(
+            r + 1e-5 >= prev,
+            "ramped pattern_phase moved backward at t={t_s:.1}s: {prev} -> {r}"
+        );
+        prev = r;
+    }
+    let (_, r_stop_a) = eval_phases(2.3);
+    let (_, r_stop_b) = eval_phases(2.9);
+    assert!(r_stop_a > 0.8, "ramped phase should have accumulated flow, got {r_stop_a}");
+    assert!(
+        (r_stop_b - r_stop_a).abs() < 1e-5,
+        "phase must stay frozen after speed returns to 0: {r_stop_a} vs {r_stop_b}"
+    );
+}
+
+#[test]
+fn tube_polyline_uvs_are_arc_length_parameterized() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            pipe: Tube, points: {(0, 0, 0), (10, 0, 0), (100, 0, 0)}, radius: 2,
+                color: #5eead4, surface_pattern: pulse, pattern_speed: 0.5
+        }
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.5,
+        SceneDimensions {
+            width: 400,
+            height: 300,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = find_spatial_layer(&scene);
+    let mesh_data = layer
+        .patches
+        .iter()
+        .find_map(|p| match &p.shape {
+            crate::scene::SpatialShape::Mesh { data, .. } => Some(data),
+            _ => None,
+        })
+        .expect("expected tube mesh");
+    let uv = mesh_data.uv.as_ref().expect("tube mesh must have UVs");
+    // 3 points -> 3 rings * 16 sides + 2 cap vertices = 50 vertices.
+    assert!(uv.len() >= 3 * 16, "uv.len()={}", uv.len());
+    let u0 = uv[0][0];
+    let u1 = uv[16][0];
+    let u2 = uv[32][0];
+    assert!(u0.abs() < 1e-5, "u0={u0}");
+    assert!(
+        (u1 - 0.1).abs() < 1e-4,
+        "middle ring UV should reflect 10/100 arc-length (0.1), got {u1}"
+    );
+    assert!((u2 - 1.0).abs() < 1e-5, "u2={u2}");
 }

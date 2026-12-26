@@ -627,6 +627,10 @@ impl FnvHasher {
         self.write_f32(material.emissive);
         self.write_u8(material.pattern as u8);
         self.write_f32(material.pattern_phase);
+        for c in material.section_cap_color {
+            self.write_f32(c);
+        }
+        self.write_u8(u8::from(material.section_hatch));
     }
 
     fn write_spatial_texture(&mut self, texture: &SpatialTexture) {

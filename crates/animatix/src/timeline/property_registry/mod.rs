@@ -579,6 +579,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("path_offset", f32 0.0),
     tagged!("path_upright", bool false),
     b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("pattern_speed", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("penumbra", V::F32, NoStorage, val!(f32 0.3), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
     b!("pivot", V::Vec2, Pivot, val!(vec2 0.0, 0.0)),
@@ -688,6 +689,14 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("scale", V::F32, Scale, val!(f32 1.0)),
     tagged!("scale_x", f32 1.0),
     tagged!("scale_y", f32 1.0),
+    b!(
+        "section_cap_color",
+        V::Color,
+        NoStorage,
+        val!(color 0.0, 0.0, 0.0, 0.0),
+        ReadSource::None_
+    ),
+    b!("section_hatch", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!(
         "section_normal",
         V::Vec3,

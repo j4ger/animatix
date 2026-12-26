@@ -683,3 +683,48 @@ fx: Filter {
         "Filter child using `at:` must not warn AbsolutePositionOnLayoutManagedChild: {layout_warns:?}"
     );
 }
+
+#[test]
+fn test_callout_target_tracks_3d_anchor_and_origin_in_animated_space3d() {
+    use crate::timeline::callout_geometry::TargetResolver;
+    let report = build(
+        r#"
+config { canvas_size: (640, 360), duration: 1s }
+#0s
+rig: Space3D, at: (320, 180), size: (500, 300), view: iso {
+    arm: Group, rotate_deg: (0, 0, 0) {
+        tip: Anchor, xyz: (80, 0, 20)
+    }
+}
+note: Callout, target: rig.arm.tip, place: right, standoff: 40, label: "Tip"
+dot: Circle, radius: 4, at: (0, 0)
+always {
+    dot.at = rig.arm.tip.origin
+}
+rig.arm.rotate_deg = (0, 0, 90) [1s]
+"#,
+    );
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
+    let timeline = report.output;
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    let (p0, half0) = timeline
+        .target_bounds("rig.arm.tip", 0, dims)
+        .expect("3D Anchor must resolve in target_bounds at t=0");
+    let (p1, half1) = timeline
+        .target_bounds("rig.arm.tip", 1000, dims)
+        .expect("3D Anchor must resolve in target_bounds at t=1000");
+    assert_eq!(half0, [0.0, 0.0]);
+    assert_eq!(half1, [0.0, 0.0]);
+    let dist = ((p1[0] - p0[0]).powi(2) + (p1[1] - p0[1]).powi(2)).sqrt();
+    assert!(
+        dist > 20.0,
+        "projected 3D Anchor target must move when parent Group rotates: p0={p0:?}, p1={p1:?}"
+    );
+    // Also verify evaluating the scene with Callout + Anchor.origin does not panic.
+    let _scene0 = timeline.evaluate(0.0, dims);
+    let _scene1 = timeline.evaluate(1.0, dims);
+}

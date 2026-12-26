@@ -171,6 +171,10 @@ pub struct SpatialMaterial {
     pub pattern: SpatialPattern,
     /// Animatable phase offset for flowing procedural patterns.
     pub pattern_phase: f32,
+    /// Optional RGBA tint/override applied to cut section caps and interior cut faces (alpha 0 = off).
+    pub section_cap_color: [f32; 4],
+    /// Whether to draw 45-degree CAD diagonal hatching on cut section caps and interior cut faces.
+    pub section_hatch: bool,
 }
 
 impl Default for SpatialMaterial {
@@ -182,6 +186,8 @@ impl Default for SpatialMaterial {
             emissive: 0.0,
             pattern: SpatialPattern::None,
             pattern_phase: 0.0,
+            section_cap_color: [0.0; 4],
+            section_hatch: false,
         }
     }
 }

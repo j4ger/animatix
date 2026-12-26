@@ -517,14 +517,12 @@ fn push_section_cap(
         sections,
     );
     patch.face = SECTION_CAP_FACE;
-    if cap_index > 0 {
-        let bias = cap_index as f64 * SECTION_CAP_DEPTH_BIAS;
-        if let SpatialShape::Mesh { rows, .. } = &mut patch.ink.shape {
-            rows[2][3] += bias;
-        }
-        for corner in &mut patch.ink.corners {
-            corner[2] += bias;
-        }
+    let bias = (cap_index + 1) as f64 * SECTION_CAP_DEPTH_BIAS;
+    if let SpatialShape::Mesh { rows, .. } = &mut patch.ink.shape {
+        rows[2][3] += bias;
+    }
+    for corner in &mut patch.ink.corners {
+        corner[2] += bias;
     }
     patches.push(patch);
 }
@@ -1193,6 +1191,15 @@ pub(super) fn mesh(
     let model_bounds = data.bounds;
     let light = light.map(|l| [pose.u, pose.v, pose.n].map(|axis| dot(l, axis) as f32));
     let view_dir = [pose.u, pose.v, pose.n].map(|axis| dot(cam.eye, axis) as f32);
+    let mut material = material;
+    if let Some(planes) = sections {
+        if let Some(cap) = planes.iter().rev().find(|p| p.cap_color[3] > 0.0) {
+            material.section_cap_color = cap.cap_color;
+        }
+        if planes.iter().any(|p| p.hatch) {
+            material.section_hatch = true;
+        }
+    }
     let mut patch = primitive(
         owner,
         [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],

@@ -137,6 +137,24 @@ impl TargetResolver for FrameTargetResolver<'_, '_> {
         time_ms: u64,
         scene_dimensions: SceneDimensions,
     ) -> Option<([f32; 2], [f32; 2])> {
+        if self.frame.time_ms == time_ms {
+            let resolved_owned;
+            let resolved = if self.timeline.world.tracks.contains_key(name) {
+                Some(name)
+            } else if name.contains('.') {
+                let segments: Vec<&str> = name.split('.').collect();
+                resolved_owned = self.timeline.world.resolve_path(&segments);
+                resolved_owned.as_deref()
+            } else {
+                Some(name)
+            };
+            if let Some(id) = resolved.and_then(|n| self.timeline.get_entity_id(n))
+                && self.timeline.enclosing_model(id).is_some()
+                && let Some(pt) = self.timeline.projected_model_origin(id, self.frame, false)
+            {
+                return Some(([pt.x as f32, pt.y as f32], [0.0, 0.0]));
+            }
+        }
         self.timeline.target_bounds(name, time_ms, scene_dimensions)
     }
 
@@ -348,6 +366,16 @@ impl TargetResolver for Timeline {
         }
 
         let id = self.get_entity_id(name)?;
+        if self.enclosing_model(id).is_some() {
+            let frame = Self::point_query_frame(
+                time_ms,
+                scene_dimensions,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
+            );
+            if let Some(pt) = self.projected_model_origin(id, &frame, false) {
+                return Some(([pt.x as f32, pt.y as f32], [0.0, 0.0]));
+            }
+        }
         let half_local = self
             .world
             .geometry(id)

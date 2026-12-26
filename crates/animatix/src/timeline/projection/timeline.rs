@@ -216,7 +216,8 @@ impl Timeline {
                 },
                 emissive: m.emissive.evaluate(t),
                 pattern: m.spatial_pattern_at(t),
-                pattern_phase: m.pattern_phase.evaluate(t),
+                pattern_phase: m.pattern_phase.evaluate(t) + m.pattern_speed.integrate_seconds(t),
+                ..crate::scene::SpatialMaterial::default()
             },
             None => match mat_default {
                 Some((metallic, roughness, rim)) => crate::scene::SpatialMaterial {
@@ -271,6 +272,11 @@ impl Timeline {
                 .as_ref()
                 .map(|section| normalize_dir(section.normal.evaluate(t), [0., 0., 1.])),
             section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
+            section_cap_color: g
+                .section
+                .as_ref()
+                .map_or([0.0; 4], |section| section.cap_color.evaluate(t)),
+            section_hatch: g.section.as_ref().is_some_and(|section| section.hatch.evaluate(t)),
             material,
         };
         if let Some(map) = overrides.get_by_id(&self.world, id) {

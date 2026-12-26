@@ -219,7 +219,10 @@ impl<'a> Actor<'a> {
             return Support::Denied(Restriction::MissingMember);
         }
         if matches!(self.ty, "Group" | "Group3D")
-            && matches!(property.name, "section_normal" | "section_offset")
+            && matches!(
+                property.name,
+                "section_normal" | "section_offset" | "section_cap_color" | "section_hatch"
+            )
         {
             match self.domain {
                 Some(Domain::Model) => {},

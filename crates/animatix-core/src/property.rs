@@ -709,6 +709,7 @@ declare_property_descriptors! {
     "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
     "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), String, Enum(&["none", "brushed", "grain", "grid", "marble", "trail", "dashed", "pulse", "star", "magma", "wet_asphalt", "tile", "ripple"])) @ "geometry"; F::SPATIAL_AI,
     "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "pattern_speed" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
     "taper" => (Applicable::Actors(&["Tube"]), F32) @ "geometry"; F::SPATIAL_AI,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool) @ "geometry"; F::INJECTABLE,
@@ -716,6 +717,8 @@ declare_property_descriptors! {
     "hidden_stroke" => (Applicable::Actors(&["Line", "Arrow", "PlotCurve"]), Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
     "section_normal" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "section_offset" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "section_cap_color" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), Vec4, Color) @ "style"; F::SPATIAL_AI,
+    "section_hatch" => (Applicable::Actors(&["Space3D", "Group", "Group3D"]), Bool) @ "style"; F::SPATIAL_AI,
 
     "texture" => (Applicable::Actors(&["Mesh3D"]), String) @ "media",
     "unit_scale" => (Applicable::Actors(&["Mesh3D"]), F32) @ "geometry",

@@ -618,6 +618,79 @@ impl PropertyTrack<[f32; 2]> {
 }
 
 impl PropertyTrack<f32> {
+    /// Integrate this scalar rate track over `[0, time_ms]` in seconds.
+    ///
+    /// Uses exact trapezoidal integration for constant/linear segments and
+    /// deterministic 4-point Gauss-Legendre quadrature for curved easings so
+    /// keyframed speed ramps (`0 -> v -> 0`) remain smooth and monotonic.
+    pub fn integrate_seconds(&self, time_ms: u64) -> f32 {
+        const GL4_NODES: [f64; 4] = [
+            -0.861_136_311_594_052_6,
+            -0.339_981_043_584_856_26,
+            0.339_981_043_584_856_26,
+            0.861_136_311_594_052_6,
+        ];
+        const GL4_WEIGHTS: [f64; 4] = [
+            0.347_854_845_137_453_84,
+            0.652_145_154_862_546_1,
+            0.652_145_154_862_546_1,
+            0.347_854_845_137_453_84,
+        ];
+
+        if time_ms == 0 {
+            return 0.0;
+        }
+        let slice = self.keyframes.as_slice();
+        match slice {
+            [] => (f64::from(self.default_value) * (time_ms as f64 / 1000.0)) as f32,
+            [only] => (f64::from(only.payload.0) * (time_ms as f64 / 1000.0)) as f32,
+            [first, .., last] => {
+                let mut total = 0.0_f64;
+                if first.time_ms > 0 {
+                    let lead_ms = time_ms.min(first.time_ms);
+                    total += f64::from(first.payload.0) * (lead_ms as f64 / 1000.0);
+                }
+                for pair in slice.windows(2) {
+                    let prev = &pair[0];
+                    let next = &pair[1];
+                    if time_ms <= prev.time_ms {
+                        break;
+                    }
+                    let span_ms = next.time_ms.saturating_sub(prev.time_ms);
+                    if span_ms == 0 {
+                        continue;
+                    }
+                    let seg_end = time_ms.min(next.time_ms);
+                    let seg_dt = span_ms as f64 / 1000.0;
+                    let p_end = (seg_end - prev.time_ms) as f64 / span_ms as f64;
+                    let v0 = f64::from(prev.payload.0);
+                    let v1 = f64::from(next.payload.0);
+                    let dv = v1 - v0;
+                    let easing = next.payload.1;
+                    if dv.abs() <= 1e-12 {
+                        total += v0 * (seg_dt * p_end);
+                    } else if matches!(easing, Easing::Linear) {
+                        total += seg_dt * (v0 * p_end + 0.5 * dv * p_end * p_end);
+                    } else {
+                        let half = 0.5 * p_end;
+                        let mut quad = 0.0_f64;
+                        for i in 0..4 {
+                            let p = half * (GL4_NODES[i] + 1.0);
+                            let eased = f64::from(apply_easing(p as f32, easing));
+                            quad += GL4_WEIGHTS[i] * (v0 + dv * eased);
+                        }
+                        total += quad * half * seg_dt;
+                    }
+                }
+                if time_ms > last.time_ms {
+                    let tail_ms = time_ms - last.time_ms;
+                    total += f64::from(last.payload.0) * (tail_ms as f64 / 1000.0);
+                }
+                total as f32
+            },
+        }
+    }
+
     /// Return the current scalar velocity dx/dt in 1/ms at `time_ms`.
     pub fn velocity_at(&self, time_ms: u64) -> f32 {
         if let Some((_found_time, prev_val, found_val, progress, duration, easing)) =
