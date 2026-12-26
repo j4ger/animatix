@@ -1418,3 +1418,79 @@ stage: Space3D, at:(48,48), view:ortho(-28, 24), lighting:studio_pbr {
         "section_cap_color + section_hatch must visibly style the cut cap (changed={changed_pixels})"
     );
 }
+
+#[test]
+fn analytic_sphere_and_cylinder_blur_under_dof() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let make_scene = |blur: f32| {
+        super::build(&format!(
+            r#"
+config {{ canvas_size:(128, 128), bg:#000000 }}
+#0s
+stage: Space3D, at:(64, 64), size:(128, 128), view:perspective(0, 0, distance:180),
+    dof_focus:180, dof_range:4, dof_blur:{blur}, lighting:studio_pbr {{
+    orb: Sphere, radius:14, xyz:(-28, -70, 0), color:#ff3333
+    rod: Cylinder, radius:10, height:28, xyz:(28, -70, 0), color:#3388ff, opacity:0.65
+}}
+"#
+        ))
+    };
+    let dims = SceneDimensions {
+        width: 128,
+        height: 128,
+    };
+    let opts = DebugRenderOptions {
+        spatial_depth: SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    let (sharp, _) = renderer.render_canvas_observable(&make_scene(0.0), 0.0, dims, opts).unwrap();
+    let (blurred, _) =
+        renderer.render_canvas_observable(&make_scene(18.0), 0.0, dims, opts).unwrap();
+
+    let mut sphere_bokeh_pixels = 0usize;
+    let mut cylinder_bokeh_pixels = 0usize;
+    let mut cylinder_center_lit = 0usize;
+    for y in 0..128usize {
+        for x in 0..128usize {
+            let i = (y * 128 + x) * 4;
+            let [sr, sg, sb, _] = [
+                sharp.rgba[i],
+                sharp.rgba[i + 1],
+                sharp.rgba[i + 2],
+                sharp.rgba[i + 3],
+            ];
+            let [br, _bg, bb, _] = [
+                blurred.rgba[i],
+                blurred.rgba[i + 1],
+                blurred.rgba[i + 2],
+                blurred.rgba[i + 3],
+            ];
+            let sharp_bg = sr <= 4 && sg <= 4 && sb <= 4;
+            if x < 64 && sharp_bg && br >= 12 {
+                sphere_bokeh_pixels += 1;
+            }
+            if x >= 64 {
+                if bb >= 40 {
+                    cylinder_center_lit += 1;
+                }
+                if sharp_bg && bb >= 8 {
+                    cylinder_bokeh_pixels += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        sphere_bokeh_pixels >= 40,
+        "opaque analytic Sphere must write DoF CoC and bleed bokeh outside its sharp silhouette (got {sphere_bokeh_pixels})"
+    );
+    assert!(
+        cylinder_center_lit >= 80,
+        "translucent analytic Cylinder must render in separated DoF translucency pass (got {cylinder_center_lit})"
+    );
+    assert!(
+        cylinder_bokeh_pixels >= 20,
+        "translucent analytic Cylinder must write translucent DoF CoC and bleed bokeh (got {cylinder_bokeh_pixels})"
+    );
+}

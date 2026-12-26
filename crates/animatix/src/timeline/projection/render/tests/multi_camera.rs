@@ -195,3 +195,34 @@ fn derived_space_rejects_invalid_configurations() {
         "expected fixed-at-declaration error, got {errs:?}"
     );
 }
+
+#[test]
+fn derived_space_does_not_overwrite_owner_child_precise_bounds() {
+    let tl = timeline(
+        r#"#0s
+        world: Space3D, at:(32, 32), size:(64, 64), view:"top" {
+            card: Plane, size:(24, 24), xyz:(0, 0, 0) {
+                r: Rect, size:(24, 24), fill:hex_color("ff2200")
+            }
+        }
+        cam: Space3D, source: world, at:(96, 32), size:(64, 64), view:"top"
+        "#,
+    );
+    let _scene = sample_sized(&tl, 0.0, 128, 64);
+    let world_bounds = tl.precise_bounds_for("world").expect("world precise_bounds");
+    let cam_bounds = tl.precise_bounds_for("cam").expect("cam precise_bounds");
+    let card_bounds = tl.precise_bounds_for("card").expect("owner child precise_bounds");
+
+    assert!(
+        world_bounds.center().x < 64.0,
+        "expected world bounds on left half, got {world_bounds:?}"
+    );
+    assert!(
+        cam_bounds.center().x > 64.0,
+        "expected derived cam bounds on right half, got {cam_bounds:?}"
+    );
+    assert!(
+        card_bounds.center().x < 64.0,
+        "derived cam must not overwrite owner child precise_bounds: got {card_bounds:?}"
+    );
+}
