@@ -67,7 +67,7 @@ fn completions_at_byte(
         },
         Some(CompletionContext::FaceSlot) => {
             items.extend(
-                spatial::face_slots(owner, tokens, context_byte)
+                spatial::face_slots(owner, space.owner == Some("Mask"), tokens, context_byte)
                     .into_iter()
                     .filter(|item| item.label.starts_with(prefix)),
             );

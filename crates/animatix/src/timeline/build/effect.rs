@@ -6,7 +6,9 @@
 //! hit region, and are not rendered as content.
 
 use super::*;
-use crate::timeline::effects::{Effect, EffectStage, identity_to_property, value_to_property};
+use crate::timeline::effects::{
+    Effect, EffectStage, identity_to_property, parse_effect_param_expr,
+};
 use crate::timeline::property_engine::PropertyValue;
 use crate::timeline::timing::{ModifierHost, ParsedTimingModifiers};
 use animatix_core::builtins::EffectInput;
@@ -135,15 +137,9 @@ impl Timeline {
                 continue;
             };
 
-            let Some(value) = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
-                &prop.value,
-                &eval_env,
-                diagnostics,
-                &subject,
-            ) else {
-                continue;
-            };
-            let Some(parsed) = value_to_property(spec.kind, value, &subject) else {
+            let Some(parsed) =
+                parse_effect_param_expr(spec, &prop.value, &eval_env, diagnostics, &subject)
+            else {
                 continue;
             };
 

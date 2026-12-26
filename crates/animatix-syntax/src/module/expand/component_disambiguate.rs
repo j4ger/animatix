@@ -95,10 +95,10 @@ fn collect_decl_parents_in_inline_items(
             InlineItem::ComponentBody(stmts) => {
                 collect_decl_parents_in_stmts(stmts, chain, out);
             },
-            InlineItem::SlotFill { .. }
-            | InlineItem::SlotMarker
-            | InlineItem::Expr(..)
-            | InlineItem::LetDecl { .. } => {},
+            InlineItem::SlotFill { items, .. } => {
+                collect_decl_parents_in_inline_items(items, chain, out);
+            },
+            InlineItem::SlotMarker | InlineItem::Expr(..) | InlineItem::LetDecl { .. } => {},
         }
     }
 }

@@ -56,7 +56,7 @@ pub struct EffectExport {
 #[derive(Serialize)]
 pub struct EffectParamExport {
     pub name: String,
-    pub kind: &'static str,
+    pub kind: String,
     pub unit: &'static str,
     pub identity: String,
 }
@@ -161,9 +161,19 @@ pub fn build_export(groups: &[ResolvedPropertyGroup]) -> ApiReferenceExport {
                 .iter()
                 .map(|param| EffectParamExport {
                     name: param.name.as_ref().to_owned(),
-                    kind: effect_param_kind(param.kind),
+                    kind: match param.enum_variants {
+                        Some(variants) => format!("Enum({})", variants.join(", ")),
+                        None => effect_param_kind(param.kind).to_owned(),
+                    },
                     unit: effect_param_unit(param.unit),
-                    identity: format_effect_param_value(param.identity),
+                    identity: match (param.enum_variants, param.identity) {
+                        (Some(variants), EffectParamValue::U32(idx)) => variants
+                            .get(idx as usize)
+                            .copied()
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| format_effect_param_value(param.identity)),
+                        _ => format_effect_param_value(param.identity),
+                    },
                 })
                 .collect();
             EffectExport {

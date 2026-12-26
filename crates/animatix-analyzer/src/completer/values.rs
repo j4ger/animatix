@@ -135,10 +135,25 @@ pub(super) fn value_for_property(
 
     if let Some(prop) = property_name.as_deref()
         && let Some(actor_type) = actor_type
-        && let Some(animatix_syntax::typing::Type::Enum(variants)) =
-            animatix_syntax::typing::property_type(actor_type, prop)
+        && let Some(prop_ty) = animatix_syntax::typing::property_type(actor_type, prop)
     {
-        return enum_completions(&variants);
+        match prop_ty {
+            animatix_syntax::typing::Type::Enum(variants) => return enum_completions(&variants),
+            animatix_syntax::typing::Type::Union(parts) => {
+                let variants: Vec<String> = parts
+                    .into_iter()
+                    .filter_map(|part| match part {
+                        animatix_syntax::typing::Type::Enum(v) => Some(v),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
+                if !variants.is_empty() {
+                    return enum_completions(&variants);
+                }
+            },
+            _ => {},
+        }
     }
 
     // Look up expected type from component definition

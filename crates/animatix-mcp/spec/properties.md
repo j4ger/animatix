@@ -315,6 +315,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `fill_to`: `Num | Enum(none, axis, bottom, top)` [I] — PlotCurve
 - `point_radius`: `Num` [AS] — ScatterPlot
 - `point_shape`: `Enum(circle, square, diamond, cross, ring)` [AS] — ScatterPlot
+- `child_coord`: `Enum(local, data)` [AS] — Graph
 
 ## Containers & Stage
 

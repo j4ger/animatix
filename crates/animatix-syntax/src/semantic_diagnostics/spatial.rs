@@ -738,7 +738,8 @@ impl<'s> Placement<'s> {
             self.path.push(label.into());
         }
         self.domain = role.child_domain().or_else(|| known.then_some(domain).flatten());
-        self.visit_declaration_children(ty, role, domain, children);
+        let has_clip_prop = props.iter().any(|p| p.name == "clip");
+        self.visit_declaration_children(ty, role, domain, known, has_clip_prop, children);
         if label.is_some() {
             self.path.pop();
         }
@@ -750,10 +751,15 @@ impl<'s> Placement<'s> {
         ty: &str,
         role: SpatialRole,
         domain: Option<Domain>,
+        known_builtin: bool,
+        has_clip_prop: bool,
         children: &[InlineItem],
     ) {
         let mut seen = HashSet::new();
         let face_slots = role.face_slots();
+        let is_mask = animatix_core::builtins::caps_for_type(ty).is_some_and(|caps| {
+            caps.child_processing == animatix_core::caps::ChildProcessingKind::Mask
+        });
         for child in children {
             if role.no_children() {
                 self.report(ty, &format!("{ty} cannot contain children"), None);
@@ -780,6 +786,35 @@ impl<'s> Placement<'s> {
                     };
                     self.report(ty, message, None);
                 }
+            } else if is_mask {
+                if let InlineItem::SlotFill { slot, items } = child {
+                    if slot != "clip" {
+                        self.report(
+                            ty,
+                            &format!("Mask only supports the @clip slot, got '@{slot}'"),
+                            None,
+                        );
+                    } else if !seen.insert(slot) {
+                        self.report(ty, "Mask expects at most one @clip slot", None);
+                    } else if has_clip_prop {
+                        self.report(
+                            ty,
+                            "Mask cannot combine `clip:` property with an `@clip` slot",
+                            None,
+                        );
+                    } else {
+                        for item in items {
+                            self.visit_inline_item(item);
+                        }
+                    }
+                } else {
+                    self.visit_inline_item(child);
+                }
+            } else if known_builtin
+                && !self.symbols.is_some_and(|symbols| symbols.components.contains_key(ty))
+                && let InlineItem::SlotFill { slot, .. } = child
+            {
+                self.report(ty, &format!("{ty} does not support named slot '@{slot}'"), None);
             } else {
                 self.visit_inline_item(child);
             }

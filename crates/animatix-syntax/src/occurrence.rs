@@ -197,21 +197,41 @@ pub(crate) fn record_header(span: ByteSpan, kind: crate::highlight::HeaderKind) 
     });
 }
 
-/// Returns true when `value` is a bare identifier matching a declared
-/// `AuthoredTypeHint::Enum` or `AuthoredTypeHint::Role` choice on `prop_name`.
-pub(crate) fn is_builtin_enum_property_value(prop_name: &str, value: &crate::ast::Expr) -> bool {
-    let crate::ast::Expr::Ident(ident) = value else {
-        return false;
-    };
-    animatix_core::property::descriptor(prop_name).is_some_and(|desc| {
+fn is_builtin_enum_ident(prop_name: &str, ident: &str) -> bool {
+    let actor_match = animatix_core::property::descriptor(prop_name).is_some_and(|desc| {
         if let Some(variants) = desc.authored_type.enum_variants() {
-            variants.contains(&ident.as_str())
+            variants.contains(&ident)
         } else if matches!(desc.authored_type, animatix_core::property::AuthoredTypeHint::Role) {
             animatix_core::roles::Role::from_name(ident).is_some()
         } else {
             false
         }
-    })
+    });
+    actor_match
+        || crate::schema::effect_specs().iter().any(|spec| {
+            spec.params.iter().any(|param| {
+                param.name.as_ref() == prop_name
+                    && param.enum_variants.is_some_and(|variants| variants.contains(&ident))
+            })
+        })
+}
+
+/// Returns true when `value` contains bare identifier leaf(s) matching a declared
+/// `AuthoredTypeHint::Enum`, `AuthoredTypeHint::Role`, or effect enum choice on `prop_name`.
+pub(crate) fn is_builtin_enum_property_value(prop_name: &str, value: &crate::ast::Expr) -> bool {
+    use crate::ast::Expr;
+    match value {
+        Expr::Ident(ident) => is_builtin_enum_ident(prop_name, ident),
+        Expr::Conditional(_, then_expr, else_expr) => {
+            is_builtin_enum_property_value(prop_name, then_expr)
+                || is_builtin_enum_property_value(prop_name, else_expr)
+        },
+        Expr::LetChain(_, tail) => is_builtin_enum_property_value(prop_name, tail),
+        Expr::Match(_, arms) => {
+            arms.iter().any(|(_, arm)| is_builtin_enum_property_value(prop_name, arm))
+        },
+        _ => false,
+    }
 }
 
 pub(crate) fn mark_enum_value(value: &crate::ast::Expr, span: ByteSpan) {
@@ -224,6 +244,21 @@ pub(crate) fn mark_enum_value(value: &crate::ast::Expr, span: ByteSpan) {
         Expr::Call(callee, _) => match callee.as_ref() {
             Expr::Ident(name) => name,
             _ => return,
+        },
+        Expr::Conditional(_, then_expr, else_expr) => {
+            mark_enum_value(then_expr, span);
+            mark_enum_value(else_expr, span);
+            return;
+        },
+        Expr::LetChain(_, tail) => {
+            mark_enum_value(tail, span);
+            return;
+        },
+        Expr::Match(_, arms) => {
+            for (_, arm) in arms {
+                mark_enum_value(arm, span);
+            }
+            return;
         },
         _ => return,
     };

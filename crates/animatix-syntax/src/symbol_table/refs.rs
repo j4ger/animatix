@@ -108,6 +108,19 @@ impl<'ast> AstVisitor<'ast> for RefCollector<'_> {
         }
     }
 
+    fn visit_inline_item(&mut self, item: &'ast InlineItem) {
+        if let InlineItem::SlotFill { slot, items } = item
+            && slot == "clip"
+        {
+            for child in items {
+                if let InlineItem::Labeled { label, .. } = child {
+                    self.0.referenced_labels.insert(label.clone());
+                }
+            }
+        }
+        crate::visit::walk_inline_item(self, item);
+    }
+
     fn visit_target_segment(&mut self, segment: &'ast TargetSegment) {
         match segment {
             TargetSegment::Static(label) => {

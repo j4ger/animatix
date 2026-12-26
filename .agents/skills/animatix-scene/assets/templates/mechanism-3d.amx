@@ -4,7 +4,7 @@ config { canvas: (960, 540), theme: "studio", appearance: dark, duration: 6.0 }
 
 // Declare Backdrop & Atmosphere inside #0s, then Space3D, then 2D HUD overlays (later declarations paint on top)
 #0s
-bg: Backdrop("cross_grid"), opacity: 0.18
+bg: Backdrop(cross_grid), opacity: 0.18
 atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.18, vignette_amount: 0.38)
 
 rig: Space3D, at: (420, 296), scale: 1.45, view: perspective(28, 24, 760), lighting: studio_pbr, shadows: true, opacity: 0 {

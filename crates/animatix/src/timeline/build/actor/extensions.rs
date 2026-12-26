@@ -502,26 +502,29 @@ impl Timeline {
             diagnostics,
         );
 
-        if let Some(prop) = props.iter().find(|p| p.name == "overflow")
-            && let Some(schema) = crate::timeline::property_registry::lookup_property("overflow")
-        {
-            let prop_subject = format!("{label}.overflow");
-            if let Some(pv) = crate::timeline::property_engine::parse_property_value(
-                schema.value_type,
-                &prop.value,
-                &eval_env,
-                diagnostics,
-                &prop_subject,
-            ) {
-                std::sync::Arc::make_mut(&mut self.world).write_property_field(
-                    track_id,
-                    crate::timeline::ActorField::Tagged("overflow"),
-                    pv,
-                    t_start_ms,
-                    t_end_ms,
-                    easing,
+        for tagged_name in ["overflow", "child_coord", "coord"] {
+            if let Some(prop) = props.iter().find(|p| p.name == tagged_name)
+                && let Some(schema) =
+                    crate::timeline::property_registry::lookup_property(tagged_name)
+            {
+                let prop_subject = format!("{label}.{tagged_name}");
+                if let Some(pv) = crate::timeline::property_engine::parse_property_value(
+                    schema.value_type,
+                    &prop.value,
+                    &eval_env,
                     diagnostics,
-                );
+                    &prop_subject,
+                ) {
+                    std::sync::Arc::make_mut(&mut self.world).write_property_field(
+                        track_id,
+                        crate::timeline::ActorField::Tagged(tagged_name),
+                        pv,
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                        diagnostics,
+                    );
+                }
             }
         }
 
@@ -609,6 +612,7 @@ impl Timeline {
         let mut props = vec![
             Property::new("text", Expr::Str(text)),
             Property::new("at", Expr::Tuple(vec![Expr::Num(x), Expr::Num(y)])),
+            Property::new("coord", Expr::Ident("local".into())),
             Property::new("font_size", Expr::Num(font_size.unwrap_or(10.0))),
             Property::new(
                 "color",
