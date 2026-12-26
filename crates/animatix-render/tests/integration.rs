@@ -12,3 +12,4 @@ mod offscreen_blur_area_contract;
 mod offscreen_render;
 mod presentation_submit;
 mod raster_reuse;
+mod mask_matte_gpu;

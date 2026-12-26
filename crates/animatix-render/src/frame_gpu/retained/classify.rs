@@ -129,7 +129,8 @@ pub(super) fn prefix_candidate_len(draws: &[Draw]) -> usize {
             | Draw::Spatial { .. }
             | Draw::Sampled(_)
             | Draw::Filter(_)
-            | Draw::Backdrop(_) => break,
+            | Draw::Backdrop(_)
+            | Draw::Mask(_) => break,
         };
         if elements > MAX_RETAINED_ELEMENTS {
             break;
@@ -152,7 +153,8 @@ pub(super) fn prefix_candidate_len(draws: &[Draw]) -> usize {
             | Draw::Sampled(_)
             | Draw::Texture { .. }
             | Draw::Filter(_)
-            | Draw::Backdrop(_) => {},
+            | Draw::Backdrop(_)
+            | Draw::Mask(_) => {},
         }
         if depth == 0 {
             last_balanced = index + 1;
@@ -209,7 +211,8 @@ pub(super) fn suffix_candidate_len(draws: &[Draw], min_start: usize) -> usize {
             | Draw::Spatial { .. }
             | Draw::Sampled(_)
             | Draw::Filter(_)
-            | Draw::Backdrop(_) => break,
+            | Draw::Backdrop(_)
+            | Draw::Mask(_) => break,
         };
         if elements > MAX_RETAINED_ELEMENTS {
             break;
@@ -232,7 +235,8 @@ pub(super) fn suffix_candidate_len(draws: &[Draw], min_start: usize) -> usize {
             | Draw::Sampled(_)
             | Draw::Texture { .. }
             | Draw::Filter(_)
-            | Draw::Backdrop(_) => {},
+            | Draw::Backdrop(_)
+            | Draw::Mask(_) => {},
         }
         if depth == 0 {
             last_balanced = offset + 1;
@@ -326,7 +330,8 @@ pub(super) fn draw_work_units(draw: &Draw) -> usize {
         | Draw::Spatial { .. }
         | Draw::Sampled(_)
         | Draw::Filter(_)
-        | Draw::Backdrop(_) => 0,
+        | Draw::Backdrop(_)
+            | Draw::Mask(_) => 0,
     }
 }
 
@@ -391,7 +396,8 @@ pub(super) fn slice_has_nontrivial_work(draws: &[Draw], allow_clip_wrappers: boo
             | Draw::Spatial { .. }
             | Draw::Sampled(_)
             | Draw::Filter(_)
-            | Draw::Backdrop(_) => false,
+            | Draw::Backdrop(_)
+            | Draw::Mask(_) => false,
         })
 }
 
@@ -492,7 +498,8 @@ pub(super) fn solid_spatial_run<'a>(
             | Draw::Spatial { .. }
             | Draw::Sampled(_)
             | Draw::Filter(_)
-            | Draw::Backdrop(_) => false,
+            | Draw::Backdrop(_)
+            | Draw::Mask(_) => false,
         })
         .count();
     let (prefix, spatial) = draws.split_at(prefix);
@@ -539,7 +546,8 @@ pub(super) fn suffix_bounds(
             | Draw::Spatial { .. }
             | Draw::Sampled(_)
             | Draw::Filter(_)
-            | Draw::Backdrop(_) => return Some(PixelRect::full(destination)),
+            | Draw::Backdrop(_)
+            | Draw::Mask(_) => return Some(PixelRect::full(destination)),
         };
         if !rect.is_finite() {
             return None;

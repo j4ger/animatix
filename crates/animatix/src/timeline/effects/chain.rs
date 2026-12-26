@@ -19,6 +19,8 @@ pub struct PendingBackdrop {
     pub corner_radius: f32,
     /// Opacity to apply during compositing.
     pub alpha: f32,
+    /// Optional enclosing vector or soft/matte region masks from outer `Mask` containers.
+    pub masks: Vec<crate::scene::MaskSpec>,
 }
 
 /// One resolved effect in a chain.

@@ -328,6 +328,8 @@ const PINNED_PROPERTY_ORDER: &[&str] = &[
     "hide",
     "visible",
     "child_coord",
+    "feather",
+    "mask_mode",
 ];
 
 #[test]

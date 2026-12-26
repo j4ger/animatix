@@ -580,6 +580,8 @@ match bars and captions by key.
 | `isolate_opacity` | `Bool` | `Bool` | — | — | `Group` |
 | `invert` | `Bool` | `Bool` | ✓ | ✓ | `Mask` |
 | `keep_clip` | `Bool` | `Bool` | ✓ | ✓ | `Mask` |
+| `feather` | `Num` | `F32` | ✓ | ✓ | `Mask` |
+| `mask_mode` | `Enum(clip, alpha, luminance)` | `Enum<clip, alpha, luminance>` | ✓ | ✓ | `Mask` |
 <!-- generated-property-table:containers:end -->
 
 `BarChart.gap` also accepts `auto` to derive spacing from the available chart

@@ -167,6 +167,7 @@ fn fingerprint_rejects_dynamic_textures_including_nested_and_tracks_static_revis
             chain: sample_effect_chain(0.0),
             corner_radius: 4.0,
             alpha: 1.0,
+            masks: Vec::new(),
         },
         dynamic_texture_scene(),
     );

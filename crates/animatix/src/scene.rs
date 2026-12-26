@@ -11,8 +11,8 @@ mod spatial;
 use std::sync::{Arc, LazyLock};
 
 pub use draw::{
-    BackdropDraw, DashSpec, Draw, DrawBrush, FilterDraw, Glyph, GlyphRun, SampledDraw,
-    StrokeRectDraw, StrokeStyle,
+    BackdropDraw, DashSpec, Draw, DrawBrush, FilterDraw, Glyph, GlyphRun, MaskDraw, MaskMode,
+    MaskSpec, SampledDraw, StrokeRectDraw, StrokeStyle,
 };
 pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
@@ -85,7 +85,7 @@ impl SceneFlags {
     pub fn from_draw(draw: &Draw) -> Self {
         match draw {
             Draw::Filter(_) => Self::HAS_EFFECTS.union(Self::HAS_FILTER),
-            Draw::Backdrop(_) => Self::HAS_EFFECTS,
+            Draw::Backdrop(_) | Draw::Mask(_) => Self::HAS_EFFECTS,
             Draw::Push {
                 blend: Some(mode), ..
             } if *mode != BlendMode::default() => Self::HAS_BACKDROP_BLEND,
@@ -206,7 +206,8 @@ impl VectorArtwork {
                 | Draw::Sampled(_)
                 | Draw::Texture { .. }
                 | Draw::Filter(_)
-                | Draw::Backdrop(_) => {
+                | Draw::Backdrop(_)
+                | Draw::Mask(_) => {
                     return Err(
                         "vector artwork supports path paints, glyphs, blurred rectangles and clipping"
                             .into(),
@@ -287,7 +288,7 @@ impl Scene {
     }
 
     #[inline]
-    fn push_draw(&mut self, draw: Draw) {
+    pub(crate) fn push_draw(&mut self, draw: Draw) {
         self.static_suffix = None;
         self.flags = self.flags.union(SceneFlags::from_draw(&draw));
         Arc::make_mut(&mut self.draws).push(draw);
@@ -342,6 +343,7 @@ impl Scene {
                 Draw::BlurredRect { color, .. } => shade(color, factor),
                 Draw::Glyphs(run) => shade(&mut Arc::make_mut(run).color, factor),
                 Draw::Backdrop(backdrop) => backdrop.children.shade_paints(factor),
+                Draw::Mask(mask) => mask.content.shade_paints(factor),
                 Draw::Filter(filter) => filter.scene.shade_paints(factor),
                 Draw::Sampled(sampled) => {
                     sampled.scene.shade_paints(factor);
@@ -753,6 +755,60 @@ impl Scene {
         self.flags = self.flags.union(SceneFlags::HAS_EFFECTS);
         Arc::make_mut(&mut self.draws)
             .push(Draw::Backdrop(Box::new(BackdropDraw { backdrop, children })));
+    }
+
+    /// Record a soft-feathered or alpha/luminance matted scope.
+    pub fn push_mask(&mut self, mask: MaskDraw) {
+        self.static_suffix = None;
+        self.flags = self.flags.union(SceneFlags::HAS_EFFECTS);
+        Arc::make_mut(&mut self.draws).push(Draw::Mask(Box::new(mask)));
+    }
+
+    /// Compute a conservative scene-space bounding rectangle over all draws, or `None` if empty/unbounded.
+    pub(crate) fn conservative_bounds(&self) -> Option<Rect> {
+        let mut bounds: Option<Rect> = None;
+        for draw in self.draws.iter() {
+            let extent = match draw {
+                Draw::Fill { path, transform, .. }
+                | Draw::BlurredRect { clip: path, transform, .. } => {
+                    Some(transform.transform_rect_bbox(path.bounding_box()))
+                },
+                Draw::FillRect { rect, transform, .. }
+                | Draw::Texture { rect, transform, .. } => {
+                    Some(transform.transform_rect_bbox(*rect))
+                },
+                Draw::Stroke { path, style, transform, .. } => {
+                    let pad = style.width.abs() * style.miter_limit.abs().max(1.5) * 0.5 + 1.0;
+                    Some(transform.transform_rect_bbox(path.bounding_box().inflate(pad, pad)))
+                },
+                Draw::StrokeRect(sr) => {
+                    let pad = sr.style.width.abs() * sr.style.miter_limit.abs().max(1.5) * 0.5 + 1.0;
+                    Some(sr.transform.transform_rect_bbox(sr.rect.inflate(pad, pad)))
+                },
+                Draw::Glyphs(run) => glyph_run_bounds(run),
+                Draw::Spatial { layer, transform } => {
+                    Some(transform.transform_rect_bbox(layer.bounds))
+                },
+                Draw::Sampled(sampled) => {
+                    Some(sampled.transform.transform_rect_bbox(sampled.rect))
+                },
+                Draw::Filter(filter) => filter.region.map(|r| {
+                    Rect::from_origin_size(
+                        (f64::from(r.origin[0]), f64::from(r.origin[1])),
+                        (f64::from(r.size.width), f64::from(r.size.height)),
+                    )
+                }).or_else(|| filter.scene.conservative_bounds()),
+                Draw::Mask(mask) => mask.mask.bounds.or_else(|| mask.content.conservative_bounds()),
+                Draw::Backdrop(_) => return None,
+                Draw::Push { .. } | Draw::Pop => continue,
+            };
+            let rect = extent?;
+            if !rect.is_finite() {
+                return None;
+            }
+            bounds = Some(bounds.map_or(rect, |b| b.union(rect)));
+        }
+        bounds
     }
 }
 

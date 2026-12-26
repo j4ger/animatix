@@ -218,6 +218,56 @@ pub struct BackdropDraw {
     pub children: Scene,
 }
 
+/// Compositing channel used to evaluate a [`MaskSpec`] matte texture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MaskMode {
+    /// Vector clip silhouette (`matte.a` of filled clip geometry).
+    #[default]
+    Clip,
+    /// Coverage from the rendered matte child's alpha channel (`matte.a`).
+    Alpha,
+    /// Coverage from the rendered matte child's Rec.709 luminance weighted by alpha.
+    Luminance,
+}
+
+/// Rasterizable soft/matte mask specification shared by [`MaskDraw`] and [`PendingBackdrop`].
+#[derive(Clone, PartialEq)]
+pub struct MaskSpec {
+    /// Matte scene rendered into an offscreen RGBA8 buffer in scene coordinates.
+    pub matte: Scene,
+    /// Channel evaluation rule (`Clip`, `Alpha`, or `Luminance`).
+    pub mode: MaskMode,
+    /// Gaussian blur radius in scene units (`0.0` = unfeathered).
+    pub feather: f32,
+    /// Invert evaluated weight (`1.0 - weight`).
+    pub invert: bool,
+    /// Conservative scene-space ROI where mask output can be non-zero (`None` = unbounded).
+    pub bounds: Option<Rect>,
+}
+
+impl MaskSpec {
+    pub(crate) fn transform_in_place(&mut self, outer: Affine) {
+        let mut transformed = Scene::new();
+        transformed.append(&self.matte, Some(outer));
+        self.matte = transformed;
+        let [a, b, c, d, ..] = outer.as_coeffs();
+        let scale = (a * a + b * b).sqrt().max((c * c + d * d).sqrt()) as f32;
+        if scale.is_finite() {
+            self.feather *= scale;
+        }
+        self.bounds = self.bounds.map(|r| outer.transform_rect_bbox(r));
+    }
+}
+
+/// Soft-feathered or alpha/luminance matted scope boxed inside [`Draw::Mask`].
+#[derive(Clone, PartialEq)]
+pub struct MaskDraw {
+    /// Masked child content scene.
+    pub content: Scene,
+    /// Matte specification applied to `content`.
+    pub mask: MaskSpec,
+}
+
 /// A positioned glyph in a hardware-friendly glyph run.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Glyph {
@@ -354,6 +404,8 @@ pub enum Draw {
     /// This remains a single queue entry so the renderer always composites the
     /// backdrop before the children and preserves ordering across backdrop scopes.
     Backdrop(Box<BackdropDraw>),
+    /// Composite a child scene modulated by a soft-feathered or alpha/luminance matte.
+    Mask(Box<MaskDraw>),
 }
 
 impl Draw {
@@ -380,9 +432,18 @@ impl Draw {
             },
             Self::Backdrop(backdrop) => {
                 backdrop.backdrop.chain.transform_points(outer);
+                for mask in &mut backdrop.backdrop.masks {
+                    mask.transform_in_place(outer);
+                }
                 let mut transformed = Scene::new();
                 transformed.append(&backdrop.children, Some(outer));
                 backdrop.children = transformed;
+            },
+            Self::Mask(mask_draw) => {
+                let mut transformed = Scene::new();
+                transformed.append(&mask_draw.content, Some(outer));
+                mask_draw.content = transformed;
+                mask_draw.mask.transform_in_place(outer);
             },
             Self::Pop => {},
         }

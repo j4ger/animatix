@@ -160,6 +160,7 @@ mod tests {
             chain: blur_chain(6.0),
             alpha: 0.9,
             corner_radius: 12.0,
+            masks: Vec::new(),
         }
     }
 

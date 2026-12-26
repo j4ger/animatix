@@ -406,6 +406,7 @@ fn frame_gpu_paint_handles_trailing_and_inline_effects_across_rasters() {
             chain: brightness_chain(0.5),
             corner_radius: 0.0,
             alpha: 1.0,
+                    masks: Vec::new(),
         },
         Scene::new(),
     );

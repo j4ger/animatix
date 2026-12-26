@@ -28,7 +28,7 @@ impl RetainedFilterPrefix {
 
 fn rest_has_only_plain_and_deferred(rest: &[Draw]) -> Option<Option<usize>> {
     let first_effect =
-        rest.iter().position(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)));
+        rest.iter().position(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_) | Draw::Mask(_)));
     let Some(idx) = first_effect else {
         return Some(None);
     };

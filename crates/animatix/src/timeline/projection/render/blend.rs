@@ -223,7 +223,7 @@ fn artwork_is_sampleable(items: &Contents) -> bool {
     items.planes.iter().all(|(_, surface)| {
         surface.scene.draws().iter().all(|draw| {
             // Backdrop effects need the parent destination, so leave them there.
-            !matches!(draw, crate::scene::Draw::Filter { .. } | crate::scene::Draw::Backdrop { .. })
+            !matches!(draw, crate::scene::Draw::Filter { .. } | crate::scene::Draw::Backdrop { .. } | crate::scene::Draw::Mask(_))
         })
     })
 }

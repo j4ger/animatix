@@ -498,6 +498,8 @@ mod tests {
             "overflow",
             "invert",
             "keep_clip",
+            "feather",
+            "mask_mode",
             "color",
             "stroke",
             "stroke_width",

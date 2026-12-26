@@ -199,6 +199,13 @@ fn draw_conservative_bounds(draw: &Draw, raster: Affine) -> Option<Rect> {
             let region = filter.region?;
             raster_bounds(region, raster).inflate(1.0, 1.0)
         },
+        Draw::Mask(mask_draw) => {
+            if let Some(bounds) = mask_draw.mask.bounds {
+                raster.transform_rect_bbox(bounds).inflate(2.0, 2.0)
+            } else {
+                return None;
+            }
+        },
         Draw::Backdrop(_) => return None,
         Draw::Push { .. } | Draw::Pop => unreachable!("handled in caller"),
     };

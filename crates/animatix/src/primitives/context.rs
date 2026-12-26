@@ -196,6 +196,25 @@ impl RenderOutputs<'_, '_> {
         };
         f(&mut swapped)
     }
+
+    /// Evaluate a matte subtree into `scene` without appending hit regions or program items
+    /// to the outer frame outputs, returning the temporary hit regions for bounds fallback.
+    pub(crate) fn with_isolated_scene(
+        &mut self,
+        scene: &mut crate::scene::Scene,
+        f: impl FnOnce(&mut RenderOutputs<'_, '_>),
+    ) -> Vec<crate::timeline::HitRegion<crate::timeline::EntityId>> {
+        let mut scratch_hits = Vec::new();
+        let mut no_items = None;
+        let mut swapped = RenderOutputs {
+            scene,
+            hit_regions: &mut scratch_hits,
+            program_items: &mut no_items,
+            filter_backend: &mut *self.filter_backend,
+        };
+        f(&mut swapped);
+        scratch_hits
+    }
 }
 
 /// Mutable context for [`crate::primitives::Primitive::render_children_by_id`]:

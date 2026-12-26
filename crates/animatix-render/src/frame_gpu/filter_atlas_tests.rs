@@ -417,6 +417,7 @@ fn disjointness_and_fallback_conditions() {
             chain: blur_chain(4.0),
             corner_radius: 0.0,
             alpha: 1.0,
+            masks: Vec::new(),
         },
         children: Scene::new(),
     }));

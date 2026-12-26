@@ -179,6 +179,7 @@ impl Timeline {
             chain,
             corner_radius: corner_radius as f32,
             alpha: global_opacity,
+            masks: Vec::new(),
         };
         if backend.records_scene_effects() {
             out.scene.push_backdrop(backdrop, sub_scene);

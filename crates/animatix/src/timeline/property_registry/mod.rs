@@ -347,6 +347,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("fade_in", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fade_out", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    tagged!("feather", f32 0.0),
     tagged!("fill_density", f32 1.0),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     tagged!("fill_offset", vec2 0.0, 0.0),
@@ -505,6 +506,12 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("line_numbers", bool false),
     b!("look_at", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("loop", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
+    b!(
+        "mask_mode",
+        V::Enum(animatix_core::property::MASK_MODE_VALUES),
+        Tagged,
+        val!(enum "clip")
+    ),
     b!("max_depth", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_MAX_DEPTH as f32)),
     b!("max_height", V::F32, MaxHeight, val!(f32 f32::INFINITY)),
     b!("max_item_width", V::F32, MaxItemWidth, val!(f32 f32::INFINITY)),
