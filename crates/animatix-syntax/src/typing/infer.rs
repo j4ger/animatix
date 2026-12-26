@@ -278,15 +278,11 @@ pub fn infer_expr_type_with_expected(expr: &Expr, expected: Option<&Type>, env: 
                 .unwrap_or(Type::Any)
         },
         Expr::Path(parts) => env.lookup_path(parts).unwrap_or(Type::Any),
-        Expr::QualifiedPath(parts) => {
-            if parts.len() == 2 && parts[0] == "icons" {
-                Type::Str
-            } else {
-                env.function_type(&parts.join("::"))
-                    .or_else(|| env.lookup_path(parts))
-                    .unwrap_or(Type::Any)
-            }
-        },
+        Expr::QualifiedPath(parts) => env
+            .function_type(&parts.join("::"))
+            .or_else(|| env.lookup_path(parts))
+            .or_else(|| (parts.len() == 2 && parts[0] == "icons").then_some(Type::Str))
+            .unwrap_or(Type::Any),
         Expr::Field(receiver, field) => infer_field_expr(expr, receiver, field, env),
         Expr::Index(base, _) => match infer_expr_type(base, env) {
             Type::List(element) => *element,

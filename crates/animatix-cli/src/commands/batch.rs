@@ -148,6 +148,8 @@ pub struct BatchManifest {
     pub engine_version: String,
     pub source_path: String,
     pub source_sha256: String,
+    #[serde(default)]
+    pub render_config_sha256: String,
     pub data_path: String,
     pub data_sha256: String,
     pub format: BatchFormat,
@@ -221,19 +223,23 @@ pub fn run_batch_with_cancel(
         super::doctor::ensure_ffmpeg_for_render()?;
     }
 
-    let source_bytes = std::fs::read(&resolved_input)
+    let entry_source_bytes = std::fs::read(&resolved_input)
         .map_err(|e| format!("failed to read '{}': {e}", resolved_input.display()))?;
-    let source_sha256 = sha256_hex(&source_bytes);
 
     let data_text = std::fs::read_to_string(&args.data)
         .map_err(|e| format!("--data '{}': failed to read file: {e}", args.data.display()))?;
     let data_sha256 = sha256_hex(data_text.as_bytes());
 
     let raw_defines = args.set.clone().try_overrides()?;
-    let (base_defines, base_overrides) = extract_base_overrides(&raw_defines)?;
+    let (base_defines, mut base_overrides) = extract_base_overrides(&raw_defines)?;
 
-    // Inspect the work's declared `WorkInputSchema` via a clean preflight load.
-    let schema = inspect_work_schema(&resolved_input, &base_defines)?;
+    // Inspect the work's declared `WorkInputSchema` and capture all transitive `.amx` disk sources.
+    let (schema, source_sha256, evaluated_define_inputs) =
+        inspect_work_schema(&resolved_input, &entry_source_bytes, &base_defines)?;
+    for (k, v) in evaluated_define_inputs {
+        base_overrides.insert(k, v);
+    }
+    let render_config_sha256 = compute_render_config_sha256(&args, format);
 
     let raw_items =
         load_batch_dataset(&args.data, &data_text, &schema, &base_overrides, &base_defines)?;
@@ -269,7 +275,7 @@ pub fn run_batch_with_cancel(
     let manifest_path =
         resolve_manifest_path(args.manifest.as_deref(), args.output.as_deref(), &prepared_items);
     let prior_records = if args.resume {
-        load_prior_succeeded(&manifest_path, &source_sha256)
+        load_prior_succeeded(&manifest_path, &source_sha256, &render_config_sha256)
     } else {
         HashMap::new()
     };
@@ -280,6 +286,7 @@ pub fn run_batch_with_cancel(
         engine_version: env!("CARGO_PKG_VERSION").to_string(),
         source_path: resolved_input.display().to_string(),
         source_sha256: source_sha256.clone(),
+        render_config_sha256,
         data_path: args.data.display().to_string(),
         data_sha256,
         format,
@@ -521,13 +528,33 @@ fn extract_base_overrides(
     Ok((defines, values))
 }
 
+type InspectedWorkSchema = (
+    animatix::timeline::WorkInputSchema,
+    String,
+    BTreeMap<String, animatix::timeline::Value>,
+);
+
 fn inspect_work_schema(
     resolved_input: &Path,
+    entry_source_bytes: &[u8],
     base_defines: &[(String, String)],
-) -> Result<animatix::timeline::WorkInputSchema, String> {
-    let mut graph = ModuleGraph::new();
+) -> Result<InspectedWorkSchema, String> {
+    let mut graph = ModuleGraph::observing_disk_sources();
     let (mut raw, program) = animatix::resource_paths::load(&mut graph, resolved_input, None, None)
         .map_err(|e| format!("Error: {e}"))?;
+    let mut disk_paths: Vec<PathBuf> = graph.into_disk_sources().into_keys().collect();
+    disk_paths.sort();
+    let mut combined_src = Vec::with_capacity(entry_source_bytes.len() + 256);
+    combined_src.extend_from_slice(entry_source_bytes);
+    for dep_path in disk_paths {
+        combined_src.push(0);
+        combined_src.extend_from_slice(dep_path.to_string_lossy().as_bytes());
+        combined_src.push(0);
+        if let Ok(bytes) = std::fs::read(&dep_path) {
+            combined_src.extend_from_slice(&bytes);
+        }
+    }
+    let source_sha256 = sha256_hex(&combined_src);
     let type_diags = raw.typecheck();
     if type_diags.iter().any(Diagnostic::is_error) {
         let rendered: Vec<String> = type_diags.iter().map(format_diagnostic).collect();
@@ -554,7 +581,34 @@ fn inspect_work_schema(
             return Err(format_diagnostic(diag));
         }
     }
-    Ok(report.output.work_input_schema().clone())
+    let mut evaluated_defines = BTreeMap::new();
+    let eff = report.output.effective_work_inputs();
+    for (dk, _) in base_defines {
+        if let Some(val) = eff.get(dk) {
+            evaluated_defines.insert(dk.clone(), val.clone());
+        }
+    }
+    Ok((report.output.work_input_schema().clone(), source_sha256, evaluated_defines))
+}
+
+fn compute_render_config_sha256(args: &BatchArgs, format: BatchFormat) -> String {
+    let fingerprint = format!(
+        "engine={}|fmt={}|preset={:?}|at={:?}|w={:?}|h={:?}|fps={:?}|dur={:?}|hold={:?}|transparent={}|no_audio={}|no_subtitles={}|canvas={:?}",
+        env!("CARGO_PKG_VERSION"),
+        format.ext(),
+        args.preset,
+        args.at.map(f64::to_bits),
+        args.width,
+        args.height,
+        args.fps.map(|f| (f.numerator.to_bits(), f.denominator)),
+        args.duration.map(f64::to_bits),
+        args.hold,
+        args.transparent,
+        args.no_audio,
+        args.no_subtitles,
+        args.set.canvas(),
+    );
+    sha256_hex(fingerprint.as_bytes())
 }
 
 fn build_batch_target(
@@ -564,7 +618,12 @@ fn build_batch_target(
     preset: Option<CliExportPreset>,
     explicit_canvas: bool,
 ) -> Result<BuildTarget, String> {
-    let mut defines = base_defines.to_vec();
+    // Row overrides take precedence over shared `--set` defaults, matching `finalize_row_inputs`.
+    let mut defines: Vec<(String, String)> = base_defines
+        .iter()
+        .filter(|(k, _)| !overrides.contains_key(k))
+        .cloned()
+        .collect();
     if !overrides.is_empty() {
         let mut json_map = serde_json::Map::new();
         for (k, v) in overrides {
@@ -793,6 +852,7 @@ fn resolve_manifest_path(
 fn load_prior_succeeded(
     manifest_path: &Path,
     expected_source_sha: &str,
+    expected_render_config_sha: &str,
 ) -> HashMap<(String, String), String> {
     let Ok(content) = std::fs::read_to_string(manifest_path) else {
         return HashMap::new();
@@ -800,7 +860,9 @@ fn load_prior_succeeded(
     let Ok(prior) = serde_json::from_str::<BatchManifest>(&content) else {
         return HashMap::new();
     };
-    if prior.source_sha256 != expected_source_sha {
+    if prior.source_sha256 != expected_source_sha
+        || prior.render_config_sha256 != expected_render_config_sha
+    {
         return HashMap::new();
     }
     let mut map = HashMap::new();

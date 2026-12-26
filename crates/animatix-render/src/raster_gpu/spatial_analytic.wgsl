@@ -110,12 +110,14 @@ struct Fragment {
         world_v = cam_eye;
     } else {
         if half_height < 0.0 { discard; }
+        let cam_ref = vec2f(params.center_world_cam_x.w, params.origin_local_cam_y.w);
         let origin_l = params.origin_local_cam_y.xyz;
         let right_l = params.right_local.xyz;
         let down_l = params.down_local.xyz;
         let eye_l = params.eye_local.xyz;
+        let dpt = pt - cam_ref;
+        let o_l = origin_l + right_l * dpt.x + down_l * dpt.y;
         let screen_l = right_l * pt.x + down_l * pt.y;
-        let o_l = origin_l + screen_l;
         let d_l = eye_l - screen_l * inv_d;
 
         let a_xy = d_l.x * d_l.x + d_l.y * d_l.y;

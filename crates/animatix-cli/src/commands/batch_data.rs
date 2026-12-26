@@ -202,6 +202,14 @@ pub struct PreparedBatchItem {
     pub output_path: PathBuf,
 }
 
+/// Tuple of `(item_id, typed_overrides, effective_json_inputs, inputs_sha256)`.
+pub type RawLoadedItem = (
+    String,
+    BTreeMap<String, Value>,
+    serde_json::Map<String, serde_json::Value>,
+    String,
+);
+
 /// Load and validate all items from a `.json` or `.csv` batch data file against `schema`.
 pub fn load_batch_dataset(
     data_path: &Path,
@@ -209,15 +217,7 @@ pub fn load_batch_dataset(
     schema: &WorkInputSchema,
     base_overrides: &BTreeMap<String, Value>,
     base_defines: &[(String, String)],
-) -> Result<
-    Vec<(
-        String,
-        BTreeMap<String, Value>,
-        serde_json::Map<String, serde_json::Value>,
-        String,
-    )>,
-    String,
-> {
+) -> Result<Vec<RawLoadedItem>, String> {
     let ext = data_path
         .extension()
         .and_then(|e| e.to_str())
@@ -231,13 +231,6 @@ pub fn load_batch_dataset(
         load_json_items(data_path, data_text, schema, base_overrides, base_defines)
     }
 }
-
-type RawLoadedItem = (
-    String,
-    BTreeMap<String, Value>,
-    serde_json::Map<String, serde_json::Value>,
-    String,
-);
 
 fn load_json_items(
     data_path: &Path,
@@ -383,15 +376,15 @@ enum RowSource<'a> {
     Csv(&'a [(String, String, bool)]),
 }
 
+type FinalizedRowInputs =
+    (BTreeMap<String, Value>, serde_json::Map<String, serde_json::Value>, String);
+
 fn finalize_row_inputs(
     schema: &WorkInputSchema,
     base_overrides: &BTreeMap<String, Value>,
     base_defines: &[(String, String)],
     source: RowSource<'_>,
-) -> Result<
-    (BTreeMap<String, Value>, serde_json::Map<String, serde_json::Value>, String),
-    Vec<String>,
-> {
+) -> Result<FinalizedRowInputs, Vec<String>> {
     if !schema.is_empty() {
         // Validate row entries without requiring completeness yet if base_overrides/base_defines supply missing required keys.
         let partial: ValidatedWorkInputs = match source {
@@ -431,7 +424,12 @@ fn finalize_row_inputs(
             effective,
         };
         let effective_json = validated.effective_json_map();
-        let sha = canonical_inputs_sha256(&effective_json, base_defines);
+        let unshadowed_defines: Vec<(String, String)> = base_defines
+            .iter()
+            .filter(|(k, _)| !validated.overrides.contains_key(k))
+            .cloned()
+            .collect();
+        let sha = canonical_inputs_sha256(&effective_json, &unshadowed_defines);
         Ok((validated.overrides, effective_json, sha))
     } else {
         // Legacy template without `config { inputs: ... }`: accept untyped JSON/CSV values.

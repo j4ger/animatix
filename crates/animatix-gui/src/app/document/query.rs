@@ -96,6 +96,7 @@ impl DocumentSession {
     }
 
     /// Declared work-level parameter schema (`config { inputs: { ... } }`) for this document.
+    #[allow(dead_code)]
     pub fn work_input_schema(&self) -> Option<&animatix::timeline::WorkInputSchema> {
         if let Some(comp) = &self.composition {
             Some(comp.work_input_schema())
@@ -105,6 +106,7 @@ impl DocumentSession {
     }
 
     /// Effective resolved work-level parameter values (`defaults` merged with active overrides).
+    #[allow(dead_code)]
     pub fn effective_work_inputs(
         &self,
     ) -> Option<&std::collections::BTreeMap<String, animatix::timeline::Value>> {
@@ -117,6 +119,7 @@ impl DocumentSession {
 
     /// Validate a JSON object of preview work-level overrides against `work_input_schema`
     /// and rebuild the preview session atomically without modifying `source_text`.
+    #[allow(dead_code)]
     pub fn validate_and_apply_work_inputs(
         &mut self,
         raw: &serde_json::Map<String, serde_json::Value>,

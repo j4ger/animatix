@@ -145,7 +145,7 @@ impl HeadlessPanelHarness {
                 continue;
             }
             let tex = self.textures.get(&mesh.texture_id);
-            for tri in mesh.indices.chunks_exact(3) {
+            for tri in mesh.indices.as_chunks::<3>().0 {
                 let v0 = &mesh.vertices[tri[0] as usize];
                 let v1 = &mesh.vertices[tri[1] as usize];
                 let v2 = &mesh.vertices[tri[2] as usize];
@@ -237,7 +237,7 @@ fn rasterize_triangle(
                     let ty = ((v * th as f32).floor() as usize).min(th - 1);
                     let sample = tex.pixels[ty * tw + tx].to_array();
                     for ch in 0..4 {
-                        rgba[ch] = rgba[ch] * (sample[ch] as f32 / 255.0);
+                        rgba[ch] *= sample[ch] as f32 / 255.0;
                     }
                 }
             }
@@ -413,6 +413,7 @@ quit
 
     let mut driver = DemoScriptDriver::from_source(&script);
     harness.run_script(&mut shell, &mut driver, 120);
+    assert_eq!(driver.last_error(), None, "demo script screenshots must succeed cleanly");
 
     assert!(!shell.is_playing(), "idempotent pause must leave playback stopped");
     assert!(
@@ -436,6 +437,7 @@ quit
     for (label, path) in shots {
         let (dims, hash) = inspect_png_header_and_hash(path);
         assert_eq!(dims, [1280, 800], "{label} PNG dimensions mismatch");
+        verify_png_crc_deflate_and_adler32(path, 1280, 800);
         hashes.push((label, hash));
     }
 
@@ -451,4 +453,68 @@ quit
             );
         }
     }
+}
+
+fn verify_png_crc_deflate_and_adler32(
+    path: &std::path::Path,
+    expected_w: usize,
+    expected_h: usize,
+) {
+    let bytes = std::fs::read(path).expect("read PNG");
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+    let mut pos = 8usize;
+    let mut idat = Vec::new();
+    let mut saw_iend = false;
+    while pos < bytes.len() {
+        let len = u32::from_be_bytes(bytes[pos..pos + 4].try_into().unwrap()) as usize;
+        let kind = &bytes[pos + 4..pos + 8];
+        let payload = &bytes[pos + 8..pos + 8 + len];
+        let stored_crc =
+            u32::from_be_bytes(bytes[pos + 8 + len..pos + 12 + len].try_into().unwrap());
+        let mut crc = 0xffff_ffff_u32;
+        for &b in &bytes[pos + 4..pos + 8 + len] {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if (crc & 1) != 0 {
+                    (crc >> 1) ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        assert_eq!(!crc, stored_crc, "PNG chunk {:?} CRC32 mismatch", std::str::from_utf8(kind));
+        if kind == b"IDAT" {
+            idat.extend_from_slice(payload);
+        } else if kind == b"IEND" {
+            saw_iend = true;
+        }
+        pos += 12 + len;
+    }
+    assert!(saw_iend && pos == bytes.len());
+    assert!(idat.len() >= 6);
+    assert_eq!(u16::from_be_bytes([idat[0], idat[1]]) % 31, 0, "zlib header FCHECK invalid");
+    let mut zpos = 2usize;
+    let mut inflated = Vec::new();
+    loop {
+        let hdr = idat[zpos];
+        assert_eq!(hdr & 0b110, 0, "expected stored DEFLATE block");
+        let blen = u16::from_le_bytes([idat[zpos + 1], idat[zpos + 2]]);
+        let nlen = u16::from_le_bytes([idat[zpos + 3], idat[zpos + 4]]);
+        assert_eq!(blen ^ nlen, 0xffff, "DEFLATE LEN/NLEN complement mismatch");
+        zpos += 5;
+        inflated.extend_from_slice(&idat[zpos..zpos + usize::from(blen)]);
+        zpos += usize::from(blen);
+        if (hdr & 1) != 0 {
+            break;
+        }
+    }
+    let stored_adler = u32::from_be_bytes(idat[zpos..zpos + 4].try_into().unwrap());
+    assert_eq!(zpos + 4, idat.len());
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in &inflated {
+        a = (a + u32::from(byte)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    assert_eq!((b << 16) | a, stored_adler, "zlib Adler-32 mismatch");
+    assert_eq!(inflated.len(), expected_h * (1 + expected_w * 4));
 }

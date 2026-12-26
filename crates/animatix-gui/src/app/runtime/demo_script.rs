@@ -82,7 +82,15 @@ fn split_optional_timestamp(line: &str) -> (Option<f64>, &str) {
 fn is_known_keyword(word: &str) -> bool {
     matches!(
         word,
-        "play" | "pause" | "scrub" | "tab" | "dialog" | "wait_frames" | "screenshot" | "quit"
+        "play"
+            | "pause"
+            | "scrub"
+            | "tab"
+            | "dialog"
+            | "wait_frames"
+            | "screenshot"
+            | "quit"
+            | "exit"
     )
 }
 
@@ -188,6 +196,7 @@ pub(crate) struct DemoScriptDriver {
     started_at: Option<Instant>,
     wait_frames_remaining: u32,
     screenshot_in_flight: Option<Arc<AtomicBool>>,
+    last_error: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl DemoScriptDriver {
@@ -197,7 +206,13 @@ impl DemoScriptDriver {
             started_at: None,
             wait_frames_remaining: 0,
             screenshot_in_flight: None,
+            last_error: Arc::new(std::sync::Mutex::new(None)),
         }
+    }
+
+    #[cfg(test)]
+    pub fn last_error(&self) -> Option<String> {
+        self.last_error.lock().ok().and_then(|g| g.clone())
     }
 
     pub fn from_path(path: &Path) -> Result<Self, String> {
@@ -227,7 +242,7 @@ impl DemoScriptDriver {
 
     /// Execute state-mutating steps before `GuiShell::ui` renders the frame.
     ///
-    /// After mutating UI/playback state, waits one rendered frame by default before
+    /// After mutating UI/playback state, waits two rendered frames by default before
     /// advancing to a `screenshot` or `quit` barrier so egui two-pass panel layouts
     /// converge before pixels are captured.
     pub fn step_pre_ui(&mut self, shell: &mut GuiShell, now: Instant) -> Option<Duration> {
@@ -337,6 +352,7 @@ impl AnimatixApp {
                 DemoAction::Screenshot(path) => {
                     let done = Arc::new(AtomicBool::new(false));
                     driver.screenshot_in_flight = Some(Arc::clone(&done));
+                    let err_slot = Arc::clone(&driver.last_error);
                     let callback_ctx = ctx.clone();
                     let pixels_per_point = ctx.pixels_per_point();
                     ctx.request_screenshot(move |image| {
@@ -346,10 +362,14 @@ impl AnimatixApp {
                                 tracing::info!("demo script screenshot saved to {}", path.display())
                             },
                             Err(err) => {
-                                tracing::error!(
+                                let msg = format!(
                                     "demo script screenshot {} failed: {err}",
                                     path.display()
-                                )
+                                );
+                                tracing::error!("{msg}");
+                                if let Ok(mut guard) = err_slot.lock() {
+                                    *guard = Some(msg);
+                                }
                             },
                         }
                         done.store(true, Ordering::Release);

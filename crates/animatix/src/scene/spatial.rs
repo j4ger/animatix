@@ -1017,11 +1017,14 @@ pub enum SpatialShape {
     },
 }
 
+/// Homogeneous `q`-space 3x4 transform paired with local 3D `[min, max]` bounds.
+pub type VolumetricQuadricBounds = ([[f64; 4]; 3], [[f64; 3]; 2]);
+
 impl SpatialShape {
     /// Homogeneous `q`-space 3x4 transform and local 3D bounds `[min, max]` for
     /// volumetric shapes (`Mesh`, `Sphere`, `Cylinder`), enabling exact shared
     /// near-plane clipping and 3D half-space plane ordering.
-    pub fn volumetric_q_bounds(&self) -> Option<([[f64; 4]; 3], [[f64; 3]; 2])> {
+    pub fn volumetric_q_bounds(&self) -> Option<VolumetricQuadricBounds> {
         match self {
             Self::Mesh { rows, data, .. } => Some((*rows, data.bounds)),
             Self::Sphere { q_rows, radius, .. } => {

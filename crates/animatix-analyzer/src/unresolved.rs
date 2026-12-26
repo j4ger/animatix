@@ -282,8 +282,12 @@ fn is_resolved_qualified_value(
         {
             return true;
         }
-        // `icons::<ident>` members are validated with closest-name suggestions by `motion_lints`.
-        if matches!(&tokens[start].kind, TokenKind::Ident(name) if name == "icons") {
+        // `icons::<ident>` members are validated with closest-name suggestions by `motion_lints`
+        // unless shadowed by an explicit `import "..." as icons`.
+        if matches!(&tokens[start].kind, TokenKind::Ident(name) if name == "icons")
+            && !imported_namespaces.is_some_and(|ns| ns.contains_key("icons"))
+            && symbols.resolve_namespaced_label(&format!("icons::{occurrence_name}")).is_none()
+        {
             return true;
         }
     }

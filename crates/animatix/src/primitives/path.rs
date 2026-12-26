@@ -139,6 +139,7 @@ fn icon_name(
     if let Expr::QualifiedPath(parts) = value
         && parts.len() == 2
         && parts[0] == "icons"
+        && env.get(&format!("icons::{}", parts[1])).is_none()
     {
         return Some(animatix_core::stroke_icons::normalize_icon_ident(&parts[1]));
     }

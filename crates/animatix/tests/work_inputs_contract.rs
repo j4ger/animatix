@@ -238,3 +238,36 @@ always {
         .expect("clamped snapshot evaluates");
     assert!(!prog.items.is_empty());
 }
+
+#[test]
+fn work_inputs_reject_multibyte_hex_colors_and_unsafe_large_json_integers() {
+    let source = r##"
+config {
+  inputs: {
+    tint(type: color, default: "#38bdf8"),
+    big_id(type: int, default: 1)
+  }
+}
+#0s
+r: Rect, size: (40, 40), fill: tint
+"##;
+    let report = build_target_with_opts(source, &[], None);
+    let schema = report.output.work_input_schema();
+
+    // Multi-byte UTF-8 after '#' with 3/4/6/8 byte length must never panic on char boundary.
+    for bad_hex in ["#éa", "#中b", "#ééé", "#中中ab"] {
+        let raw = serde_json::json!({ "tint": bad_hex });
+        let err = schema
+            .validate_json_map(raw.as_object().unwrap(), OutOfBoundsPolicy::Reject, true)
+            .expect_err("non-ASCII hex color must fail cleanly without panicking");
+        assert!(!err.is_empty());
+    }
+
+    // 2^53 + 1 (9007199254740993) rounds in IEEE-754 f64 and must be rejected as non-exact int.
+    let unsafe_int: serde_json::Value =
+        serde_json::from_str(r#"{"big_id": 9007199254740993}"#).unwrap();
+    let err = schema
+        .validate_json_map(unsafe_int.as_object().unwrap(), OutOfBoundsPolicy::Reject, true)
+        .expect_err("integer exceeding 2^53 must be rejected");
+    assert!(err[0].to_string().contains("big_id"), "got: {:?}", err);
+}

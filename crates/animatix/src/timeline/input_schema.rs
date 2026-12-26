@@ -687,6 +687,9 @@ fn parse_vec_csv_cell(
 pub fn parse_color_string(raw: &str) -> Option<[f64; 4]> {
     let trimmed = raw.trim();
     if let Some(hex) = trimmed.strip_prefix('#') {
+        if !hex.is_ascii() {
+            return None;
+        }
         let bytes = match hex.len() {
             3 => {
                 let r = u8::from_str_radix(&hex[0..1], 16).ok()?;
@@ -726,8 +729,50 @@ fn json_to_typed_value(
     raw: &serde_json::Value,
 ) -> Result<Value, WorkInputValidationError> {
     match spec.ty {
-        WorkInputType::Num | WorkInputType::Int => {
+        WorkInputType::Num => {
             let Some(n) = raw.as_f64().filter(|n| n.is_finite()) else {
+                return Err(WorkInputValidationError::TypeMismatch {
+                    name: spec.name.clone(),
+                    expected: spec.ty,
+                    detail: format!("got JSON {raw}"),
+                });
+            };
+            Ok(Value::Num(n))
+        },
+        WorkInputType::Int => {
+            const MAX_SAFE_I64: i64 = 9_007_199_254_740_992;
+            let serde_json::Value::Number(num) = raw else {
+                return Err(WorkInputValidationError::TypeMismatch {
+                    name: spec.name.clone(),
+                    expected: spec.ty,
+                    detail: format!("got JSON {raw}"),
+                });
+            };
+            if let Some(i) = num.as_i64() {
+                if !(-MAX_SAFE_I64..=MAX_SAFE_I64).contains(&i) {
+                    return Err(WorkInputValidationError::TypeMismatch {
+                        name: spec.name.clone(),
+                        expected: spec.ty,
+                        detail: format!(
+                            "integer {i} exceeds exact 53-bit range [-9007199254740992, 9007199254740992]"
+                        ),
+                    });
+                }
+                return Ok(Value::Num(i as f64));
+            }
+            if let Some(u) = num.as_u64() {
+                if u > MAX_SAFE_I64 as u64 {
+                    return Err(WorkInputValidationError::TypeMismatch {
+                        name: spec.name.clone(),
+                        expected: spec.ty,
+                        detail: format!(
+                            "integer {u} exceeds exact 53-bit range [-9007199254740992, 9007199254740992]"
+                        ),
+                    });
+                }
+                return Ok(Value::Num(u as f64));
+            }
+            let Some(n) = num.as_f64().filter(|n| n.is_finite()) else {
                 return Err(WorkInputValidationError::TypeMismatch {
                     name: spec.name.clone(),
                     expected: spec.ty,
@@ -922,7 +967,8 @@ pub fn value_to_json(value: &Value) -> Option<serde_json::Value> {
             if !n.is_finite() {
                 return None;
             }
-            if n.fract() == 0.0 && (*n >= i64::MIN as f64) && (*n <= i64::MAX as f64) {
+            const MAX_SAFE_F64: f64 = 9_007_199_254_740_992.0;
+            if n.fract() == 0.0 && (-MAX_SAFE_F64..=MAX_SAFE_F64).contains(n) {
                 Some(serde_json::Value::Number((*n as i64).into()))
             } else {
                 serde_json::Number::from_f64(*n).map(serde_json::Value::Number)
@@ -950,7 +996,7 @@ pub fn value_to_json(value: &Value) -> Option<serde_json::Value> {
         },
         Value::Object(_, fields) => {
             let mut sorted: Vec<(&String, &Value)> = fields.iter().collect();
-            sorted.sort_by(|(a, _), (b, _)| a.cmp(b));
+            sorted.sort_by_key(|(a, _)| *a);
             let mut obj = serde_json::Map::with_capacity(sorted.len());
             for (k, v) in sorted {
                 obj.insert(k.clone(), value_to_json(v)?);
@@ -1025,7 +1071,7 @@ pub(crate) fn hash_runtime_value(value: &Value, hasher: &mut impl Hasher) {
             9u8.hash(hasher);
             tag.hash(hasher);
             let mut sorted: Vec<(&String, &Value)> = fields.iter().collect();
-            sorted.sort_by(|(a, _), (b, _)| a.cmp(b));
+            sorted.sort_by_key(|(a, _)| *a);
             sorted.len().hash(hasher);
             for (k, v) in sorted {
                 k.hash(hasher);

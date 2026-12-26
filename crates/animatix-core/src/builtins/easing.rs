@@ -167,6 +167,9 @@ pub const DEFAULT_SPRING: [f32; 2] = [6.0, 9.0];
 /// or `1.0` for spatial motion. Bounded scalar domains (`opacity`, `fill_opacity`,
 /// `stroke_progress`, `char_progress`) clamp at their consumer/render boundary.
 pub fn apply_easing(progress: f32, easing: Easing) -> f32 {
+    if !progress.is_finite() {
+        return 0.0;
+    }
     let t = progress.clamp(0.0, 1.0);
     match easing {
         Easing::Linear => t,

@@ -239,6 +239,7 @@ impl RebuildWorker {
                 Ok(()) => {
                     let duration_s = session.duration_s;
                     let scene_dimensions = session.scene_dimensions;
+                    let work_inputs_hash = session.work_inputs_hash();
 
                     Ok(RebuildOutput {
                         raw_statements: session.raw_statements.unwrap_or_default(),
@@ -254,6 +255,7 @@ impl RebuildWorker {
                         duration_s,
                         scene_dimensions,
                         theme_catalog: std::sync::Arc::clone(&session.theme_catalog),
+                        work_inputs_hash,
                     })
                 },
                 Err(e) => Err(RebuildFailure {

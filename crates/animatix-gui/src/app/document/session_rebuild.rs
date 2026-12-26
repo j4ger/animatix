@@ -269,7 +269,6 @@ impl DocumentSession {
         self.apply_asset_base_dirs();
 
         self.last_source_hash = Some(source_hash);
-        self.last_work_inputs_hash = Some(self.work_inputs_hash());
         self.last_work_inputs_hash = Some(work_inputs_hash);
 
         Ok(())
@@ -322,6 +321,7 @@ impl DocumentSession {
         self.scene_dimensions = output.scene_dimensions;
         self.theme_catalog = output.theme_catalog;
         self.last_source_hash = Some(source_hash);
+        self.last_work_inputs_hash = Some(output.work_inputs_hash);
 
         if let Some(mut timeline) = output.timeline {
             timeline.plot_path_cache = old_plot_cache;

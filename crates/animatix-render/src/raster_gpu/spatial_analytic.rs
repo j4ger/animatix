@@ -239,15 +239,26 @@ pub(super) fn pack_analytic_uniform(
             u[32] = 1.0; // Cylinder
             u[33] = *radius;
             u[34] = *half_height;
+            let cam_ref = *canvas_to_camera * canvas_rect.center();
+            let cam_ref_x = cam_ref.x as f32;
+            let cam_ref_y = cam_ref.y as f32;
+            let ref_x64 = f64::from(cam_ref_x);
+            let ref_y64 = f64::from(cam_ref_y);
             u[36] = world_center[0] as f32;
             u[37] = world_center[1] as f32;
             u[38] = world_center[2] as f32;
-            let origin_local = pose_axes.map(|axis| {
-                -(world_center[0] * axis[0] + world_center[1] * axis[1] + world_center[2] * axis[2])
+            u[39] = cam_ref_x;
+            let origin_local: [f64; 3] = std::array::from_fn(|i| {
+                let axis = pose_axes[i];
+                let base = -(world_center[0] * axis[0]
+                    + world_center[1] * axis[1]
+                    + world_center[2] * axis[2]);
+                base + camera_in_local[0][i] * ref_x64 + camera_in_local[1][i] * ref_y64
             });
             u[40] = origin_local[0] as f32;
             u[41] = origin_local[1] as f32;
             u[42] = origin_local[2] as f32;
+            u[43] = cam_ref_y;
             u[44] = camera_in_local[0][0] as f32;
             u[45] = camera_in_local[0][1] as f32;
             u[46] = camera_in_local[0][2] as f32;

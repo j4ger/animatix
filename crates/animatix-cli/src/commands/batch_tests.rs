@@ -137,6 +137,32 @@ for i in range(0, bars) {
     assert_eq!(resumed.succeeded, 0);
     assert!(resumed.items.iter().all(|i| i.attempts == 0));
 
+    // Changing render resolution (`--width 200`) invalidates `--resume` and re-renders!
+    let resized_resume_args = parse_batch_args(&[
+        scene_path.to_str().unwrap(),
+        "--data",
+        csv_path.to_str().unwrap(),
+        "-o",
+        out_tpl.to_str().unwrap(),
+        "--at",
+        "0s",
+        "--width",
+        "200",
+        "--set",
+        r#"headline="SharedBase""#,
+        "--resume",
+    ]);
+    let resized = run_batch_with_cancel(resized_resume_args, Arc::new(AtomicBool::new(false)))
+        .expect("resized resume ok");
+    assert_eq!(resized.skipped_resumed, 0, "changed --width/--set must invalidate --resume");
+    assert_eq!(resized.succeeded, 2);
+    // Row 0 had explicit CSV headline `Alpha, "One"` (wins over `--set`), while row 1 had empty CSV cell (inherits `--set` `"SharedBase"`).
+    assert_eq!(
+        resized.items[0].effective_inputs["headline"],
+        serde_json::json!(r#"Alpha, "One""#)
+    );
+    assert_eq!(resized.items[1].effective_inputs["headline"], serde_json::json!("SharedBase"));
+
     // 3. Pre-cancelled JSON batch records `"cancelled"` cleanly in manifest.
     let json_path = dir.path().join("variants.json");
     std::fs::write(

@@ -20,8 +20,13 @@ pub(crate) fn collect_motion_and_icon_diagnostics(
     stmts: &[Stmt],
     line_index: LineStartsRef<'_>,
 ) -> Vec<Diagnostic> {
+    let icons_shadowed = stmts
+        .iter()
+        .any(|s| matches!(s, Stmt::Import { alias: Some(alias), .. } if alias == "icons"));
     let mut visitor = MotionLintVisitor {
         line_index,
+        icons_shadowed,
+        current_stmt_span: None,
         diagnostics: Vec::new(),
     };
     visitor.check_coupled_eases_in_block(stmts);
@@ -33,6 +38,8 @@ pub(crate) fn collect_motion_and_icon_diagnostics(
 
 struct MotionLintVisitor<'a> {
     line_index: LineStartsRef<'a>,
+    icons_shadowed: bool,
+    current_stmt_span: Option<Span>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -68,7 +75,7 @@ impl MotionLintVisitor<'_> {
     }
 
     fn check_icons_qualified_path(&mut self, parts: &[String]) {
-        if parts.first().map(String::as_str) != Some("icons") {
+        if self.icons_shadowed || parts.first().map(String::as_str) != Some("icons") {
             return;
         }
         if parts.len() == 2 && stroke_icon_from_ident(&parts[1]).is_some() {
@@ -80,12 +87,13 @@ impl MotionLintVisitor<'_> {
             .map(|n| format!("icons::{}", stroke_icon_ident(n)))
             .collect::<Vec<_>>()
             .join(", ");
+        let fallback = self.current_stmt_span;
         self.push_warning(
             AnalyzerDiagnosticCode::UnknownIcon,
             format!("Unknown stroke icon '{raw}'. Valid typed icons: {valid}."),
             Some(raw.as_str()),
             None,
-            None,
+            fallback.as_ref(),
         );
     }
 
@@ -127,6 +135,7 @@ impl MotionLintVisitor<'_> {
             actor_key: String,
             property: &'a str,
             duration_bits: Option<u64>,
+            delay_bits: u64,
             ease_label: String,
         }
 
@@ -150,11 +159,13 @@ impl MotionLintVisitor<'_> {
                 continue;
             };
             let duration_bits = explicit_duration_bits(modifiers);
+            let delay_bits = explicit_delay_bits(modifiers);
             let actor_key = format_target_key(target);
 
             if let Some(first) = seen.iter().find(|prev| {
                 prev.actor_key == actor_key
                     && prev.duration_bits == duration_bits
+                    && prev.delay_bits == delay_bits
                     && prev.property != property.as_str()
                     && prev.ease_label != ease_label
             }) {
@@ -173,6 +184,7 @@ impl MotionLintVisitor<'_> {
                     actor_key,
                     property: property.as_str(),
                     duration_bits,
+                    delay_bits,
                     ease_label,
                 });
             }
@@ -218,13 +230,24 @@ fn format_target_key(segments: &[TargetSegment]) -> String {
 
 fn explicit_duration_bits(modifiers: &[Modifier]) -> Option<u64> {
     for m in modifiers {
-        if m.name.is_none() || m.name.as_deref() == Some("duration") {
-            if let Expr::Duration(sec) | Expr::Num(sec) = m.value {
-                return Some(sec.to_bits());
-            }
+        if (m.name.is_none() || m.name.as_deref() == Some("duration"))
+            && let Expr::Duration(sec) | Expr::Num(sec) = m.value
+        {
+            return Some((sec + 0.0).to_bits());
         }
     }
     None
+}
+
+fn explicit_delay_bits(modifiers: &[Modifier]) -> u64 {
+    for m in modifiers {
+        if m.name.as_deref() == Some("delay")
+            && let Expr::Duration(sec) | Expr::Num(sec) = m.value
+        {
+            return (sec + 0.0).to_bits();
+        }
+    }
+    0.0_f64.to_bits()
 }
 
 fn explicit_ease_label(
@@ -251,6 +274,10 @@ fn explicit_ease_label(
 
 impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        let prev_span = self.current_stmt_span;
+        if let Some(sp) = stmt_span(stmt) {
+            self.current_stmt_span = Some(sp);
+        }
         match stmt {
             Stmt::ActorDecl {
                 ty, props, span, ..
@@ -265,6 +292,7 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
             _ => {},
         }
         walk_stmt(self, stmt);
+        self.current_stmt_span = prev_span;
     }
 
     fn visit_inline_item(&mut self, item: &'ast InlineItem) {
@@ -296,6 +324,39 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
             _ => {},
         }
         walk_expr(self, expr);
+    }
+}
+
+fn stmt_span(stmt: &Stmt) -> Option<Span> {
+    match stmt {
+        Stmt::ActorDecl { span, .. }
+        | Stmt::LetDecl { span, .. }
+        | Stmt::StateDecl { span, .. }
+        | Stmt::Evolve { span, .. }
+        | Stmt::TypeAlias { span, .. }
+        | Stmt::Import { span, .. }
+        | Stmt::Keyframe { span, .. }
+        | Stmt::RelativeKeyframe { span, .. }
+        | Stmt::RelativeEndKeyframe { span, .. }
+        | Stmt::Assignment { span, .. }
+        | Stmt::Sequence { span, .. }
+        | Stmt::Stagger { span, .. }
+        | Stmt::Always { span, .. }
+        | Stmt::ReactiveBinding { span, .. }
+        | Stmt::PublicProp { span, .. }
+        | Stmt::Conditional { span, .. }
+        | Stmt::Match { span, .. }
+        | Stmt::ForLoop { span, .. }
+        | Stmt::ComponentDef(_, span)
+        | Stmt::FnDecl { span, .. }
+        | Stmt::Block { span, .. }
+        | Stmt::Return { span, .. }
+        | Stmt::Expr { span, .. }
+        | Stmt::Config { span, .. }
+        | Stmt::Scene { span, .. }
+        | Stmt::Play { span, .. }
+        | Stmt::Step { span, .. }
+        | Stmt::Comment(_, span) => *span,
     }
 }
 
@@ -446,5 +507,36 @@ mod tests {
             }),
             "unexpected pulse-intensity-high warning: {diags:?}"
         );
+    }
+
+    #[test]
+    fn delayed_stagger_and_shadowed_icons_import_do_not_false_positive() {
+        let src = r#"
+import "custom.amx" as icons
+#0s
+  card: Rect, size: (120, 80), at: (100, 100)
+  mark: Path, icon: icons::custom_brand_logo
+#1s
+  card.at = (300, 200) [800ms, ease: ease_out]
+  card.scale = 1.4 [800ms, delay: 400ms, ease: linear]
+"#;
+        let diags = Analyzer::new(src).diagnostics();
+        assert!(
+            !diags.iter().any(|d| {
+                d.code.as_deref() == Some(AnalyzerDiagnosticCode::CoupledEaseMismatch.as_str())
+                    || d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnknownIcon.as_str())
+            }),
+            "delayed tweens and shadowed `import ... as icons` must not warn: {diags:?}"
+        );
+
+        let bad_typed_src = "#0s
+  p: Path, icon: icons::no_such_icon
+";
+        let bad_diags = Analyzer::new(bad_typed_src).diagnostics();
+        let unknown = bad_diags
+            .iter()
+            .find(|d| d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnknownIcon.as_str()))
+            .expect("expected unknown-icon warning");
+        assert_eq!(unknown.line, 1, "unknown typed icon must point to line 2 (0-indexed 1)");
     }
 }
