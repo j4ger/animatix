@@ -16,6 +16,14 @@ const POST_UNIFORM_BYTES: u64 = 16;
 const UNIFORM_STRIDE: u64 = 256;
 const UNIFORM_SLOTS: u64 = 8;
 
+fn uniform_slot_index(slot: usize) -> u64 {
+    if slot == usize::MAX {
+        UNIFORM_SLOTS - 1
+    } else {
+        (slot as u64) % (UNIFORM_SLOTS - 1)
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct CocUniform {
@@ -383,7 +391,7 @@ impl DofGpu {
             focus_params: [ref_z, focus, range, 1.0 / falloff],
             depth_norm: [near_z as f32, (1.0 / span) as f32, 0.0, 0.0],
         };
-        let byte_offset = (slot as u64 % UNIFORM_SLOTS) * UNIFORM_STRIDE;
+        let byte_offset = uniform_slot_index(slot) * UNIFORM_STRIDE;
         queue.write_buffer(&self.coc_buf, byte_offset, bytes_of(&uniform));
     }
 
@@ -405,7 +413,7 @@ impl DofGpu {
         has_translucent: bool,
     ) {
         let (coc_view, coc_depth) = ensure_coc_tile(&mut self.coc_tile, device, tile_extent);
-        let coc_dyn_offset = ((slot as u64 % UNIFORM_SLOTS) * UNIFORM_STRIDE) as u32;
+        let coc_dyn_offset = (uniform_slot_index(slot) * UNIFORM_STRIDE) as u32;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial DoF CoC pre-pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -586,36 +594,36 @@ impl DofGpu {
             active_size[0].div_ceil(2).max(1),
             active_size[1].div_ceil(2).max(1),
         ];
-        let byte_offset = (slot as u64 % UNIFORM_SLOTS) * UNIFORM_STRIDE;
+        let byte_offset = uniform_slot_index(slot) * UNIFORM_STRIDE;
         let dyn_offset = byte_offset as u32;
 
-        let half_color = ensure_float16_exact(
+        let half_color = ensure_float16_hwm(
             &mut self.half_color,
             device,
             half_size,
             "Animatix DoF half color",
         );
         let half_coc =
-            ensure_float16_exact(&mut self.half_coc, device, half_size, "Animatix DoF half CoC");
-        let half_far_a = ensure_float16_exact(
+            ensure_float16_hwm(&mut self.half_coc, device, half_size, "Animatix DoF half CoC");
+        let half_far_a = ensure_float16_hwm(
             &mut self.half_far_a,
             device,
             half_size,
             "Animatix DoF half far A",
         );
-        let half_near_a = ensure_float16_exact(
+        let half_near_a = ensure_float16_hwm(
             &mut self.half_near_a,
             device,
             half_size,
             "Animatix DoF half near A",
         );
-        let half_far_b = ensure_float16_exact(
+        let half_far_b = ensure_float16_hwm(
             &mut self.half_far_b,
             device,
             half_size,
             "Animatix DoF half far B",
         );
-        let half_near_b = ensure_float16_exact(
+        let half_near_b = ensure_float16_hwm(
             &mut self.half_near_b,
             device,
             half_size,
@@ -788,8 +796,8 @@ impl DofGpu {
     ) {
         let gather_uniform = PassUniform {
             a: [
-                1.0 / half_size[0] as f32,
-                1.0 / half_size[1] as f32,
+                1.0 / half_color.texture().width().max(1) as f32,
+                1.0 / half_color.texture().height().max(1) as f32,
                 half_size[0] as f32,
                 half_size[1] as f32,
             ],
@@ -905,7 +913,7 @@ impl DofGpu {
         trans_color_view: &TextureView,
         trans_coc_view: &TextureView,
         active_size: [u32; 2],
-        half_size: [u32; 2],
+        _half_size: [u32; 2],
         slot: usize,
         clamped_r: f32,
         has_translucent: bool,
@@ -921,8 +929,8 @@ impl DofGpu {
             a: [
                 1.0 / color_view.texture().width().max(1) as f32,
                 1.0 / color_view.texture().height().max(1) as f32,
-                1.0 / half_size[0] as f32,
-                1.0 / half_size[1] as f32,
+                1.0 / half_far_b.texture().width().max(1) as f32,
+                1.0 / half_far_b.texture().height().max(1) as f32,
             ],
             b: [
                 active_size[0] as f32,
@@ -1259,6 +1267,26 @@ fn ensure_coc_tile(
     }
     let (c, d) = slot.as_ref().expect("allocated CoC tile");
     (c.clone(), d.clone())
+}
+
+fn ensure_float16_hwm(
+    slot: &mut Option<TextureView>,
+    device: &Device,
+    size: [u32; 2],
+    label: &str,
+) -> TextureView {
+    let need_w = size[0].max(1);
+    let need_h = size[1].max(1);
+    let reuse = slot.as_ref().is_some_and(|v| {
+        let tex = v.texture();
+        tex.width() >= need_w && tex.height() >= need_h
+    });
+    if !reuse {
+        let alloc_w = need_w.div_ceil(64) * 64;
+        let alloc_h = need_h.div_ceil(64) * 64;
+        *slot = Some(float16_attachment(device, alloc_w, alloc_h, label));
+    }
+    slot.as_ref().expect("half-res DoF HWM target").clone()
 }
 
 fn ensure_float16_exact(

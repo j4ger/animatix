@@ -9,7 +9,9 @@ use props::DeclarationSeed;
 
 mod isolation;
 mod mask;
+mod space_source;
 pub(in crate::timeline::build) use mask::bind_mask_clips;
+pub(in crate::timeline::build) use space_source::bind_space_sources;
 mod props;
 
 impl Timeline {
@@ -417,6 +419,10 @@ impl Timeline {
             // Install the complete parent pose (including its 2D placement) first.
             std::sync::Arc::make_mut(&mut self.world).geometry_mut(track_id).projection =
                 Some(Box::new(geometry));
+            if ty == "Space3D" {
+                let eval_env = self.build_eval_env(time_ms as u64);
+                self.set_space_source(track_id, props, &eval_env, diagnostics);
+            }
             // Build-time face lookups are injected even for unreferenced roots.
             self.eval_caches.build_lookup_index.replace(None);
             if animatix_core::spatial::role_for_type(ty).leaf_in_model() && !children.is_empty() {

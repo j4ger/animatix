@@ -163,6 +163,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     timeline.validate_snapshot_sources(diagnostics);
     timeline.index_contact_shadows(diagnostics);
     super::super::actor::bind_mask_clips(timeline, diagnostics);
+    super::super::actor::bind_space_sources(timeline, diagnostics);
     super::validate::validate_opacity_isolation(timeline, diagnostics);
     timeline.finalize_relative_bindings(diagnostics);
     bind_actor_points(timeline, diagnostics);

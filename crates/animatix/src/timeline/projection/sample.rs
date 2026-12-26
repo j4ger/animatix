@@ -235,7 +235,8 @@ impl ModelSample {
             | ProjectionProp::Mount(_)
             | ProjectionProp::DoubleSided(_)
             | ProjectionProp::ClipViewport(_)
-            | ProjectionProp::FlatShade(_) => {},
+            | ProjectionProp::FlatShade(_)
+            | ProjectionProp::Visible(_) => {},
         }
         Ok(())
     }

@@ -464,8 +464,29 @@ impl Timeline {
         });
         let clip_viewport = settings.clip_viewport;
         let mut fallback: Option<String> = None;
-        let root_sections = usize::from(settings.section.is_some());
-        self.inspect_spatial_render_path(root, time_ms, 1., root_sections, &mut fallback);
+        let (inspect_root, hide_ids, owner_sections) =
+            if let Some(src) = settings.space_source.as_deref()
+                && let (Some(owner), Some(target)) = (src.owner_space, src.source_target)
+            {
+                let owner_sec = self
+                    .world
+                    .geometry(owner)
+                    .projection
+                    .as_ref()
+                    .map_or(0, |p| usize::from(p.section.is_some()));
+                (target, src.hide_ids.as_slice(), owner_sec)
+            } else {
+                (root, &[][..], 0)
+            };
+        let root_sections = usize::from(settings.section.is_some()) + owner_sections;
+        self.inspect_spatial_render_path(
+            inspect_root,
+            hide_ids,
+            time_ms,
+            1.,
+            root_sections,
+            &mut fallback,
+        );
         Some(match fallback {
             Some(reason) => SpatialRenderPathInfo {
                 render_path: "reference",
@@ -485,6 +506,7 @@ impl Timeline {
     fn inspect_spatial_render_path(
         &self,
         parent: EntityId,
+        hide_ids: &[EntityId],
         time_ms: u64,
         parent_opacity: f32,
         parent_sections: usize,
@@ -494,6 +516,9 @@ impl Timeline {
             return;
         }
         for &id in &self.world.hierarchy(parent).children {
+            if hide_ids.contains(&id) {
+                continue;
+            }
             let Some(g) = self.world.geometry(id).projection.as_ref() else {
                 continue;
             };
@@ -512,7 +537,7 @@ impl Timeline {
                 *fallback = Some("too_many_section_planes".into());
                 return;
             }
-            self.inspect_spatial_render_path(id, time_ms, opacity, sections, fallback);
+            self.inspect_spatial_render_path(id, hide_ids, time_ms, opacity, sections, fallback);
             if fallback.is_some() {
                 return;
             }

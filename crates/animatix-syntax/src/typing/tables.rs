@@ -73,7 +73,7 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
             for actor_type in spec.actor_types {
                 let ty = if actor_type == "Box3D" && spec.name == "size" {
                     Type::Vec3
-                } else if actor_type == "Snapshot" && spec.name == "source" {
+                } else if matches!(actor_type, "Snapshot" | "Space3D") && spec.name == "source" {
                     Type::Actor("Actor".into())
                 } else if spec.name == "role" {
                     Type::Enum(

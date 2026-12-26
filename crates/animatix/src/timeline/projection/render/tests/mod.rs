@@ -6,3 +6,4 @@ mod p1_solids;
 mod p1_tests;
 mod p2_boolean;
 mod patches_and_artwork;
+mod multi_camera;
