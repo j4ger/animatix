@@ -318,9 +318,9 @@ mod tests {
         };
         let rows = resolve_group_rows(&group, &specs, &runtime).unwrap();
         let table = render_group_table(&rows);
-        assert!(
-            table.contains("| `source` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot` |")
-        );
+        assert!(table.contains(
+            "| `source` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot`, `Space3D` |"
+        ));
         assert!(table.contains("| `source` | `Str` | `String` | — | ✓ | `Image`, `Svg`, `Audio`"));
     }
 

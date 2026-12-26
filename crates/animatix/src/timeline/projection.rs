@@ -1213,90 +1213,68 @@ impl ProjectedGeometry {
                     self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
                 write(bias, b, start, end, e);
             },
-            ProjectionProp::PointLightPos(idx, p) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].position, p, start, end, e);
-            },
-            ProjectionProp::PointLightColor(idx, c) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].color, c, start, end, e);
-            },
-            ProjectionProp::PointLightRadius(idx, r) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].radius, r, start, end, e);
-            },
-            ProjectionProp::PointLightIntensity(idx, i) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].intensity, i, start, end, e);
-            },
-            ProjectionProp::FogColor(c) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.color, c, start, end, e);
-            },
-            ProjectionProp::FogDensity(d) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.density, d, start, end, e);
-            },
-            ProjectionProp::FogNear(n) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.near, n, start, end, e);
-            },
-            ProjectionProp::FogFar(f) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.far, f, start, end, e);
-            },
-            ProjectionProp::DofBlur(b) => {
-                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
-                write(&mut dof.blur, b, start, end, e);
-            },
-            ProjectionProp::DofFocus(f) => {
-                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
-                write(&mut dof.focus, f, start, end, e);
-            },
-            ProjectionProp::DofRange(r) => {
-                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
-                write(&mut dof.range, r, start, end, e);
-            },
-            ProjectionProp::SpotDir(d) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
-                write(&mut ll.direction, d, start, end, e);
-            },
-            ProjectionProp::ConeDeg(c) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
-                write(&mut ll.cone_deg, c, start, end, e);
-            },
-            ProjectionProp::Penumbra(p) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
-                write(&mut ll.penumbra, p, start, end, e);
-            },
-            ProjectionProp::Intensity(i) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
-                write(&mut ll.intensity, i, start, end, e);
-            },
             ProjectionProp::FlatShade(f) => self.flat = f,
             ProjectionProp::AnchorZ(az) => self.anchor_z = az,
             ProjectionProp::Scale(s) => {
                 let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
                 write(scale.as_mut(), s, start, end, e);
             },
+            other => self.set_atmosphere_or_light(other, start, end, e),
         }
         Ok(())
+    }
+
+    fn set_atmosphere_or_light(&mut self, prop: ProjectionProp, start: u64, end: u64, e: Easing) {
+        fn lights(slot: &mut Option<Box<[PointLightTracks; 2]>>) -> &mut [PointLightTracks; 2] {
+            slot.get_or_insert_with(|| Box::new([PointLightTracks::new(), PointLightTracks::new()]))
+        }
+        fn fog(slot: &mut Option<Box<lighting::FogTracks>>) -> &mut lighting::FogTracks {
+            slot.get_or_insert_with(|| Box::new(lighting::FogTracks::new()))
+        }
+        fn dof(slot: &mut Option<Box<lighting::DofTracks>>) -> &mut lighting::DofTracks {
+            slot.get_or_insert_with(|| Box::new(lighting::DofTracks::new()))
+        }
+        fn local(
+            slot: &mut Option<Box<lighting::LocalLightTracks>>,
+        ) -> &mut lighting::LocalLightTracks {
+            slot.get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)))
+        }
+        match prop {
+            ProjectionProp::PointLightPos(idx, p) => {
+                write(&mut lights(&mut self.point_lights)[idx].position, p, start, end, e);
+            },
+            ProjectionProp::PointLightColor(idx, c) => {
+                write(&mut lights(&mut self.point_lights)[idx].color, c, start, end, e);
+            },
+            ProjectionProp::PointLightRadius(idx, r) => {
+                write(&mut lights(&mut self.point_lights)[idx].radius, r, start, end, e);
+            },
+            ProjectionProp::PointLightIntensity(idx, i) => {
+                write(&mut lights(&mut self.point_lights)[idx].intensity, i, start, end, e);
+            },
+            ProjectionProp::FogColor(c) => write(&mut fog(&mut self.fog).color, c, start, end, e),
+            ProjectionProp::FogDensity(d) => {
+                write(&mut fog(&mut self.fog).density, d, start, end, e);
+            },
+            ProjectionProp::FogNear(n) => write(&mut fog(&mut self.fog).near, n, start, end, e),
+            ProjectionProp::FogFar(f) => write(&mut fog(&mut self.fog).far, f, start, end, e),
+            ProjectionProp::DofBlur(b) => write(&mut dof(&mut self.dof).blur, b, start, end, e),
+            ProjectionProp::DofFocus(f) => write(&mut dof(&mut self.dof).focus, f, start, end, e),
+            ProjectionProp::DofRange(r) => write(&mut dof(&mut self.dof).range, r, start, end, e),
+            ProjectionProp::SpotDir(d) => {
+                write(&mut local(&mut self.local_light).direction, d, start, end, e);
+            },
+            ProjectionProp::ConeDeg(c) => {
+                write(&mut local(&mut self.local_light).cone_deg, c, start, end, e);
+            },
+            ProjectionProp::Penumbra(p) => {
+                write(&mut local(&mut self.local_light).penumbra, p, start, end, e);
+            },
+            ProjectionProp::Intensity(i) => {
+                write(&mut local(&mut self.local_light).intensity, i, start, end, e);
+            },
+            _ => unreachable!("handled in Projection::set"),
+        }
     }
 }
 
