@@ -53,6 +53,8 @@ pub mod typing;
 pub mod visit;
 pub use visit::{AstFolder, AstVisitor};
 pub mod walk;
+/// Typed work-level and runtime input declaration parsing.
+pub mod work_inputs;
 
 #[cfg(test)]
 mod test_support;

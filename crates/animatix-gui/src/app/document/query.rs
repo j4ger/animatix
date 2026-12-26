@@ -94,4 +94,46 @@ impl DocumentSession {
             .map(|composition| composition.declaration_order.as_slice())
             .unwrap_or(&[])
     }
+
+    /// Declared work-level parameter schema (`config { inputs: { ... } }`) for this document.
+    pub fn work_input_schema(&self) -> Option<&animatix::timeline::WorkInputSchema> {
+        if let Some(comp) = &self.composition {
+            Some(comp.work_input_schema())
+        } else {
+            self.timeline.as_ref().map(Timeline::work_input_schema)
+        }
+    }
+
+    /// Effective resolved work-level parameter values (`defaults` merged with active overrides).
+    pub fn effective_work_inputs(
+        &self,
+    ) -> Option<&std::collections::BTreeMap<String, animatix::timeline::Value>> {
+        if let Some(comp) = &self.composition {
+            Some(comp.effective_work_inputs())
+        } else {
+            self.timeline.as_ref().map(Timeline::effective_work_inputs)
+        }
+    }
+
+    /// Validate a JSON object of preview work-level overrides against `work_input_schema`
+    /// and rebuild the preview session atomically without modifying `source_text`.
+    pub fn validate_and_apply_work_inputs(
+        &mut self,
+        raw: &serde_json::Map<String, serde_json::Value>,
+        policy: animatix::timeline::OutOfBoundsPolicy,
+    ) -> Result<(), String> {
+        let schema = self
+            .work_input_schema()
+            .cloned()
+            .ok_or_else(|| "no built document available for work-input validation".to_string())?;
+        let validated = schema.validate_json_map(raw, policy, false).map_err(|errs| {
+            errs.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ")
+        })?;
+        let previous = std::mem::replace(&mut self.work_input_overrides, validated.overrides);
+        if let Err(err) = self.rebuild() {
+            self.work_input_overrides = previous;
+            return Err(err.to_string());
+        }
+        Ok(())
+    }
 }

@@ -304,6 +304,7 @@ impl Composition {
         // Keep the single-scene hot-input API out of composition timelines, even after carry.
         for scene in state.scenes.values_mut() {
             scene.timeline.runtime_input_names.clear();
+            scene.timeline.runtime_input_specs.clear();
         }
 
         let SceneCollection {
@@ -312,15 +313,53 @@ impl Composition {
             declaration_order,
             edges,
             scheduled_cut_limits,
-            diagnostics,
+            shared_prelude,
+            mut diagnostics,
             ..
         } = state;
+        let (input_schema, effective_inputs) = declaration_order
+            .first()
+            .and_then(|first| scenes.get(first))
+            .or_else(|| scenes.values().next())
+            .map(|scene| {
+                (
+                    scene.timeline.work_input_schema().clone(),
+                    scene.timeline.effective_work_inputs().clone(),
+                )
+            })
+            .unwrap_or_else(|| {
+                let mut schema = crate::timeline::WorkInputSchema::default();
+                let env = crate::timeline::Environment::new();
+                for stmt in &shared_prelude {
+                    if let Stmt::Config { settings, .. } = stmt {
+                        for setting in settings {
+                            if setting.name == "inputs" {
+                                schema = crate::timeline::parse_work_input_schema_standalone(
+                                    &setting.value,
+                                    &schema,
+                                    &env,
+                                    &mut diagnostics,
+                                );
+                            }
+                        }
+                    }
+                }
+                let mut effective = std::collections::BTreeMap::new();
+                for spec in schema.specs() {
+                    if let Some(val) = &spec.default {
+                        effective.insert(spec.name.clone(), val.clone());
+                    }
+                }
+                (schema, effective)
+            });
         let composition = timing::finalize_global_timeline(
             scenes,
             &walk_order,
             &declaration_order,
             &edges,
             scheduled_cut_limits,
+            input_schema,
+            effective_inputs,
         );
 
         // Keep failures from distinct imported source files, even when their
@@ -475,6 +514,7 @@ fn collect_scenes(
                                     Some(
                                         animatix_syntax::config_keys::ConfigKey::FontFiles
                                             | animatix_syntax::config_keys::ConfigKey::FontFilesOnly
+                                            | animatix_syntax::config_keys::ConfigKey::Inputs
                                     )
                                 )
                         })
@@ -510,6 +550,7 @@ fn collect_scenes(
                     Composition::extract_play_stmt(body, name, &timeline, &mut state.diagnostics);
                 // Hot inputs belong to single scenes, not the composition clock.
                 timeline.runtime_input_names.clear();
+                timeline.runtime_input_specs.clear();
                 let explicit_duration_s = Composition::extract_duration_from_config(config);
                 let duration_s =
                     explicit_duration_s.unwrap_or_else(|| timeline.playback_duration_seconds());

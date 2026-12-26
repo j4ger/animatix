@@ -24,9 +24,9 @@ mod transcripts;
 pub mod vars;
 
 pub use build::{
-    BuiltDocument, build_document, build_document_with_assets, build_document_with_modules,
-    build_document_with_vars, build_document_with_vars_and_cache, build_prepared,
-    build_prepared_with_cache,
+    BuiltDocument, build_document, build_document_with_assets,
+    build_document_with_inputs_and_cache, build_document_with_modules, build_document_with_vars,
+    build_document_with_vars_and_cache, build_prepared, build_prepared_with_cache,
 };
 pub use editor::editor_diagnostics;
 pub use features::required_features;
@@ -36,6 +36,7 @@ pub use identity::{
 };
 pub use prepare::{
     AnalysisDto, AssetRequirement, FontRequirements, PreparedProgram, prepare_document,
+    prepare_document_with_inputs,
 };
 pub use text_probe::{
     GroupedProbeCase, TextProbeCase, TextProbeOutput, TextProbeRequest, probe_text,

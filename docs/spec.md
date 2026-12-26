@@ -606,15 +606,21 @@ after duration (`[1s, in_out]`) is shorthand for `[1s, ease: in_out]`.
 | `spring_gentle` | slower soft settle, zero overshoot (`spring(5, 0)`) | calm focus shifts, camera reframes |
 | `spring_bouncy` | playful single overshoot (`spring(4.5, 11)`) | expressive callouts, playful accents |
 | `spring_v0(damping, frequency, v0)` | spring with initial velocity `v0` | momentum-preserving handoffs and redirects |
-| `elastic` | multi-cycle overshoot | rubbery emphasis |
+| `elastic` (`elastic_out`) | multi-cycle overshoot at settle | rubbery arrivals |
+| `elastic_in` | multi-cycle wind-up before launch | rubbery exits |
+| `elastic_in_out` | symmetric elastic wind-up and settle | emphatic transitions |
 | `back` | pulls back, then goes | anticipation |
 | `expo` | accelerates hard | a slam |
 | `bounce_in` | hops along the segment | settling onto a value |
 | `cubic_bezier(x1, y1, x2, y2)` | custom curve | authored easing |
 
 Every curve is anchored at both ends (`f(0)=0`, `f(1)=1`), allowing a keyframe
-target value to remain the resting composition. Parameterized curves carry their
-arguments directly, such as `spring(6, 9)` and
+target value to remain the resting composition. Overshooting curves (`spring*`,
+`elastic*`, `back`) preserve signed spatial overshoot on unconfined coordinates
+and transforms while bounded scalar progress/opacity consumers clamp evaluated
+samples to `[0, 1]`. Scalar curve helpers `elastic_in(x)`, `elastic_out(x)`, and
+`elastic_in_out(x)` are also callable directly inside expressions. Parameterized
+curves carry their arguments directly, such as `spring(6, 9)` and
 `cubic_bezier(0.16, 1, 0.3, 1)`.
 
 When timed scalar or vector assignments to the same property meet at a
@@ -766,13 +772,15 @@ circle: Ellipse, at: (100, 100) [2s]
 > Both carry the property's own source span, and `// lint-disable:
 > inapplicable-property` suppresses them per file.
 
-> **Icon and motion lints.** The analyzer warns at compile time when a literal
-> `Path` `icon: "<name>"` string is not in `animatix_core::stroke_icons`
-> (`unknown-icon`; see [Icon names](primitives.md#icon-names)) or when a literal
-> `pulse(..., intensity: x)` argument has `x > 1.0` (`pulse-intensity-high`,
-> since `pulse` scales multiplicatively to `start_scale * (1.0 + intensity)`).
-> Suppress either per file with `// lint-disable: unknown-icon` or
-> `// lint-disable: pulse-intensity-high`.
+> **Icon and motion lints.** The analyzer warns at compile time when a `Path`
+> `icon:` literal (`"<name>"` or `icons::<snake_name>`) is not in
+> `animatix_core::stroke_icons` (`unknown-icon`; see [Icon names](primitives.md#icon-names)),
+> when a literal `pulse(..., intensity: x)` argument has `x > 1.0`
+> (`pulse-intensity-high`, since `pulse` scales multiplicatively to
+> `start_scale * (1.0 + intensity)`), or when concurrent timed transitions at
+> the same keyframe couple mismatched easing families on the same actor
+> (`coupled-ease-mismatch`). Suppress per file with `// lint-disable: unknown-icon`,
+> `// lint-disable: pulse-intensity-high`, or `// lint-disable: coupled-ease-mismatch`.
 
 **Shipped morph modifiers** (timed path-morphing only):
 ```animatix
@@ -1864,12 +1872,40 @@ always {
 
 [Runnable stateful physics showcase](../examples/reference/stateful-physics.amx) (double pendulum + bouncing ball with restitution and impact flash).
 
-### Runtime numeric inputs
+### Typed work-level inputs (`config { inputs: { ... } }`)
 
-A single scene can expose explicitly named numeric frame-time inputs:
+Single-scene timelines and multi-scene compositions can declare a typed work-level
+parameter schema in the top-level `config` block:
 
 ```animatix
-config { runtime_inputs: {"gain"} }
+config {
+  inputs: {
+    headline(type: str, default: "Q4 Report", description: "Card title"),
+    bars(type: int, default: 3, min: 1, max: 8),
+    accent_fill(type: color, default: #38bdf8),
+    tone(type: enum, options: {"calm", "bold"}, default: "calm"),
+    meta(type: object, default: Object { region: "APAC" })
+  }
+}
+```
+
+Supported input types are `num`, `int`, `bool`, `str`, `color`, `enum` (with
+`options: {...}`), `vec2`, `vec3`, `list`, and `object`. Declared inputs seed the
+build environment across every scene in a composition (without requiring a
+duplicate `let` binding) and enforce one shared validation contract (`min`/`max`
+bounds, integer exactness, enum membership, hex/named color parsing, and
+required-without-default checks) across CLI (`--set`, `--vars-file`, `--inputs`,
+`animatix batch`), Studio (`DocumentSession` preview-only overrides and the
+Inspector Work Inputs view), and Web (`LoadResultDto.input_schema`, `data-vars`,
+and `player.setVars({...})`).
+
+### Runtime numeric inputs
+
+A single scene can expose explicitly named numeric frame-time inputs (either as
+bare names/strings or with optional `default`, `min`, `max`, and `description` bounds):
+
+```animatix
+config { runtime_inputs: { gain(default: 1.0, min: 0.0, max: 3.0) } }
 let gain = 1
 
 wave: PlotCurve, func: (x) => gain * sin(x), opacity: 1
@@ -2012,12 +2048,13 @@ always {
 > at the desired edge (`text_anchor`) or place it in a fixed-width container if
 > you want neighboring labels to stay stationary as the digit count changes.
 
-**Stroke icons.** `Path` accepts `icon: "<name>"` as sugar for an authored
-`commands:` list, so a line icon can be traced on with `draw_in` exactly like a
-hand-written path:
+**Stroke icons.** `Path` accepts `icon: icons::<snake_name>` (with LSP completion
+and compile-time validation; string literals `icon: "<name>"` remain supported)
+as sugar for an authored `commands:` list, so a line icon can be traced on with
+`draw_in` exactly like a hand-written path:
 
 ```animatix
-tick: Path, icon: "check", stroke: accent.success, stroke_width: 2,
+tick: Path, icon: icons::check, stroke: accent.success, stroke_width: 2,
   fill_opacity: 0.0, at: (200, 180), scale: 6
 #0.4s
 draw_in(target: tick, duration: 600ms, ease: expo_out)
@@ -3615,10 +3652,11 @@ animatix render web/content/scenes/make-room.amx -o out.gif --hold 2.0
 animatix render web/content/scenes/make-room.amx -o out.gif --duration 3.0
 ```
 
-**Build-time overrides (`--set`, `--vars-file`).** `render`, `check`, `storyboard`, and `audit`
-accept a repeatable `--set NAME=VALUE` and an optional `--vars-file <PATH>` (JSON
-object) that seed build-time variables, which is how one template renders many
-data variants:
+**Build-time overrides (`--set`, `--vars-file`, `--inputs`) and `animatix batch`.**
+`render`, `check`, `storyboard`, and `audit` accept a repeatable `--set NAME=VALUE`
+and an optional `--vars-file <PATH>` (alias `--inputs <PATH>`, JSON object) that
+seed build-time variables and validate against `config { inputs: { ... } }` when
+declared:
 
 ```bash
 animatix render reports/bar.amx --at 0s --set title="Q3 Revenue" --set rows="{4, 9, 6}" -o q3.png
@@ -3633,6 +3671,15 @@ override reaches properties that resolve during the walk. When both are passed,
 Overrides apply to both single-scene programs and multi-scene compositions
 (including cross-file imported scenes and carry-state rebuilds), with each scene
 built in its own isolated environment.
+
+For multi-variant production, `animatix batch <INPUT> --data <FILE.json|FILE.csv> -o <TEMPLATE>`
+ingests a JSON array (or `{"items": [...]}`) or RFC-4180 CSV table, validates every
+row against `config { inputs: { ... } }` (`--out-bounds <reject|clamp>`), expands
+path-safe output templates (`{index}`, `{index:04}`, `{id}`, `{stem}`, `{ext}`,
+`{<input_name>}`), supports `--dry-run`, `--retries <N>`, `--resume` (SHA-256
+source + effective-parameter + render-config fingerprint skip), graceful
+`SIGINT`/`SIGTERM` cancellation, and writes atomic per-item provenance to
+`batch-manifest.json` (`--manifest <PATH>`).
 
 **Parallel rendering:** Video and GIF exports render frames in parallel using all available CPU cores. Each thread gets its own GPU context and a cloned Timeline, then renders a chunk of frames. Encoding (GIF quantization / video muxing) remains sequential to preserve frame order and codec state. Video export writes both streams to the same container using the FFmpeg CLI sidecar. CLI and GUI warn when the selected duration cuts off known audio or caption content.
 
@@ -3696,6 +3743,7 @@ For an entire composition, `animatix storyboard film.amx --mode cuts --fps 24 -o
 | `animatix spec [TOPIC]` | Query the 8 binary-embedded DSL spec topics (`--list`, `--filter <QUERY>`; defaults to `syntax-card`) |
 | `animatix mcp` | Run the stdio MCP server (`--print-config [--format toml]`, `--headless`, `--studio-only`) |
 | `animatix storyboard [INPUT]` | Contact sheet (`--mode beats\|plan\|animatic\|interactive\|cuts`) |
+| `animatix batch <INPUT> --data <FILE>` | Local JSON/CSV batch render queue with schema validation, retry/resume, cancellation, and `batch-manifest.json` provenance |
 | `animatix doctor [--format text\|json]` | Diagnose environment and manage FFmpeg sidecar (`--install`, `--reinstall`, `--remove`, `-y`) |
 | `cargo xtask baseline <file>` | PNG snapshot regression check |
 
@@ -3869,6 +3917,7 @@ config { theme: "paper" }  // overrides prelude theme
 | `theme` | Scene | ✅ Yes | Selects a bipolar theme (built-in `"studio"`, `"paper"`, `"chalk"`, `"blueprint"`, or a custom theme from `animatix.toml` / `themes/*.toml`). Scene-level overrides prelude. |
 | `render_style` | Scene | ✅ Yes | Selects the default vector stylization preset (`none`, `sketch`, `risograph`, `blueprint`, `ink`, or `chalk`). Inherited by stroke-path actors and overridable per `Group` or actor. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
+| `inputs` | Composition | ❌ No | Typed work-level parameter schema (`num`, `int`, `bool`, `str`, `color`, `enum`, `vec2`, `vec3`, `list`, `object`) with optional `default`, numeric `min`/`max` bounds, `options`, and `description`; validated across single- and multi-scene builds on CLI (`--set`, `--vars-file`, `--inputs`, `animatix batch`), GUI, and Web (`data-vars` / `setVars()`). |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |
 | `export_preset` | Composition | ❌ No | Preset name the CLI video/GIF paths pick up (e.g. `"1080p30"`); set once in the prelude. |
 | `bpm` | Scene | ✅ Yes | Tempo in beats per minute. Resolves beat keyframe stamps (`#2b`, `#4b`) to milliseconds (modifier brackets use `s`/`ms`, not beats); absent, beats run at 120 bpm. |

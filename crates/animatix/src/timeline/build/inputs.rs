@@ -141,6 +141,41 @@ pub fn prepare_input_environment_with_themes(
         let appearance = selected_appearance.unwrap_or(Appearance::Auto);
         theme.resolved(appearance).seed_environment(&mut env);
     }
+    let mut work_schema = crate::timeline::WorkInputSchema::default();
+    let mut ignored_schema_diags = Vec::new();
+    for statement in statements {
+        if matches!(statement, Stmt::Scene { .. }) {
+            break;
+        }
+        if let Stmt::Config { settings, .. } = statement {
+            for setting in settings {
+                if setting.name == "inputs" {
+                    work_schema = runtime_input_config::parse_work_input_schema(
+                        &setting.value,
+                        &work_schema,
+                        &env,
+                        &mut ignored_schema_diags,
+                    );
+                } else if setting.name == "runtime_inputs" {
+                    let (_, specs) = runtime_input_config::parse_runtime_input_specs(
+                        &setting.value,
+                        &env,
+                        &mut ignored_schema_diags,
+                    );
+                    for spec in specs.values() {
+                        if let Some(val) = &spec.default {
+                            env.set_host_global(&spec.name, val.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for spec in work_schema.specs() {
+        if let Some(val) = &spec.default {
+            env.set_host_global(&spec.name, val.clone());
+        }
+    }
     let parsed_defines = defines::parse_defines(overrides, &mut diagnostics);
     let mut override_theme_touched = false;
     for define in &parsed_defines {
@@ -176,7 +211,19 @@ pub fn prepare_input_environment_with_themes(
             env.set_host_global(&define.name, Value::Str(name.clone()));
             continue;
         }
-        match evaluate_expr(&define.value, &env) {
+        let evaluated = if let Some(spec) = work_schema.get(&define.name)
+            && matches!(
+                spec.ty,
+                crate::timeline::WorkInputType::Enum | crate::timeline::WorkInputType::Str
+            )
+            && let Expr::Ident(ident) = &define.value
+            && env.get_ref_excluding_canvas(ident).is_none()
+        {
+            Ok(Value::Str(ident.clone()))
+        } else {
+            evaluate_expr(&define.value, &env)
+        };
+        match evaluated {
             Ok(value) => env.set_host_global(&define.name, value),
             Err(error) => diagnostics.push(Diagnostic::error(
                 DiagnosticCode::InvalidPropertyValue,

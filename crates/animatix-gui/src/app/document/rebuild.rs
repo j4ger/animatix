@@ -33,6 +33,7 @@ pub struct RebuildRequest {
     pub draft_cues: Vec<animatix::narration::DraftCueTime>,
     /// Workspace root used for relative asset URL resolution.
     pub workspace_root: Option<PathBuf>,
+    pub work_input_overrides: std::collections::BTreeMap<String, animatix::timeline::Value>,
     pub cancellation: CancellationToken,
 }
 
@@ -148,6 +149,7 @@ impl RebuildWorker {
             evolve_bake_cache: std::sync::Arc::clone(&source.document.evolve_bake_cache),
             draft_cues: source.editor.draft_narration_cues().to_vec(),
             workspace_root: source.document.workspace_root.clone(),
+            work_input_overrides: source.document.work_input_overrides.clone(),
             cancellation: self.cancel_source.token(),
         };
 
@@ -218,6 +220,7 @@ impl RebuildWorker {
             }
 
             session.evolve_bake_cache = std::sync::Arc::clone(&request.evolve_bake_cache);
+            session.work_input_overrides = request.work_input_overrides.clone();
             let asset_cache = request.asset_cache.clone();
             let rebuild_result = session.rebuild_with_caches(
                 asset_cache,
@@ -355,6 +358,7 @@ mod tests {
                 ),
                 draft_cues: Vec::new(),
                 workspace_root: None,
+                work_input_overrides: std::collections::BTreeMap::new(),
                 cancellation: token,
             })
             .expect("send request");

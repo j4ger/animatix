@@ -21,6 +21,13 @@ pub struct SetArgs {
     #[arg(long = "vars-file", value_name = "PATH")]
     vars_file: Option<std::path::PathBuf>,
 
+    /// Read typed work-level input overrides (`config { inputs: { ... } }`) from a JSON object file.
+    ///
+    /// Validated against the work's declared input schema (`num`, `int`, `bool`, `str`, `color`,
+    /// `enum`, `vec2`, `vec3`, `list`, `object`). Explicit `--set NAME=VALUE` flags take precedence.
+    #[arg(long = "inputs", value_name = "PATH")]
+    inputs: Option<std::path::PathBuf>,
+
     /// Select the document language for FluentResources.
     #[arg(long, value_name = "LANGUAGE")]
     locale: Option<String>,
@@ -52,10 +59,23 @@ impl SetArgs {
     }
 
     pub fn try_overrides(self) -> Result<Vec<(String, String)>, String> {
+        let mut structured_json = serde_json::Map::new();
         let mut overrides = match self.vars_file {
-            Some(path) => load_vars_file(&path)?,
+            Some(path) => load_vars_or_structured(&path, "--vars-file", &mut structured_json)?,
             None => Vec::new(),
         };
+        if let Some(path) = self.inputs {
+            let map = load_inputs_json_map(&path, "--inputs")?;
+            for (k, v) in map {
+                overrides.retain(|(existing, _)| existing != &k);
+                structured_json.insert(k, v);
+            }
+        }
+        if !structured_json.is_empty() {
+            let encoded = serde_json::to_string(&structured_json)
+                .map_err(|e| format!("failed to serialize structured inputs: {e}"))?;
+            overrides.push((INPUT_VALUES_JSON_DEFINE_KEY.into(), encoded));
+        }
         overrides.extend(self.set);
         if let Some(locale) = self.locale {
             overrides.push(("locale".into(), format!("{locale:?}")));
@@ -85,6 +105,8 @@ impl SetArgs {
 
 /// Internal define key carrying `--canvas WxH` through existing `defines` slices.
 const CANVAS_DEFINE_KEY: &str = "__canvas";
+/// Internal define key carrying structured JSON input values directly into `BuildOptions::input_values`.
+pub(crate) const INPUT_VALUES_JSON_DEFINE_KEY: &str = "__input_values_json";
 
 /// Parse `--canvas` values formatted as `WxH`, `WXH`, or `W,H` with positive integer dimensions.
 pub fn parse_canvas_arg(raw: &str) -> Result<(u32, u32), String> {
@@ -107,20 +129,79 @@ pub fn parse_canvas_arg(raw: &str) -> Result<(u32, u32), String> {
     Ok((w, h))
 }
 
-type SplitDefines = (Vec<(String, String)>, Option<(u32, u32)>);
+type SplitDefines = (
+    Vec<(String, String)>,
+    Option<(u32, u32)>,
+    std::collections::BTreeMap<String, animatix::timeline::Value>,
+);
 
-/// Extract the internal `__canvas` override from `defines` without leaking it into user scope.
+/// Extract internal `__canvas` and `__input_values_json` overrides without leaking them into user scope.
 fn split_canvas_override(defines: &[(String, String)]) -> Result<SplitDefines, String> {
     let mut filtered = Vec::with_capacity(defines.len());
     let mut canvas = None;
+    let mut input_values = std::collections::BTreeMap::new();
     for (name, value) in defines {
         if name == CANVAS_DEFINE_KEY {
             canvas = Some(parse_canvas_arg(value)?);
+        } else if name == INPUT_VALUES_JSON_DEFINE_KEY {
+            let map: serde_json::Map<String, serde_json::Value> = serde_json::from_str(value)
+                .map_err(|e| format!("invalid internal structured input JSON: {e}"))?;
+            for (k, v) in map {
+                let val = animatix::timeline::input_schema::json_to_untyped_value(&v)
+                    .map_err(|e| format!("input '{k}': {e}"))?;
+                input_values.insert(k, val);
+            }
         } else {
             filtered.push((name.clone(), value.clone()));
         }
     }
-    Ok((filtered, canvas))
+    // Explicit `--set` entries override same-named keys loaded from `--inputs`/`--vars-file`.
+    for (name, _) in &filtered {
+        input_values.remove(name);
+    }
+    Ok((filtered, canvas, input_values))
+}
+
+/// Read a JSON object file for `--inputs` and return its key/value map.
+pub fn load_inputs_json_map(
+    path: &Path,
+    flag: &str,
+) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let content = std::fs::read_to_string(path)
+        .map_err(|err| format!("{flag} '{}': failed to read file: {err}", path.display()))?;
+    let value: serde_json::Value = serde_json::from_str(&content)
+        .map_err(|err| format!("{flag} '{}': invalid JSON: {err}", path.display()))?;
+    let serde_json::Value::Object(map) = value else {
+        return Err(format!("{flag} '{}': expected a JSON object at the root", path.display()));
+    };
+    for (key, val) in &map {
+        if val.is_null() {
+            return Err(format!(
+                "{flag} '{}': key '{key}': null is not supported as an Animatix input",
+                path.display()
+            ));
+        }
+    }
+    Ok(map)
+}
+
+fn load_vars_or_structured(
+    path: &Path,
+    flag: &str,
+    structured: &mut serde_json::Map<String, serde_json::Value>,
+) -> Result<Vec<(String, String)>, String> {
+    let map = load_inputs_json_map(path, flag)?;
+    let mut pairs = Vec::with_capacity(map.len());
+    for (key, val) in map {
+        match json_value_to_amx_expr(&key, &val) {
+            Ok(expr) => pairs.push((key, expr)),
+            Err(_) if val.is_object() || val.is_string() || val.is_array() => {
+                structured.insert(key, val);
+            },
+            Err(err) => return Err(format!("{flag} '{}': {err}", path.display())),
+        }
+    }
+    Ok(pairs)
 }
 
 /// Split a `--set NAME=VALUE` argument on the first `=`.
@@ -346,12 +427,15 @@ pub fn try_load_and_build_in_with_source(
             warning.message
         );
     }
-    let (filtered_defines, canvas_override) = split_canvas_override(defines)?;
+    let (filtered_defines, canvas_override, input_values) = split_canvas_override(defines)?;
     let mut build_options = animatix::timeline::BuildOptions::default()
         .with_asset_cache(animatix_render::video_assets::native_asset_cache())
         .with_defines(&filtered_defines)
         .with_function_context(&function_context)
         .with_expanded(&expanded);
+    if !input_values.is_empty() {
+        build_options = build_options.with_input_values(&input_values);
+    }
     if !theme_catalog.is_empty() {
         build_options = build_options.with_theme_catalog(std::sync::Arc::new(theme_catalog));
     }

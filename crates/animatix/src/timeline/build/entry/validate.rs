@@ -35,6 +35,7 @@ pub(super) fn validate_runtime_input_uses(
         );
     }
     timeline.runtime_input_names.retain(|name| !invalid.contains_key(name));
+    timeline.runtime_input_specs.retain(|name, _| !invalid.contains_key(name));
 }
 
 /// After lowering, reject input names that resolve to actor labels or non-numeric values.
@@ -82,8 +83,85 @@ pub(super) fn validate_runtime_input_values(
         );
     }
     timeline.runtime_input_names.retain(|name| !invalid.contains_key(name));
+    timeline.runtime_input_specs.retain(|name, _| !invalid.contains_key(name));
     super::walk::refresh_frame_written_vars(timeline);
     timeline.invalidate_frame_cache();
+}
+
+/// Validate declared work-level inputs (`config { inputs: { ... } }`) after lowering
+/// and record resolved effective parameter values on [`Timeline`].
+pub(super) fn validate_work_inputs(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
+    use crate::timeline::input_schema::OutOfBoundsPolicy;
+
+    if timeline.work_input_schema.is_empty() {
+        return;
+    }
+
+    let mut effective = BTreeMap::new();
+    for spec in timeline.work_input_schema.specs() {
+        if timeline.world.get_id(&spec.name).is_some() {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Work input '{}' conflicts with an actor label of the same name.",
+                        spec.name
+                    ),
+                )
+                .with_subject(spec.name.as_str()),
+            );
+            continue;
+        }
+        let resolved = timeline.env.get_ref_excluding_canvas(&spec.name).cloned().or_else(|| {
+            timeline
+                .variable_tracks
+                .get(&spec.name)
+                .and_then(|track| track.keyframes.values().next().cloned())
+        });
+        match resolved {
+            Some(value) => {
+                if timeline.cli_defines.contains(&spec.name) {
+                    effective.insert(spec.name.clone(), value);
+                } else {
+                    match crate::timeline::input_schema::validate_spec_value(
+                        spec,
+                        &value,
+                        OutOfBoundsPolicy::Reject,
+                    ) {
+                        Ok(validated) => {
+                            effective.insert(spec.name.clone(), validated);
+                        },
+                        Err(err) => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::InvalidConfigValue,
+                                    DiagnosticPhase::Build,
+                                    err.to_string(),
+                                )
+                                .with_subject(spec.name.as_str()),
+                            );
+                        },
+                    }
+                }
+            },
+            None => {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::InvalidConfigValue,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "required work input '{}' (type '{}') has no default and was not supplied",
+                            spec.name,
+                            spec.ty.as_str()
+                        ),
+                    )
+                    .with_subject(spec.name.as_str()),
+                );
+            },
+        }
+    }
+    timeline.effective_work_inputs = effective;
 }
 
 struct RuntimeInputExprScanner<'a> {
@@ -388,7 +466,10 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
                 });
             },
             Stmt::Config { settings, .. } => {
-                for setting in settings.iter().filter(|setting| setting.name != "runtime_inputs") {
+                for setting in settings
+                    .iter()
+                    .filter(|setting| !matches!(setting.name.as_str(), "runtime_inputs" | "inputs"))
+                {
                     self.scan_expr(&setting.value, &format!("config `{}`", setting.name));
                 }
             },

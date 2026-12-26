@@ -54,18 +54,47 @@ impl<'ast> AstVisitor<'ast> for RefCollector<'_> {
             },
             Stmt::Config { settings, .. } => {
                 for setting in settings {
-                    // A quoted runtime input exposes its binding to external callers.
-                    if setting.name == "runtime_inputs"
-                        && let Expr::List(items) = &setting.value
-                    {
-                        for item in items {
-                            if let Expr::Str(name) = item {
-                                self.0.referenced_labels.insert(name.clone());
+                    match setting.name.as_str() {
+                        "runtime_inputs" => {
+                            if let Expr::List(items) = &setting.value {
+                                for item in items {
+                                    match item {
+                                        Expr::Str(name) | Expr::Ident(name) => {
+                                            self.0.referenced_labels.insert(name.clone());
+                                        },
+                                        Expr::Call(callee, args) => {
+                                            if let Expr::Ident(name) | Expr::Str(name) =
+                                                callee.as_ref()
+                                            {
+                                                self.0.referenced_labels.insert(name.clone());
+                                            }
+                                            for arg in args {
+                                                if arg.name.as_deref() == Some("default") {
+                                                    self.visit_expr(&arg.value);
+                                                }
+                                            }
+                                        },
+                                        _ => self.visit_expr(item),
+                                    }
+                                }
                             }
-                        }
+                        },
+                        "inputs" => {
+                            if let Expr::List(items) = &setting.value {
+                                for item in items {
+                                    if let Expr::Call(_, args) = item {
+                                        for arg in args {
+                                            if arg.name.as_deref() == Some("default") {
+                                                self.visit_expr(&arg.value);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        _ => self.visit_property(setting),
                     }
                 }
-                walk_stmt(self, stmt);
             },
             Stmt::PublicProp { target, owner, .. } => {
                 for seg in target.iter().chain(owner.iter()) {

@@ -19,6 +19,7 @@ mod assignments;
 pub mod behavior;
 pub use behavior::{BehaviorDef, BehaviorId, BehaviorRegistry};
 mod build;
+pub(crate) use build::parse_work_input_schema_standalone;
 pub use build::{BuildOptions, CarryInput};
 pub use evolve::{DEFAULT_EVOLVE_CACHE_MAX_BYTES, EvolveBakeCache};
 mod builtins;
@@ -62,6 +63,12 @@ pub(crate) mod evolve;
 pub(crate) mod fn_eval;
 /// Identifies a presented frame and skips a raster while the previous one is on screen.
 pub mod frame_signature;
+/// Typed work-level parameter schema, validation policy, and JSON/CSV coercion.
+pub mod input_schema;
+pub use input_schema::{
+    InputSpec, OutOfBoundsPolicy, ValidatedWorkInputs, WorkInputSchema, WorkInputType,
+    WorkInputValidationError,
+};
 mod runtime_inputs;
 pub use runtime_inputs::{RuntimeInputError, RuntimeInputs};
 /// Image loading utilities.
@@ -411,6 +418,12 @@ pub struct Timeline {
     /// Numeric names a caller may override through the runtime-input overlay.
     /// Sorted for allocation-free whitelist validation.
     pub(crate) runtime_input_names: Vec<String>,
+    /// Optional defaults and `[min, max]` bounds for hot `runtime_inputs`.
+    pub(crate) runtime_input_specs: BTreeMap<String, InputSpec>,
+    /// Typed work-level parameter schema declared via `config { inputs: { ... } }`.
+    pub(crate) work_input_schema: WorkInputSchema,
+    /// Effective resolved work-level parameter values (`defaults` merged with overrides).
+    pub(crate) effective_work_inputs: BTreeMap<String, Value>,
     /// Actor labels referenced by any expression in the built program
     /// (`build::referenced_roots`). Injecting only these turns env construction
     /// from O(declarations²) into O(declarations × referenced); `None` injects
