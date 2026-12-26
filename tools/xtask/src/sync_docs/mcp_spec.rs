@@ -35,10 +35,14 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          # Outro\n\
          config { duration: 4s }\n\
          #0s\n\
-         t2: Text(\"Chapter 2\"), at: (50%, 50%), font_size: 48, color: theme.color.accent\n\
-         ```\n\n\
+         t2: Text(\"Chapter 2\"), at: (50%, 50%), font_size: 48, color: theme.color.accent, opacity: 0\n\
+         #0.3s\n\
+         fade_in(target: t2, duration: 400ms)\n\
+         ```\n\
+         (For `[fade, ...]`, start incoming chapter actors at `opacity: 0` or fade out outgoing content first—or use `[wipe_left, 600ms]`—to avoid `transition.overlap` warnings.)\n\n\
          ## 2. Core Syntax Rules\n\
          - **2-space indentation** (`animatix fmt`).\n\
+         - **Durations**: always include explicit units (`400ms`, `0.5s`) on call/animation modifiers, never bare floats (`0.4`).\n\
          - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.\n\
          - **Declarations & paint order**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`). Later declarations paint on top of earlier ones (declare backdrops and 3D stages first, foreground/HUD layers after).\n\
          - **Keyframes & cues**: `#0s`, `#+0.5s`, `#>` / `#>0.5s` (relative to previous block end), `#2b` (beats), `#voice@marker` (narration/actor sync).\n\
