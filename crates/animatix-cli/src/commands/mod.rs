@@ -1,4 +1,6 @@
 pub mod audit;
+pub mod batch;
+pub mod batch_data;
 pub mod chapters;
 pub mod check;
 pub mod doctor;

@@ -627,6 +627,10 @@ impl FnvHasher {
         self.write_f32(material.emissive);
         self.write_u8(material.pattern as u8);
         self.write_f32(material.pattern_phase);
+        for c in material.section_cap_color {
+            self.write_f32(c);
+        }
+        self.write_u8(u8::from(material.section_hatch));
     }
 
     fn write_spatial_texture(&mut self, texture: &SpatialTexture) {
@@ -648,26 +652,30 @@ impl FnvHasher {
         self.write_scene(&artwork.scene);
     }
 
-    fn write_spatial_patch(&mut self, patch: &SpatialPatch) {
-        for corner in patch.corners {
-            for v in corner {
-                self.write_f64(v);
-            }
-        }
-        for c in patch.color {
-            self.write_f32(c);
-        }
-        match &patch.shape {
+    fn write_spatial_shape(&mut self, shape: &SpatialShape) {
+        match shape {
             SpatialShape::Face => self.write_u8(0),
             SpatialShape::Sphere {
+                canvas_rect,
+                canvas_to_camera,
+                q_rows,
                 radius,
                 light,
                 material,
                 world_center,
+                camera_center,
                 camera_right,
                 camera_down,
+                camera_eye,
             } => {
                 self.write_u8(1);
+                self.write_rect(*canvas_rect);
+                self.write_affine(*canvas_to_camera);
+                for row in q_rows {
+                    for v in row {
+                        self.write_f64(*v);
+                    }
+                }
                 self.write_f32(*radius);
                 match light {
                     None => self.write_u8(0),
@@ -682,11 +690,63 @@ impl FnvHasher {
                 for v in world_center {
                     self.write_f64(*v);
                 }
+                for v in camera_center {
+                    self.write_f64(*v);
+                }
                 for v in camera_right {
                     self.write_f32(*v);
                 }
                 for v in camera_down {
                     self.write_f32(*v);
+                }
+                for v in camera_eye {
+                    self.write_f32(*v);
+                }
+            },
+            SpatialShape::Cylinder {
+                canvas_rect,
+                canvas_to_camera,
+                q_rows,
+                radius,
+                half_height,
+                light,
+                material,
+                world_center,
+                pose_axes,
+                camera_in_local,
+            } => {
+                self.write_u8(6);
+                self.write_rect(*canvas_rect);
+                self.write_affine(*canvas_to_camera);
+                for row in q_rows {
+                    for v in row {
+                        self.write_f64(*v);
+                    }
+                }
+                self.write_f32(*radius);
+                self.write_f32(*half_height);
+                match light {
+                    None => self.write_u8(0),
+                    Some(l) => {
+                        self.write_u8(1);
+                        for v in l {
+                            self.write_f32(*v);
+                        }
+                    },
+                }
+                self.write_spatial_material(*material);
+                for v in world_center {
+                    self.write_f64(*v);
+                }
+                for axis in pose_axes {
+                    for v in axis {
+                        self.write_f64(*v);
+                    }
+                }
+                for row in camera_in_local {
+                    for v in row {
+                        self.write_f64(*v);
+                    }
                 }
             },
             SpatialShape::Stroke { span } => {
@@ -788,6 +848,18 @@ impl FnvHasher {
                 self.write_bool(data.normals.is_some());
             },
         }
+    }
+
+    fn write_spatial_patch(&mut self, patch: &SpatialPatch) {
+        for corner in patch.corners {
+            for v in corner {
+                self.write_f64(v);
+            }
+        }
+        for c in patch.color {
+            self.write_f32(c);
+        }
+        self.write_spatial_shape(&patch.shape);
         self.write_usize(patch.section_planes.len());
         for plane in &patch.section_planes {
             for v in plane {

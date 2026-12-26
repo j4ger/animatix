@@ -23,8 +23,26 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          fade_in(card) [0.5s, out]\n\
          card.at = (50%, 55%) [0.6s, spring_snappy]\n\
          ```\n\n\
+         Multi-scene composition (top-level imports/config + named chapters + `play` handoff at scene top level):\n\
+         ```animatix\n\
+         import \"std/fx\"\n\
+         config { canvas: (1280, 720), theme: \"studio\", appearance: dark }\n\n\
+         # Intro\n\
+         config { duration: 4s }\n\
+         #0s\n\
+         t: Text(\"Chapter 1\"), at: (50%, 50%), font_size: 48, color: theme.color.ink\n\
+         play Outro [fade, 600ms]\n\n\
+         # Outro\n\
+         config { duration: 4s }\n\
+         #0s\n\
+         t2: Text(\"Chapter 2\"), at: (50%, 50%), font_size: 48, color: theme.color.accent, opacity: 0\n\
+         #0.3s\n\
+         fade_in(target: t2, duration: 400ms)\n\
+         ```\n\
+         (For `[fade, ...]`, start incoming chapter actors at `opacity: 0` or fade out outgoing content first—or use `[wipe_left, 600ms]`—to avoid `transition.overlap` warnings.)\n\n\
          ## 2. Core Syntax Rules\n\
          - **2-space indentation** (`animatix fmt`).\n\
+         - **Durations**: always include explicit units (`400ms`, `0.5s`) on call/animation modifiers, never bare floats (`0.4`).\n\
          - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.\n\
          - **Declarations & paint order**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`). Later declarations paint on top of earlier ones (declare backdrops and 3D stages first, foreground/HUD layers after).\n\
          - **Keyframes & cues**: `#0s`, `#+0.5s`, `#>` / `#>0.5s` (relative to previous block end), `#2b` (beats), `#voice@marker` (narration/actor sync).\n\

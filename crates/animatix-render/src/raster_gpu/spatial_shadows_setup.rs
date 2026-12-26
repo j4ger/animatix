@@ -360,3 +360,47 @@ pub(super) fn create_unit_sphere_buffer(device: &Device) -> (wgpu::Buffer, u32) 
     buf.unmap();
     (buf, vert_count)
 }
+
+pub(super) fn create_unit_cylinder_buffer(device: &Device) -> (wgpu::Buffer, u32) {
+    use std::f32::consts::TAU;
+    const SIDES: usize = 36;
+    let mut verts: Vec<f32> = Vec::with_capacity(SIDES * 12 * 8);
+    let mut push = |p: [f32; 3]| {
+        verts.extend_from_slice(&[p[0], p[1], p[2], 0.0, 0.0, 0.0, 0.0, 0.0]);
+    };
+    for side in 0..SIDES {
+        let next = (side + 1) % SIDES;
+        let (s0, c0) = (side as f32 / SIDES as f32 * TAU).sin_cos();
+        let (s1, c1) = (next as f32 / SIDES as f32 * TAU).sin_cos();
+        let b0 = [c0, s0, -1.0];
+        let t0 = [c0, s0, 1.0];
+        let b1 = [c1, s1, -1.0];
+        let t1 = [c1, s1, 1.0];
+        push(b0);
+        push(b1);
+        push(t1);
+        push(b0);
+        push(t1);
+        push(t0);
+        push([0.0, 0.0, -1.0]);
+        push(b1);
+        push(b0);
+        push([0.0, 0.0, 1.0]);
+        push(t0);
+        push(t1);
+    }
+    let vert_count = (verts.len() / 8) as u32;
+    let bytes: &[u8] = bytemuck::cast_slice(&verts);
+    let buf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Animatix spatial shadow unit cylinder"),
+        size: bytes.len() as u64,
+        usage: wgpu::BufferUsages::VERTEX,
+        mapped_at_creation: true,
+    });
+    buf.slice(..)
+        .get_mapped_range_mut()
+        .expect("mapped unit cylinder buffer")
+        .copy_from_slice(bytes);
+    buf.unmap();
+    (buf, vert_count)
+}

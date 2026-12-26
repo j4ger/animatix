@@ -48,9 +48,15 @@ pub fn prepare_source(
     source_url: &str,
 ) -> Result<WasmPreparedProgram, JsError> {
     let modules = module_sources(modules)?;
-    let vars = super::assets::js_var_defines(vars)?;
+    let (vars, input_values) = super::assets::js_var_overrides(vars)?;
     Ok(WasmPreparedProgram {
-        program: host::prepare_document(source, &modules, &vars, Some(source_url)),
+        program: host::prepare_document_with_inputs(
+            source,
+            &modules,
+            &vars,
+            &input_values,
+            Some(source_url),
+        ),
         transcripts: HashMap::new(),
     })
 }

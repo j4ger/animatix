@@ -170,6 +170,17 @@ impl InputDigests {
     }
 
     pub(super) fn digest(&mut self, path: &Path) -> Result<String, String> {
+        if let Some(embedded) =
+            animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+        {
+            let key = path.to_path_buf();
+            if let Some(hash) = self.files.get(&key) {
+                return Ok(hash.clone());
+            }
+            let hash = format!("{:x}", Sha256::digest(embedded.as_bytes()));
+            self.files.insert(key, hash.clone());
+            return Ok(hash);
+        }
         let path = path
             .canonicalize()
             .map_err(|err| format!("cannot resolve {}: {err}", path.display()))?;
@@ -205,6 +216,10 @@ impl InputDigests {
 }
 
 pub(super) fn file_hash(path: &Path) -> Result<String, String> {
+    if let Some(embedded) = animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+    {
+        return Ok(format!("{:x}", Sha256::digest(embedded.as_bytes())));
+    }
     let bytes =
         std::fs::read(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
     Ok(format!("{:x}", Sha256::digest(&bytes)))
@@ -245,8 +260,12 @@ impl SourceInputs {
             scenes: BTreeMap::new(),
         };
         for path in graph.loaded_paths().collect::<BTreeSet<_>>() {
-            let text = std::fs::read_to_string(path)
-                .map_err(|err| format!("Could not read {}: {err}", path.display()))?;
+            let text = match animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+            {
+                Some(embedded) => embedded.to_string(),
+                None => std::fs::read_to_string(path)
+                    .map_err(|err| format!("Could not read {}: {err}", path.display()))?,
+            };
             let statements = graph
                 .file_ast(path)
                 .ok_or_else(|| format!("Missing AST for {}", path.display()))?;
@@ -310,5 +329,53 @@ impl SourceInputs {
         }
         self.files.insert(path, format!("{:x}", Sha256::digest(text)));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_graph_hashes_embedded_std_modules_in_multi_scene_compositions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let entry = dir.path().join("main.amx");
+        std::fs::write(
+            &entry,
+            r#"import "std/fx"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+# Intro
+config { duration: 2s }
+#0s
+bg: Backdrop(kind: "dot_grid")
+t: Text("One"), at: (50%, 50%)
+play Outro [fade, 400ms]
+
+# Outro
+config { duration: 2s }
+#0s
+t2: Text("Two"), at: (50%, 50%)
+"#,
+        )
+        .expect("write main.amx");
+
+        let mut graph = ModuleGraph::new();
+        graph.load_program(&entry).expect("load module graph with std/fx");
+        let inputs = SourceInputs::from_graph(&graph).expect("hash virtual std/fx module");
+        let std_fx_path = animatix_syntax::module::std_modules::std_virtual_path("std/fx");
+        assert!(inputs.files.contains_key(&std_fx_path));
+        assert_eq!(inputs.scenes.len(), 2);
+    }
+
+    #[test]
+    fn input_digests_handles_embedded_std_virtual_paths() {
+        let std_fx_path = animatix_syntax::module::std_modules::std_virtual_path("std/fx");
+        let mut digests = InputDigests::default();
+        let h1 = digests.digest(&std_fx_path).expect("digest virtual std/fx");
+        let h2 = digests.digest(&std_fx_path).expect("cached virtual std/fx digest");
+        assert_eq!(h1, h2);
+        assert_eq!(h1.len(), 64);
+        digests.verify().expect("verify virtual std/fx digest");
     }
 }

@@ -367,8 +367,9 @@ pub(super) fn migrate_workspace(saved: &mut WorkspacePersistence) {
     saved.layout_version = WORKSPACE_LAYOUT_VERSION;
 }
 
-pub(crate) fn toggle_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
-    if close_curve_comparison(tree) {
+pub(crate) fn show_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
+    if tree.tiles.find_pane(&WorkspaceTab::Curves).is_some() {
+        show_pane(tree, WorkspaceTab::Curves);
         return;
     }
     let Some(timeline) = tree.tiles.find_pane(&WorkspaceTab::Timeline) else {
@@ -381,6 +382,13 @@ pub(crate) fn toggle_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
     let group = tree.tiles.insert_tab_tile(vec![timeline, curves]);
     replace_region(tree, parent, timeline, group);
     show_pane(tree, WorkspaceTab::Curves);
+}
+
+pub(crate) fn toggle_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
+    if close_curve_comparison(tree) {
+        return;
+    }
+    show_curve_comparison(tree);
 }
 
 fn close_curve_comparison(tree: &mut Tree<WorkspaceTab>) -> bool {

@@ -56,6 +56,8 @@ pub struct BuildOptions<'a> {
     pub extensions: Option<Arc<crate::extension_context::ExtensionContext>>,
     /// `--set NAME=VALUE` overrides applied to the build environment.
     pub defines: &'a [(String, String)],
+    /// Pre-validated typed work-level parameter values injected directly without string round-tripping.
+    pub input_values: Option<&'a std::collections::BTreeMap<String, Value>>,
     /// Optional logical canvas override `(width, height)` supplied via CLI `--canvas`.
     pub canvas_override: Option<(u32, u32)>,
     /// Suppress the `PersistTargetNotCarried` warning that
@@ -197,6 +199,16 @@ impl<'a> BuildOptions<'a> {
     #[must_use]
     pub fn with_defines(mut self, defines: &'a [(String, String)]) -> Self {
         self.defines = defines;
+        self
+    }
+
+    /// Inject pre-validated typed work-level input values directly into the build environment.
+    #[must_use]
+    pub fn with_input_values(
+        mut self,
+        values: &'a std::collections::BTreeMap<String, Value>,
+    ) -> Self {
+        self.input_values = Some(values);
         self
     }
 

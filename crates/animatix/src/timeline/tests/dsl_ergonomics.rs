@@ -444,6 +444,37 @@ fn std_diagram_exports_planar_arrow_3d() {
 }
 
 #[test]
+fn std_fx_exports_flow_stream_with_polyline_arrows_and_speed_ramp() {
+    let source = r#"import "std/fx"
+#0s
+  stage: Space3D, at: (480, 270) {
+    flow: FlowStream,
+      points: {(-60, 0, 0), (0, 0, 0), (0, 0, 80)},
+      radius: 4,
+      color: #5eead4,
+      speed: 0,
+      arrow_at: {0.25, 0.75}
+  }
+#1s
+  stage.flow.speed = 1.0 [1s, linear]
+#2s
+  stage.flow.speed = 0 [1s, linear]
+"#;
+    let report = super::support::build_with_modules(source);
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let labels: Vec<&str> = report.output.world.views().map(|e| e.label()).collect();
+    for suffix in ["stream", "arrow__0", "arrow__1", "start", "end"] {
+        assert!(
+            labels.iter().any(|l| l.ends_with(suffix)),
+            "expected FlowStream child ending with '{suffix}', got {labels:?}"
+        );
+    }
+    let _scene0 = report.output.evaluate(0.0, SceneDimensions::default());
+    let _scene1 = report.output.evaluate(1.5, SceneDimensions::default());
+    let _scene2 = report.output.evaluate(2.5, SceneDimensions::default());
+}
+
+#[test]
 fn for_loop_let_capture_does_not_leak_across_iterations_or_break_outer_tracks() {
     let (tl, diags) = build_with_diags(
         r#"let dyn_y = 10

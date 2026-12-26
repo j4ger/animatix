@@ -74,6 +74,7 @@ impl eframe::App for AnimatixApp {
 
         // Prepare frame (hot reload, playback tick, pending rebuild)
         self.shell.prepare_frame();
+        self.drive_demo_script_pre_ui(ui.ctx());
 
         if let Some(err) = self.shell.workspace_store.hot_reload_error.take() {
             self.shell.ui_store.toasts.push(eparts::widget::toast::Toast::warning(
@@ -192,6 +193,8 @@ impl eframe::App for AnimatixApp {
             // app sleeping while idle would never reach the timer.
             ui.ctx().request_repaint_after(delay);
         }
+
+        self.drive_demo_script_post_ui(ui.ctx());
 
         #[cfg(feature = "dev-screenshots")]
         self.drive_screenshot(ui);

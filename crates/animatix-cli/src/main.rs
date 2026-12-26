@@ -105,6 +105,8 @@ enum Commands {
     Storyboard(commands::storyboard::StoryboardArgs),
     /// Render a scene to video, image, GIF, HTML embed, subtitles, audio, or frame sequence
     Render(commands::render::RenderArgs),
+    /// Render a parameterized work across a JSON or CSV dataset with progress, retry, and provenance
+    Batch(commands::batch::BatchArgs),
     /// Build, audition, retake, list voices, or normalize narration transcripts
     Narration(commands::narration::NarrationArgs),
     /// Run the Model Context Protocol (MCP) stdio server for AI coding agents
@@ -274,6 +276,7 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
         Commands::Check(args) => commands::check::run(args),
         Commands::Narration(args) => exit_on_error(commands::narration::run(args)),
         Commands::Render(args) => commands::render::dispatch(args),
+        Commands::Batch(args) => exit_on_error(commands::batch::run(args)),
         Commands::Storyboard(args) => commands::storyboard::run(args),
         Commands::Audit(args) => commands::audit::run(args),
         Commands::Fmt { paths, check } => {

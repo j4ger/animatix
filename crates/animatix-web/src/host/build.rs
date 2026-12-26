@@ -8,7 +8,7 @@ use animatix::renderer::text::FontContext;
 use animatix::timeline::assets::AssetCache;
 use animatix::timeline::{BuildOptions, BuildQuality, EvolveBakeCache, SceneDimensions};
 
-use crate::dto::{DiagnosticDto, LoadResultDto};
+use crate::dto::{DiagnosticDto, LoadResultDto, WorkInputSpecDto};
 
 use super::{MIN_DURATION_S, markers::timeline_markers};
 
@@ -78,7 +78,31 @@ pub fn build_document_with_vars_and_cache(
     vars: &[(String, String)],
     evolve_bake_cache: Option<Arc<EvolveBakeCache>>,
 ) -> BuiltDocument {
-    let prepared = super::prepare_document(source, modules, vars, None);
+    build_document_with_inputs_and_cache(
+        source,
+        modules,
+        font_context,
+        quality,
+        assets,
+        vars,
+        &std::collections::BTreeMap::new(),
+        evolve_bake_cache,
+    )
+}
+
+/// Build with both expression-text `vars` and direct structured work-level `input_values`.
+#[allow(clippy::too_many_arguments)]
+pub fn build_document_with_inputs_and_cache(
+    source: &str,
+    modules: &[(PathBuf, String)],
+    font_context: Arc<FontContext>,
+    quality: BuildQuality,
+    assets: Option<Arc<AssetCache>>,
+    vars: &[(String, String)],
+    input_values: &std::collections::BTreeMap<String, animatix::timeline::Value>,
+    evolve_bake_cache: Option<Arc<EvolveBakeCache>>,
+) -> BuiltDocument {
+    let prepared = super::prepare_document_with_inputs(source, modules, vars, input_values, None);
     build_prepared_with_cache(&prepared, font_context, quality, assets, evolve_bake_cache)
 }
 
@@ -121,6 +145,7 @@ pub fn build_prepared_with_cache(
                 markers: Vec::new(),
                 pause_points: Vec::new(),
                 runtime_inputs: Vec::new(),
+                input_schema: Vec::new(),
             },
         };
     }
@@ -138,6 +163,7 @@ pub fn build_prepared_with_cache(
             evolve_bake_cache,
             skip_persist_target_warning: true,
             defines: &prepared.vars,
+            input_values: (!prepared.input_values.is_empty()).then_some(&prepared.input_values),
             ..Default::default()
         }
         .with_expanded(&syntax.expanded),
@@ -158,6 +184,12 @@ pub fn build_prepared_with_cache(
     } else {
         Vec::new()
     };
+    let input_schema = target
+        .work_input_schema()
+        .specs()
+        .iter()
+        .map(WorkInputSpecDto::from_spec)
+        .collect();
     BuiltDocument {
         target: ok.then_some(target),
         result: LoadResultDto {
@@ -171,6 +203,7 @@ pub fn build_prepared_with_cache(
             markers,
             pause_points,
             runtime_inputs,
+            input_schema,
         },
     }
 }

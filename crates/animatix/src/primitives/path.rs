@@ -136,6 +136,13 @@ fn icon_name(
     if let Expr::Str(s) = value {
         return Some(s.clone());
     }
+    if let Expr::QualifiedPath(parts) = value
+        && parts.len() == 2
+        && parts[0] == "icons"
+        && env.get(&format!("icons::{}", parts[1])).is_none()
+    {
+        return Some(animatix_core::stroke_icons::normalize_icon_ident(&parts[1]));
+    }
     match crate::timeline::evaluate_expr(value, env) {
         Ok(Value::Str(s)) => Some(s),
         Ok(other) => {
@@ -180,4 +187,45 @@ fn suggest_icons(query: &str) -> String {
     scored.sort_by_key(|(score, name)| (*score, *name));
     let picks: Vec<&str> = scored.into_iter().take(4).map(|(_, name)| *name).collect();
     picks.join(", ")
+}
+
+#[cfg(test)]
+mod icon_namespace_tests {
+    use crate::composition::BuildTarget;
+    use crate::timeline::BuildOptions;
+
+    #[test]
+    fn typed_icons_namespace_and_let_binding_match_string_literal_geometry() {
+        let src = r#"
+#0s
+  p_str: Path, icon: "arrow-down"
+  p_ns: Path, icon: icons::arrow_down
+  let chosen = icons::arrow_down
+  p_var: Path, icon: chosen
+"#;
+        let (ast, parse_errs) = animatix_syntax::parser::parse_source(src);
+        assert!(parse_errs.is_empty(), "{parse_errs:?}");
+        let report = BuildTarget::build_with_options(
+            &ast.unwrap(),
+            &Default::default(),
+            None,
+            BuildOptions::default(),
+        );
+        assert!(
+            report.diagnostics.iter().all(|d| !d.is_error()),
+            "unexpected build errors: {:?}",
+            report.diagnostics
+        );
+        let BuildTarget::SingleScene(tl) = report.output else {
+            panic!("expected single scene");
+        };
+        let get_cmds = |label: &str| {
+            let id = tl.world.tracks.get_id(label).expect(label);
+            let paths =
+                tl.world.shape(id).expect("shape").vector_paths.as_ref().expect("vector_paths");
+            format!("{:?}", paths.keyframes())
+        };
+        assert_eq!(get_cmds("p_str"), get_cmds("p_ns"));
+        assert_eq!(get_cmds("p_str"), get_cmds("p_var"));
+    }
 }

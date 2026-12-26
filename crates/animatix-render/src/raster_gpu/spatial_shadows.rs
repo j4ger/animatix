@@ -15,7 +15,8 @@ use super::near_clip::{SECTION_PLANES, mesh_section_planes};
 use setup::{
     create_depth_texture, create_draw_bg, create_draw_bgl, create_draw_uniform_buffer,
     create_lighting_profiles_buffer, create_point_lights_buffer, create_sample_bg,
-    create_sample_bgl, create_shadow_pipelines, create_shadow_slot, create_unit_sphere_buffer,
+    create_sample_bgl, create_shadow_pipelines, create_shadow_slot, create_unit_cylinder_buffer,
+    create_unit_sphere_buffer,
 };
 
 pub(super) const SHADOW_MAP_SIZE: u32 = 1024;
@@ -49,6 +50,9 @@ enum ShadowCasterDraw {
         sectioned: bool,
     },
     Sphere {
+        dyn_offset: u32,
+    },
+    Cylinder {
         dyn_offset: u32,
     },
     Faces {
@@ -90,6 +94,8 @@ pub(super) struct ShadowGpu {
     draw_uniform_scratch: Vec<u8>,
     unit_sphere_buf: wgpu::Buffer,
     unit_sphere_verts: u32,
+    unit_cylinder_buf: wgpu::Buffer,
+    unit_cylinder_verts: u32,
     face_vbuf: Option<wgpu::Buffer>,
     face_vbuf_cursor: u64,
     face_vbuf_scratch: Vec<f32>,
@@ -156,6 +162,7 @@ impl ShadowGpu {
             create_draw_uniform_buffer(device, INITIAL_SHADOW_DRAW_SLOTS, draw_uniform_stride);
         let draw_bg = create_draw_bg(device, &draw_bgl, &draw_uniform_buf);
         let (unit_sphere_buf, unit_sphere_verts) = create_unit_sphere_buffer(device);
+        let (unit_cylinder_buf, unit_cylinder_verts) = create_unit_cylinder_buffer(device);
 
         Self {
             sample_bgl,
@@ -181,6 +188,8 @@ impl ShadowGpu {
             draw_uniform_scratch: Vec::new(),
             unit_sphere_buf,
             unit_sphere_verts,
+            unit_cylinder_buf,
+            unit_cylinder_verts,
             face_vbuf: None,
             face_vbuf_cursor: 0,
             face_vbuf_scratch: Vec::new(),
@@ -377,6 +386,15 @@ impl ShadowGpu {
                     pass.set_vertex_buffer(0, self.unit_sphere_buf.slice(..));
                     pass.draw(0..self.unit_sphere_verts, 0..1);
                 },
+                ShadowCasterDraw::Cylinder { dyn_offset } => {
+                    if active_sectioned != Some(false) {
+                        pass.set_pipeline(&self.pipeline_fast);
+                        active_sectioned = Some(false);
+                    }
+                    pass.set_bind_group(0, &self.draw_bg, &[*dyn_offset]);
+                    pass.set_vertex_buffer(0, self.unit_cylinder_buf.slice(..));
+                    pass.draw(0..self.unit_cylinder_verts, 0..1);
+                },
                 ShadowCasterDraw::Faces {
                     vertices,
                     dyn_offset,
@@ -534,6 +552,34 @@ impl ShadowGpu {
                     let dyn_offset = push_uniform(&mut self.draw_uniform_scratch, &words);
                     draws.push(ShadowCasterDraw::Sphere { dyn_offset });
                 },
+                SpatialShape::Cylinder {
+                    radius,
+                    half_height,
+                    world_center,
+                    pose_axes,
+                    ..
+                } => {
+                    let r = f64::from(*radius);
+                    let hh = f64::from(*half_height).max(1e-4);
+                    if !r.is_finite() || r <= 0.0 || !hh.is_finite() {
+                        continue;
+                    }
+                    let [u, v, n] = *pose_axes;
+                    let cyl_world = [
+                        [u[0] * r, v[0] * r, n[0] * hh, world_center[0]],
+                        [u[1] * r, v[1] * r, n[1] * hh, world_center[1]],
+                        [u[2] * r, v[2] * r, n[2] * hh, world_center[2]],
+                    ];
+                    let clip_rows = compose_affine_3x4(&proj.clip_rows, &cyl_world);
+                    let mut words = [0.0f32; SHADOW_DRAW_UNIFORM_WORDS];
+                    for row in 0..3 {
+                        for col in 0..4 {
+                            words[row * 4 + col] = clip_rows[row][col] as f32;
+                        }
+                    }
+                    let dyn_offset = push_uniform(&mut self.draw_uniform_scratch, &words);
+                    draws.push(ShadowCasterDraw::Cylinder { dyn_offset });
+                },
                 SpatialShape::Face => {
                     let Some(face_shadow) = patch.face_shadow else {
                         continue;
@@ -575,65 +621,87 @@ impl ShadowGpu {
                 words[29] = 1.0;
             }
             let dyn_offset = push_uniform(&mut self.draw_uniform_scratch, &words);
-            let bytes: &[u8] = bytemuck::cast_slice(&self.face_vbuf_scratch);
-            let byte_len = bytes.len() as u64;
-            let needs_alloc = self
-                .face_vbuf
-                .as_ref()
-                .is_none_or(|b| self.face_vbuf_cursor + byte_len > b.size());
-            if needs_alloc {
-                let total = self.face_vbuf_cursor + byte_len;
-                self.face_vbuf = Some(device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Animatix spatial shadow face vertices"),
-                    size: total.max(4096).next_power_of_two(),
-                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
-                self.face_vbuf_cursor = 0;
-            }
-            let base_byte = self.face_vbuf_cursor;
-            queue.write_buffer(self.face_vbuf.as_ref().unwrap(), base_byte, bytes);
-            self.face_vbuf_cursor = base_byte + byte_len;
-            let base_vert = (base_byte / 32) as u32;
-            let vert_count = (self.face_vbuf_scratch.len() / 8) as u32;
-            draws.push(ShadowCasterDraw::Faces {
-                vertices: base_vert..(base_vert + vert_count),
-                dyn_offset,
-                sectioned: any_face_sectioned,
-            });
+            self.flush_face_shadow_draw(device, queue, dyn_offset, any_face_sectioned, &mut draws);
         }
 
-        if local_slot > 0 {
-            let cap = (self.draw_uniform_buf.size() / self.draw_uniform_stride) as usize;
-            let mut base_slot = self.draw_uniform_cursor;
-            if base_slot + local_slot > cap {
-                let new_cap = local_slot
-                    .max(cap.saturating_mul(2))
-                    .max(INITIAL_SHADOW_DRAW_SLOTS)
-                    .next_power_of_two();
-                self.draw_uniform_buf =
-                    create_draw_uniform_buffer(device, new_cap, self.draw_uniform_stride);
-                self.draw_bg = create_draw_bg(device, &self.draw_bgl, &self.draw_uniform_buf);
-                base_slot = 0;
-            }
-            let base_byte = (base_slot as u64) * self.draw_uniform_stride;
-            queue.write_buffer(&self.draw_uniform_buf, base_byte, &self.draw_uniform_scratch);
-            self.draw_uniform_cursor = base_slot + local_slot;
-            if base_byte > 0 {
-                let delta = base_byte as u32;
-                for draw in &mut draws {
-                    match draw {
-                        ShadowCasterDraw::Mesh { dyn_offset, .. }
-                        | ShadowCasterDraw::Sphere { dyn_offset }
-                        | ShadowCasterDraw::Faces { dyn_offset, .. } => {
-                            *dyn_offset += delta;
-                        },
-                    }
+        self.upload_shadow_draw_uniforms(device, queue, local_slot, &mut draws);
+        draws
+    }
+
+    fn flush_face_shadow_draw(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        dyn_offset: u32,
+        sectioned: bool,
+        draws: &mut Vec<ShadowCasterDraw>,
+    ) {
+        let bytes: &[u8] = bytemuck::cast_slice(&self.face_vbuf_scratch);
+        let byte_len = bytes.len() as u64;
+        let needs_alloc = self
+            .face_vbuf
+            .as_ref()
+            .is_none_or(|b| self.face_vbuf_cursor + byte_len > b.size());
+        if needs_alloc {
+            let total = self.face_vbuf_cursor + byte_len;
+            self.face_vbuf = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Animatix spatial shadow face vertices"),
+                size: total.max(4096).next_power_of_two(),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            self.face_vbuf_cursor = 0;
+        }
+        let base_byte = self.face_vbuf_cursor;
+        queue.write_buffer(self.face_vbuf.as_ref().unwrap(), base_byte, bytes);
+        self.face_vbuf_cursor = base_byte + byte_len;
+        let base_vert = (base_byte / 32) as u32;
+        let vert_count = (self.face_vbuf_scratch.len() / 8) as u32;
+        draws.push(ShadowCasterDraw::Faces {
+            vertices: base_vert..(base_vert + vert_count),
+            dyn_offset,
+            sectioned,
+        });
+    }
+
+    fn upload_shadow_draw_uniforms(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        local_slot: usize,
+        draws: &mut [ShadowCasterDraw],
+    ) {
+        if local_slot == 0 {
+            return;
+        }
+        let cap = (self.draw_uniform_buf.size() / self.draw_uniform_stride) as usize;
+        let mut base_slot = self.draw_uniform_cursor;
+        if base_slot + local_slot > cap {
+            let new_cap = local_slot
+                .max(cap.saturating_mul(2))
+                .max(INITIAL_SHADOW_DRAW_SLOTS)
+                .next_power_of_two();
+            self.draw_uniform_buf =
+                create_draw_uniform_buffer(device, new_cap, self.draw_uniform_stride);
+            self.draw_bg = create_draw_bg(device, &self.draw_bgl, &self.draw_uniform_buf);
+            base_slot = 0;
+        }
+        let base_byte = (base_slot as u64) * self.draw_uniform_stride;
+        queue.write_buffer(&self.draw_uniform_buf, base_byte, &self.draw_uniform_scratch);
+        self.draw_uniform_cursor = base_slot + local_slot;
+        if base_byte > 0 {
+            let delta = base_byte as u32;
+            for draw in draws {
+                match draw {
+                    ShadowCasterDraw::Mesh { dyn_offset, .. }
+                    | ShadowCasterDraw::Sphere { dyn_offset }
+                    | ShadowCasterDraw::Cylinder { dyn_offset }
+                    | ShadowCasterDraw::Faces { dyn_offset, .. } => {
+                        *dyn_offset += delta;
+                    },
                 }
             }
         }
-
-        draws
     }
 }
 
@@ -656,6 +724,11 @@ fn is_opaque_caster(patch: &SpatialPatch) -> bool {
     match &patch.shape {
         SpatialShape::Mesh { data, .. } => patch.color[3] >= 0.999 && !data.triangles.is_empty(),
         SpatialShape::Sphere { radius, .. } => patch.color[3] >= 0.999 && *radius > 0.0,
+        SpatialShape::Cylinder {
+            radius,
+            half_height,
+            ..
+        } => patch.color[3] >= 0.999 && *radius > 0.0 && *half_height >= 0.0,
         SpatialShape::Face => patch.color[3] >= 0.999 && patch.face_shadow.is_some(),
         _ => false,
     }
@@ -663,8 +736,9 @@ fn is_opaque_caster(patch: &SpatialPatch) -> bool {
 
 fn is_lit_receiver(patch: &SpatialPatch) -> bool {
     match &patch.shape {
-        SpatialShape::Mesh { light, .. } => light.is_some() && patch.color[3] > 0.0,
-        SpatialShape::Sphere { light, .. } => light.is_some() && patch.color[3] > 0.0,
+        SpatialShape::Mesh { light, .. }
+        | SpatialShape::Sphere { light, .. }
+        | SpatialShape::Cylinder { light, .. } => light.is_some() && patch.color[3] > 0.0,
         SpatialShape::Face => patch.face_shadow.is_some_and(|fs| fs.shadow_rgb.is_some()),
         _ => false,
     }
@@ -703,7 +777,7 @@ fn should_render_shadows(layer: &SpatialLayer) -> bool {
             match &patch.shape {
                 SpatialShape::Mesh { .. } => mesh_casters += 1,
                 SpatialShape::Face => face_casters += 1,
-                SpatialShape::Sphere { .. } => sphere_casters += 1,
+                SpatialShape::Sphere { .. } | SpatialShape::Cylinder { .. } => sphere_casters += 1,
                 _ => {},
             }
         }
@@ -766,6 +840,25 @@ fn shadow_cache_key(cfg: SpatialShadowConfig, patches: &[SpatialPatch]) -> u64 {
                 radius.to_bits().hash(&mut h);
                 for v in world_center {
                     v.to_bits().hash(&mut h);
+                }
+            },
+            SpatialShape::Cylinder {
+                radius,
+                half_height,
+                world_center,
+                pose_axes,
+                ..
+            } => {
+                3u8.hash(&mut h);
+                radius.to_bits().hash(&mut h);
+                half_height.to_bits().hash(&mut h);
+                for v in world_center {
+                    v.to_bits().hash(&mut h);
+                }
+                for axis in pose_axes {
+                    for v in axis {
+                        v.to_bits().hash(&mut h);
+                    }
                 }
             },
             SpatialShape::Face => {
@@ -874,6 +967,28 @@ fn compute_light_projection(
                         min_l[i] = min_l[i].min(lp[i] - r);
                         max_l[i] = max_l[i].max(lp[i] + r);
                     }
+                }
+            },
+            SpatialShape::Cylinder {
+                radius,
+                half_height,
+                world_center,
+                pose_axes,
+                ..
+            } => {
+                let r = f64::from(*radius);
+                let hh = f64::from(*half_height);
+                let [u, v, n] = *pose_axes;
+                for i in 0..8usize {
+                    let sx = if i & 1 == 0 { -r } else { r };
+                    let sy = if i & 2 == 0 { -r } else { r };
+                    let sz = if i & 4 == 0 { -hh } else { hh };
+                    let wp = [
+                        world_center[0] + u[0] * sx + v[0] * sy + n[0] * sz,
+                        world_center[1] + u[1] * sx + v[1] * sy + n[1] * sz,
+                        world_center[2] + u[2] * sx + v[2] * sy + n[2] * sz,
+                    ];
+                    include_light_point(basis, wp, &mut min_l, &mut max_l);
                 }
             },
             SpatialShape::Face => {

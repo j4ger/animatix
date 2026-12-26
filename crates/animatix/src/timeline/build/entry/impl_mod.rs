@@ -72,6 +72,7 @@ impl Timeline {
         // configured numeric inputs only now that declaration lowering and
         // `evolve` baking have produced the complete environment and tracks.
         super::validate::validate_runtime_input_values(&mut timeline, &mut diagnostics);
+        super::validate::validate_work_inputs(&mut timeline, &mut diagnostics);
 
         // 4. Lower `always` bodies to IR and validate their property references.
         super::walk::lower_modifiers(&mut timeline, options.modifier_caches, &mut diagnostics);

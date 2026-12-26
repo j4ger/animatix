@@ -670,3 +670,54 @@ fn imported_media_keep_their_source_directory_through_studio_rebuilds() {
     document.rebuild().unwrap();
     assert_assets(&document);
 }
+
+#[test]
+fn document_session_exposes_and_validates_work_inputs_without_mutating_source() {
+    let source = r#"
+config {
+  inputs: {
+    headline(type: str, default: "Studio"),
+    count(type: int, default: 2, min: 1, max: 4)
+  }
+}
+# Intro
+#0s
+t: Text, text: headline
+for i in range(0, count) {
+  r[i]: Rect, size: (20, 20), at: (40 + i * 30, 60)
+}
+"#;
+    let mut session =
+        DocumentSession::from_source(PathBuf::from("work_inputs.amx"), source.to_string()).unwrap();
+    session.rebuild().expect("initial rebuild succeeds");
+    assert_eq!(session.work_input_schema().unwrap().len(), 2);
+    assert!(!session.is_dirty);
+
+    let ok_patch = serde_json::json!({ "headline": "Variant B", "count": 4 });
+    session
+        .validate_and_apply_work_inputs(
+            ok_patch.as_object().unwrap(),
+            animatix::timeline::OutOfBoundsPolicy::Reject,
+        )
+        .expect("valid preview override succeeds");
+    assert_eq!(session.source_text, source, "preview overrides must never mutate source_text");
+    assert!(!session.is_dirty);
+    assert_eq!(
+        session.effective_work_inputs().unwrap().get("count"),
+        Some(&animatix::timeline::Value::Num(4.0))
+    );
+
+    let bad_patch = serde_json::json!({ "count": 99 });
+    let err = session
+        .validate_and_apply_work_inputs(
+            bad_patch.as_object().unwrap(),
+            animatix::timeline::OutOfBoundsPolicy::Reject,
+        )
+        .expect_err("out-of-bounds override must fail");
+    assert!(err.contains("outside [1, 4]"), "got: {err}");
+    assert_eq!(
+        session.effective_work_inputs().unwrap().get("count"),
+        Some(&animatix::timeline::Value::Num(4.0)),
+        "rejected override must leave previous accepted state intact"
+    );
+}

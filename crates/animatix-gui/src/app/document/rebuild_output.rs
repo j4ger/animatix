@@ -24,6 +24,7 @@ pub struct RebuildOutput {
     pub duration_s: f64,
     pub scene_dimensions: SceneDimensions,
     pub theme_catalog: std::sync::Arc<animatix::timeline::ThemeCatalog>,
+    pub work_inputs_hash: u64,
 }
 
 /// Failed rebuild output with partial data.

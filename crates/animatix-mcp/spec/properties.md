@@ -53,6 +53,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `emissive`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `surface_pattern`: `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `pattern_phase`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `pattern_speed`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `taper`: `Num` [AS] — Tube
 - `light_dir`: `Vec3` [AS] — Space3D
 - `double_sided`: `Bool` [I] — Plane
@@ -119,6 +120,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `role`: `Enum(title, body, note, formula, metric, eyebrow, reference, focus)` [I] — Text, Math, Counter, PlotCurve
 - `contact_shadow`: `Any` [I] — all except Anchor
 - `hidden_stroke`: `Color` [AS] — Line, Arrow, PlotCurve
+- `section_cap_color`: `Color` [AS] — Group, Space3D, Group3D
+- `section_hatch`: `Bool` [AS] — Group, Space3D, Group3D
 - `stroke_start`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
 - `stroke_end`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
 - `sketch_roughness`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean

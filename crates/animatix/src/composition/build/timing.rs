@@ -321,6 +321,8 @@ pub(super) fn finalize_global_timeline(
     declaration_order: &[String],
     edges: &BTreeMap<String, SceneEdge>,
     scheduled_cut_limits: BTreeMap<String, f64>,
+    input_schema: crate::timeline::WorkInputSchema,
+    effective_inputs: BTreeMap<String, crate::timeline::Value>,
 ) -> Composition {
     let mut scene_start_times: BTreeMap<String, f64> = BTreeMap::new();
     let mut current_time: f64 = 0.0;
@@ -366,5 +368,7 @@ pub(super) fn finalize_global_timeline(
         scene_start_times,
         scheduled_cut_limits,
         pause_points,
+        input_schema,
+        effective_inputs,
     }
 }

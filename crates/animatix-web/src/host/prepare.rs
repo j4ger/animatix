@@ -70,7 +70,20 @@ thread_local! {
 pub struct PreparedProgram {
     pub(super) syntax: Arc<PreparedSyntaxResult>,
     pub(super) vars: Vec<(String, String)>,
+    pub(super) input_values: std::collections::BTreeMap<String, animatix::timeline::Value>,
     pub analysis: AnalysisDto,
+}
+
+impl PreparedProgram {
+    /// Attach direct typed work-level input overrides (structured arrays, objects, or strings).
+    #[must_use]
+    pub fn with_input_values(
+        mut self,
+        input_values: std::collections::BTreeMap<String, animatix::timeline::Value>,
+    ) -> Self {
+        self.input_values = input_values;
+        self
+    }
 }
 
 /// Prepare source, registered modules and overrides as one immutable operation.
@@ -78,6 +91,23 @@ pub fn prepare_document(
     source: &str,
     modules: &[(PathBuf, String)],
     vars: &[(String, String)],
+    source_url: Option<&str>,
+) -> PreparedProgram {
+    prepare_document_with_inputs(
+        source,
+        modules,
+        vars,
+        &std::collections::BTreeMap::new(),
+        source_url,
+    )
+}
+
+/// Prepare source, registered modules, expression-text `vars`, and structured `input_values`.
+pub fn prepare_document_with_inputs(
+    source: &str,
+    modules: &[(PathBuf, String)],
+    vars: &[(String, String)],
+    input_values: &std::collections::BTreeMap<String, animatix::timeline::Value>,
     source_url: Option<&str>,
 ) -> PreparedProgram {
     let key = syntax_key(source, modules, source_url);
@@ -105,6 +135,7 @@ pub fn prepare_document(
             return PreparedProgram {
                 syntax: syntax.clone(),
                 vars: vars.to_vec(),
+                input_values: input_values.clone(),
                 analysis: analysis.as_ref().clone(),
             };
         },
@@ -118,12 +149,14 @@ pub fn prepare_document(
         &success.namespaces,
         &success.function_context,
         vars,
+        input_values,
         &mut analysis,
     );
     analysis.ok = !analysis.diagnostics.iter().any(|diagnostic| diagnostic.severity == "error");
     PreparedProgram {
         syntax,
         vars: vars.to_vec(),
+        input_values: input_values.clone(),
         analysis,
     }
 }

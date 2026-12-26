@@ -374,6 +374,19 @@ fn completions_for_property_name(name: &str) -> Vec<CompletionItem> {
                 }),
             );
         },
+        "icon" => {
+            for icon_name in animatix_core::stroke_icons::stroke_icon_names() {
+                let ident = animatix_core::stroke_icons::stroke_icon_ident(icon_name);
+                items.push(CompletionItem {
+                    label: format!("icons::{ident}"),
+                    kind: CompletionKind::Value,
+                    detail: Some(format!("Stroke icon ({icon_name})")),
+                    detail_message: Some(CompletionDetail::EnumChoice),
+                    documentation: None,
+                    insert_text: None,
+                });
+            }
+        },
         "opacity" | "scale" => {
             items.extend([0.0, 0.25, 0.5, 0.75, 1.0].iter().map(|v| CompletionItem {
                 label: format!("{}", v),

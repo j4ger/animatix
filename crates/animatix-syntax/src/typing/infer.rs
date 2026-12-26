@@ -177,7 +177,7 @@ pub fn is_subtype(actual: &Type, expected: &Type) -> bool {
         (a, b) if a == b => true,
         (Type::Color, Type::Vec4) | (Type::Vec4, Type::Color) => true,
         (Type::List(a), Type::List(b)) => is_subtype(a, b),
-        (Type::Enum(a), Type::Enum(b)) => a == b,
+        (Type::Enum(a), Type::Enum(b)) => a.iter().all(|v| b.contains(v)),
         (Type::Enum(_), Type::Str) => true,
         (Type::Tuple(a), Type::Tuple(b)) => {
             a.len() == b.len()
@@ -281,6 +281,7 @@ pub fn infer_expr_type_with_expected(expr: &Expr, expected: Option<&Type>, env: 
         Expr::QualifiedPath(parts) => env
             .function_type(&parts.join("::"))
             .or_else(|| env.lookup_path(parts))
+            .or_else(|| (parts.len() == 2 && parts[0] == "icons").then_some(Type::Str))
             .unwrap_or(Type::Any),
         Expr::Field(receiver, field) => infer_field_expr(expr, receiver, field, env),
         Expr::Index(base, _) => match infer_expr_type(base, env) {

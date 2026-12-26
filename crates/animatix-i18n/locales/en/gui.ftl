@@ -439,6 +439,7 @@ gui-inspector-selection-count = { $count ->
    *[other] { $count } objects selected
 }
 gui-inspector-source = Source
+gui-inspector-work-inputs = Work inputs
 gui-inspector-value-choices = Choices: { $choices }
 gui-inspector-value-types = { $count } accepted value types
 gui-inspector-value-variants = Variants: { $variants }

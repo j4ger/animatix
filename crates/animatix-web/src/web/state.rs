@@ -37,6 +37,7 @@ pub struct AmxPlayer {
     pub(super) font_context: Option<FontContext>,
     pub(super) modules: Vec<(String, String)>,
     pub(super) vars: Vec<(String, String)>,
+    pub(super) input_values: std::collections::BTreeMap<String, animatix::timeline::Value>,
     pub(super) runtime_inputs: RuntimeInputs,
     pub(super) quality: BuildQuality,
     pub(super) compositor: Option<TransitionCompositor>,

@@ -3,6 +3,7 @@
 // stem gland packing, rotating full-port bronze ball, animated flow stream,
 // bolted hollow flanged ports, Counter telemetry, and std/layout Frame.
 import "std/layout"
+import "std/fx"
 
 config { theme: "blueprint", appearance: dark, canvas: (1280, 720), duration: 12, ease: in_out }
 
@@ -64,7 +65,9 @@ let valve_angle = 0
     ball_fill: PointLight, xyz: (68, 52, -10), color: #fde68a, radius: 180, intensity: 1.1
 
     // Sectioned outer housing only — internals stay intact and unclipped
-    housing: Group, xyz: (0, 0, 0), section_normal: (0, -1, 0), section_offset: -115 {
+    housing: Group, xyz: (0, 0, 0), section_normal: (0, -1, 0), section_offset: -115,
+      section_cap_color: #3d6b94, section_hatch: true {
+      cut_anchor: Anchor, xyz: (42, 0, -52)
       base_plate: Box3D, xyz: (0, 0, -52), size: (118, 86, 12),
         bevel: 2.5, color: #29435c, metallic: 0.40, roughness: 0.38
       base_bolt_1: Cylinder, xyz: (-48, -32, -45), radius: 3.5, height: 6, color: #94a3b8, metallic: 0.75, roughness: 0.28
@@ -114,14 +117,15 @@ let valve_angle = 0
     }
 
     // Animated 3D flow indicator stream through the full-port bore when valve opens
-    flow_stream: Group, xyz: (0, 0, 0), opacity: 0 {
-      flow_core: Cylinder, xyz: (0, 0, 0), radius: 3.5, height: 246, rotate_deg: (0, 90, 0),
-        color: #5eead4, emissive: 1.15, metallic: 0.10, roughness: 0.25
-      flow_arrow_in: Cone, xyz: (-74, 0, 0), radius: 8.2, height: 16, rotate_deg: (0, 90, 0),
-        color: #5eead4, emissive: 1.35
-      flow_arrow_out: Cone, xyz: (74, 0, 0), radius: 8.2, height: 16, rotate_deg: (0, 90, 0),
-        color: #5eead4, emissive: 1.35
-    }
+    flow_stream: FlowStream,
+      points: {(-123, 0, 0), (123, 0, 0)},
+      radius: 4.0,
+      color: #5eead4,
+      speed: 0,
+      arrow_at: {0.2, 0.8},
+      arrow_radius: 8.2,
+      arrow_length: 16,
+      opacity: 0
 
     // Exploding hollow inlet port (left, coaxial with housing flow_passage)
     inlet: Group, xyz: (0, 0, 0) {
@@ -166,27 +170,28 @@ let valve_angle = 0
       hub: Cylinder, xyz: (0, 0, 88), radius: 18, height: 14, color: #d99b38, metallic: 0.75, roughness: 0.24
       lever: Box3D, xyz: (0, -42, 88), size: (14, 84, 10), bevel: 2, color: #2dd4bf, metallic: 0.40, roughness: 0.34
       grip: Cylinder, xyz: (0, -84, 88), radius: 9, height: 18, color: #eab308, metallic: 0.55, roughness: 0.28
+      grip_anchor: Anchor, xyz: (0, -84, 98)
     }
   }
 
-  // Handle callout leader — starts below the label and tracks hub/grip cleanly
+  // 3D-anchored handle callout — tracks lift, 90° turn, and camera orbit automatically
   handle_callout: Callout {
-    from: (1026, 224),
-    to: (770, 268),
+    target: rig.handle.grip_anchor,
+    place: right,
+    standoff: 92,
     label: "Handle · lift + turn",
-    label_at: (230, -80),
     color: gold,
     stroke: gold,
     stroke_width: 1.8,
     head_size: 9
   }
 
-  // Housing cutaway callout — fades in once the section plane slices open
+  // 3D-anchored housing cutaway callout — fades in once the section plane slices open
   housing_callout: Callout {
-    from: (1048, 514),
-    to: (804, 446),
+    target: rig.housing.cut_anchor,
+    place: right,
+    standoff: 156,
     label: "Hollow CSG Cutaway",
-    label_at: (230, 108),
     color: accent,
     stroke: accent,
     stroke_width: 1.6,
@@ -216,29 +221,27 @@ let valve_angle = 0
 // Beat 3: Handle lifts 14 units along square drive tang (engaged, zero air gap)
 #2.3s
   rig.handle.xyz = (0, 0, 14) [0.55s, out]
-  handle_callout.to = (770, 248) [0.55s, out]
 
 // Beat 4: Handle & drilled bronze ball rotate cleanly 0° -> 90° (perpendicular -> inline OPEN)
 #2.8s
   rig.handle.rotate_deg = (0, 0, 90) [1.2s, in_out]
   rig.ball_valve.rotate_deg = (0, 0, 90) [1.2s, in_out]
   valve_angle = 90 [1.2s, in_out]
-  handle_callout.to = (852, 232) [1.2s, in_out]
   t_state = "Cutaway · ball open 90°"
 
 // Beat 5: Glowing flow stream illuminates open full-port bore
 #3.4s
   rig.flow_stream.opacity = 0.92 [0.5s, out]
+  rig.flow_stream.speed = 0.65 [0.6s, out]
 
 // Heroic isometric orbit revealing hollow chamber, PTFE seats, gland packing & open bore
 #4.4s
   rig.view = ortho(40, 28) [1.2s, in_out]
-  handle_callout.to = (840, 282) [1.2s, in_out]
-  housing_callout.to = (786, 468) [1.2s, in_out]
 
 // Flow stops just before valve closes
 #7.8s
   rig.flow_stream.opacity = 0 [0.4s, in_out]
+  rig.flow_stream.speed = 0 [0.4s, in_out]
 
 // Reassemble and close section back to hero rest pose
 #8.2s
@@ -251,8 +254,6 @@ let valve_angle = 0
   rig.ball_valve.rotate_deg = (0, 0, 0) [1.2s, in_out]
   valve_angle = 0 [1.2s, in_out]
   rig.view = ortho(-26, 24) [2.0s, in_out]
-  handle_callout.to = (770, 268) [1.4s, in_out]
-  housing_callout.to = (804, 446) [1.4s, in_out]
   t_state = "Seat closed · coupled"
 
 #12s

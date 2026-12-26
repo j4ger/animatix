@@ -39,11 +39,12 @@ fn make_env() -> TypeEnv<'static> {
 }
 
 #[test]
-fn anchor_type_exposes_only_its_center_point() {
+fn anchor_type_exposes_only_its_center_and_origin_points() {
     let env = crate::typing::TypeEnv::new();
     let anchor = crate::typing::Type::Actor("Anchor".into());
     assert_eq!(env.lookup_property(&anchor, "center"), Some(crate::typing::Type::Vec2));
-    for member in ["right", "origin", "centroid", "opacity"] {
+    assert_eq!(env.lookup_property(&anchor, "origin"), Some(crate::typing::Type::Vec2));
+    for member in ["right", "centroid", "opacity"] {
         assert_eq!(env.lookup_property(&anchor, member), None, "Anchor must not expose {member}");
     }
 }

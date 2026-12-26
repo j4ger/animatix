@@ -32,6 +32,8 @@ pub(super) struct ModelSample {
     pub intensity: f32,
     pub section_normal: Option<V3>,
     pub section_offset: Option<f32>,
+    pub section_cap_color: [f32; 4],
+    pub section_hatch: bool,
     pub material: crate::scene::SpatialMaterial,
 }
 
@@ -225,13 +227,26 @@ impl ModelSample {
                 }
                 self.section_offset = Some(offset);
             },
+            ProjectionProp::SectionCapColor(color) => {
+                if self.section_normal.is_none() {
+                    return Err("invalid spatial override");
+                }
+                self.section_cap_color = color;
+            },
+            ProjectionProp::SectionHatch(hatch) => {
+                if self.section_normal.is_none() {
+                    return Err("invalid spatial override");
+                }
+                self.section_hatch = hatch;
+            },
             ProjectionProp::Metallic(v) => self.material.metallic = v,
             ProjectionProp::Roughness(v) => self.material.roughness = v,
             ProjectionProp::Rim(v) => self.material.rim = v,
             ProjectionProp::Emissive(v) => self.material.emissive = v,
             ProjectionProp::PatternPhase(v) => self.material.pattern_phase = v,
             ProjectionProp::SurfacePattern(pat) => self.material.pattern = pat,
-            ProjectionProp::Taper(_)
+            ProjectionProp::PatternSpeed(_)
+            | ProjectionProp::Taper(_)
             | ProjectionProp::Mount(_)
             | ProjectionProp::DoubleSided(_)
             | ProjectionProp::ClipViewport(_)

@@ -40,8 +40,11 @@ impl AmxPlayer {
     /// and skipped; the return value counts the accepted entries.
     /// Overrides persist across loads; reload the document to apply changes.
     pub fn set_vars(&mut self, vars: &JsValue) -> Result<u32, JsError> {
-        self.vars = js_var_defines(vars)?;
-        Ok(u32::try_from(self.vars.len()).unwrap_or(u32::MAX))
+        let (defines, input_values) = js_var_overrides(vars)?;
+        let count = defines.len() + input_values.len();
+        self.vars = defines;
+        self.input_values = input_values;
+        Ok(u32::try_from(count).unwrap_or(u32::MAX))
     }
 
     /// Replace the current single scene's live scalar inputs. All entries
@@ -199,13 +202,14 @@ impl AmxPlayer {
             .iter()
             .map(|(path, text)| (std::path::PathBuf::from(path), text.clone()))
             .collect();
-        let built = host::build_document_with_vars_and_cache(
+        let built = host::build_document_with_inputs_and_cache(
             source,
             &modules,
             Arc::new(font_context),
             self.quality,
             assets,
             &self.vars,
+            &self.input_values,
             Some(Arc::clone(&self.evolve_bake_cache)),
         );
         self.install_built(built, Default::default())
@@ -244,16 +248,25 @@ impl AmxPlayer {
 /// Render a JS object of `name -> number|string|boolean` into the engine's
 /// `(name, expression text)` pairs. `null`/`undefined` is the empty set; any
 /// other non-object is a caller error rather than a value to drop.
-pub(super) fn js_var_defines(vars: &JsValue) -> Result<Vec<(String, String)>, JsError> {
-    if vars.is_null() || vars.is_undefined() {
-        return Ok(Vec::new());
+pub(super) type JsVarOverrides = (
+    Vec<(String, String)>,
+    std::collections::BTreeMap<String, animatix::timeline::Value>,
+);
+
+pub(super) fn js_var_overrides(vars: &JsValue) -> Result<JsVarOverrides, JsError> {
+    if vars.is_null() || vars.is_undefined() || js_sys::Array::is_array(vars) {
+        if js_sys::Array::is_array(vars) {
+            return Err(JsError::new(
+                "set_vars expects an object of name -> value (or null to clear)",
+            ));
+        }
+        return Ok((Vec::new(), std::collections::BTreeMap::new()));
     }
     let Some(object) = vars.dyn_ref::<js_sys::Object>() else {
-        return Err(JsError::new(
-            "set_vars expects an object of name -> number|string|boolean (or null to clear)",
-        ));
+        return Err(JsError::new("set_vars expects an object of name -> value (or null to clear)"));
     };
     let mut defines = Vec::new();
+    let mut input_values = std::collections::BTreeMap::new();
     for entry in js_sys::Object::entries(object).iter() {
         let Some(pair) = entry.dyn_ref::<js_sys::Array>() else {
             return Err(JsError::new("set_vars: expected key/value entries from Object.entries"));
@@ -262,9 +275,31 @@ pub(super) fn js_var_defines(vars: &JsValue) -> Result<Vec<(String, String)>, Js
         let Some(name) = pair.get(0).as_string() else {
             return Err(JsError::new("set_vars: variable names must be strings"));
         };
+        if value.is_function()
+            || value.is_symbol()
+            || value.is_bigint()
+            || value.is_undefined()
+            || value.is_null()
+        {
+            return Err(JsError::new(&format!(
+                "var '{name}': {} cannot override a build-time variable",
+                js_kind(&value)
+            )));
+        }
+        if let Some(text) = value.as_string()
+            && host::vars::string_expr(&text).is_none()
+        {
+            input_values.insert(name, animatix::timeline::Value::Str(text));
+            continue;
+        }
+        if value.is_object() {
+            let parsed = js_structured_to_amx_value(&name, &value, 0)?;
+            input_values.insert(name, parsed);
+            continue;
+        }
         defines.push(var_define(&name, &value)?);
     }
-    Ok(defines)
+    Ok((defines, input_values))
 }
 
 /// Parse the page's full runtime input snapshot without dropping entries.
@@ -329,4 +364,59 @@ fn js_kind(value: &JsValue) -> &'static str {
     } else {
         "a value of an unsupported type"
     }
+}
+
+fn js_structured_to_amx_value(
+    name: &str,
+    value: &JsValue,
+    depth: usize,
+) -> Result<animatix::timeline::Value, JsError> {
+    use animatix::timeline::Value;
+    if depth > 32 {
+        return Err(JsError::new(&format!(
+            "var '{name}': structured value exceeds maximum nesting depth"
+        )));
+    }
+    if value.is_null() {
+        return Ok(Value::Null);
+    }
+    if let Some(flag) = value.as_bool() {
+        return Ok(Value::Bool(flag));
+    }
+    if let Some(num) = value.as_f64() {
+        if !num.is_finite() {
+            return Err(JsError::new(&format!("var '{name}': non-finite number {num}")));
+        }
+        return Ok(Value::Num(num));
+    }
+    if let Some(s) = value.as_string() {
+        return Ok(Value::Str(s));
+    }
+    if js_sys::Array::is_array(value) {
+        let arr = js_sys::Array::from(value);
+        let mut out = Vec::with_capacity(arr.length() as usize);
+        for item in arr.iter() {
+            out.push(js_structured_to_amx_value(name, &item, depth + 1)?);
+        }
+        return Ok(Value::List(out.into()));
+    }
+    if let Some(obj) = value.dyn_ref::<js_sys::Object>()
+        && !value.is_function()
+    {
+        let mut fields = std::collections::HashMap::new();
+        for entry in js_sys::Object::entries(obj).iter() {
+            let Some(pair) = entry.dyn_ref::<js_sys::Array>() else {
+                return Err(JsError::new(&format!("var '{name}': invalid object entry")));
+            };
+            let Some(k) = pair.get(0).as_string() else {
+                return Err(JsError::new(&format!("var '{name}': object keys must be strings")));
+            };
+            fields.insert(k, js_structured_to_amx_value(name, &pair.get(1), depth + 1)?);
+        }
+        return Ok(Value::Object("Object".to_string(), std::sync::Arc::new(fields)));
+    }
+    Err(JsError::new(&format!(
+        "var '{name}': {} is not supported inside a structured input",
+        js_kind(value)
+    )))
 }

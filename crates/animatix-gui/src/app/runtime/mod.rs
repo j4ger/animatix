@@ -30,6 +30,8 @@ struct AnimatixApp {
     theme_registry_watcher: Option<ThemeRegistryWatcher>,
     /// Opt-in JSONL perf telemetry sink (`--perf-log`).
     perf_log: Option<crate::app::perf_log::PerfLogSink>,
+    /// Optional frame-synchronized `--demo-script` driver.
+    demo_script: Option<demo_script::DemoScriptDriver>,
     /// Bounded whole-window screenshot session (`ANIMATIX_SCREENSHOT`), used for
     /// visual layout review. Only compiled with `dev-screenshots`.
     #[cfg(feature = "dev-screenshots")]
@@ -49,6 +51,9 @@ pub(crate) fn detect_system_dark() -> Option<bool> {
 }
 
 mod app_impl;
+pub(crate) mod demo_script;
+#[cfg(test)]
+mod demo_script_tests;
 mod eframe_impl;
 mod helpers;
 mod lookahead;

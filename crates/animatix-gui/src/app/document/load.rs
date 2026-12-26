@@ -101,12 +101,14 @@ impl DocumentSession {
             components: HashMap::new(),
             module_fns: HashMap::new(),
             last_source_hash: None,
+            last_work_inputs_hash: None,
             last_expansion_hash: 0,
             cached_expanded: None,
             build_sources: Default::default(),
             build_source_watches_dirty: true,
             evolve_bake_cache: std::sync::Arc::new(animatix::timeline::EvolveBakeCache::default()),
             theme_catalog: std::sync::Arc::new(animatix::timeline::ThemeCatalog::default()),
+            work_input_overrides: std::collections::BTreeMap::new(),
         }
     }
 

@@ -17,8 +17,29 @@ fade_in(card) [0.5s, out]
 card.at = (50%, 55%) [0.6s, spring_snappy]
 ```
 
+Multi-scene composition (top-level imports/config + named chapters + `play` handoff at scene top level):
+```animatix
+import "std/fx"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+# Intro
+config { duration: 4s }
+#0s
+t: Text("Chapter 1"), at: (50%, 50%), font_size: 48, color: theme.color.ink
+play Outro [fade, 600ms]
+
+# Outro
+config { duration: 4s }
+#0s
+t2: Text("Chapter 2"), at: (50%, 50%), font_size: 48, color: theme.color.accent, opacity: 0
+#0.3s
+fade_in(target: t2, duration: 400ms)
+```
+(For `[fade, ...]`, start incoming chapter actors at `opacity: 0` or fade out outgoing content first—or use `[wipe_left, 600ms]`—to avoid `transition.overlap` warnings.)
+
 ## 2. Core Syntax Rules
 - **2-space indentation** (`animatix fmt`).
+- **Durations**: always include explicit units (`400ms`, `0.5s`) on call/animation modifiers, never bare floats (`0.4`).
 - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.
 - **Declarations & paint order**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`). Later declarations paint on top of earlier ones (declare backdrops and 3D stages first, foreground/HUD layers after).
 - **Keyframes & cues**: `#0s`, `#+0.5s`, `#>` / `#>0.5s` (relative to previous block end), `#2b` (beats), `#voice@marker` (narration/actor sync).
@@ -64,4 +85,4 @@ card.at = (50%, 55%) [0.6s, spring_snappy]
 - `engine`: config keys, keyframes, `evolve`, layout, and rendering semantics
 - `colors`: theme palettes, brand overrides, and color expressions
 
-_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (80), `style` (33), `filter` (1), `shape-specific` (23), `text-math-code` (36), `split-text` (4), `captions-and-cues` (27), `counter` (6), `math-highlights` (4), `media` (19), `particles` (22), `plotting` (38), `containers` (9), `scene` (5)_
+_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (81), `style` (35), `filter` (1), `shape-specific` (23), `text-math-code` (36), `split-text` (4), `captions-and-cues` (27), `counter` (6), `math-highlights` (4), `media` (19), `particles` (22), `plotting` (38), `containers` (9), `scene` (5)_

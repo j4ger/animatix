@@ -269,12 +269,17 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
         ],
         color: [0.8, 0.3, 0.2, 1.0],
         shape: SpatialShape::Sphere {
+            canvas_rect: Rect::new(10., 10., 30., 30.),
+            canvas_to_camera: Affine::IDENTITY,
+            q_rows: [[1., 0., 0., 20.], [0., 1., 0., 20.], [0., 0., 1., 0.]],
             radius: 10.0,
             light: Some(cfg.light_dir),
             material: SpatialMaterial::default(),
             world_center,
+            camera_center: [20., 20., 0.],
             camera_right: right,
             camera_down: down,
+            camera_eye: [0., 0., 1.],
         },
         section_planes: Vec::new(),
         clip_positions: [[0.; 3]; 4],
@@ -437,12 +442,17 @@ fn shadow_pool_isolates_multiple_spaces_in_same_frame() {
                 ],
                 color: [0.8, 0.3, 0.2, 1.0],
                 shape: SpatialShape::Sphere {
+                    canvas_rect: Rect::new(10., 10., 30., 30.),
+                    canvas_to_camera: Affine::IDENTITY,
+                    q_rows: [[1., 0., 0., 20.], [0., 1., 0., 20.], [0., 0., 1., 0.]],
                     radius: 10.0,
                     light: Some(light_dir),
                     material: SpatialMaterial::default(),
                     world_center: [sphere_x, 0., 10.],
+                    camera_center: [20., 20., 0.],
                     camera_right: [1., 0., 0.],
                     camera_down: [0., -1., 0.],
+                    camera_eye: [0., 0., 1.],
                 },
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
@@ -495,4 +505,144 @@ fn shadow_pool_isolates_multiple_spaces_in_same_frame() {
 
     assert_eq!(spatial.shadows.slot_count(), 2);
     assert_eq!(spatial.shadows.render_count(), 2);
+}
+
+#[test]
+fn analytic_perspective_sphere_and_cylinder_match_reference_pixels_and_depth_intersections() {
+    use crate::offscreen::OffscreenRenderer;
+    use animatix::scene::Draw;
+    use animatix::timeline::{DebugRenderOptions, SceneDimensions, SpatialDepthMode, Timeline};
+    use animatix_syntax::parser::parse_source;
+
+    let Some(mut renderer) = OffscreenRenderer::new().ok() else {
+        return;
+    };
+    let dims = SceneDimensions {
+        width: 240,
+        height: 180,
+    };
+    for view in ["ortho(35, 28)", "perspective(42, 24, 210)"] {
+        let source = format!(
+            r#"
+config {{ canvas_size: (240, 180), bg_color: #0f172a }}
+#0s
+stage: Space3D, at: (120, 90), view: {view}, shadows: false {{
+    slab: Box3D, xyz: (0, 0, -4), size: (96, 68, 12), color: #475569
+    orb: Sphere, xyz: (-18, -6, 6), radius: 22, color: #38bdf8
+    pillar: Cylinder, xyz: (20, 8, 6), radius: 14, height: 42, rotate_deg: (35, -22, 18), color: #f97316
+}}
+"#
+        );
+        let (ast, parse_errs) = parse_source(&source);
+        assert!(parse_errs.is_empty(), "parse errors: {parse_errs:?}");
+        let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+        assert!(
+            !report.diagnostics.iter().any(|d| d.is_error()),
+            "build errors: {:?}",
+            report.diagnostics
+        );
+        let tl = report.output;
+        let (reference, ref_obs) = renderer
+            .render_timeline_observable(
+                &tl,
+                0.0,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: SpatialDepthMode::Reference,
+                    ..Default::default()
+                },
+            )
+            .expect("reference render");
+        assert!(!ref_obs.scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })));
+
+        let (gpu, gpu_obs) = renderer
+            .render_timeline_observable(&tl, 0.0, dims, DebugRenderOptions::default())
+            .expect("gpu analytic render");
+        let layer = gpu_obs
+            .scene
+            .draws()
+            .iter()
+            .find_map(|d| match d {
+                Draw::Spatial { layer, .. } => Some(layer),
+                _ => None,
+            })
+            .expect("expected GPU SpatialLayer");
+        assert!(
+            layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Sphere { .. })),
+            "expected analytic SpatialShape::Sphere in {view}"
+        );
+        assert!(
+            layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Cylinder { .. })),
+            "expected analytic SpatialShape::Cylinder in {view}"
+        );
+        assert!(
+            !layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Mesh { .. })),
+            "unsectioned smooth Sphere/Cylinder must not fall back to SpatialShape::Mesh in {view}"
+        );
+
+        let total_px = (dims.width * dims.height) as usize;
+        let mismatched = gpu
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(reference.rgba.as_chunks::<4>().0)
+            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 10))
+            .count();
+        assert!(
+            mismatched * 50 < total_px,
+            "analytic GPU vs Reference differed on {mismatched}/{total_px} pixels in {view}"
+        );
+    }
+}
+
+#[test]
+fn analytic_perspective_cylinder_and_sphere_cast_directional_shadows() {
+    use crate::offscreen::OffscreenRenderer;
+    use animatix::timeline::{SceneDimensions, Timeline};
+    use animatix_syntax::parser::parse_source;
+
+    let Some(mut renderer) = OffscreenRenderer::new().ok() else {
+        return;
+    };
+    let dims = SceneDimensions {
+        width: 200,
+        height: 160,
+    };
+    let render_with_shadows = |renderer: &mut OffscreenRenderer, shadows: bool| {
+        let source = format!(
+            r#"
+config {{ canvas_size: (200, 160), bg_color: #0b1120 }}
+#0s
+stage: Space3D, at: (100, 86), view: perspective(38, 30, 240), light_dir: (0.45, -0.35, 0.82), shadows: {shadows} {{
+    floor: Box3D, xyz: (0, 0, -22), size: (130, 130, 8), color: #cbd5e1
+    col: Cylinder, xyz: (10, -8, 2), radius: 14, height: 40, color: #ef4444
+    orb: Sphere, xyz: (-18, 12, 0), radius: 14, color: #3b82f6
+}}
+"#
+        );
+        let (ast, errs) = parse_source(&source);
+        assert!(errs.is_empty(), "{errs:?}");
+        let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+        assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+        renderer.render_timeline(&report.output, 0.0, dims).expect("render frame")
+    };
+    let lit = render_with_shadows(&mut renderer, false);
+    let shadowed = render_with_shadows(&mut renderer, true);
+    let darkened_pixels = shadowed
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(lit.rgba.as_chunks::<4>().0)
+        .filter(|(s, l)| {
+            let s_luma = u16::from(s[0]) + u16::from(s[1]) + u16::from(s[2]);
+            let l_luma = u16::from(l[0]) + u16::from(l[1]) + u16::from(l[2]);
+            l_luma > s_luma + 30
+        })
+        .count();
+    assert!(
+        darkened_pixels >= 60,
+        "expected directional shadows from analytic perspective Cylinder & Sphere onto floor, got {darkened_pixels} darkened pixels"
+    );
 }

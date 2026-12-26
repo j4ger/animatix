@@ -249,6 +249,7 @@ fn run_trial_compile(snap: &CompileSnapshot, candidate: &str) -> TrialCompileRes
         },
     };
     session.evolve_bake_cache = std::sync::Arc::clone(&snap.evolve_bake_cache);
+    session.work_input_overrides = snap.work_input_overrides.clone();
     let rebuild_res = session.rebuild_with_caches(
         snap.asset_cache.clone(),
         &snap.modifier_caches,
@@ -260,6 +261,7 @@ fn run_trial_compile(snap: &CompileSnapshot, candidate: &str) -> TrialCompileRes
             let diagnostics = session.diagnostics.clone();
             let has_error = diagnostics.iter().any(|d| d.severity == DiagnosticSeverity::Error);
             let build_sources = Some(session.build_sources.clone());
+            let work_inputs_hash = session.work_inputs_hash();
             let output = RebuildOutput {
                 raw_statements: session.raw_statements.unwrap_or_default(),
                 expanded_statements: session.expanded_statements.unwrap_or_default(),
@@ -274,6 +276,7 @@ fn run_trial_compile(snap: &CompileSnapshot, candidate: &str) -> TrialCompileRes
                 duration_s: session.duration_s,
                 scene_dimensions: session.scene_dimensions,
                 theme_catalog: session.theme_catalog,
+                work_inputs_hash,
             };
             TrialCompileResult {
                 ok: !has_error,

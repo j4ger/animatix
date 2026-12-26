@@ -111,9 +111,35 @@ impl Composition {
     pub fn pause_points_s(&self) -> &[f64] {
         &self.pause_points
     }
+
+    /// Declared work-level input schema for this composition.
+    pub fn work_input_schema(&self) -> &crate::timeline::WorkInputSchema {
+        &self.input_schema
+    }
+
+    /// Resolved effective work-level input values for this composition.
+    pub fn effective_work_inputs(&self) -> &BTreeMap<String, crate::timeline::Value> {
+        &self.effective_inputs
+    }
 }
 
 impl BuildTarget {
+    /// Declared work-level input schema (`config { inputs: { ... } }`) for this single- or multi-scene document.
+    pub fn work_input_schema(&self) -> &crate::timeline::WorkInputSchema {
+        match self {
+            Self::SingleScene(timeline) => timeline.work_input_schema(),
+            Self::MultiScene(composition) => composition.work_input_schema(),
+        }
+    }
+
+    /// Effective work-level input values (`defaults` merged with build overrides) for this document.
+    pub fn effective_work_inputs(&self) -> &BTreeMap<String, crate::timeline::Value> {
+        match self {
+            Self::SingleScene(timeline) => timeline.effective_work_inputs(),
+            Self::MultiScene(composition) => composition.effective_work_inputs(),
+        }
+    }
+
     /// Whether any scene in the document contains a local model space.
     pub fn uses_spatial_raster(&self) -> bool {
         match self {

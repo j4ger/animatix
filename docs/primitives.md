@@ -490,7 +490,7 @@ subs: Captions, at: (640, 580), caption_mode: pop, font_size: 28 {
 
 ### Icon names
 
-`Path` also accepts `icon: "<name>"` as build-time sugar for an authored
+`Path` also accepts `icon: icons::<snake_name>` (or `icon: "<name>"`) as build-time sugar for an authored
 `commands:` list — 25 Lucide-derived stroke marks on a 24×24 grid, origin at the
 top-left. Trace them on with `draw_in`; size them with `scale:`. See
 [`spec.md`](spec.md) §Recipes for the full name list and the arc exclusion.

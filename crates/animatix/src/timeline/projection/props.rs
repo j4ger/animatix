@@ -29,11 +29,14 @@ pub(super) enum ProjectionProp<'a> {
     Lighting(crate::scene::SpatialLightingPreset),
     SectionNormal(V3),
     SectionOffset(f32),
+    SectionCapColor([f32; 4]),
+    SectionHatch(bool),
     Metallic(f32),
     Roughness(f32),
     Rim(f32),
     Emissive(f32),
     PatternPhase(f32),
+    PatternSpeed(f32),
     Taper(f32),
     SurfacePattern(crate::scene::SpatialPattern),
     Mount(&'a str),
@@ -211,7 +214,34 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            "metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "taper" => {
+            "section_cap_color" => match value {
+                Value::Color(c)
+                    if matches!(kind, Kind::Space | Kind::Group)
+                        && c.iter().all(|v| v.is_finite()) =>
+                {
+                    Ok(Self::SectionCapColor(c.map(|v| v as f32)))
+                },
+                Value::Vec3(a)
+                    if matches!(kind, Kind::Space | Kind::Group)
+                        && a.iter().all(|v| finite_f32(*v)) =>
+                {
+                    Ok(Self::SectionCapColor([a[0] as f32, a[1] as f32, a[2] as f32, 1.0]))
+                },
+                _ if matches!(kind, Kind::Space | Kind::Group) => {
+                    Err(PropError::Both("section_cap_color must be a valid Color"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "section_hatch" => match value {
+                Value::Bool(b) if matches!(kind, Kind::Space | Kind::Group) => {
+                    Ok(Self::SectionHatch(*b))
+                },
+                _ if matches!(kind, Kind::Space | Kind::Group) => {
+                    Err(PropError::Both("section_hatch must be a boolean"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "pattern_speed" | "taper" => {
                 match value {
                     Value::Num(val)
                         if (key != "taper" || kind == Kind::Tube)
@@ -225,6 +255,7 @@ impl<'a> ProjectionProp<'a> {
                             "rim" => Self::Rim(v.clamp(0.0, 2.0)),
                             "emissive" => Self::Emissive(v.clamp(0.0, 3.0)),
                             "pattern_phase" => Self::PatternPhase(v),
+                            "pattern_speed" => Self::PatternSpeed(v),
                             "taper" => Self::Taper(v.clamp(0.0, 1.0)),
                             _ => unreachable!(),
                         })

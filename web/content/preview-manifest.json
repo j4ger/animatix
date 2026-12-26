@@ -218,8 +218,8 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "dc1f1aef9d959e0745c88d45c6875f6094aa14da988f72d0997ed112fb764ae8",
-      "poster_sha256": "8af02547af5d2c98958489c39b2a219eb726b472d744b2f489b930a3e8dfbc86"
+      "source_sha256": "a15e9b28f823906e0113c5067aaac91f14ba5e8622a5927d3b7ce44c779389dd",
+      "poster_sha256": "0d7db3ffcb54e1c36cbd05ac9a29753de42abc0a61a42c014338dd3e26535a6d"
     },
     {
       "id": "technique-sketch",
@@ -350,7 +350,7 @@
       "source": "scenes/three-shadows.amx",
       "source_sha256": "27ae30576038b7fc4c884f26617e5edb447abb4c14c0198ed83dcf74b8733f1a",
       "poster": "posters/three-shadows.webp",
-      "poster_sha256": "48a0e67561cd2a97ae1a7733cc6d1a2f4474b6d60a5e8559908e500f04697cc6",
+      "poster_sha256": "9af0a9475021b1350f0db17800aa0f3f421361aed152c643f091a4e4337ea42b",
       "duration_seconds": 16.5,
       "poster_time_seconds": 15.8,
       "width": 1280,
@@ -470,8 +470,8 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "2a5451e34f00c75470b633e676703bff2854d696241ed7e135bb9b9eea0835e7",
-      "poster_sha256": "ecb9bb0c7f3222b2f3055b0cf2d76cdb10d3d01a8545e70c2088fe1736290515"
+      "source_sha256": "8f3d5e7bd341f7b89a1e7fbd55ed80b69a060061b414cdce5d1a0ff0ea997542",
+      "poster_sha256": "51acaecd789453d059cf699111d4f22f074d6798757cf26cc8e945ad6429d582"
     },
     {
       "id": "responsive-story",
@@ -497,7 +497,7 @@
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
       "source_sha256": "14ad9a0973a818feba846204b1ebb49ec69c1b5e3d1048ff009de3f04357966f",
-      "poster_sha256": "4901316c7498f9925f9bc0d371cface3c4d39fab55b72922b51ff4e398647ee0"
+      "poster_sha256": "444d3cccc6f100b62b77d3abfa47ee1f2292d7563a289fc1cdd4decd12c39d2d"
     },
     {
       "id": "sideways-circle-zh-Hans",
@@ -510,7 +510,7 @@
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720 (zh-Hans)",
       "source_sha256": "14ad9a0973a818feba846204b1ebb49ec69c1b5e3d1048ff009de3f04357966f",
-      "poster_sha256": "05828ed7bc04739628fb80c919a3032ba8745e9554c9bb73195f418a5737b162"
+      "poster_sha256": "60789572dce6c38906ea27202ca2c57fa4f28568e4ec87fb7ff5d1a566a6732e"
     }
   ]
 }

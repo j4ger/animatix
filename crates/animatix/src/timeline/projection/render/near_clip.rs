@@ -89,19 +89,18 @@ pub(super) fn has_visible_near_portion(patch: &SpatialPatch, camera: Camera) -> 
     if !camera.is_perspective() {
         return true;
     }
-    match &patch.shape {
-        SpatialShape::Mesh { rows, data, .. } => {
-            let z_row = rows[2];
-            for i in 0..8usize {
-                let p = [0, 1, 2].map(|axis| data.bounds[(i >> axis) & 1][axis]);
-                let z = z_row[0] * p[0] + z_row[1] * p[1] + z_row[2] * p[2] + z_row[3];
-                if camera.weight(z) >= Camera::NEAR_W {
-                    return true;
-                }
+    if let Some((rows, bounds)) = patch.shape.volumetric_q_bounds() {
+        let z_row = rows[2];
+        for i in 0..8usize {
+            let p = [0, 1, 2].map(|axis| bounds[(i >> axis) & 1][axis]);
+            let z = z_row[0] * p[0] + z_row[1] * p[1] + z_row[2] * p[2] + z_row[3];
+            if camera.weight(z) >= Camera::NEAR_W {
+                return true;
             }
-            false
-        },
-        _ => patch.corners.iter().any(|&[_, _, z]| camera.weight(z) >= Camera::NEAR_W),
+        }
+        false
+    } else {
+        patch.corners.iter().any(|&[_, _, z]| camera.weight(z) >= Camera::NEAR_W)
     }
 }
 
@@ -110,10 +109,10 @@ pub(super) fn clip_patch(
     camera: Camera,
     viewport: Rect,
 ) -> Option<ClippedPatch> {
+    if let Some((rows, bounds)) = patch.shape.volumetric_q_bounds() {
+        return clip_mesh_bounds(rows, bounds, camera, viewport);
+    }
     match &patch.shape {
-        SpatialShape::Mesh { rows, data, .. } => {
-            clip_mesh_bounds(*rows, data.bounds, camera, viewport)
-        },
         SpatialShape::Stroke { .. } => clip_stroke_bounds(patch.corners, camera, viewport),
         _ => clip_quad(patch.corners, camera, viewport).map(ClippedPatch::Planar),
     }

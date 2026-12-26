@@ -66,12 +66,33 @@ impl Timeline {
                     self.apply_render_style_config(&setting.value, diagnostics);
                 },
                 Some(ConfigKey::RuntimeInputs) => {
-                    self.runtime_input_names =
-                        super::runtime_input_config::parse_runtime_input_names(
+                    let (names, specs) =
+                        super::runtime_input_config::parse_runtime_input_specs(
                             &setting.value,
                             &self.env,
                             diagnostics,
                         );
+                    for spec in specs.values() {
+                        if let Some(default_val) = &spec.default {
+                            self.env.set_host_global(&spec.name, default_val.clone());
+                        }
+                    }
+                    self.runtime_input_names = names;
+                    self.runtime_input_specs = specs;
+                },
+                Some(ConfigKey::Inputs) => {
+                    let schema = super::runtime_input_config::parse_work_input_schema(
+                        &setting.value,
+                        &self.work_input_schema,
+                        &self.env,
+                        diagnostics,
+                    );
+                    for spec in schema.specs() {
+                        if let Some(default_val) = &spec.default {
+                            self.env.set_host_global(&spec.name, default_val.clone());
+                        }
+                    }
+                    self.work_input_schema = schema;
                 },
                 Some(ConfigKey::Bpm) => match &setting.value {
                     Expr::Num(bpm) if bpm.is_finite() && *bpm > 0.0 => {

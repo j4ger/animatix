@@ -193,6 +193,11 @@ impl Timeline {
         for &(_, name) in ROLES {
             self.env.set_host_global(&format!("roles::{name}"), Value::Str(name.into()));
         }
+        for icon in animatix_core::stroke_icons::STROKE_ICONS {
+            let ident = animatix_core::stroke_icons::stroke_icon_ident(icon.name);
+            self.env
+                .set_host_global(&format!("icons::{ident}"), Value::Str(icon.name.into()));
+        }
     }
 
     pub(crate) fn seed_style_values(&mut self) {
