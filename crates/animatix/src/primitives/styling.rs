@@ -129,9 +129,12 @@ pub fn sample_shape_style(
         if let Some(c) = override_color_by_id(node_overrides, hot.stroke, "stroke") {
             stroke_color = c;
         }
-        if let Some(Value::Num(width)) = node_overrides
-            .get_by_id(hot.stroke_width, "stroke_width")
-            .or_else(|| node_overrides.get_by_id(hot.width, "width"))
+        if let Some(Value::Num(width)) =
+            node_overrides.get_by_id(hot.stroke_width, "stroke_width").or_else(|| {
+                caps.stroke_primary
+                    .then(|| node_overrides.get_by_id(hot.width, "width"))
+                    .flatten()
+            })
         {
             stroke_width = *width as f32;
         }

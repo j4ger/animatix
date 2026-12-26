@@ -13,10 +13,10 @@
 
 - `Rect(size)` — Rectangle shape with fill and stroke.
 - `Ellipse(size)` — Ellipse, circle, arc, or dot shape.
-- `Line(from, to)` (2D+3D) — Line segment or arrow with optional head.
+- `Line(from, to)` (2D+3D) — Straight line segment between two endpoints.
 - `Arrow(from, to)` (2D+3D) — Directional arrow with customizable head and shaft.
-- `Polygon` — Polygon or regular polygon shape.
-- `Path` — SVG path element. Own: `icon`.
+- `Polygon(points)` — Polygon or regular polygon shape.
+- `Path(commands)` — SVG path element. Own: `icon`.
 - `Emitter` — Deterministic burst, stream and pulse particles, sampled at their birth positions.
 - `Snapshot` — A frozen vector exposure of a 2D actor. Refresh it with capture().
 
@@ -36,7 +36,7 @@
 - `Heatmap` — 2D scalar density heatmap plot.
 - `ContourSet` — 2D isocontour line plot. Own: `levels`.
 - `NumberPlane` — Cartesian coordinate plane with grid lines and axes.
-- `BarChart` — Categorical bar chart visualization. Own: `bar_colors`, `bar_width`, `data`, `direction`, `max_value`, `show_axis`, `show_labels`.
+- `BarChart(data)` — Categorical bar chart visualization. Own: `bar_colors`, `bar_width`, `data`, `direction`, `max_value`, `show_axis`, `show_labels`.
 - `ScatterPlot` (2D+3D) — 2D scatter plot driven by points or (x, y[, value]) data tuples. Own: `data`.
 
 ## Containers & Scopes
@@ -56,14 +56,14 @@
 
 - `Image(url)` `[=url]` — Raster image element.
 - `Svg(url)` `[=url]` — SVG image element.
-- `Audio` — Audio track playback and synchronization element.
-- `Video` — Timeline-scheduled local video clip.
+- `Audio(source)` `[=source]` — Audio track playback and synchronization element.
+- `Video(source)` `[=source]` — Timeline-scheduled local video clip.
 
 ## Annotations
 
 - `Callout` — Targeted leader line and annotation callout.
 - `Legend` — Color and series legend for plot and chart elements.
-- `Connector` — Connecting line or curve between two actor anchors. Own: `routing`, `arrow`.
+- `Connector(from, to)` — Connecting line or curve between two actor anchors. Own: `routing`, `arrow`.
 - `Brace(from, to)` — Symmetric curly brace annotation between two points with an optional label. Own: `direction`.
 - `Anchor` (2D+3D) — A named, non-visual point in canvas, model, or surface coordinates.
 - `Colorbar` — Continuous scientific color scale bar synchronized with a target plot or Graph.
@@ -74,10 +74,10 @@
 - `PointLight` — An unshadowed omnidirectional local point light inside Space3D.
 - `SpotLight` — An unshadowed directional cone spotlight inside Space3D.
 - `Plane` (children: Default → Surface) — A flat drawing surface in model coordinates.
-- `Box3D` (children: @front, @back, @left, @right, @top, @bottom → Surface) — A solid box with width, depth and height and six named artwork faces.
-- `Sphere` — A solid sphere centered at xyz.
+- `Box3D(size)` (children: @front, @back, @left, @right, @top, @bottom → Surface) — A solid box with width, depth and height and six named artwork faces.
+- `Sphere(radius)` — A solid sphere centered at xyz.
 - `SurfacePlot` — Samples a height function (x, y) => z or a parametric surface (u, v) => (x, y, z) in Space3D.
-- `Cylinder` (children: @top, @bottom → Surface) — An upright solid cylinder with radius, axial height, and top and bottom artwork caps.
+- `Cylinder(radius, height)` (children: @top, @bottom → Surface) — An upright solid cylinder with radius, axial height, and top and bottom artwork caps.
 - `Tube(func, t_domain)` — A circular solid swept along a parametric model-space curve in Space3D.
 - `Mesh3D` (children: Default → Model) — A static STL or GLB model, or a named GLB mesh node, placed inside Space3D.
 - `Torus` — A solid torus in the XY plane with major radius and tube radius.

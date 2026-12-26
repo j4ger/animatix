@@ -174,7 +174,7 @@ impl Domain {
                 | "right_of" | "rotation" | "transform" | "rotate_x" | "rotate_y" | "elevation",
             ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
             (Self::Model, "scale") => Some(
-                "Model-space actors are rigid bodies and cannot be scaled directly; animate geometry dimensions (radius, tube_radius, size, height) or scale the enclosing Space3D instead",
+                "Model-space actors are rigid bodies and cannot be scaled directly; animate geometry dimensions (radius, tube_radius, size, height), wrap in a Group or Group3D, or scale the enclosing Space3D instead",
             ),
             (Self::Model, "blend") => Some("Model-space blending is not implemented"),
             (Self::Canvas | Self::Surface, "hidden_stroke") => {

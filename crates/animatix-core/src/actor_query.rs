@@ -243,7 +243,7 @@ impl<'a> Actor<'a> {
             return Support::Unknown;
         }
         let supported = match access {
-            Access::Declare => !matches!((self.ty, property.name), ("Stack", "gap")),
+            Access::Declare => true,
             Access::KeyframeWrite
                 if matches!((self.ty, property.name), ("Mesh3D" | "Snapshot", "source")) =>
             {

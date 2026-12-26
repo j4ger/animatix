@@ -320,6 +320,9 @@ static BINDINGS: &[PropertyBinding] = &[
         Tagged,
         val!(enum "vertical")
     ),
+    b!("dof_blur", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("dof_focus", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("dof_range", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("domain", V::Vec2, PlotDomainGroup, val!(vec2 0.0, std::f64::consts::TAU as f32)),
     b!("double_sided", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("drag", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
@@ -364,11 +367,6 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("fog_density", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fog_far", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("dof_blur", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("dof_focus", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("dof_range", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("hide", V::BuildTimeOnly, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("visible", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("fog_near", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!(
         "font_family",
@@ -436,6 +434,7 @@ static BINDINGS: &[PropertyBinding] = &[
         }
     ),
     b!("hidden_stroke", V::Color, HiddenStrokeColor, val!(color 0.0, 0.0, 0.0, 0.0)),
+    b!("hide", V::BuildTimeOnly, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("highlight_color", V::Color, HighlightColor, val!(vec4 0.3, 0.5, 1.0, 1.0)),
     b!("highlight_opacity", V::F32, HighlightOpacity, val!(f32 0.0)),
     b!("highlight_padding", V::F32, HighlightPadding, val!(f32 4.0)),
@@ -877,6 +876,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str ""),
         ReadSource::None_
     ),
+    b!("visible", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("volume", V::F32, AudioVolume, val!(f32 1.0)),
     b!(
         "width",

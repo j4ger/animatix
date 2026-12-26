@@ -79,8 +79,8 @@ fn resolve_radius_assignment_expr<'a>(
 ) -> std::borrow::Cow<'a, Expr> {
     let canvas = assignment_canvas_dimensions(env);
     let basis = match property {
-        "radius_x" => canvas.width as f32,
-        "radius_y" => canvas.height as f32,
+        "radius_x" | "width" => canvas.width as f32,
+        "radius_y" | "height" => canvas.height as f32,
         _ => canvas.width.min(canvas.height) as f32,
     };
     absolute_percent_literal(value, basis)
@@ -107,7 +107,7 @@ pub(crate) fn relative_size_assignment_diagnostic(
         },
         _ => false,
     };
-    (property == "size" && percent_axis).then(|| {
+    (matches!(property, "size" | "width" | "height") && percent_axis).then(|| {
         Diagnostic::warning(
             DiagnosticCode::InvalidPropertyValue,
             DiagnosticPhase::Build,
@@ -211,6 +211,40 @@ pub(super) fn handle_size_assignment(
                         } else {
                             v.as_num() as f32
                         }
+                    })
+                    .unwrap_or(s[1]);
+            s
+        },
+        "width" => {
+            let mut s = geometry.size.last(default_size);
+            let resolved = resolve_radius_assignment_expr(property, value, env);
+            s[0] =
+                evaluate_expr_with_lookup_diagnostic(resolved.as_ref(), env, diagnostics, subject)
+                    .map(|v| {
+                        let full = if op.is_compound() {
+                            compound_scalar_target(op, base_size[0] * 2.0, &v, subject, diagnostics)
+                                .unwrap_or(base_size[0] * 2.0)
+                        } else {
+                            v.as_num() as f32
+                        };
+                        full / 2.0
+                    })
+                    .unwrap_or(s[0]);
+            s
+        },
+        "height" => {
+            let mut s = geometry.size.last(default_size);
+            let resolved = resolve_radius_assignment_expr(property, value, env);
+            s[1] =
+                evaluate_expr_with_lookup_diagnostic(resolved.as_ref(), env, diagnostics, subject)
+                    .map(|v| {
+                        let full = if op.is_compound() {
+                            compound_scalar_target(op, base_size[1] * 2.0, &v, subject, diagnostics)
+                                .unwrap_or(base_size[1] * 2.0)
+                        } else {
+                            v.as_num() as f32
+                        };
+                        full / 2.0
                     })
                     .unwrap_or(s[1]);
             s

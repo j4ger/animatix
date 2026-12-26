@@ -101,7 +101,7 @@ fn emitter_rate_is_readable_at_build_and_frame_time() {
         rate.flags
             .contains(crate::timeline::property_registry::PropertyFlags::NO_FRAME_OVERRIDE)
     );
-    assert!(!rate.supports_frame_override("Emitter", Default::default()));
+    assert!(!rate.supports_frame_override("Emitter", Default::default(), None));
 }
 #[test]
 fn equivalent_rate_keys_preserve_jittered_birth_times() {

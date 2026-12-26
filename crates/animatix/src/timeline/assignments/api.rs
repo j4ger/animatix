@@ -368,7 +368,7 @@ impl Timeline {
             self.record_block_end_ms(end_ms);
             return None;
         }
-        let (track_id, target_key, actor_type, resolved_property) = self
+        let (track_id, target_key, actor_type, mut resolved_property) = self
             .resolve_assignment_entity_and_property(
                 &target,
                 property,
@@ -377,12 +377,19 @@ impl Timeline {
                 &assignment_subject,
                 diagnostics,
             )?;
+        let caps = self.world.caps(track_id);
+        if resolved_property == "width" && caps.stroke_primary {
+            resolved_property = "stroke_width".to_string();
+        }
         let property = resolved_property.as_str();
 
         // The target was resolved above, so its track must exist; never create
         // one with no primitive identity. Child labels are collected before the
         // mutable borrow because the Graph size path rewrites child tracks.
         let is_size_property = matches!(property, "size" | "radius_x" | "radius_y")
+            || (!caps.stroke_primary
+                && matches!(property, "width" | "height")
+                && actor_type != "Cylinder")
             || (property == "radius" && actor_type == "Ellipse");
         let child_labels: Vec<String> = if is_size_property {
             self.child_labels(&target_key).map(str::to_string).collect()
@@ -393,7 +400,6 @@ impl Timeline {
         let coordinate_frame = (is_size_property || affects_shape_geometry(property))
             .then(|| self.coordinate_frame_for(&target_key).cloned())
             .flatten();
-        let caps = self.world.caps(track_id);
         self.record_block_end_ms(end_ms);
 
         Some(AssignmentPlan {

@@ -251,7 +251,13 @@ impl Timeline {
             max_depth,
             resolution,
             kind,
-        } = PlotPropBag::from_props(props, label, initial_eval_env, diagnostics);
+        } = PlotPropBag::from_props(
+            props,
+            label,
+            primitive.caps.stroke_primary,
+            initial_eval_env,
+            diagnostics,
+        );
         let kind = kind.unwrap_or(PlotCurveKind::Cartesian);
         const MAX_PLOT_RESOLUTION: f64 = 4096.0;
         let has_resolution_prop = props.iter().any(|p| p.name == "resolution");

@@ -246,7 +246,7 @@ pub static ELLIPSE: PrimitiveInfo =
         .with_positional_keys(&["size"]);
 pub static LINE: PrimitiveInfo =
     PrimitiveInfo::new_shape("Line", "Line", icon_glyphs::MINUS, ShapeKind::Line)
-        .with_doc("Line segment or arrow with optional head.")
+        .with_doc("Straight line segment between two endpoints.")
         .with_stub("from: (0, 0), to: (100, 0)")
         .with_positional_keys(&["from", "to"])
         .with_spatial(SpatialRole::Line);
@@ -259,11 +259,13 @@ pub static ARROW: PrimitiveInfo =
 pub static POLYGON: PrimitiveInfo =
     PrimitiveInfo::new_shape("Polygon", "Polygon", icon_glyphs::POLYGON, ShapeKind::Polygon)
         .with_doc("Polygon or regular polygon shape.")
-        .with_stub("points: {(0, 0), (100, 0), (50, 80)}");
+        .with_stub("points: {(0, 0), (100, 0), (50, 80)}")
+        .with_positional_keys(&["points"]);
 pub static PATH: PrimitiveInfo =
     PrimitiveInfo::new_shape("Path", "Path", icon_glyphs::PEN, ShapeKind::Path)
         .with_doc("SVG path element.")
         .with_stub("commands: \"M 0 0 L 100 0\"")
+        .with_positional_keys(&["commands"])
         .with_own_properties(&["icon"]);
 
 // Text
@@ -330,7 +332,9 @@ pub static AUDIO: PrimitiveInfo = PrimitiveInfo::new(
 )
 .advanced()
 .with_doc("Audio track playback and synchronization element.")
-.with_stub("source: \"sound.mp3\"");
+.with_stub("source: \"sound.mp3\"")
+.with_positional_keys(&["source"])
+.with_value_prop("source");
 
 pub static VIDEO: PrimitiveInfo = PrimitiveInfo::new(
     "Video",
@@ -340,7 +344,9 @@ pub static VIDEO: PrimitiveInfo = PrimitiveInfo::new(
     caps!(has_visual_content, time_dependent),
 )
 .with_doc("Timeline-scheduled local video clip.")
-.with_stub("source: \"recording.mp4\"");
+.with_stub("source: \"recording.mp4\"")
+.with_positional_keys(&["source"])
+.with_value_prop("source");
 
 // Plots
 pub static GRAPH: PrimitiveInfo =
@@ -420,6 +426,7 @@ pub static BAR_CHART: PrimitiveInfo = PrimitiveInfo::new(
 .plot_kind(PlotKind::BarChart)
 .with_doc("Categorical bar chart visualization.")
 .with_stub("data: {(\"A\", 10), (\"B\", 20)}")
+.with_positional_keys(&["data"])
 .with_own_properties(&[
     "bar_colors",
     "bar_width",
@@ -532,6 +539,7 @@ pub static BOX3D: PrimitiveInfo = PrimitiveInfo::new(
     },
 )
 .with_doc("A solid box with width, depth and height and six named artwork faces.")
+.with_positional_keys(&["size"])
 .with_spatial(SpatialRole::Box);
 pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
     "Sphere",
@@ -544,6 +552,7 @@ pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
     },
 )
 .with_doc("A solid sphere centered at xyz.")
+.with_positional_keys(&["radius"])
 .with_spatial(SpatialRole::Sphere);
 pub static CYLINDER: PrimitiveInfo = PrimitiveInfo::new(
     "Cylinder",
@@ -557,6 +566,7 @@ pub static CYLINDER: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("An upright solid cylinder with radius, axial height, and top and bottom artwork caps.")
 .with_stub("radius: 30, height: 60")
+.with_positional_keys(&["radius", "height"])
 .with_spatial(SpatialRole::Cylinder);
 pub static TUBE: PrimitiveInfo = PrimitiveInfo::new(
     "Tube",
@@ -680,7 +690,7 @@ pub static CAPTIONS: PrimitiveInfo = PrimitiveInfo::new(
 pub static CUE: PrimitiveInfo =
     PrimitiveInfo::new("Cue", "Cue", icon_glyphs::TEXT_T, ActorCategory::Text, CUE_CAPS)
         .with_doc("Individual timed subtitle cue inside a Captions container.")
-        .with_stub("text: \"Subtitle\", start: 0, end: 2");
+        .with_stub("text: \"Subtitle\", start: 0s, end: 2s");
 
 // Annotations
 pub static CALLOUT: PrimitiveInfo = PrimitiveInfo::new(
@@ -703,7 +713,7 @@ pub static COLORBAR: PrimitiveInfo = PrimitiveInfo::new(
     ANNOTATION_CAPS,
 )
 .with_doc("Continuous scientific color scale bar synchronized with a target plot or Graph.")
-.with_stub("orientation: \"vertical\"");
+.with_stub("orientation: vertical");
 pub static LEGEND: PrimitiveInfo = PrimitiveInfo::new(
     "Legend",
     "Legend",
@@ -724,6 +734,7 @@ pub static CONNECTOR: PrimitiveInfo = PrimitiveInfo::new(
 .stroke_primary()
 .connector_geometry()
 .with_doc("Connecting line or curve between two actor anchors.")
+.with_positional_keys(&["from", "to"])
 .with_own_properties(&["routing", "arrow"]);
 
 pub static SNAPSHOT: PrimitiveInfo = PrimitiveInfo::new(
@@ -744,7 +755,7 @@ pub static EMITTER: PrimitiveInfo = PrimitiveInfo::new(
     caps!(has_visual_content, time_dependent),
 )
 .with_doc("Deterministic burst, stream and pulse particles, sampled at their birth positions.")
-.with_stub("rate: 8, lifetime: 2");
+.with_stub("rate: 8, lifetime: 2s");
 
 pub static SCATTER_PLOT: PrimitiveInfo = PrimitiveInfo::new(
     "ScatterPlot",

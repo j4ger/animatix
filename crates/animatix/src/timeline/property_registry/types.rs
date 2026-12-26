@@ -524,9 +524,10 @@ impl PropertySchema {
         &self,
         actor_type: &str,
         caps: crate::timeline::ActorCaps,
+        domain: Option<animatix_core::spatial::Domain>,
     ) -> bool {
         animatix_core::property::descriptor(self.name).is_some_and(|property| {
-            animatix_core::actor_query::frame_override(actor_type, caps, None, property)
+            animatix_core::actor_query::frame_override(actor_type, caps, domain, property)
         })
     }
 

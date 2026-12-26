@@ -59,7 +59,7 @@ fade_in(target: t2, duration: 400ms)
 - `Math("frac(P(B|A) P(A), P(B))")` — AsciiMath notation (`frac(a, b)`, `sqrt(x)`, `sigma(x)`, `e^-x`; supports `@name{...}` highlights)
 - `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`
 - `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (-1.5, 1.5), grid: true, ticks: true { curve: PlotCurve(x => sin(x), (-6, 6)), color: theme.color.accent, stroke_width: 3 }`
-- `BarChart` (named props only, no positional args) — `BarChart, data: zip({"Q1", "Q2"}, {28, 45}), size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`
+- `BarChart(zip({"Q1", "Q2"}, {28, 45}))` — `size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`
 
 ## 4. Theme Color Tokens (`theme.color.*`)
 - **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`
@@ -67,7 +67,7 @@ fade_in(target: t2, duration: 400ms)
 - **Accents & semantic**: `accent`, `accent_2`, `info`, `ok`, `warn`, `danger` (use `with_alpha(c, 0.5)` for translucent fills/strokes)
 
 ## 5. Common Pitfalls (Avoid These)
-- **Size & position animations**: animate `actor.size = (w, h)` or `actor.scale` — **never** `actor.width = ...` / `actor.height = ...` (not assignable); animate `actor.at = (x, y)` — **never** `.x` / `.y`.
+- **Size & position animations**: animate `actor.size = (w, h)`, `actor.width`, `actor.height`, or `actor.scale`; animate `actor.at = (x, y)` — **never** `.x` / `.y`.
 - **Named properties outside parens**: write `a: Arrow, from: (0, 0), to: (100, 100), stroke: theme.color.accent` or `Arrow((0, 0), (100, 100)), stroke: ...` — never put `stroke:` inside `Arrow(...)`.
 - **Style names**: use `color` (not `fill`/`background`), `opacity` (not `alpha`), `rotate` in radians (not `rotation`/`angle`).
 - **Lists use `{...}`, NEVER `[...]`**: write `{"Q1", "Q2"}` and `bar_colors: {theme.color.ok, theme.color.accent}` — `[...]` is strictly reserved for animation timing/easing options like `[0.5s, out]`.
@@ -85,4 +85,4 @@ fade_in(target: t2, duration: 400ms)
 - `engine`: config keys, keyframes, `evolve`, layout, and rendering semantics
 - `colors`: theme palettes, brand overrides, and color expressions
 
-_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (81), `style` (35), `filter` (1), `shape-specific` (23), `text-math-code` (36), `split-text` (4), `captions-and-cues` (27), `counter` (6), `math-highlights` (4), `media` (19), `particles` (22), `plotting` (38), `containers` (9), `scene` (5)_
+_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (53), `style` (39), `filter` (1), `shape-specific` (24), `text-math-code` (36), `split-text` (4), `captions-and-cues` (21), `counter` (6), `math-highlights` (4), `media` (19), `particles` (22), `plotting` (38), `containers` (9), `3d-material` (10), `3d-lighting` (20), `scene` (5)_
