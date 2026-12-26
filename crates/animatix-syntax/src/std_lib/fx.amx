@@ -95,3 +95,96 @@ pub component Backdrop(
     }
   }
 }
+
+fn flow_seg_index(dists: List<Num>, target: Num) -> Num {
+  return list_reduce(
+    0,
+    range(0, max(0, dists.length - 2)),
+    (acc, i) => if dists[i + 1] < target { i + 1 } else { acc }
+  )
+}
+
+fn flow_pos_at_seg(points: List<Vec3>, dists: List<Num>, target: Num, i: Num) -> Vec3 {
+  return lerp(
+    points[i],
+    points[i + 1],
+    clamp((target - dists[i]) / max(0.0001, dists[i + 1] - dists[i]), 0, 1)
+  )
+}
+
+fn flow_sample_pos_with_dists(points: List<Vec3>, dists: List<Num>, frac: Num) -> Vec3 {
+  return flow_pos_at_seg(
+    points,
+    dists,
+    clamp(frac, 0, 1) * dists[dists.length - 1],
+    flow_seg_index(dists, clamp(frac, 0, 1) * dists[dists.length - 1])
+  )
+}
+
+fn flow_sample_pos(points: List<Vec3>, frac: Num) -> Vec3 {
+  return flow_sample_pos_with_dists(points, arc_lengths(points), frac)
+}
+
+fn flow_dir_to_rot(d: Vec3) -> Vec3 {
+  return (
+    0,
+    deg(acos(clamp(d[2] / max(0.0001, length(d)), -1, 1))),
+    deg(atan2(d[1], d[0]))
+  )
+}
+
+fn flow_rot_at_seg(points: List<Vec3>, i: Num) -> Vec3 {
+  return flow_dir_to_rot((
+    points[i + 1][0] - points[i][0],
+    points[i + 1][1] - points[i][1],
+    points[i + 1][2] - points[i][2]
+  ))
+}
+
+fn flow_sample_rot_with_dists(points: List<Vec3>, dists: List<Num>, frac: Num) -> Vec3 {
+  return flow_rot_at_seg(
+    points,
+    flow_seg_index(dists, clamp(frac, 0, 1) * dists[dists.length - 1])
+  )
+}
+
+fn flow_sample_rot(points: List<Vec3>, frac: Num) -> Vec3 {
+  return flow_sample_rot_with_dists(points, arc_lengths(points), frac)
+}
+
+// Animated 3D flow conduit along an arbitrary polyline with arc-length-uniform
+// surface pattern scrolling, optional tangent-aligned arrowhead cones, and
+// start/end anchors.
+pub component FlowStream(
+  points: List<Vec3>,
+  radius: Num = 4,
+  color: Color = theme.color.accent,
+  pattern: Enum(pulse, dashed) = pulse,
+  speed: Num = 0.65,
+  emissive: Num = 1.25,
+  metallic: Num = 0.1,
+  roughness: Num = 0.25,
+  arrow_at: List<Num> = {},
+  arrow_radius: Num = 0,
+  arrow_length: Num = 0
+) {
+  pub default self.stream.pattern_speed as speed
+  pub self.stream.pattern_phase as phase
+  pub self.stream.color as color
+  pub self.stream.emissive as emissive
+  pub self.stream.surface_pattern as pattern
+  stream: Tube, points: points, radius: radius,
+    color: color, surface_pattern: pattern, pattern_speed: speed,
+    emissive: emissive, metallic: metallic, roughness: roughness
+  for frac, i in arrow_at {
+    arrow[i]: Cone,
+      xyz: flow_sample_pos(points, frac),
+      radius: if arrow_radius > 0 { arrow_radius } else { radius * 2 },
+      height: if arrow_length > 0 { arrow_length } else { radius * 4 },
+      rotate_deg: flow_sample_rot(points, frac),
+      color: color,
+      emissive: emissive + 0.1
+  }
+  start: Anchor, xyz: points[0]
+  end: Anchor, xyz: points[points.length - 1]
+}

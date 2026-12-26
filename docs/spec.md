@@ -2416,9 +2416,9 @@ Four virtual modules ship compiled into the engine and resolve without filesyste
 | Module | Exports | Role |
 |---|---|---|
 | `import "std/layout"` | `Frame`, `Split`, `Focus`, `GridStage`, `AdaptiveFlow`, `Overlay` (+ responsive & portrait safe-zone helpers) | Page framing, split panes, spotlight focus, responsive grids/flows, and overlays |
-| `import "std/diagram"` | `Node`, `Edge`, `Badge`, `Callout` | Graph nodes, connecting edges, status badges, and callout labels |
+| `import "std/diagram"` | `Node`, `Edge`, `Badge`, `Callout`, `PlanarArrow3D` | Graph nodes, connecting edges, status badges, callout labels, and 3D planar arrows |
 | `import "std/media"` | `CodeFrame`, `FormulaCard`, `SubtitleBar`, `BrowserFrame`, `TerminalFrame`, `WindowFrame`, `SpotlightBox` | Portrait-safe framed code, browser/terminal/window chrome, formula cards, and subtitle bars |
-| `import "std/fx"` | `Atmosphere`, `Backdrop`, `GlassPanel` | Ambient washes, theme-aware grid/paper backdrops, and frosted glass panels |
+| `import "std/fx"` | `Atmosphere`, `Backdrop`, `GlassPanel`, `FlowStream` | Ambient washes, theme-aware grid/paper backdrops, frosted glass panels, and animated 3D flow conduits |
 
 ```animatix
 config { theme: "studio", appearance: dark, canvas: (1280, 720) }
