@@ -21,8 +21,12 @@ use tracing::{info, warn};
 use super::batch_data::{
     PreparedBatchItem, load_batch_dataset, resolve_batch_output_path, sha256_hex,
 };
+use super::export_spec::{
+    fps_to_u32, preset_reflow_canvas, resolve_gif_spec, resolve_image_dimensions,
+    resolve_video_spec,
+};
 use super::render::CliExportPreset;
-use crate::build::{INPUT_VALUES_JSON_DEFINE_KEY, SetArgs};
+use crate::build::{BuildOverrides, SetArgs};
 use crate::io_paths::{
     HoldSpec, emit_summary, parse_hold_spec, parse_time_literal, resolve_scene_input,
 };
@@ -230,19 +234,25 @@ pub fn run_batch_with_cancel(
         .map_err(|e| format!("--data '{}': failed to read file: {e}", args.data.display()))?;
     let data_sha256 = sha256_hex(data_text.as_bytes());
 
-    let raw_defines = args.set.clone().try_overrides()?;
-    let (base_defines, mut base_overrides) = extract_base_overrides(&raw_defines)?;
+    let mut base_build_overrides = args.set.clone().try_overrides()?;
 
     // Inspect the work's declared `WorkInputSchema` and capture all transitive `.amx` disk sources.
     let (schema, source_sha256, evaluated_define_inputs) =
-        inspect_work_schema(&resolved_input, &entry_source_bytes, &base_defines)?;
+        inspect_work_schema(&resolved_input, &entry_source_bytes, &base_build_overrides)?;
+    let mut base_input_values = base_build_overrides.input_values.clone();
     for (k, v) in evaluated_define_inputs {
-        base_overrides.insert(k, v);
+        base_input_values.insert(k, v);
     }
     let render_config_sha256 = compute_render_config_sha256(&args, format);
 
-    let raw_items =
-        load_batch_dataset(&args.data, &data_text, &schema, &base_overrides, &base_defines)?;
+    let raw_items = load_batch_dataset(
+        &args.data,
+        &data_text,
+        &schema,
+        &base_input_values,
+        &base_build_overrides.defines,
+    )?;
+    base_build_overrides.input_values = base_input_values;
 
     let mut seen_outputs = HashSet::new();
     let mut prepared_items = Vec::with_capacity(raw_items.len());
@@ -318,7 +328,7 @@ pub fn run_batch_with_cancel(
         for item in &prepared_items {
             build_batch_target(
                 &resolved_input,
-                &base_defines,
+                &base_build_overrides,
                 &item.overrides,
                 args.preset,
                 args.set.canvas().is_some(),
@@ -336,7 +346,7 @@ pub fn run_batch_with_cancel(
     execute_batch_items(
         &args,
         &resolved_input,
-        &base_defines,
+        &base_build_overrides,
         &prepared_items,
         &prior_records,
         &manifest_path,
@@ -350,7 +360,7 @@ pub fn run_batch_with_cancel(
 fn execute_batch_items(
     args: &BatchArgs,
     resolved_input: &Path,
-    base_defines: &[(String, String)],
+    base_build_overrides: &BuildOverrides,
     prepared_items: &[PreparedBatchItem],
     prior_records: &HashMap<(String, String), String>,
     manifest_path: &Path,
@@ -403,8 +413,14 @@ fn execute_batch_items(
                 max_attempts,
                 item.output_path.display()
             );
-            match render_single_batch_item(args, resolved_input, base_defines, item, format, cancel)
-            {
+            match render_single_batch_item(
+                args,
+                resolved_input,
+                base_build_overrides,
+                item,
+                format,
+                cancel,
+            ) {
                 Ok(sha) => {
                     out_sha = Some(sha);
                     last_err = None;
@@ -505,29 +521,6 @@ fn resolve_batch_format(
     Ok(BatchFormat::Mp4)
 }
 
-type ExtractedBaseOverrides = (Vec<(String, String)>, BTreeMap<String, animatix::timeline::Value>);
-
-fn extract_base_overrides(
-    raw_defines: &[(String, String)],
-) -> Result<ExtractedBaseOverrides, String> {
-    let mut defines = Vec::with_capacity(raw_defines.len());
-    let mut values = BTreeMap::new();
-    for (k, v) in raw_defines {
-        if k == INPUT_VALUES_JSON_DEFINE_KEY {
-            let map: serde_json::Map<String, serde_json::Value> =
-                serde_json::from_str(v).map_err(|e| format!("invalid base input JSON: {e}"))?;
-            for (ik, iv) in map {
-                let parsed = animatix::timeline::input_schema::json_to_untyped_value(&iv)
-                    .map_err(|e| format!("base input '{ik}': {e}"))?;
-                values.insert(ik, parsed);
-            }
-        } else {
-            defines.push((k.clone(), v.clone()));
-        }
-    }
-    Ok((defines, values))
-}
-
 type InspectedWorkSchema = (
     animatix::timeline::WorkInputSchema,
     String,
@@ -537,7 +530,7 @@ type InspectedWorkSchema = (
 fn inspect_work_schema(
     resolved_input: &Path,
     entry_source_bytes: &[u8],
-    base_defines: &[(String, String)],
+    base_overrides: &BuildOverrides,
 ) -> Result<InspectedWorkSchema, String> {
     let mut graph = ModuleGraph::observing_disk_sources();
     let (mut raw, program) = animatix::resource_paths::load(&mut graph, resolved_input, None, None)
@@ -563,11 +556,12 @@ fn inspect_work_schema(
     let expanded = program
         .expand_components()
         .map_err(|e| e.diagnostics.iter().map(format_diagnostic).collect::<Vec<_>>().join("\n"))?;
-    let options = animatix::timeline::BuildOptions::default()
-        .with_asset_cache(animatix_render::video_assets::native_asset_cache())
-        .with_defines(base_defines)
-        .with_function_context(&program.function_context)
-        .with_expanded(&expanded);
+    let options = base_overrides.apply_to_build_options(
+        animatix::timeline::BuildOptions::default()
+            .with_asset_cache(animatix_render::video_assets::native_asset_cache())
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
     let report = BuildTarget::build_with_options(
         &expanded.statements,
         &program.namespaces,
@@ -583,7 +577,7 @@ fn inspect_work_schema(
     }
     let mut evaluated_defines = BTreeMap::new();
     let eff = report.output.effective_work_inputs();
-    for (dk, _) in base_defines {
+    for (dk, _) in &base_overrides.defines {
         if let Some(val) = eff.get(dk) {
             evaluated_defines.insert(dk.clone(), val.clone());
         }
@@ -613,45 +607,28 @@ fn compute_render_config_sha256(args: &BatchArgs, format: BatchFormat) -> String
 
 fn build_batch_target(
     resolved_input: &Path,
-    base_defines: &[(String, String)],
+    base_overrides: &BuildOverrides,
     overrides: &BTreeMap<String, animatix::timeline::Value>,
     preset: Option<CliExportPreset>,
     explicit_canvas: bool,
 ) -> Result<BuildTarget, String> {
     // Row overrides take precedence over shared `--set` defaults, matching `finalize_row_inputs`.
-    let mut defines: Vec<(String, String)> = base_defines
-        .iter()
-        .filter(|(k, _)| !overrides.contains_key(k))
-        .cloned()
-        .collect();
-    if !overrides.is_empty() {
-        let mut json_map = serde_json::Map::new();
-        for (k, v) in overrides {
-            if let Some(j) = animatix::timeline::input_schema::value_to_json(v) {
-                json_map.insert(k.clone(), j);
-            }
-        }
-        let encoded = serde_json::to_string(&json_map).map_err(|e| e.to_string())?;
-        defines.push((INPUT_VALUES_JSON_DEFINE_KEY.into(), encoded));
-    }
+    let mut row_overrides = base_overrides.clone().with_input_values(overrides.clone());
 
-    let (target, diags) = crate::build::try_load_and_build(resolved_input, &defines)?;
+    let (target, diags) = crate::build::try_load_and_build(resolved_input, &row_overrides)?;
     if let Some(err) = diags.iter().find(|d| d.is_error()) {
         return Err(format_diagnostic(err));
     }
 
-    if !explicit_canvas && let Some(p) = preset.map(CliExportPreset::to_export_preset) {
-        let (cw, ch) = target
-            .configured_canvas_size()
-            .unwrap_or((target.canvas_dimensions().width, target.canvas_dimensions().height));
-        if p.width.cmp(&p.height) != cw.cmp(&ch) {
-            defines.push(("__canvas".into(), format!("{}x{}", p.width, p.height)));
-            let (rebuilt, rdiags) = crate::build::try_load_and_build(resolved_input, &defines)?;
-            if let Some(err) = rdiags.iter().find(|d| d.is_error()) {
-                return Err(format_diagnostic(err));
-            }
-            return Ok(rebuilt);
+    if let Some((pw, ph, _, _, _)) =
+        preset_reflow_canvas(&target, preset.map(CliExportPreset::as_str), explicit_canvas)
+    {
+        row_overrides = row_overrides.with_canvas((pw, ph));
+        let (rebuilt, rdiags) = crate::build::try_load_and_build(resolved_input, &row_overrides)?;
+        if let Some(err) = rdiags.iter().find(|d| d.is_error()) {
+            return Err(format_diagnostic(err));
         }
+        return Ok(rebuilt);
     }
     Ok(target)
 }
@@ -659,14 +636,14 @@ fn build_batch_target(
 fn render_single_batch_item(
     args: &BatchArgs,
     resolved_input: &Path,
-    base_defines: &[(String, String)],
+    base_overrides: &BuildOverrides,
     item: &PreparedBatchItem,
     format: BatchFormat,
     cancel: &Arc<AtomicBool>,
 ) -> Result<String, String> {
     let target = build_batch_target(
         resolved_input,
-        base_defines,
+        base_overrides,
         &item.overrides,
         args.preset,
         args.set.canvas().is_some(),
@@ -677,7 +654,7 @@ fn render_single_batch_item(
         })?;
     }
 
-    let preset = args.preset.map(CliExportPreset::to_export_preset);
+    let preset_name = args.preset.map(CliExportPreset::as_str);
     let progress = AtomicU32::new(0);
     let settings = export::ExportSettings {
         transparent: args.transparent,
@@ -694,16 +671,7 @@ fn render_single_batch_item(
 
     match format {
         BatchFormat::Png | BatchFormat::Webp | BatchFormat::Jpg => {
-            let fallback = preset
-                .map(|p| (p.width, p.height))
-                .or_else(|| target.configured_canvas_size())
-                .unwrap_or((1280, 720));
-            let (w, h) = export::output_dimensions(
-                target.canvas_dimensions(),
-                args.width,
-                args.height,
-                fallback,
-            );
+            let (w, h) = resolve_image_dimensions(&target, args.width, args.height, preset_name)?;
             let time_s = args.at.unwrap_or(0.0);
             match &target {
                 BuildTarget::SingleScene(tl) => {
@@ -733,21 +701,14 @@ fn render_single_batch_item(
             .map_err(|e| e.to_string())?;
         },
         BatchFormat::Gif => {
-            let default_fps = args
-                .fps
-                .map(|f| (f.numerator / f64::from(f.denominator.max(1))).round().max(1.0) as u32)
-                .or_else(|| preset.map(|p| p.fps))
-                .unwrap_or(15);
-            let fallback = preset
-                .map(|p| (p.width, p.height))
-                .or_else(|| target.configured_canvas_size())
-                .unwrap_or((640, 360));
-            let (w, h) = export::output_dimensions(
-                target.canvas_dimensions(),
+            let (w, h, default_fps) = resolve_gif_spec(
+                &target,
                 args.width,
                 args.height,
-                fallback,
-            );
+                args.fps.map(fps_to_u32),
+                15,
+                preset_name,
+            )?;
             let hold = args.hold.resolve(&target);
             let dur = export::export_duration_s(target.duration_s(), hold, args.duration);
             match &target {
@@ -775,17 +736,14 @@ fn render_single_batch_item(
             .map_err(|e| e.to_string())?;
         },
         BatchFormat::Mp4 | BatchFormat::Webm | BatchFormat::Mov => {
-            let base_fps = args
-                .fps
-                .map(|f| (f.numerator / f64::from(f.denominator.max(1))).round().max(1.0) as u32)
-                .unwrap_or(30);
-            let (w, h, fps, v_settings) = super::render::effective_video_settings(
+            let base_fps = args.fps.map(fps_to_u32).unwrap_or(30);
+            let (w, h, fps, v_settings) = resolve_video_spec(
                 &target,
                 args.width,
                 args.height,
                 base_fps,
                 settings,
-                args.preset.map(CliExportPreset::as_str),
+                preset_name,
             )?;
             let v_options = export::ExportOptions {
                 settings: v_settings,

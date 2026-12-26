@@ -45,6 +45,36 @@ pub fn prepare_input_environment_with_themes(
     instance_methods: Option<&crate::module::InstanceFnRegistry>,
     theme_catalog: Option<&ThemeCatalog>,
 ) -> (Environment, Vec<Diagnostic>) {
+    prepare_input_environment_with_inputs(
+        statements,
+        namespaces,
+        overrides,
+        &std::collections::BTreeMap::new(),
+        function_context,
+        instance_methods,
+        theme_catalog,
+    )
+}
+
+/// Like [`prepare_input_environment_with_themes`], also validating and seeding
+/// structured `input_values` against any declared [`WorkInputSchema`].
+///
+/// When a work declares `config { inputs: { ... } }`, invalid or out-of-bounds
+/// `input_values` or `overrides` leave the declared default seeded during resource
+/// preparation so preflight font/asset discovery stays bounded and deterministic
+/// while `Timeline::build_with_options` reports the authoritative
+/// `InvalidConfigValue` diagnostic.
+pub fn prepare_input_environment_with_inputs(
+    statements: &[Stmt],
+    namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
+    overrides: &[(String, String)],
+    input_values: &std::collections::BTreeMap<String, Value>,
+    function_context: Option<&crate::module::FunctionContext>,
+    instance_methods: Option<&crate::module::InstanceFnRegistry>,
+    theme_catalog: Option<&ThemeCatalog>,
+) -> (Environment, Vec<Diagnostic>) {
+    use crate::timeline::input_schema::OutOfBoundsPolicy;
+
     let mut env = crate::timeline::builtins::standard_environment();
     let mut diagnostics = Vec::new();
     let fallback_context = function_context
@@ -176,6 +206,20 @@ pub fn prepare_input_environment_with_themes(
             env.set_host_global(&spec.name, val.clone());
         }
     }
+    for (name, raw_value) in input_values {
+        if !work_schema.is_empty() {
+            let is_builtin_host_flag = matches!(name.as_str(), "theme" | "appearance" | "locale");
+            if is_builtin_host_flag && !work_schema.contains(name) {
+                env.set_host_global(name, raw_value.clone());
+            } else if let Ok(validated) =
+                work_schema.validate_value(name, raw_value, OutOfBoundsPolicy::Reject)
+            {
+                env.set_host_global(name, validated);
+            }
+        } else {
+            env.set_host_global(name, raw_value.clone());
+        }
+    }
     let parsed_defines = defines::parse_defines(overrides, &mut diagnostics);
     let mut override_theme_touched = false;
     for define in &parsed_defines {
@@ -205,7 +249,10 @@ pub fn prepare_input_environment_with_themes(
         theme.resolved(appearance).seed_environment(&mut env);
     }
     for define in parsed_defines {
+        let is_builtin_host_flag =
+            matches!(define.name.as_str(), "theme" | "appearance" | "locale");
         if define.name == "appearance"
+            && !work_schema.contains("appearance")
             && let Expr::Ident(name) = &define.value
         {
             env.set_host_global(&define.name, Value::Str(name.clone()));
@@ -224,7 +271,19 @@ pub fn prepare_input_environment_with_themes(
             evaluate_expr(&define.value, &env)
         };
         match evaluated {
-            Ok(value) => env.set_host_global(&define.name, value),
+            Ok(value) => {
+                if !work_schema.is_empty()
+                    && (!is_builtin_host_flag || work_schema.contains(&define.name))
+                {
+                    if let Ok(validated) =
+                        work_schema.validate_value(&define.name, &value, OutOfBoundsPolicy::Reject)
+                    {
+                        env.set_host_global(&define.name, validated);
+                    }
+                } else {
+                    env.set_host_global(&define.name, value);
+                }
+            },
             Err(error) => diagnostics.push(Diagnostic::error(
                 DiagnosticCode::InvalidPropertyValue,
                 DiagnosticPhase::Build,
@@ -377,5 +436,40 @@ config { theme: "paper", appearance: dark }
         assert!(matches!(env.get("c1"), Some(Value::Num(0.2))));
         assert!(matches!(env.get("c2"), Some(Value::Num(0.3))));
         assert!(matches!(env.get("c3"), Some(Value::Num(1.0))));
+    }
+
+    #[test]
+    fn prepare_input_environment_with_inputs_validates_schema_and_preserves_define_precedence() {
+        let source = r##"
+config {
+  inputs: {
+    bars(type: int, default: 3, min: 1, max: 6),
+    tint(type: color, default: "#112233"),
+    title(type: str, default: "Default")
+  }
+}
+"##;
+        let ast = parse(source);
+        let mut inputs = std::collections::BTreeMap::new();
+        inputs.insert("bars".to_string(), Value::Num(99.0)); // out-of-bounds -> keeps default 3
+        inputs.insert("tint".to_string(), Value::Str("#ff0088".to_string())); // coerced to Color
+        inputs.insert("title".to_string(), Value::Str("FromInputs".to_string()));
+        inputs.insert("rogue".to_string(), Value::Str("ignored".to_string())); // undeclared -> rejected
+
+        let defines = vec![("title".to_string(), "\"FromSet\"".to_string())];
+        let (env, diags) = prepare_input_environment_with_inputs(
+            &ast,
+            &Default::default(),
+            &defines,
+            &inputs,
+            None,
+            None,
+            None,
+        );
+        assert!(diags.is_empty(), "{diags:?}");
+        assert_eq!(env.get("bars"), Some(Value::Num(3.0)));
+        assert!(matches!(env.get("tint"), Some(Value::Color([1.0, 0.0, _, 1.0]))));
+        assert_eq!(env.get("title"), Some(Value::Str("FromSet".to_string())));
+        assert!(env.get("rogue").is_none());
     }
 }

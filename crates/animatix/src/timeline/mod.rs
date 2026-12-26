@@ -159,7 +159,10 @@ pub mod persistence;
 pub mod utils;
 
 pub(crate) use assignments::recompile_text_at_assignment;
-pub use build::{bind_input_loop, install_input_methods, prepare_input_environment};
+pub use build::{
+    bind_input_loop, install_input_methods, prepare_input_environment,
+    prepare_input_environment_with_inputs,
+};
 pub use builtins::load_standard_library;
 use colorscheme::ResolvedColorscheme;
 pub use colorscheme::{ActiveTheme, Appearance, BuiltInTheme, ResolvedCustomTheme, ThemeCatalog};

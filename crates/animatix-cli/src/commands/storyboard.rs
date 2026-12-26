@@ -8,7 +8,7 @@ use clap::{Args as ClapArgs, ValueEnum};
 use tracing::{error, info};
 
 use super::render::export_debug_options;
-use crate::build::load_and_build;
+use crate::build::{BuildOverrides, load_and_build};
 use crate::frame_source::{DEFAULT_TOLERANCE, FrameView, frame_ink_fraction};
 use crate::io_paths::{
     HoldSpec, derive_sibling_output, emit_summary, parse_hold_spec, parse_time_literal,
@@ -387,7 +387,7 @@ fn finish_result(result: Result<(PathBuf, usize), String>) {
 pub(crate) fn render_storyboard(
     input: &Path,
     sampling: Sampling<'_>,
-    set: &[(String, String)],
+    set: &BuildOverrides,
     cols: Option<usize>,
     tile_width: Option<u32>,
     tile_height: Option<u32>,

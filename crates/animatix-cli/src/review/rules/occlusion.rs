@@ -222,7 +222,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("scene.amx");
         std::fs::write(&path, source).expect("write scene");
-        let (target, diagnostics) = crate::build::try_load_and_build(&path, &[]).expect("build");
+        let (target, diagnostics) =
+            crate::build::try_load_and_build(&path, &crate::build::BuildOverrides::default())
+                .expect("build");
         assert!(
             !diagnostics.iter().any(|d| d.is_error()),
             "unexpected build errors: {diagnostics:?}"

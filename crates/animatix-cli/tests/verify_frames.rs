@@ -56,7 +56,14 @@ fn valid_png(path: &Path) {
 }
 
 fn capture(scene: &Path, plan: &Path, output: &Path, extras: &[PathBuf]) {
-    capture_verify_frames(scene, plan, output, extras, &[]).expect("capture frames");
+    capture_verify_frames(
+        scene,
+        plan,
+        output,
+        extras,
+        &animatix_cli::build::BuildOverrides::default(),
+    )
+    .expect("capture frames");
 }
 
 #[test]
@@ -115,8 +122,14 @@ fn verify_frames_additional_inputs_reject_absolute_and_traversal_paths() {
         (directory, scene, plan, output)
     };
     for bad in ["../escape.amx", "/tmp/escape.amx"] {
-        let error =
-            capture_verify_frames(&scene, &plan, &output, &[PathBuf::from(bad)], &[]).unwrap_err();
+        let error = capture_verify_frames(
+            &scene,
+            &plan,
+            &output,
+            &[PathBuf::from(bad)],
+            &animatix_cli::build::BuildOverrides::default(),
+        )
+        .unwrap_err();
         assert!(error.contains("relative") || error.contains("traversal"), "{error}");
     }
 }

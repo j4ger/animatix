@@ -5,7 +5,7 @@ use animatix::timeline::SubtitleTrack;
 use serde::Serialize;
 use tracing::info;
 
-use crate::build::load_and_build_for_export;
+use crate::build::{BuildOverrides, load_and_build_for_export};
 use crate::io_paths::emit_summary;
 
 pub const DEFAULT_SDK_URL: &str = "https://amx.j4ger.dev/runtime/amx-player.js";
@@ -14,7 +14,7 @@ pub const DEFAULT_SDK_URL: &str = "https://amx.j4ger.dev/runtime/amx-player.js";
 pub struct EmbedOptions {
     pub input: PathBuf,
     pub output: PathBuf,
-    pub defines: Vec<(String, String)>,
+    pub overrides: BuildOverrides,
     pub theme: Option<String>,
     pub appearance: Option<String>,
     pub src_url: Option<String>,
@@ -61,7 +61,7 @@ impl From<&SubtitleTrack> for EmbedSubtitleTrackJson {
 }
 
 pub fn run_embed(args: EmbedOptions) {
-    let target = load_and_build_for_export(&args.input, &args.defines);
+    let target = load_and_build_for_export(&args.input, &args.overrides);
 
     let output_path = args.output;
     if let Some(parent) = output_path.parent().filter(|p| !p.as_os_str().is_empty())

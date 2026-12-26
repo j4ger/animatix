@@ -4,6 +4,7 @@ pub mod batch_data;
 pub mod chapters;
 pub mod check;
 pub mod doctor;
+pub mod export_spec;
 pub mod fmt;
 pub mod mcp;
 pub mod narration;

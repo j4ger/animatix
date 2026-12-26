@@ -74,6 +74,39 @@ class PrJobFilterTests(unittest.TestCase):
             "examples-eparts",
         }.issubset(ids))
 
+    def test_mcp_pr_is_classified_as_native_leaf_without_web_or_windows(self):
+        ids, reason = self.select(["crates/animatix-mcp/src/server.rs"])
+        self.assertIn("path-filtered", reason)
+        self.assertNotIn("web-build", ids)
+        self.assertNotIn("eparts-windows", ids)
+        self.assertNotIn("security-audit", ids)
+        self.assertTrue({
+            "docs-policy",
+            "fast-checks",
+            "check-lint",
+            "audits-features",
+            "native-build-smoke",
+            "workspace-tests",
+            "examples-eparts",
+        }.issubset(ids))
+
+    def test_web_sdk_pr_includes_audits_features_native_smoke_and_examples(self):
+        for path in ("crates/animatix-web/src/host/prepare.rs", "web/embed/src/player.ts"):
+            ids, reason = self.select([path])
+            self.assertIn("path-filtered", reason)
+            self.assertTrue({
+                "docs-policy",
+                "fast-checks",
+                "check-lint",
+                "audits-features",
+                "native-build-smoke",
+                "workspace-tests",
+                "examples-eparts",
+                "web-build",
+            }.issubset(ids), path)
+            self.assertNotIn("eparts-windows", ids)
+            self.assertNotIn("security-audit", ids)
+
     def test_crate_cargo_toml_change_adds_security_and_dependency_gates(self):
         ids, _ = self.select(["crates/animatix-cli/Cargo.toml"])
         self.assertIn("security-audit", ids)
@@ -132,6 +165,7 @@ class PrJobFilterTests(unittest.TestCase):
         for paths in (
             ["docs/cli.md", "README.md"],
             ["crates/animatix-cli/src/main.rs"],
+            ["crates/animatix-mcp/src/lib.rs"],
             ["crates/eparts/src/widget/button.rs"],
         ):
             publish, _ = mod.should_publish_web(".", "", "HEAD", ALL_IDS, changed_override=paths)

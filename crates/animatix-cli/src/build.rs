@@ -1,9 +1,93 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use animatix::composition::BuildTarget;
 use animatix_syntax::diagnostics::{Diagnostic, format_diagnostic};
 use animatix_syntax::module::ModuleGraph;
 use tracing::{error, warn};
+
+/// Typed build-time overrides collected from CLI flags (`--set`, `--vars-file`,
+/// `--inputs`, `--locale`, `--theme`, `--appearance`, `--canvas`) without
+/// smuggling internal sentinel keys through `defines`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BuildOverrides {
+    /// Expression-valued `--set NAME=EXPR` and `--vars-file` pairs (`--set` wins).
+    pub defines: Vec<(String, String)>,
+    /// Structured JSON-backed values from `--inputs` or non-literal `--vars-file` entries.
+    pub input_values: BTreeMap<String, animatix::timeline::Value>,
+    /// Explicit logical canvas override (`--canvas WxH` or preset orientation reflow).
+    pub canvas: Option<(u32, u32)>,
+}
+
+impl BuildOverrides {
+    #[must_use]
+    pub fn empty() -> Self {
+        Self::default()
+    }
+
+    #[must_use]
+    pub fn from_defines(defines: Vec<(String, String)>) -> Self {
+        Self {
+            defines,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn with_canvas(mut self, canvas: (u32, u32)) -> Self {
+        self.canvas = Some(canvas);
+        self
+    }
+
+    /// Overlay structured input values that take precedence over earlier `defines`
+    /// (for example per-row `animatix batch` overrides).
+    #[must_use]
+    pub fn with_input_values(
+        mut self,
+        values: BTreeMap<String, animatix::timeline::Value>,
+    ) -> Self {
+        for (key, val) in values {
+            self.defines.retain(|(existing, _)| existing != &key);
+            self.input_values.insert(key, val);
+        }
+        self
+    }
+
+    /// Apply all typed overrides (`defines`, `input_values`, and `canvas`) onto [`BuildOptions`].
+    #[must_use]
+    pub fn apply_to_build_options<'a>(
+        &'a self,
+        mut options: animatix::timeline::BuildOptions<'a>,
+    ) -> animatix::timeline::BuildOptions<'a> {
+        options = options.with_defines(&self.defines);
+        if !self.input_values.is_empty() {
+            options = options.with_input_values(&self.input_values);
+        }
+        if let Some(canvas) = self.canvas {
+            options = options.with_canvas_override(canvas);
+        }
+        options
+    }
+
+    /// Deterministic JSON representation for incremental chapter cache keys.
+    #[must_use]
+    pub fn canonical_hash_value(&self) -> serde_json::Value {
+        let inputs: BTreeMap<&str, serde_json::Value> = self
+            .input_values
+            .iter()
+            .map(|(k, v)| {
+                let j = animatix::timeline::input_schema::value_to_json(v)
+                    .unwrap_or_else(|| serde_json::Value::String(format!("{v:?}")));
+                (k.as_str(), j)
+            })
+            .collect();
+        serde_json::json!({
+            "defines": self.defines,
+            "inputs": inputs,
+            "canvas": self.canvas,
+        })
+    }
+}
 
 #[derive(clap::Args, Debug, Clone)]
 pub struct SetArgs {
@@ -58,41 +142,45 @@ impl SetArgs {
         self.canvas
     }
 
-    pub fn try_overrides(self) -> Result<Vec<(String, String)>, String> {
-        let mut structured_json = serde_json::Map::new();
-        let mut overrides = match self.vars_file {
-            Some(path) => load_vars_or_structured(&path, "--vars-file", &mut structured_json)?,
+    pub fn try_overrides(self) -> Result<BuildOverrides, String> {
+        let mut input_values = BTreeMap::new();
+        let mut defines = match self.vars_file {
+            Some(path) => load_vars_or_structured(&path, "--vars-file", &mut input_values)?,
             None => Vec::new(),
         };
         if let Some(path) = self.inputs {
             let map = load_inputs_json_map(&path, "--inputs")?;
             for (k, v) in map {
-                overrides.retain(|(existing, _)| existing != &k);
-                structured_json.insert(k, v);
+                let val = animatix::timeline::input_schema::json_to_untyped_value(&v)
+                    .map_err(|e| format!("--inputs '{}': input '{k}': {e}", path.display()))?;
+                defines.retain(|(existing, _)| existing != &k);
+                input_values.insert(k, val);
             }
         }
-        if !structured_json.is_empty() {
-            let encoded = serde_json::to_string(&structured_json)
-                .map_err(|e| format!("failed to serialize structured inputs: {e}"))?;
-            overrides.push((INPUT_VALUES_JSON_DEFINE_KEY.into(), encoded));
+        let mut push_define = |key: String, expr: String| {
+            input_values.remove(&key);
+            defines.push((key, expr));
+        };
+        for (k, v) in self.set {
+            push_define(k, v);
         }
-        overrides.extend(self.set);
         if let Some(locale) = self.locale {
-            overrides.push(("locale".into(), format!("{locale:?}")));
+            push_define("locale".into(), format!("{locale:?}"));
         }
         if let Some(theme) = self.theme {
-            overrides.push(("theme".into(), format!("{theme:?}")));
+            push_define("theme".into(), format!("{theme:?}"));
         }
         if let Some(appearance) = self.appearance {
-            overrides.push(("appearance".into(), appearance));
+            push_define("appearance".into(), appearance);
         }
-        if let Some((w, h)) = self.canvas {
-            overrides.push((CANVAS_DEFINE_KEY.into(), format!("{w}x{h}")));
-        }
-        Ok(overrides)
+        Ok(BuildOverrides {
+            defines,
+            input_values,
+            canvas: self.canvas,
+        })
     }
 
-    pub fn overrides(self) -> Vec<(String, String)> {
+    pub fn overrides(self) -> BuildOverrides {
         match self.try_overrides() {
             Ok(overrides) => overrides,
             Err(err) => {
@@ -102,11 +190,6 @@ impl SetArgs {
         }
     }
 }
-
-/// Internal define key carrying `--canvas WxH` through existing `defines` slices.
-const CANVAS_DEFINE_KEY: &str = "__canvas";
-/// Internal define key carrying structured JSON input values directly into `BuildOptions::input_values`.
-pub(crate) const INPUT_VALUES_JSON_DEFINE_KEY: &str = "__input_values_json";
 
 /// Parse `--canvas` values formatted as `WxH`, `WXH`, or `W,H` with positive integer dimensions.
 pub fn parse_canvas_arg(raw: &str) -> Result<(u32, u32), String> {
@@ -127,39 +210,6 @@ pub fn parse_canvas_arg(raw: &str) -> Result<(u32, u32), String> {
         .filter(|&v| v > 0)
         .ok_or_else(|| format!("canvas height must be a positive integer, got '{h_str}'"))?;
     Ok((w, h))
-}
-
-type SplitDefines = (
-    Vec<(String, String)>,
-    Option<(u32, u32)>,
-    std::collections::BTreeMap<String, animatix::timeline::Value>,
-);
-
-/// Extract internal `__canvas` and `__input_values_json` overrides without leaking them into user scope.
-fn split_canvas_override(defines: &[(String, String)]) -> Result<SplitDefines, String> {
-    let mut filtered = Vec::with_capacity(defines.len());
-    let mut canvas = None;
-    let mut input_values = std::collections::BTreeMap::new();
-    for (name, value) in defines {
-        if name == CANVAS_DEFINE_KEY {
-            canvas = Some(parse_canvas_arg(value)?);
-        } else if name == INPUT_VALUES_JSON_DEFINE_KEY {
-            let map: serde_json::Map<String, serde_json::Value> = serde_json::from_str(value)
-                .map_err(|e| format!("invalid internal structured input JSON: {e}"))?;
-            for (k, v) in map {
-                let val = animatix::timeline::input_schema::json_to_untyped_value(&v)
-                    .map_err(|e| format!("input '{k}': {e}"))?;
-                input_values.insert(k, val);
-            }
-        } else {
-            filtered.push((name.clone(), value.clone()));
-        }
-    }
-    // Explicit `--set` entries override same-named keys loaded from `--inputs`/`--vars-file`.
-    for (name, _) in &filtered {
-        input_values.remove(name);
-    }
-    Ok((filtered, canvas, input_values))
 }
 
 /// Read a JSON object file for `--inputs` and return its key/value map.
@@ -188,7 +238,7 @@ pub fn load_inputs_json_map(
 fn load_vars_or_structured(
     path: &Path,
     flag: &str,
-    structured: &mut serde_json::Map<String, serde_json::Value>,
+    structured: &mut BTreeMap<String, animatix::timeline::Value>,
 ) -> Result<Vec<(String, String)>, String> {
     let map = load_inputs_json_map(path, flag)?;
     let mut pairs = Vec::with_capacity(map.len());
@@ -196,7 +246,9 @@ fn load_vars_or_structured(
         match json_value_to_amx_expr(&key, &val) {
             Ok(expr) => pairs.push((key, expr)),
             Err(_) if val.is_object() || val.is_string() || val.is_array() => {
-                structured.insert(key, val);
+                let parsed = animatix::timeline::input_schema::json_to_untyped_value(&val)
+                    .map_err(|e| format!("{flag} '{}': key '{key}': {e}", path.display()))?;
+                structured.insert(key, parsed);
             },
             Err(err) => return Err(format!("{flag} '{}': {err}", path.display())),
         }
@@ -296,26 +348,23 @@ fn json_string_to_amx_expr(key: &str, value: &str) -> Result<String, String> {
 /// Loads an Animatix program from disk, expands components, and builds the
 /// appropriate target (single-scene `Timeline` or multi-scene `Composition`).
 /// Prints build diagnostics and exits on load failure.
-pub fn load_and_build(
-    input: &Path,
-    defines: &[(String, String)],
-) -> (BuildTarget, Vec<Diagnostic>) {
-    load_and_build_with_policy(input, defines, false)
+pub fn load_and_build(input: &Path, overrides: &BuildOverrides) -> (BuildTarget, Vec<Diagnostic>) {
+    load_and_build_with_policy(input, overrides, false)
 }
 
 /// Deliverables must come from a clean build, never a recovered partial timeline.
-pub fn load_and_build_for_export(input: &Path, defines: &[(String, String)]) -> BuildTarget {
-    load_and_build_with_policy(input, defines, true).0
+pub fn load_and_build_for_export(input: &Path, overrides: &BuildOverrides) -> BuildTarget {
+    load_and_build_with_policy(input, overrides, true).0
 }
 
 /// Deliverables build that also returns the populated [`ModuleGraph`] so incremental
 /// chapter assembly can reuse it without loading and building the scene twice.
 pub fn load_and_build_for_export_with_graph(
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
 ) -> (BuildTarget, ModuleGraph) {
     let mut graph = ModuleGraph::new();
-    match try_load_and_build_in(&mut graph, input, defines) {
+    match try_load_and_build_in(&mut graph, input, overrides) {
         Ok((target, diagnostics)) => {
             print_build_diagnostics(&diagnostics);
             if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
@@ -332,10 +381,10 @@ pub fn load_and_build_for_export_with_graph(
 
 fn load_and_build_with_policy(
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
     strict: bool,
 ) -> (BuildTarget, Vec<Diagnostic>) {
-    match try_load_and_build(input, defines) {
+    match try_load_and_build(input, overrides) {
         Ok((target, diagnostics)) => {
             print_build_diagnostics(&diagnostics);
             if diagnostics.iter().any(|diagnostic| {
@@ -363,24 +412,24 @@ fn load_and_build_with_policy(
 /// callers decide whether to surface them.
 pub fn try_load_and_build(
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
-    try_load_and_build_in(&mut ModuleGraph::new(), input, defines)
+    try_load_and_build_in(&mut ModuleGraph::new(), input, overrides)
 }
 
 pub fn try_load_and_build_in(
     graph: &mut ModuleGraph,
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
-    try_load_and_build_in_with_source(graph, input, None, defines)
+    try_load_and_build_in_with_source(graph, input, None, overrides)
 }
 
 pub fn try_load_and_build_in_with_source(
     graph: &mut ModuleGraph,
     input: &Path,
     source_override: Option<&str>,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
     let (mut raw, program) = animatix::resource_paths::load(graph, input, source_override, None)
         .map_err(|e| format!("Error: {e}"))?;
@@ -427,20 +476,14 @@ pub fn try_load_and_build_in_with_source(
             warning.message
         );
     }
-    let (filtered_defines, canvas_override, input_values) = split_canvas_override(defines)?;
-    let mut build_options = animatix::timeline::BuildOptions::default()
-        .with_asset_cache(animatix_render::video_assets::native_asset_cache())
-        .with_defines(&filtered_defines)
-        .with_function_context(&function_context)
-        .with_expanded(&expanded);
-    if !input_values.is_empty() {
-        build_options = build_options.with_input_values(&input_values);
-    }
+    let mut build_options = overrides.apply_to_build_options(
+        animatix::timeline::BuildOptions::default()
+            .with_asset_cache(animatix_render::video_assets::native_asset_cache())
+            .with_function_context(&function_context)
+            .with_expanded(&expanded),
+    );
     if !theme_catalog.is_empty() {
         build_options = build_options.with_theme_catalog(std::sync::Arc::new(theme_catalog));
-    }
-    if let Some(canvas) = canvas_override {
-        build_options = build_options.with_canvas_override(canvas);
     }
     let report = BuildTarget::build_with_options(
         &expanded.statements,

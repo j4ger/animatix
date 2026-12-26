@@ -370,7 +370,13 @@ fn audit_cli_parses_every_documented_flag() {
                 assert_eq!(args.at, Some(vec![0.5, 2.0]));
                 assert_eq!(args.fail_on, review::FailOn::Warning);
                 assert_eq!(args.evidence, Some(PathBuf::from("evidence")));
-                assert_eq!(args.set.overrides(), vec![("answer".to_string(), "42".to_string())]);
+                assert_eq!(
+                    args.set.overrides(),
+                    animatix_cli::build::BuildOverrides::from_defines(vec![(
+                        "answer".to_string(),
+                        "42".to_string(),
+                    )]),
+                );
             },
             other => panic!("expected audit command, got {other:?}"),
         }
@@ -473,8 +479,11 @@ fn resource_origins_follow_component_definitions_and_literal_arguments() {
     let root =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../animatix/tests/fixtures/resource-origin");
     let root = root.canonicalize().unwrap();
-    let (target, diagnostics) =
-        animatix_cli::build::try_load_and_build(&root.join("main.amx"), &[]).unwrap();
+    let (target, diagnostics) = animatix_cli::build::try_load_and_build(
+        &root.join("main.amx"),
+        &animatix_cli::build::BuildOverrides::default(),
+    )
+    .unwrap();
     assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
     let BuildTarget::SingleScene(timeline) = target else {
         panic!("expected a single scene");
@@ -550,10 +559,59 @@ fn set_overrides_take_precedence_over_vars_file() {
     let overrides = args.set.try_overrides().unwrap();
     let _ = std::fs::remove_file(&vars_path);
     let title_vals: Vec<&str> = overrides
+        .defines
         .iter()
         .filter(|(k, _)| k == "title")
         .map(|(_, v)| v.as_str())
         .collect();
     assert_eq!(title_vals, vec!["\"FromFile\"", "\"FromCli\""]);
-    assert!(overrides.iter().any(|(k, v)| k == "gain" && v == "1.25"));
+    assert!(overrides.defines.iter().any(|(k, v)| k == "gain" && v == "1.25"));
+}
+
+#[test]
+fn typed_build_overrides_keep_canvas_and_structured_inputs_out_of_defines() {
+    use clap::Parser;
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let inputs_path = std::env::temp_dir().join(format!("amx-inputs-{unique}.json"));
+    std::fs::write(
+        &inputs_path,
+        r#"{"title": "FromInputs", "meta": {"region": "APAC"}, "count": 4}"#,
+    )
+    .unwrap();
+    let parsed = crate::Args::try_parse_from([
+        "animatix",
+        "check",
+        "demo.amx",
+        "--inputs",
+        inputs_path.to_str().unwrap(),
+        "--set",
+        r#"title="FromSet""#,
+        "--canvas",
+        "1080x1920",
+    ])
+    .unwrap();
+    let crate::Commands::Check(args) = parsed.command else {
+        let _ = std::fs::remove_file(&inputs_path);
+        panic!("expected check command");
+    };
+    let overrides = args.set.try_overrides().unwrap();
+    let _ = std::fs::remove_file(&inputs_path);
+
+    assert_eq!(overrides.canvas, Some((1080, 1920)));
+    assert!(
+        overrides.defines.iter().all(|(k, _)| !k.starts_with("__")),
+        "no sentinel keys may leak into defines: {:?}",
+        overrides.defines
+    );
+    assert_eq!(overrides.defines, vec![("title".to_string(), "\"FromSet\"".to_string())]);
+    assert!(!overrides.input_values.contains_key("title"), "--set must shadow --inputs");
+    assert_eq!(overrides.input_values.get("count"), Some(&animatix::timeline::Value::Num(4.0)));
+    assert!(matches!(
+        overrides.input_values.get("meta"),
+        Some(animatix::timeline::Value::Object(_, _))
+    ));
 }

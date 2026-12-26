@@ -8,7 +8,7 @@ use animatix::composition::BuildTarget;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 use animatix_syntax::module::ModuleGraph;
 
-use crate::build::{print_build_diagnostics, try_load_and_build_in_with_source};
+use crate::build::{BuildOverrides, print_build_diagnostics, try_load_and_build_in_with_source};
 
 use super::facts::{
     ReviewFacts, TargetFacts, collect_camera_shots, collect_facts, collect_target_scenes,
@@ -29,7 +29,7 @@ use crate::review::types::{
 /// a second render.
 pub(crate) fn run_review(
     input: &Path,
-    set: &[(String, String)],
+    set: &BuildOverrides,
     options: &ReviewOptions,
     kind: &'static str,
     evidence_dir: Option<&Path>,
@@ -42,7 +42,7 @@ pub(crate) fn run_review(
 pub(crate) fn run_review_with_source(
     input: &Path,
     source_override: Option<&str>,
-    set: &[(String, String)],
+    set: &BuildOverrides,
     options: &ReviewOptions,
     kind: &'static str,
     evidence_dir: Option<&Path>,
