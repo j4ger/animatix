@@ -1213,6 +1213,19 @@ impl ProjectedGeometry {
                     self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
                 write(bias, b, start, end, e);
             },
+            ProjectionProp::FlatShade(f) => self.flat = f,
+            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
+            ProjectionProp::Scale(s) => {
+                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
+                write(scale.as_mut(), s, start, end, e);
+            },
+            other => self.set_lighting_and_post(other, start, end, e),
+        }
+        Ok(())
+    }
+
+    fn set_lighting_and_post(&mut self, prop: ProjectionProp, start: u64, end: u64, e: Easing) {
+        match prop {
             ProjectionProp::PointLightPos(idx, p) => {
                 let lights = self.point_lights.get_or_insert_with(|| {
                     Box::new([PointLightTracks::new(), PointLightTracks::new()])
@@ -1289,14 +1302,8 @@ impl ProjectedGeometry {
                     .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
                 write(&mut ll.intensity, i, start, end, e);
             },
-            ProjectionProp::FlatShade(f) => self.flat = f,
-            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
-            ProjectionProp::Scale(s) => {
-                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
-                write(scale.as_mut(), s, start, end, e);
-            },
+            _ => unreachable!("non-lighting prop routed to set_lighting_and_post"),
         }
-        Ok(())
     }
 }
 
