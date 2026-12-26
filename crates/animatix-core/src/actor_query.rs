@@ -47,6 +47,7 @@ impl Restriction {
 #[derive(Clone, Copy, Debug)]
 pub struct Slot {
     pub owner: Option<SpatialRole>,
+    pub child_processing: Option<ChildProcessingKind>,
     pub domain: Option<Domain>,
     pub name: Option<SlotName>,
     pub occupied: bool,
@@ -57,12 +58,14 @@ pub struct Slot {
 pub enum SlotName {
     Default,
     Face(&'static str),
+    Clip,
 }
 
 impl Slot {
     pub const fn root(domain: Option<Domain>) -> Self {
         Self {
             owner: None,
+            child_processing: None,
             domain,
             name: Some(SlotName::Default),
             occupied: false,
@@ -78,6 +81,7 @@ impl Slot {
         }
         match (self.owner, self.name) {
             (Some(_), Some(SlotName::Face(_))) => Some(Domain::Surface),
+            (_, Some(SlotName::Clip)) => self.domain,
             (_, Some(SlotName::Default)) => {
                 self.owner.and_then(SpatialRole::child_domain).or(self.domain)
             },
@@ -121,6 +125,7 @@ impl Slot {
     pub fn exists(self) -> bool {
         match (self.owner, self.name) {
             (_, None) => false,
+            (_, Some(SlotName::Clip)) => self.child_processing == Some(ChildProcessingKind::Mask),
             (Some(role), Some(SlotName::Face(face))) => role.face_slots().contains(&face),
             (None, Some(SlotName::Face(_))) => false,
             (Some(role), Some(SlotName::Default)) => {
@@ -377,6 +382,7 @@ mod tests {
         };
         let cap = Slot {
             owner: Some(SpatialRole::Cylinder),
+            child_processing: None,
             domain: Some(Domain::Model),
             name: Some(SlotName::Face("top")),
             occupied: false,
@@ -411,6 +417,7 @@ mod tests {
     fn mesh3d_exposes_model_space_annotation_and_group_children() {
         let mesh = Slot {
             owner: Some(SpatialRole::Mesh),
+            child_processing: None,
             domain: Some(Domain::Model),
             name: Some(SlotName::Default),
             occupied: false,

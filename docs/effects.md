@@ -160,7 +160,7 @@ Built-in identity values:
 | `ChromaKey` | `softness` | `0.1` |
 | `ChromaKey` | `spill` | `0.5` |
 | `ChromaKey` | `key_color` | `(0, 1, 0, 1)` |
-| `Pattern` | `kind` | `0` |
+| `Pattern` | `kind` | `dot_grid` (`dot_grid` \| `blueprint_grid` \| `cross_grid`, or `0..=2`) |
 | `Pattern` | `spacing` | `32` |
 | `Pattern` | `size` | `1.25` |
 | `Pattern` | `opacity` | `0` |

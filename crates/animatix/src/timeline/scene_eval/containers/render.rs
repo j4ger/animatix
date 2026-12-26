@@ -177,7 +177,12 @@ impl Timeline {
                 None => rect,
             });
         }
-        if let Some(entity_id) = id {
+        // `Space3D` already records the projected 2D canvas bounds of its entire
+        // 3D subtree; nested 2D Plane children record unprojected plane-local bounds
+        // and must not be unioned into canvas-space Filter regions.
+        if let Some(entity_id) = id
+            && self.world.actor_type(entity_id) != "Space3D"
+        {
             for child in self.world.child_labels(entity_id) {
                 self.subtree_bounds_union_scaled(child, time_ms, overrides, effective_scale, out);
             }

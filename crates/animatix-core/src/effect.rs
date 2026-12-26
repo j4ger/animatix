@@ -94,6 +94,8 @@ pub struct EffectParamSpec {
     pub size: u32,
     /// Whether the number is a scene-pixel distance. See [`EffectParamUnit`].
     pub unit: EffectParamUnit,
+    /// Optional ordered bare-enum variants mapping `0..variants.len()` onto [`EffectParamKind::U32`].
+    pub enum_variants: Option<&'static [&'static str]>,
 }
 
 impl EffectParamSpec {
@@ -113,12 +115,19 @@ impl EffectParamSpec {
             offset,
             size,
             unit: EffectParamUnit::Normalized,
+            enum_variants: None,
         }
     }
 
     /// Declare that this parameter is a distance in scene pixels.
     pub const fn pixel(mut self) -> Self {
         self.unit = EffectParamUnit::Pixel;
+        self
+    }
+
+    /// Attach bare-enum variants whose indices map `0..variants.len()` onto `u32`.
+    pub const fn with_enum(mut self, variants: &'static [&'static str]) -> Self {
+        self.enum_variants = Some(variants);
         self
     }
 

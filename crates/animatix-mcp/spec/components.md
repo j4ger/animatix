@@ -38,7 +38,7 @@ Components:
 - `Node(label: Str, sublabel: Str = "", width: Num = 210 * u(), height: Num = 84 * u(), face, border, accent, ink)` — labeled node with top accent stripe
 - `Edge(from: Vec2 = (0, 0), to: Vec2 = (120, 0), label: Str = "", ink, width, head_size)` — directed arrow with optional midpoint pill label
 - `Badge(label: Str = "TAG", tint, face, border, ink)` — status/category pill with accent dot
-- `Callout(title: Str = "", body: Str = "", width: Num = 320 * u(), tint, face, border)` — annotated card with eyebrow title and body copy
+- `CalloutCard(title: Str = "", body: Str = "", width: Num = 320 * u(), tint, face, border)` — annotated card with eyebrow title and body copy
 - `PlanarArrow3D(length, head_length, head_width, ink, shaft_width = 2, shaft_to_tip = false, on_plane)` — 3D planar arrow with `tail` / `tip` anchors
 
 ### `std/media` — framed media & formulas (auto-clamped to portrait safe width)
@@ -52,7 +52,7 @@ Components:
 
 ### `std/fx` — atmosphere & glass
 - `Atmosphere(glow_color, glow_strength, glow_center, glow_reach, blend, vignette_amount, vignette_radius, vignette_softness, vignette_color, grain_amount, grain_animated)` — stage backdrop composed of `Vignette`, `Grain`, floor `Rect`, and radial glow `Ellipse`
-- `Backdrop(kind, color, pattern_color, spacing, opacity, size, major_every, grain_amount)` — responsive theme-aware canvas floor (`"dot_grid"`, `"blueprint_grid"`, `"cross_grid"`, `"paper_grain"` with static `Grain`, or `"solid"`)
+- `Backdrop(kind, color, pattern_color, spacing, opacity, size, major_every, grain_amount)` — responsive theme-aware canvas floor (`dot_grid`, `blueprint_grid`, `cross_grid`, `paper_grain` with static `Grain`, or `solid`)
 - `GlassPanel(size, radius, fill, border, border_width, inset, align, gap)` — translucent glass surface with border and ambient shadow
 - `FlowStream(points: List<Vec3>, radius = 4, color, pattern = pulse, speed = 0.65, emissive = 1.25, metallic = 0.1, roughness = 0.25, arrow_at = {}, arrow_radius = 0, arrow_length = 0)` — animated 3D polyline flow conduit using `Tube` + `pattern_speed`, optional tangent-aligned arrowhead cones, `start` / `end` anchors, and `pub default ... as speed`
 

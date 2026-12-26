@@ -1,9 +1,17 @@
 use super::*;
 
-/// Map an effect parameter's declared value kind to its analysis type.
-pub(crate) fn effect_param_type(kind: crate::schema::PropertyValueKind) -> Option<typing::Type> {
+/// Map an effect parameter's declared schema to its analysis type.
+pub(crate) fn effect_param_type(param: &crate::schema::EffectParamSpecDef) -> Option<typing::Type> {
     use crate::schema::PropertyValueKind as K;
-    match kind {
+    if let Some(variants) = param.enum_variants {
+        let enum_ty = typing::Type::Enum(variants.iter().map(|v| (*v).to_owned()).collect());
+        return Some(if param.kind == K::U32 {
+            typing::Type::Union(vec![enum_ty, typing::Type::Num])
+        } else {
+            enum_ty
+        });
+    }
+    match param.kind {
         K::F32 | K::U32 => Some(typing::Type::Num),
         K::Bool => Some(typing::Type::Bool),
         K::Vec2 => Some(typing::Type::Vec2),

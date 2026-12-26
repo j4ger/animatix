@@ -810,6 +810,8 @@ declare_property_descriptors! {
     "dof_range" => (Applicable::Actors(&["Space3D"]), F32) @ "geometry"; F::SPATIAL_AI,
     "hide" => (Applicable::Actors(&["Space3D"]), Generic, ActorList) @ "geometry"; F::ASSIGNABLE,
     "visible" => (Applicable::Actors(&["Space3D"]), Bool) @ "geometry"; F::ASSIGNABLE,
+    // Container-level default coordinate space for direct children of plot hosts ("local" or "data").
+    "child_coord" => (Applicable::PlotHost, String, Enum(COORD_SPACE_VALUES)) @ "plotting"; F::SPATIAL_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
@@ -971,6 +973,7 @@ pub mod keys {
     pub const COMMA: PropKey<bool> = PropKey::for_name("comma");
     pub const ROLL: PropKey<bool> = PropKey::for_name("roll");
     pub const COORD: PropKey<String> = PropKey::for_name("coord");
+    pub const CHILD_COORD: PropKey<String> = PropKey::for_name("child_coord");
     pub const LINE_NUMBERS: PropKey<bool> = PropKey::for_name("line_numbers");
     pub const SPLIT_MASK: PropKey<bool> = PropKey::for_name("split_mask");
     pub const TEXT_CURSOR: PropKey<bool> = PropKey::for_name("text_cursor");

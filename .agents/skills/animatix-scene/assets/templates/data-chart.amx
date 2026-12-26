@@ -9,7 +9,7 @@ let bgap = 0.5
 let bar_x = (i) => bgap + i * (bw + bgap) + bw / 2
 
 #0s
-bg: Backdrop("dot_grid"), opacity: 0.2
+bg: Backdrop(dot_grid), opacity: 0.2
 atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.14, vignette_amount: 0.35)
 eyebrow: Text("PERFORMANCE BENCHMARK"), at: (72, 46), text_anchor: left, font_size: 13, color: theme.color.accent, opacity: 0
 title: Text("Quarterly Signal"), at: (72, 82), text_anchor: left, font_size: 34, color: theme.color.ink, opacity: 0

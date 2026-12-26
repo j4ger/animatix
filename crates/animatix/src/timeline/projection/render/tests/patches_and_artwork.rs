@@ -695,6 +695,18 @@ config { canvas: (1280, 720), bg: #060911, duration: 1.0 }
         })
         .expect("expected GPU SpatialLayer");
 
+    let space_recorded = report
+        .output
+        .precise_bounds_for("bench")
+        .expect("Space3D must record its projected 2D precise_bounds");
+    assert!(
+        space_recorded.x0 <= layer.bounds.x0 + 1.0
+            && space_recorded.y0 <= layer.bounds.y0 + 1.0
+            && space_recorded.x1 >= layer.bounds.x1 - 1.0
+            && space_recorded.y1 >= layer.bounds.y1 - 1.0,
+        "recorded Space3D bounds {space_recorded:?} must cover SpatialLayer bounds {:?}",
+        layer.bounds
+    );
     let recorded = report
         .output
         .precise_bounds_for("rail_plane")

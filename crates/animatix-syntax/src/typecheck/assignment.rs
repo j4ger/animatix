@@ -68,6 +68,28 @@ impl TypeEnv<'_> {
         {
             return;
         }
+        let target_ty = self
+            .resolve_direct_target_type(target)
+            .or_else(|| target.last().and_then(|seg| self.labels.get(seg.label_str()).cloned()));
+        if let Some(ref ty) = target_ty
+            && let Some(effect) = crate::schema::effect_spec(ty)
+        {
+            if let Some(param) = effect.params.iter().find(|p| p.name.as_ref() == property)
+                && let Some(expected) = crate::symbol_table::effect_param_type(param)
+                && matches!(expected, TypedType::Enum(_) | TypedType::Union(_))
+            {
+                self.check_enum_expr(
+                    &format!("Effect parameter '{property}'"),
+                    property,
+                    value,
+                    value_span,
+                    &expected,
+                    DiagnosticCode::InvalidPropertyValue,
+                    diagnostics,
+                );
+            }
+            return;
+        }
         let Some(desc) = animatix_core::property::descriptor(property) else {
             return;
         };
