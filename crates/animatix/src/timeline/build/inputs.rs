@@ -56,13 +56,21 @@ pub fn prepare_input_environment_with_themes(
     )
 }
 
+struct PreInputEnv {
+    env: Environment,
+    work_schema: crate::timeline::WorkInputSchema,
+    selected_theme: Option<ActiveTheme>,
+    selected_appearance: Option<Appearance>,
+    diagnostics: Vec<Diagnostic>,
+}
+
 fn prepare_pre_input_environment(
     statements: &[Stmt],
     namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
     function_context: Option<&crate::module::FunctionContext>,
     instance_methods: Option<&crate::module::InstanceFnRegistry>,
     theme_catalog: Option<&ThemeCatalog>,
-) -> (Environment, crate::timeline::WorkInputSchema, Vec<Diagnostic>) {
+) -> PreInputEnv {
     let mut env = crate::timeline::builtins::standard_environment();
     let mut diagnostics = Vec::new();
     let fallback_context = function_context
@@ -131,6 +139,9 @@ fn prepare_pre_input_environment(
     let mut selected_theme: Option<ActiveTheme> = None;
     let mut selected_appearance: Option<Appearance> = None;
     for statement in statements {
+        if matches!(statement, Stmt::Scene { .. }) {
+            break;
+        }
         let Stmt::Config { settings, .. } = statement else {
             continue;
         };
@@ -189,10 +200,16 @@ fn prepare_pre_input_environment(
             }
         }
     }
-    (env, work_schema, diagnostics)
+    PreInputEnv {
+        env,
+        work_schema,
+        selected_theme,
+        selected_appearance,
+        diagnostics,
+    }
 }
 
-/// Like [`prepare_input_environment_with_themes`], also validating and seeding
+/// Like [`prepare_input_environment`], also resolving custom themes and validating
 /// structured `input_values` against any declared [`WorkInputSchema`].
 ///
 /// When a work declares `config { inputs: { ... } }`, invalid or out-of-bounds
@@ -211,7 +228,13 @@ pub fn prepare_input_environment_with_inputs(
 ) -> (Environment, Vec<Diagnostic>) {
     use crate::timeline::input_schema::OutOfBoundsPolicy;
 
-    let (mut env, work_schema, mut diagnostics) = prepare_pre_input_environment(
+    let PreInputEnv {
+        mut env,
+        work_schema,
+        mut selected_theme,
+        mut selected_appearance,
+        mut diagnostics,
+    } = prepare_pre_input_environment(
         statements,
         namespaces,
         function_context,
@@ -223,53 +246,43 @@ pub fn prepare_input_environment_with_inputs(
             .and_then(|catalog| catalog.resolve(name))
             .or_else(|| BuiltInTheme::from_name(name).map(ActiveTheme::BuiltIn))
     };
-    let mut selected_theme: Option<ActiveTheme> = None;
-    let mut selected_appearance: Option<Appearance> = None;
-    for statement in statements {
-        let Stmt::Config { settings, .. } = statement else {
-            continue;
-        };
-        for setting in settings {
-            match setting.name.as_str() {
-                "theme" => {
-                    if let Some(name) = config_string_value(&setting.value)
-                        && let Some(theme) = resolve_theme(&name)
-                    {
-                        selected_theme = Some(theme);
-                    }
-                },
-                "appearance" => {
-                    if let Expr::Ident(name) = &setting.value
-                        && let Some(appearance) = Appearance::from_name(name)
-                    {
-                        selected_appearance = Some(appearance);
-                    }
-                },
-                _ => {},
-            }
-        }
-    }
     for spec in work_schema.specs() {
         if let Some(val) = &spec.default {
             env.set_host_global(&spec.name, val.clone());
         }
     }
+    let mut override_theme_touched = false;
     for (name, raw_value) in input_values {
-        if !work_schema.is_empty() {
+        let accepted = if !work_schema.is_empty() {
             let is_builtin_host_flag = matches!(name.as_str(), "theme" | "appearance" | "locale");
             if is_builtin_host_flag && !work_schema.contains(name) {
-                env.set_host_global(name, raw_value.clone());
-            } else if let Ok(validated) =
-                work_schema.validate_value(name, raw_value, OutOfBoundsPolicy::Reject)
-            {
-                env.set_host_global(name, validated);
+                Some(raw_value.clone())
+            } else {
+                work_schema.validate_value(name, raw_value, OutOfBoundsPolicy::Reject).ok()
             }
         } else {
-            env.set_host_global(name, raw_value.clone());
+            Some(raw_value.clone())
+        };
+        if let Some(val) = accepted {
+            match (name.as_str(), &val) {
+                ("theme", Value::Str(theme_name)) => {
+                    if let Some(theme) = resolve_theme(theme_name) {
+                        selected_theme = Some(theme);
+                        override_theme_touched = true;
+                    }
+                },
+                ("appearance", Value::Str(app_name)) => {
+                    if let Some(appearance) = Appearance::from_name(app_name) {
+                        selected_appearance = Some(appearance);
+                        override_theme_touched = true;
+                    }
+                },
+                _ => {},
+            }
+            env.set_host_global(name, val);
         }
     }
     let parsed_defines = defines::parse_defines(overrides, &mut diagnostics);
-    let mut override_theme_touched = false;
     for define in &parsed_defines {
         match define.name.as_str() {
             "theme" => {
@@ -350,7 +363,7 @@ pub fn extract_work_input_schema(
     namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
     theme_catalog: Option<&ThemeCatalog>,
 ) -> crate::timeline::WorkInputSchema {
-    prepare_pre_input_environment(statements, namespaces, None, None, theme_catalog).1
+    prepare_pre_input_environment(statements, namespaces, None, None, theme_catalog).work_schema
 }
 
 /// Install per-instance component methods into a preparation environment.
@@ -498,9 +511,11 @@ config { theme: "paper", appearance: dark }
     }
 
     #[test]
-    fn prepare_input_environment_with_inputs_validates_schema_and_preserves_define_precedence() {
+    fn prepare_input_environment_with_inputs_validates_schema_and_reseeds_theme_overrides() {
         let source = r##"
 config {
+  theme: "studio",
+  appearance: dark,
   inputs: {
     bars(type: int, default: 3, min: 1, max: 6),
     tint(type: color, default: "#112233"),
@@ -514,6 +529,8 @@ config {
         inputs.insert("tint".to_string(), Value::Str("#ff0088".to_string())); // coerced to Color
         inputs.insert("title".to_string(), Value::Str("FromInputs".to_string()));
         inputs.insert("rogue".to_string(), Value::Str("ignored".to_string())); // undeclared -> rejected
+        inputs.insert("theme".to_string(), Value::Str("paper".to_string()));
+        inputs.insert("appearance".to_string(), Value::Str("light".to_string()));
 
         let defines = vec![("title".to_string(), "\"FromSet\"".to_string())];
         let (env, diags) = prepare_input_environment_with_inputs(
@@ -530,5 +547,13 @@ config {
         assert!(matches!(env.get("tint"), Some(Value::Color([1.0, 0.0, _, 1.0]))));
         assert_eq!(env.get("title"), Some(Value::Str("FromSet".to_string())));
         assert!(env.get("rogue").is_none());
+
+        let expected_paper_light = BuiltInTheme::Paper.resolved(Appearance::Light);
+        let mut expected_env = crate::timeline::builtins::standard_environment();
+        expected_paper_light.seed_environment(&mut expected_env);
+        assert_eq!(
+            color_at(&env, &["theme", "color", "ink"]),
+            color_at(&expected_env, &["theme", "color", "ink"])
+        );
     }
 }

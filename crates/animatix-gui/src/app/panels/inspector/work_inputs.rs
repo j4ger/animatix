@@ -4,6 +4,8 @@
 //! via [`Command::SetWorkInputOverride`] / [`Command::ResetWorkInputOverrides`] without
 //! modifying `.amx` source text or marking the document dirty.
 
+use std::path::Path;
+
 use animatix::timeline::{
     InputSpec, OutOfBoundsPolicy, Timeline, Value, WorkInputSchema, WorkInputType,
 };
@@ -32,13 +34,13 @@ pub(super) fn work_inputs_editor(
         if !ctx.session_overrides.is_empty()
             && ui.small_button(text(ui, "gui-shortcut-reset")).clicked()
         {
-            clear_draft_buffers(ui.ctx(), schema.specs());
+            clear_draft_buffers(ui.ctx(), ctx.source_path, schema.specs());
             ctx.commands.push_back(Command::ResetWorkInputOverrides.into());
         }
     });
 
     for spec in schema.specs() {
-        ui.push_id(("work_input_spec", &spec.name), |ui| {
+        ui.push_id(("work_input_spec", ctx.source_path, &spec.name), |ui| {
             let is_overridden = ctx.session_overrides.contains(&spec.name);
             let current = ctx
                 .session_overrides
@@ -75,7 +77,7 @@ fn render_spec_header(
         }
         ui.label(RichText::new(header).small().strong());
         if is_overridden && ui.small_button("↺").clicked() {
-            clear_single_draft(ui.ctx(), &spec.name);
+            clear_single_draft(ui.ctx(), ctx.source_path, &spec.name);
             ctx.commands.push_back(
                 Command::SetWorkInputOverride {
                     name: spec.name.clone(),
@@ -196,7 +198,7 @@ fn render_enum_control(
         _ => spec.options.first().map(String::as_str).unwrap_or(""),
     };
     let mut chosen = selected_str.to_owned();
-    egui::ComboBox::from_id_salt(("work_input_enum", &spec.name))
+    egui::ComboBox::from_id_salt(("work_input_enum", ctx.source_path, &spec.name))
         .selected_text(selected_str)
         .show_ui(ui, |ui| {
             for option in &spec.options {
@@ -241,7 +243,7 @@ fn render_color_control(
         (rgba[3].clamp(0.0, 1.0) * 255.0).round() as u8,
     );
     let canonical_hex = format_rgba_hex(rgba);
-    let draft_id = color_draft_id(&spec.name);
+    let draft_id = color_draft_id(ctx.source_path, &spec.name);
     let mut hex_buf = ui
         .ctx()
         .data_mut(|d| d.get_temp::<String>(draft_id))
@@ -348,8 +350,8 @@ fn render_structured_json_control(
             WorkInputType::List => "[]".to_owned(),
             _ => "{}".to_owned(),
         });
-    let draft_id = json_draft_id(&spec.name);
-    let err_id = json_err_id(&spec.name);
+    let draft_id = json_draft_id(ctx.source_path, &spec.name);
+    let err_id = json_err_id(ctx.source_path, &spec.name);
     let mut buf = ui
         .ctx()
         .data_mut(|d| d.get_temp::<String>(draft_id))
@@ -397,22 +399,22 @@ pub(crate) fn parse_and_validate_structured_json(
         .map_err(|e| e.to_string())
 }
 
-fn color_draft_id(name: &str) -> egui::Id {
-    egui::Id::unique(("work_input_color_draft", name))
+pub(crate) fn color_draft_id(source_path: &Path, name: &str) -> egui::Id {
+    egui::Id::unique(("work_input_color_draft", source_path, name))
 }
 
-fn json_draft_id(name: &str) -> egui::Id {
-    egui::Id::unique(("work_input_json_draft", name))
+pub(crate) fn json_draft_id(source_path: &Path, name: &str) -> egui::Id {
+    egui::Id::unique(("work_input_json_draft", source_path, name))
 }
 
-fn json_err_id(name: &str) -> egui::Id {
-    egui::Id::unique(("work_input_json_err", name))
+pub(crate) fn json_err_id(source_path: &Path, name: &str) -> egui::Id {
+    egui::Id::unique(("work_input_json_err", source_path, name))
 }
 
-fn clear_single_draft(ctx: &egui::Context, name: &str) {
-    let c_id = color_draft_id(name);
-    let j_id = json_draft_id(name);
-    let e_id = json_err_id(name);
+pub(crate) fn clear_single_draft(ctx: &egui::Context, source_path: &Path, name: &str) {
+    let c_id = color_draft_id(source_path, name);
+    let j_id = json_draft_id(source_path, name);
+    let e_id = json_err_id(source_path, name);
     ctx.data_mut(|d| {
         d.remove::<String>(c_id);
         d.remove::<String>(j_id);
@@ -420,8 +422,12 @@ fn clear_single_draft(ctx: &egui::Context, name: &str) {
     });
 }
 
-fn clear_draft_buffers<'a>(ctx: &egui::Context, specs: impl IntoIterator<Item = &'a InputSpec>) {
+fn clear_draft_buffers<'a>(
+    ctx: &egui::Context,
+    source_path: &Path,
+    specs: impl IntoIterator<Item = &'a InputSpec>,
+) {
     for spec in specs {
-        clear_single_draft(ctx, &spec.name);
+        clear_single_draft(ctx, source_path, &spec.name);
     }
 }

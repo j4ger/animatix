@@ -53,7 +53,7 @@ impl BuildOverrides {
         self
     }
 
-    /// Apply all typed overrides (`defines`, `input_values`, and `canvas`) onto [`BuildOptions`].
+    /// Apply all typed overrides (`defines`, `input_values`, and `canvas`) onto [`animatix::timeline::BuildOptions`].
     #[must_use]
     pub fn apply_to_build_options<'a>(
         &'a self,

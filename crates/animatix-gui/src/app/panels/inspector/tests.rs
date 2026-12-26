@@ -251,3 +251,26 @@ lbl: Text, text: title
     );
     assert!(work_inputs::parse_and_validate_structured_json(schema, "meta", "{bad json").is_err());
 }
+
+#[test]
+fn inspector_work_inputs_draft_ids_isolate_across_source_paths() {
+    let egui_ctx = egui::Context::default();
+    let path_a = std::path::Path::new("deck_a.amx");
+    let path_b = std::path::Path::new("deck_b.amx");
+    let draft_a = work_inputs::json_draft_id(path_a, "items");
+    let draft_b = work_inputs::json_draft_id(path_b, "items");
+    let err_a = work_inputs::json_err_id(path_a, "items");
+    let err_b = work_inputs::json_err_id(path_b, "items");
+    assert_ne!(draft_a, draft_b);
+    assert_ne!(err_a, err_b);
+
+    egui_ctx.data_mut(|d| {
+        d.insert_temp(draft_a, "{bad".to_string());
+        d.insert_temp(err_a, "JSON: broken".to_string());
+        d.insert_temp(draft_b, "[1, 2]".to_string());
+    });
+    work_inputs::clear_single_draft(&egui_ctx, path_a, "items");
+    assert!(egui_ctx.data_mut(|d| d.get_temp::<String>(draft_a)).is_none());
+    assert!(egui_ctx.data_mut(|d| d.get_temp::<String>(err_a)).is_none());
+    assert_eq!(egui_ctx.data_mut(|d| d.get_temp::<String>(draft_b)).as_deref(), Some("[1, 2]"));
+}

@@ -137,12 +137,66 @@ fn compute_overrides_hash(values: &BTreeMap<String, Value>) -> u64 {
     values.len().hash(&mut hasher);
     for (name, value) in values {
         name.hash(&mut hasher);
-        std::mem::discriminant(value).hash(&mut hasher);
-        animatix::timeline::input_schema::value_to_json(value)
-            .map(|json| json.to_string())
-            .hash(&mut hasher);
+        hash_value(value, &mut hasher);
     }
     hasher.finish()
+}
+
+#[inline]
+fn canonical_f64_bits(n: f64) -> u64 {
+    if n == 0.0 {
+        0.0f64.to_bits()
+    } else if n.is_nan() {
+        f64::NAN.to_bits()
+    } else {
+        n.to_bits()
+    }
+}
+
+fn hash_value(value: &Value, hasher: &mut impl Hasher) {
+    std::mem::discriminant(value).hash(hasher);
+    match value {
+        Value::Null => {},
+        Value::Num(n) => canonical_f64_bits(*n).hash(hasher),
+        Value::Str(s) => s.hash(hasher),
+        Value::Bool(b) => b.hash(hasher),
+        Value::Vec2(v) => {
+            for c in v {
+                canonical_f64_bits(*c).hash(hasher);
+            }
+        },
+        Value::Vec3(v) => {
+            for c in v {
+                canonical_f64_bits(*c).hash(hasher);
+            }
+        },
+        Value::Vec4(v) | Value::Color(v) => {
+            for c in v {
+                canonical_f64_bits(*c).hash(hasher);
+            }
+        },
+        Value::List(items) => {
+            items.len().hash(hasher);
+            for item in items.iter() {
+                hash_value(item, hasher);
+            }
+        },
+        Value::Object(type_name, fields) => {
+            type_name.hash(hasher);
+            fields.len().hash(hasher);
+            let mut sorted_keys: Vec<&String> = fields.keys().collect();
+            sorted_keys.sort_unstable();
+            for key in sorted_keys {
+                key.hash(hasher);
+                if let Some(val) = fields.get(key) {
+                    hash_value(val, hasher);
+                }
+            }
+        },
+        other => {
+            format!("{other:?}").hash(hasher);
+        },
+    }
 }
 
 #[cfg(test)]
@@ -179,5 +233,14 @@ config {
 
         assert!(ov.clear());
         assert_eq!(ov.hash(), empty_hash);
+    }
+
+    #[test]
+    fn session_overrides_hash_normalizes_negative_zero_and_object_field_order() {
+        let a =
+            SessionOverrides::from_map(BTreeMap::from([("zero".to_string(), Value::Num(-0.0))]));
+        let b = SessionOverrides::from_map(BTreeMap::from([("zero".to_string(), Value::Num(0.0))]));
+        assert_eq!(a.hash(), b.hash());
+        assert_eq!(a, b);
     }
 }
