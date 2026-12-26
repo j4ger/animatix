@@ -234,7 +234,7 @@ impl SpatialGpu {
         let mesh_uniform_stride = (MESH_UNIFORM_BYTES.div_ceil(align) * align).div_ceil(4) * 4;
         let mesh_uniform_buf =
             create_mesh_uniform_buffer(device, INITIAL_MESH_SLOTS, mesh_uniform_stride);
-        let dof = dof::DofGpu::new(device, &quad_bgl, &mesh_bgl, &QUAD, &MESH);
+        let dof = dof::DofGpu::new(device, &quad_bgl, &analytic_bgl, &mesh_bgl, &QUAD, &MESH);
         let mesh_blank_group = create_mesh_bind_group(
             device,
             &mesh_bgl,
@@ -485,7 +485,7 @@ impl SpatialGpu {
                         Batch::Mesh {
                             translucent: true,
                             ..
-                        }
+                        } | Batch::Analytic { kind: 1.., .. }
                     )
                 });
             any_translucent |= has_translucent;
@@ -533,6 +533,7 @@ impl SpatialGpu {
                     &self.batches_scratch,
                     buffer.as_ref(),
                     &self.blank,
+                    &self.analytic_group,
                     &self.mesh_blank_group,
                     crop_dyn_offset,
                     slot,
@@ -668,6 +669,9 @@ impl SpatialGpu {
                     pass.draw(0..6, 0..range.end - range.start);
                 },
                 Batch::Analytic { dyn_offset, kind } => {
+                    if split_translucent && *kind > 0 {
+                        continue;
+                    }
                     let pipeline = ActivePipeline::Analytic(*kind);
                     if active_pipeline != Some(pipeline) {
                         pass.set_pipeline(&self.analytic[*kind]);
@@ -761,29 +765,53 @@ impl SpatialGpu {
         pass.set_viewport(0., 0., extent[0] as f32, extent[1] as f32, 0., 1.);
         pass.set_scissor_rect(0, 0, extent[0], extent[1]);
         pass.set_bind_group(1, shadow_bg, &[lighting_offset, point_lights_offset]);
-        pass.set_pipeline(&self.mesh_blend);
+        let mut active_pipeline: Option<ActivePipeline> = None;
         let mut active_bind_group: Option<ActiveBindGroup<'_>> = None;
         let mut active_vertex_buffer: Option<(&wgpu::Buffer, u64)> = None;
         for batch in &self.batches_scratch {
-            if let Batch::Mesh {
-                buffer,
-                group,
-                dyn_offset,
-                vertices,
-                translucent: true,
-            } = batch
-            {
-                if active_vertex_buffer != Some((buffer, 0)) {
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    active_vertex_buffer = Some((buffer, 0));
-                }
-                let bg = group.as_ref().unwrap_or(&self.mesh_blank_group);
-                let bind_group = ActiveBindGroup::Mesh(bg, *dyn_offset, crop_dyn_offset);
-                if active_bind_group != Some(bind_group) {
-                    pass.set_bind_group(0, bg, &[*dyn_offset, crop_dyn_offset]);
-                    active_bind_group = Some(bind_group);
-                }
-                pass.draw(vertices.clone(), 0..1);
+            match batch {
+                Batch::Analytic { dyn_offset, kind } if *kind > 0 => {
+                    let pipeline = ActivePipeline::Analytic(*kind);
+                    if active_pipeline != Some(pipeline) {
+                        pass.set_pipeline(&self.analytic[*kind]);
+                        active_pipeline = Some(pipeline);
+                    }
+                    let bind_group = ActiveBindGroup::Analytic(*dyn_offset, crop_dyn_offset);
+                    if active_bind_group != Some(bind_group) {
+                        pass.set_bind_group(
+                            0,
+                            &self.analytic_group,
+                            &[*dyn_offset, crop_dyn_offset],
+                        );
+                        active_bind_group = Some(bind_group);
+                    }
+                    pass.draw(0..6, 0..1);
+                },
+                Batch::Mesh {
+                    buffer,
+                    group,
+                    dyn_offset,
+                    vertices,
+                    translucent: true,
+                } => {
+                    let pipeline = ActivePipeline::MeshBlend;
+                    if active_pipeline != Some(pipeline) {
+                        pass.set_pipeline(&self.mesh_blend);
+                        active_pipeline = Some(pipeline);
+                    }
+                    if active_vertex_buffer != Some((buffer, 0)) {
+                        pass.set_vertex_buffer(0, buffer.slice(..));
+                        active_vertex_buffer = Some((buffer, 0));
+                    }
+                    let bg = group.as_ref().unwrap_or(&self.mesh_blank_group);
+                    let bind_group = ActiveBindGroup::Mesh(bg, *dyn_offset, crop_dyn_offset);
+                    if active_bind_group != Some(bind_group) {
+                        pass.set_bind_group(0, bg, &[*dyn_offset, crop_dyn_offset]);
+                        active_bind_group = Some(bind_group);
+                    }
+                    pass.draw(vertices.clone(), 0..1);
+                },
+                _ => {},
             }
         }
         drop(pass);

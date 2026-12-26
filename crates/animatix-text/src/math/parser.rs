@@ -751,8 +751,8 @@ impl<'a> Parser<'a> {
         let mut end_idx = None;
         let mut has_comma = false;
         let mut paren_depth = 0usize;
-        for idx in self.pos..self.tokens.len() {
-            match &self.tokens[idx].kind {
+        for (idx, token) in self.tokens.iter().enumerate().skip(self.pos) {
+            match &token.kind {
                 MathToken::Open(Delim::Paren) => {
                     paren_depth += 1;
                 },
