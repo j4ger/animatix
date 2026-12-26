@@ -41,8 +41,14 @@ impl Timeline {
         let data_coord_parent_changed = self.world.hierarchy(id).parent.is_some_and(|parent| {
             self.world.coordinate_frame(parent).is_some()
                 && overrides.has_entity(&self.world, parent)
-                && crate::timeline::property_registry::property_id("coord")
+                && (crate::timeline::property_registry::property_id("coord")
                     .is_some_and(|prop_id| self.world.property_plan(id).get(prop_id).is_some())
+                    || crate::timeline::property_registry::property_id("child_coord").is_some_and(
+                        |prop_id| self.world.property_plan(parent).get(prop_id).is_some(),
+                    )
+                    || overrides
+                        .get_by_id(&self.world, parent)
+                        .is_some_and(|ov| ov.contains_key("child_coord")))
         });
         let changed = !overrides.is_empty()
             && (overrides.has_entity(&self.world, id)
@@ -112,12 +118,25 @@ impl Timeline {
         let Some(frame) = self.world.coordinate_frame(parent_id) else {
             return raw_position;
         };
+        let child_has_explicit_coord = crate::timeline::property_registry::property_id("coord")
+            .is_some_and(|prop_id| self.world.property_plan(id).get(prop_id).is_some());
         let uses_data = if let Some(Value::Str(mode)) =
             overrides.get_by_id(&self.world, id).and_then(|ov| ov.get("coord"))
         {
             mode == "data"
-        } else {
+        } else if child_has_explicit_coord {
             self.world.property_plan(id).sample_string_prop("coord", time_ms, "local") == "data"
+        } else if self.world.caps(id).plot_geometry {
+            false
+        } else if let Some(Value::Str(mode)) =
+            overrides.get_by_id(&self.world, parent_id).and_then(|ov| ov.get("child_coord"))
+        {
+            mode == "data"
+        } else {
+            self.world
+                .property_plan(parent_id)
+                .sample_string_prop("child_coord", time_ms, "local")
+                == "data"
         };
         if !uses_data {
             return raw_position;

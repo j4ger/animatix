@@ -474,20 +474,33 @@ impl Timeline {
                 .hierarchy(id)
                 .parent
                 .is_some_and(|parent| self.world.has_transform_keyframes(parent));
+        let parent_animated_coord_frame = |parent: EntityId| {
+            self.world.coordinate_frame(parent).is_some()
+                && (self.world.has_transform_keyframes(parent)
+                    || crate::timeline::property_registry::property_id("child_coord").is_some_and(
+                        |cid| {
+                            self.world
+                                .property_plan(parent)
+                                .get(cid)
+                                .is_some_and(|slot| slot.track.has_any_keyframes())
+                        },
+                    )
+                    || self
+                        .world
+                        .label(parent)
+                        .is_some_and(|label| self.is_targeted_by_modifier(label)))
+        };
         let data_coord_animated = self.world.exists(id)
-            && crate::timeline::property_registry::property_id("coord").is_some_and(|prop_id| {
+            && (crate::timeline::property_registry::property_id("coord").is_some_and(|prop_id| {
                 self.world.property_plan(id).get(prop_id).is_some_and(|slot| {
                     slot.track.has_any_keyframes()
-                        || self.world.hierarchy(id).parent.is_some_and(|parent| {
-                            self.world.coordinate_frame(parent).is_some()
-                                && (self.world.has_transform_keyframes(parent)
-                                    || self
-                                        .world
-                                        .label(parent)
-                                        .is_some_and(|label| self.is_targeted_by_modifier(label)))
-                        })
+                        || self.world.hierarchy(id).parent.is_some_and(parent_animated_coord_frame)
                 })
-            });
+            }) || self.world.hierarchy(id).parent.is_some_and(|parent| {
+                crate::timeline::property_registry::property_id("child_coord")
+                    .is_some_and(|cid| self.world.property_plan(parent).get(cid).is_some())
+                    && parent_animated_coord_frame(parent)
+            }));
         let is_static = self.world.exists(id)
             && self.world.geometry(id).projection.is_none()
             && !self.world.has_transform_keyframes(id)

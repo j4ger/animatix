@@ -79,6 +79,7 @@ impl DiagnosticCode {
             },
             DiagnosticCode::InvalidPropertyValue => "invalid-property-value",
             DiagnosticCode::ReservedLabelPrefix => "reserved-label-prefix",
+            DiagnosticCode::ComponentShadowsBuiltin => "component-shadows-builtin",
             DiagnosticCode::BracedPropertySilentDrop => "braced-property-silent-drop",
             DiagnosticCode::CalloutTargetNotFound => "callout-target-not-found",
             DiagnosticCode::MissingWildcardArm => "missing-wildcard-arm",

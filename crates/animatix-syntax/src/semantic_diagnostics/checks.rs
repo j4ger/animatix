@@ -221,7 +221,7 @@ fn check_assignment(
     } else {
         None
     } {
-        if let Some(expected_type) = crate::symbol_table::effect_param_type(param.kind) {
+        if let Some(expected_type) = crate::symbol_table::effect_param_type(param) {
             let actual_type = actual_property_type(&expected_type, value, type_env);
             if !crate::typing::is_subtype(&actual_type, &expected_type) {
                 diagnostics.push(

@@ -72,6 +72,10 @@ fn push_brace_scope<'a>(
     current: &Scope<'a>,
 ) -> (Scope<'a>, bool) {
     let (owner, label) = before_body(tokens, open, symbols);
+    let is_mask_clip = current.owner == Some("Mask")
+        && owner == Some("clip")
+        && open >= 2
+        && tokens[open - 2].kind == TokenKind::At;
     let face = current.owner.map(role_for_type).and_then(|role| {
         let owner = owner?;
         role.face_slots()
@@ -85,17 +89,29 @@ fn push_brace_scope<'a>(
         Some("fn" | "component") => None,
         Some("scene") => Some(Domain::Canvas),
         _ if face.is_some() => Some(Domain::Surface),
+        _ if is_mask_clip => current.domain,
         _ => owner.and_then(|ty| role_for_type(ty).child_domain()).or(current.domain),
     };
     let slot = if face.is_some() || matches!(owner, Some("fn" | "component" | "scene")) {
         Slot::root(domain)
+    } else if is_mask_clip {
+        Slot {
+            owner: Some(role_for_type("Mask")),
+            child_processing: Some(animatix_core::caps::ChildProcessingKind::Mask),
+            domain: current.domain,
+            name: Some(SlotName::Clip),
+            occupied: false,
+            effects: Some(false),
+        }
     } else {
+        let caps = owner.and_then(|ty| symbols.caps_of(ty));
         Slot {
             owner: owner.map(role_for_type),
+            child_processing: caps.map(|caps| caps.child_processing),
             domain: current.domain,
             name: Some(SlotName::Default),
             occupied: false,
-            effects: owner.and_then(|ty| symbols.caps_of(ty)).map(|caps| caps.is_effect_scope()),
+            effects: caps.map(|caps| caps.is_effect_scope()),
         }
     };
     let is_always =
@@ -323,7 +339,12 @@ impl<'a> CursorSpace<'a> {
     }
 }
 
-pub(super) fn face_slots(owner: SpatialRole, tokens: &[Token], byte: usize) -> Vec<CompletionItem> {
+pub(super) fn face_slots(
+    owner: SpatialRole,
+    is_mask: bool,
+    tokens: &[Token],
+    byte: usize,
+) -> Vec<CompletionItem> {
     let (kind, region) = if owner == SpatialRole::Cylinder {
         ("Cylinder cap", "cap")
     } else {
@@ -347,6 +368,19 @@ pub(super) fn face_slots(owner: SpatialRole, tokens: &[Token], byte: usize) -> V
             },
             _ => {},
         }
+    }
+    if is_mask {
+        return (!occupied.contains(&"clip"))
+            .then(|| CompletionItem {
+                label: "clip".to_owned(),
+                kind: CompletionKind::Snippet,
+                detail: Some("Mask clip".into()),
+                detail_message: None,
+                documentation: Some("2D shape(s) defining the mask clipping region.".into()),
+                insert_text: Some("clip {\n  ${1}\n}".into()),
+            })
+            .into_iter()
+            .collect();
     }
     owner
         .face_slots()

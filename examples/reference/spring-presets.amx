@@ -12,7 +12,7 @@ let names = {"spring_snappy", "spring_smooth", "spring_gentle", "spring_bouncy"}
 let hues = {theme.color.ink, theme.color.ink_secondary, theme.color.line, theme.color.accent}
 
 #0s
-  paper: Backdrop, kind: "paper_grain", grain_amount: 0.012
+  paper: Backdrop, kind: paper_grain, grain_amount: 0.012
   heading: Text("NAMED SPRING PRESETS (PRINT-NEUTRAL)"), at: (400, 52), font_size: 16, font_weight: 700, letter_spacing: 1.2, color: theme.color.ink
   for name, i in names {
     let y = 128 + i * 74

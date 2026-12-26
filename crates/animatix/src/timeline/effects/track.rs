@@ -386,6 +386,77 @@ pub fn value_to_property(
     Some(converted)
 }
 
+/// Evaluate an `.amx` expression against an [`super::EffectParamSpec`], resolving
+/// bare enum variants (`Pattern.kind`) alongside legacy numeric indices.
+pub fn parse_effect_param_expr(
+    spec: &super::EffectParamSpec,
+    expr: &crate::ast::Expr,
+    eval_env: &crate::timeline::Environment,
+    diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
+    subject: &str,
+) -> Option<PropertyValue> {
+    use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+    use crate::timeline::Value;
+
+    if let Some(variants) = spec.enum_variants {
+        match crate::timeline::utils::eval_enum_expr(expr, variants, eval_env) {
+            Ok(Value::Str(text)) => {
+                if let Some(index) = variants.iter().position(|&v| v == text) {
+                    return Some(PropertyValue::U32(index as u32));
+                }
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidPropertyValue,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "'{subject}' expects one of {}, got '{text}'",
+                            variants.join(" | ")
+                        ),
+                    )
+                    .with_subject(subject),
+                );
+                return None;
+            },
+            Ok(Value::Num(n)) if spec.kind == EffectParamKind::U32 && n.is_finite() && n >= 0.0 => {
+                return Some(PropertyValue::U32(n as u32));
+            },
+            Ok(other) => {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidPropertyValue,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "'{subject}' expects one of {} (or integer index), got {other:?}",
+                            variants.join(" | ")
+                        ),
+                    )
+                    .with_subject(subject),
+                );
+                return None;
+            },
+            Err(err) => {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidPropertyValue,
+                        DiagnosticPhase::Build,
+                        format!("'{subject}': {err}"),
+                    )
+                    .with_subject(subject),
+                );
+                return None;
+            },
+        }
+    }
+
+    let value = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
+        expr,
+        eval_env,
+        diagnostics,
+        subject,
+    )?;
+    value_to_property(spec.kind, value, subject)
+}
+
 /// Declared identity value as a `PropertyValue`, for keyframe starts.
 pub fn identity_to_property(identity: EffectParamValue) -> PropertyValue {
     match identity {

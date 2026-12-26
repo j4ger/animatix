@@ -611,6 +611,19 @@ impl Timeline {
                 overrides,
             );
         }
+        if self.world.actor_type(child_id) == "Group" {
+            let mut combined = kurbo::BezPath::new();
+            let mut any = false;
+            for &grandchild in &self.world.hierarchy(child_id).children {
+                if let Some(sub_path) =
+                    self.clip_path_for_child(grandchild, time_ms, scene_dimensions, overrides)
+                {
+                    combined.extend(sub_path);
+                    any = true;
+                }
+            }
+            return any.then(|| std::sync::Arc::new(combined));
+        }
         use kurbo::Shape;
         let def = self.behavior_for_node(child_id, time_ms)?;
         let is_text_clip = def.caps.text.is_some();

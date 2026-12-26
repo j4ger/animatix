@@ -327,6 +327,7 @@ const PINNED_PROPERTY_ORDER: &[&str] = &[
     "dof_range",
     "hide",
     "visible",
+    "child_coord",
 ];
 
 #[test]

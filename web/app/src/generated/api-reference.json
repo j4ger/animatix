@@ -1633,9 +1633,9 @@
       "params": [
         {
           "name": "kind",
-          "kind": "Int",
+          "kind": "Enum(dot_grid, blueprint_grid, cross_grid)",
           "unit": "normalized",
-          "identity": "0"
+          "identity": "dot_grid"
         },
         {
           "name": "spacing",
@@ -13526,6 +13526,16 @@
           "assignable": true,
           "actors": [
             "ScatterPlot"
+          ]
+        },
+        {
+          "name": "child_coord",
+          "authored_type": "Enum(local, data)",
+          "runtime_kind": "Enum<local, data>",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Graph"
           ]
         }
       ]

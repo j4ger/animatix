@@ -386,7 +386,10 @@ pub(super) fn expand_component_instance(
     let root_label = first_labeled_stmt(&resolved);
     let colliding_labels = collect_colliding_nested_labels(&component.definition.body);
 
-    let rewritten = resolved
+    let normalized_enum_cmps =
+        normalize_component_enum_comparisons(&resolved, &component.definition.params, &bindings);
+    let resolved_stmts: &[Stmt] = normalized_enum_cmps.as_deref().unwrap_or(&resolved);
+    let rewritten = resolved_stmts
         .iter()
         .map(|stmt| rewrite_stmt(stmt, instance_label, None, &known_labels, &bindings))
         .collect::<Vec<_>>();
@@ -769,3 +772,158 @@ fn validate_and_bind_public_prop(
 #[cfg(test)]
 #[path = "component_tests.rs"]
 mod component_index_tests;
+
+fn stringify_enum_variant_expr(expr: &Expr, variants: &[String]) -> Expr {
+    match expr {
+        Expr::Ident(name) if variants.iter().any(|v| v == name) => Expr::Str(name.clone()),
+        Expr::Conditional(cond, then_e, else_e) => Expr::Conditional(
+            cond.clone(),
+            Box::new(stringify_enum_variant_expr(then_e, variants)),
+            Box::new(stringify_enum_variant_expr(else_e, variants)),
+        ),
+        Expr::LetChain(lets, tail) => {
+            Expr::LetChain(lets.clone(), Box::new(stringify_enum_variant_expr(tail, variants)))
+        },
+        Expr::Match(scrutinee, arms) => Expr::Match(
+            scrutinee.clone(),
+            arms.iter()
+                .map(|(pat, arm)| {
+                    (pat.clone(), Box::new(stringify_enum_variant_expr(arm, variants)))
+                })
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+struct EnumComparisonNormalizer<'a> {
+    enum_params: &'a HashMap<String, &'a [String]>,
+    bindings: &'a HashMap<String, Expr>,
+    shadowed: HashSet<String>,
+}
+
+impl<'a> EnumComparisonNormalizer<'a> {
+    fn param_variants(&self, expr: &Expr) -> Option<(String, &'a [String])> {
+        let Expr::Ident(name) = expr else {
+            return None;
+        };
+        if self.shadowed.contains(name) {
+            return None;
+        }
+        self.enum_params.get(name.as_str()).map(|v| (name.clone(), *v))
+    }
+
+    fn stringify_bound(&self, param_name: &str, variants: &[String]) -> Expr {
+        self.bindings
+            .get(param_name)
+            .map(|bound| stringify_enum_variant_expr(bound, variants))
+            .unwrap_or_else(|| Expr::Ident(param_name.to_owned()))
+    }
+}
+
+impl AstFolder for EnumComparisonNormalizer<'_> {
+    fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
+        match stmt {
+            Stmt::Match {
+                scrutinee,
+                arms,
+                span,
+            } => {
+                let scrutinee = if let Some((param, variants)) = self.param_variants(&scrutinee) {
+                    self.stringify_bound(&param, variants)
+                } else {
+                    self.fold_expr(scrutinee)
+                };
+                let arms =
+                    arms.into_iter().map(|(pat, body)| (pat, self.fold_stmts(body))).collect();
+                Stmt::Match {
+                    scrutinee,
+                    arms,
+                    span,
+                }
+            },
+            other => walk_fold_stmt(self, other),
+        }
+    }
+
+    fn fold_expr(&mut self, expr: Expr) -> Expr {
+        match expr {
+            Expr::Binary(lhs, op @ (crate::ast::BinaryOp::Eq | crate::ast::BinaryOp::Neq), rhs) => {
+                if let Some((param, variants)) = self.param_variants(&lhs) {
+                    let new_lhs = self.stringify_bound(&param, variants);
+                    let new_rhs = if let Some((r_param, r_vars)) = self.param_variants(&rhs) {
+                        self.stringify_bound(&r_param, r_vars)
+                    } else {
+                        let folded_rhs = self.fold_expr(*rhs);
+                        stringify_enum_variant_expr(&folded_rhs, variants)
+                    };
+                    return Expr::Binary(Box::new(new_lhs), op, Box::new(new_rhs));
+                }
+                if let Some((param, variants)) = self.param_variants(&rhs) {
+                    let folded_lhs = self.fold_expr(*lhs);
+                    let new_lhs = stringify_enum_variant_expr(&folded_lhs, variants);
+                    let new_rhs = self.stringify_bound(&param, variants);
+                    return Expr::Binary(Box::new(new_lhs), op, Box::new(new_rhs));
+                }
+                Expr::Binary(Box::new(self.fold_expr(*lhs)), op, Box::new(self.fold_expr(*rhs)))
+            },
+            Expr::Match(scrutinee, arms) => {
+                let scrutinee = if let Some((param, variants)) = self.param_variants(&scrutinee) {
+                    Box::new(self.stringify_bound(&param, variants))
+                } else {
+                    Box::new(self.fold_expr(*scrutinee))
+                };
+                let arms = arms
+                    .into_iter()
+                    .map(|(pat, arm)| (pat, Box::new(self.fold_expr(*arm))))
+                    .collect();
+                Expr::Match(scrutinee, arms)
+            },
+            Expr::Closure(params, body) => {
+                let prev = self.shadowed.clone();
+                self.shadowed.extend(params.iter().cloned());
+                let body = Box::new(self.fold_expr(*body));
+                self.shadowed = prev;
+                Expr::Closure(params, body)
+            },
+            Expr::LetChain(lets, tail) => {
+                let prev = self.shadowed.clone();
+                let mut folded = Vec::with_capacity(lets.len());
+                for (name, val) in lets {
+                    let v = self.fold_expr(val);
+                    self.shadowed.insert(name.clone());
+                    folded.push((name, v));
+                }
+                let tail = Box::new(self.fold_expr(*tail));
+                self.shadowed = prev;
+                Expr::LetChain(folded, tail)
+            },
+            other => crate::visit::walk_fold_expr(self, other),
+        }
+    }
+}
+
+fn normalize_component_enum_comparisons(
+    stmts: &[Stmt],
+    params: &[ParamDef],
+    bindings: &HashMap<String, Expr>,
+) -> Option<Vec<Stmt>> {
+    let enum_params: HashMap<String, &[String]> = params
+        .iter()
+        .filter_map(|p| match &p.param_type {
+            Some(crate::ast::TypeAnnotation::Enum(variants)) => {
+                Some((p.name.clone(), variants.as_slice()))
+            },
+            _ => None,
+        })
+        .collect();
+    if enum_params.is_empty() {
+        return None;
+    }
+    let mut folder = EnumComparisonNormalizer {
+        enum_params: &enum_params,
+        bindings,
+        shadowed: HashSet::new(),
+    };
+    Some(folder.fold_stmts(stmts.to_vec()))
+}

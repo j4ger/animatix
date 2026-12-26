@@ -23,6 +23,6 @@ pub use animatix_core::effect::{
 };
 pub use chain::{EffectChain, EffectInstance, EffectRegion, FilterBackend, PendingBackdrop};
 pub use track::{
-    EffectChainTrack, EffectStage, effect_property_kind, identity_to_property, sample_params,
-    value_to_property,
+    EffectChainTrack, EffectStage, effect_property_kind, identity_to_property,
+    parse_effect_param_expr, sample_params, value_to_property,
 };

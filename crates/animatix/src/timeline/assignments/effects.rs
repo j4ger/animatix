@@ -50,10 +50,15 @@ pub(super) fn write_effect_stage_param(
         }
         return;
     }
-    let (is_enabled, param_kind, identity) = if property == "enabled" {
-        (true, EffectParamKind::Bool, PropertyValue::Bool(true))
+    let (is_enabled, param_spec, param_kind, identity) = if property == "enabled" {
+        (true, None, EffectParamKind::Bool, PropertyValue::Bool(true))
     } else if let Some(spec) = effect.params().iter().find(|param| param.name == property) {
-        (false, spec.kind, crate::timeline::effects::identity_to_property(spec.identity))
+        (
+            false,
+            Some(spec),
+            spec.kind,
+            crate::timeline::effects::identity_to_property(spec.identity),
+        )
     } else {
         diagnostics.push(
             Diagnostic::warning(
@@ -66,15 +71,15 @@ pub(super) fn write_effect_stage_param(
         return;
     };
 
-    let Some(evaluated) = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
-        value,
-        eval_env,
-        diagnostics,
-        subject,
-    ) else {
-        return;
-    };
     let parsed = if is_enabled {
+        let Some(evaluated) = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
+            value,
+            eval_env,
+            diagnostics,
+            subject,
+        ) else {
+            return;
+        };
         match evaluated {
             Value::Bool(enabled) => PropertyValue::Bool(enabled),
             other => {
@@ -83,7 +88,14 @@ pub(super) fn write_effect_stage_param(
             },
         }
     } else {
-        match crate::timeline::effects::value_to_property(param_kind, evaluated, subject) {
+        let spec = param_spec.expect("non-enabled branch carries EffectParamSpec");
+        match crate::timeline::effects::parse_effect_param_expr(
+            spec,
+            value,
+            eval_env,
+            diagnostics,
+            subject,
+        ) {
             Some(v) => v,
             None => return,
         }

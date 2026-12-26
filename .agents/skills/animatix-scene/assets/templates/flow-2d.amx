@@ -12,7 +12,7 @@ component Step(num: Str, label: Str, sub: Str, tone: Color) {
 }
 
 #0s
-bg: Backdrop("dot_grid"), opacity: 0.22
+bg: Backdrop(dot_grid), opacity: 0.22
 atmo: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.16, vignette_amount: 0.35)
 eyebrow: Text("WORKFLOW ARCHITECTURE"), at: (480, 52), font_size: 13, color: theme.color.accent, opacity: 0
 title: Text("From Idea to Release"), at: (480, 90), font_size: 38, color: theme.color.ink, opacity: 0

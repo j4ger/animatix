@@ -28,8 +28,10 @@ impl CompletionContext {
             TokenKind::At
                 if super::spatial::CursorSpace::at(tokens, byte, symbols, None)
                     .owner
-                    .map(animatix_core::spatial::role_for_type)
-                    .is_some_and(|role| !role.face_slots().is_empty()) =>
+                    .is_some_and(|ty| {
+                        ty == "Mask"
+                            || !animatix_core::spatial::role_for_type(ty).face_slots().is_empty()
+                    }) =>
             {
                 CompletionContext::FaceSlot
             },

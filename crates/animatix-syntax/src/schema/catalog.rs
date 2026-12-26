@@ -59,6 +59,7 @@ pub fn effect_specs() -> &'static [EffectSpecDef] {
                     .map(|spec| EffectParamSpecDef {
                         name: spec.name.as_ref().into(),
                         kind: shared_kind(spec.kind),
+                        enum_variants: spec.enum_variants,
                     })
                     .collect(),
             })

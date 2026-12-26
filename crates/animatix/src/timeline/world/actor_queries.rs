@@ -45,16 +45,26 @@ impl World {
         };
         let actor = self.actor_query(id)?;
         let owner = role_for_type(actor.ty);
+        let child_processing = actor.caps.map(|caps| caps.child_processing);
         let occupied = match name {
             SlotName::Face(face) if matches!(owner, SpatialRole::Box | SpatialRole::Cylinder) => {
                 let label = self.label(id)?;
                 self.get_id(&format!("{label}.faces.{face}"))
                     .is_some_and(|plane| !self.hierarchy(plane).children.is_empty())
             },
+            SlotName::Clip
+                if child_processing == Some(animatix_core::caps::ChildProcessingKind::Mask) =>
+            {
+                self.geometry(id)
+                    .extras()
+                    .and_then(|extras| extras.mask_clip.as_ref())
+                    .is_some()
+            },
             _ => false,
         };
         Some(Slot {
             owner: Some(owner),
+            child_processing,
             domain: actor.domain,
             name: Some(name),
             occupied,

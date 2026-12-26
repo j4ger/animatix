@@ -182,6 +182,8 @@ impl Timeline {
         let dimensions = spatial.as_ref().and_then(|g| g.face_dimensions(time_ms as u64));
         let slots =
             crate::timeline::projection::face_slots(ty, label, children, dimensions, diagnostics);
+        let (slots, slot_clip_label) =
+            mask::extract_mask_clip_slot(ty, label, &props, &slots, diagnostics);
         self.process_sized_actor_decl(
             label,
             ty,
@@ -194,6 +196,17 @@ impl Timeline {
             diagnostics,
             decl_span,
         );
+        if let Some(clip_label) = slot_clip_label
+            && let Some(mask_id) = self.world.get_id(label)
+        {
+            std::sync::Arc::make_mut(&mut self.world)
+                .geometry_mut(mask_id)
+                .extras_mut()
+                .mask_clip = Some(Box::new(crate::timeline::animation_track::MaskClip {
+                label: clip_label,
+                id: None,
+            }));
+        }
         self.env.spatial_domain = outer;
         self.style_preset.active_render_style = outer_render_style;
         // Scene statistics and legends recognize explicitly full-canvas shapes.

@@ -124,3 +124,57 @@ fn repo_content_parses_clean() {
         failures.join("\n")
     );
 }
+
+#[test]
+fn skill_templates_and_reference_scenes_analyze_cleanly() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("workspace root");
+    let mut checked = 0usize;
+    let mut failures = Vec::new();
+
+    for rel in [
+        ".agents/skills/animatix-scene/assets",
+        "examples/reference",
+        "examples/comparisons/manim",
+        "examples/learn/custom-theme",
+    ] {
+        for entry in walkdir::WalkDir::new(repo_root.join(rel)) {
+            let entry = entry.expect("walk directory");
+            let path = entry.path();
+            if !entry.file_type().is_file() || path.extension().is_none_or(|ext| ext != "amx") {
+                continue;
+            }
+            let source = fs::read_to_string(path).expect("read amx source");
+            let mut analyzer = Analyzer::new_with_path(&source, Some(path.to_path_buf()));
+            analyzer.merge_import_symbols();
+            let config = animatix_analyzer::LintConfig::from_source(&source);
+            checked += 1;
+            for d in analyzer.diagnostics_with_config(&config) {
+                if matches!(
+                    d.severity,
+                    animatix_analyzer::DiagnosticSeverity::Error
+                        | animatix_analyzer::DiagnosticSeverity::Warning
+                ) {
+                    failures.push(format!(
+                        "{}:{}:{}: {:?} [{:?}] {}",
+                        path.display(),
+                        d.line + 1,
+                        d.col + 1,
+                        d.severity,
+                        d.code,
+                        d.message
+                    ));
+                }
+            }
+        }
+    }
+
+    assert!(checked >= 20, "expected >= 20 skill/reference scenes, got {checked}");
+    assert!(
+        failures.is_empty(),
+        "skill templates and reference scenes must analyze without errors or warnings:\n{}",
+        failures.join("\n")
+    );
+}

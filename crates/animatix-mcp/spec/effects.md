@@ -28,4 +28,4 @@ Using `BackdropBlur` or `BackdropColorGrade` in the first `Filter` declaration s
 - `Outline`: `width` (px, id=0), `softness` (px, id=0), `opacity` (id=1), `color: Vec4` (id=(1, 1, 1, 1))
 - `Wave`: `amplitude` (px, id=0), `wavelength` (px, id=40), `phase` (id=0), `angle_deg` (id=0), `radial: Bool` (id=false), `center: Vec2` (id=(0.5, 0.5))
 - `ChromaKey`: `amount` (id=0), `tolerance` (id=0.25), `softness` (id=0.1), `spill` (id=0.5), `key_color: Vec4` (id=(0, 1, 0, 1))
-- `Pattern`: `kind: Int` (id=0), `spacing` (px, id=32), `size` (px, id=1.25), `opacity` (id=0), `color: Vec4` (id=(0.78, 0.84, 0.92, 1)), `major_every` (id=4)
+- `Pattern`: `kind: Enum(dot_grid, blueprint_grid, cross_grid)` (id=dot_grid), `spacing` (px, id=32), `size` (px, id=1.25), `opacity` (id=0), `color: Vec4` (id=(0.78, 0.84, 0.92, 1)), `major_every` (id=4)

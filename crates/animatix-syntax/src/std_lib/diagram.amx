@@ -70,7 +70,7 @@ pub component Badge(
 }
 
 // Annotated callout card with an accent eyebrow title and body copy.
-pub component Callout(
+pub component CalloutCard(
   title: Str = "",
   body: Str = "",
   width: Num = 320 * u(),

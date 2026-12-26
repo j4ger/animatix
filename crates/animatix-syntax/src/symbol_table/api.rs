@@ -68,7 +68,7 @@ pub(crate) fn builtin_symbols() -> &'static BuiltinSymbols {
             properties.insert(spec.type_name.to_string(), names);
             let effect_prop_types = property_types.entry(spec.type_name.to_string()).or_default();
             for param in &spec.params {
-                if let Some(ty) = effect_param_type(param.kind) {
+                if let Some(ty) = effect_param_type(param) {
                     effect_prop_types.insert(param.name.to_string(), ty);
                 }
             }

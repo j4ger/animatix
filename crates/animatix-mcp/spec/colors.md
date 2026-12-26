@@ -18,7 +18,7 @@ Set a scene-wide theme (built-in or custom from `animatix.toml` / `themes/*.toml
 | `print-neutral` | `light` | Pure white ground, solid high-contrast ink & stepped grayscale cycle | Academic papers, laser-printed handouts, monochrome figures |
 
 - **`theme` vs `render_style` vs `style`:** `theme` sets colors, default polarity, and default easing (built-in themes keep `render_style: none`); `render_style` sets vector stroke/fill geometry (`blueprint`, `sketch`, `chalk`, etc.); `style` sets typography/spacing presets (`default`, `editorial`, `compact`, `math-explainer`).
-- **Canvas backdrops:** Use `import "std/fx"` `Backdrop(kind: "dot_grid" | "blueprint_grid" | "cross_grid" | "paper_grain" | "solid")` for theme-aware grids or static paper texture (`Grain` with `animated: false`).
+- **Canvas backdrops:** Use `import "std/fx"` `Backdrop(kind: dot_grid | blueprint_grid | cross_grid | paper_grain | solid)` for theme-aware grids or static paper texture (`Grain` with `animated: false`).
 
 **Brand overrides vs dual-theme export:** `config { accent: #hex, accent_2: #hex }` re-tints `theme.color.accent`/`accent_2` and code highlights for single-theme scenes, but does **not** update `auto_cycle`. Fixed hex values in `config { bg, accent, accent_2 }` persist across `--theme`/`--appearance` CLI flips—for dual light/dark brand palettes (and synced `auto_cycle`), define `[themes.<name>]` `.light`/`.dark` in `animatix.toml` or `themes/<name>.toml` instead.
 

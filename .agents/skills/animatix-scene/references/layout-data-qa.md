@@ -6,7 +6,7 @@
 - Components with `pub default` (and primitives with a primary `value_prop`, e.g. `Text`, `Counter`, `Image`) accept direct assignment (`caption = "Next"`, `tiles[0] = "9"`).
 
 ## Standard-library character budgets (`std/layout` + `std/diagram` + `std/media`)
-Applies to scenes using `Frame` (`std/layout`), `Callout` / `Node` (`std/diagram`), and `SubtitleBar` (`std/media`). Sizes scale proportionally with `unit() = min(w, h) / 720` (table below shows `1280×720` budgets; scale char widths proportionally for `960×540`). If text wraps unexpectedly or `animatix audit` reports `text.overflow`, **cut words** — never shrink fonts below `fit_min_size` or hand-nudge `text_max_width`.
+Applies to scenes using `Frame` (`std/layout`), `CalloutCard` / `Node` (`std/diagram`), and `SubtitleBar` (`std/media`). Sizes scale proportionally with `unit() = min(w, h) / 720` (table below shows `1280×720` budgets; scale char widths proportionally for `960×540`). If text wraps unexpectedly or `animatix audit` reports `text.overflow`, **cut words** — never shrink fonts below `fit_min_size` or hand-nudge `text_max_width`.
 
 | Component | Field | Role / floor | Budget & rules |
 | --- | --- | --- | --- |
@@ -14,8 +14,8 @@ Applies to scenes using `Frame` (`std/layout`), `Callout` / `Node` (`std/diagram
 | `Frame` | `title` | `roles::title` (`fit_min_size: 30 * unit()`) | ≤ 36 chars ideal (wraps to max 2 lines); state a question or claim |
 | `Node` | `label` | `roles::body` (`fit_min_size: 16 * unit()`) | ≤ 18 chars at `width: 210 * u()`, max 2 lines |
 | `Node` | `sublabel` | `roles::note` (`fit_min_size: 13 * unit()`) | ≤ 24 chars at `width: 210 * u()`, 1 line |
-| `Callout` | `title` | `roles::eyebrow` | ≤ 28 chars, 1 line |
-| `Callout` | `body` | `roles::body` (`fit_min_size: 15 * unit()`) | ≤ 90 chars at `width: 320 * u()`, max 4 lines |
+| `CalloutCard` | `title` | `roles::eyebrow` | ≤ 28 chars, 1 line |
+| `CalloutCard` | `body` | `roles::body` (`fit_min_size: 15 * unit()`) | ≤ 90 chars at `width: 320 * u()`, max 4 lines |
 | `SubtitleBar` | `text` | `roles::body` (`fit_min_size: 18 * unit()`) | ≤ 65 chars per cue, max 2 lines; one idea per beat |
 
 - **Text floor & separation:** nothing below `16 px` at `720p` except deliberate grid/node micro-labels (`≥ 12 px`, `theme.color.ink_muted`); never duplicate adjacent article prose.

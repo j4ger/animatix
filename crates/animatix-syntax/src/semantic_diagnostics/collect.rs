@@ -160,7 +160,37 @@ impl<'ast> AstVisitor<'ast> for DiagnosticVisitor<'_> {
             self.diagnostics,
         );
         match stmt {
-            Stmt::ComponentDef(def, _) => {
+            Stmt::ComponentDef(def, span) => {
+                if animatix_core::builtins::catalog_lookup(&def.name).is_some()
+                    || animatix_core::builtins::actor_alias_lookup(&def.name).is_some()
+                {
+                    let (line, col, end_col) = self
+                        .symbols
+                        .labels
+                        .get(&def.name)
+                        .filter(|info| info.kind == LabelKind::Component)
+                        .map(|info| (info.line, info.col, info.col + def.name.len()))
+                        .or_else(|| {
+                            span.map(|sp| {
+                                (sp.start_line, sp.start_col, sp.start_col + def.name.len())
+                            })
+                        })
+                        .unwrap_or((1, 1, 1 + def.name.len()));
+                    self.diagnostics.push(
+                        span_diagnostic(
+                            DiagnosticSeverity::Warning,
+                            DiagnosticCode::ComponentShadowsBuiltin,
+                            format!(
+                                "Component '{}' shadows built-in actor '{}'; consider renaming the component to avoid hiding the built-in primitive",
+                                def.name, def.name
+                            ),
+                            line,
+                            col,
+                            end_col,
+                        )
+                        .with_subject(def.name.clone()),
+                    );
+                }
                 self.bind_params(Some(&def.name), &def.params);
                 walk_stmt(self, stmt);
                 self.pop_params();

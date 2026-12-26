@@ -11,7 +11,7 @@ config {
 }
 
 #0s
-  grid_bg: Backdrop, kind: "blueprint_grid", spacing: 28, opacity: 0.22, major_every: 4
+  grid_bg: Backdrop, kind: blueprint_grid, spacing: 28, opacity: 0.22, major_every: 4
   frame: Rect((560, 270)), at: center, color: theme.color.surface, fill_opacity: 0.45, stroke: theme.color.line, stroke_width: 2
   node_a: Rect((140, 76)), at: (245, 225), color: theme.color.surface_raised, stroke: theme.color.accent, stroke_width: 2.2
   node_b: Rect((140, 76)), at: (555, 225), color: theme.color.surface_raised, stroke: theme.color.accent_2, stroke_width: 2.2

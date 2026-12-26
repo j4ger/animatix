@@ -616,7 +616,7 @@ page: Frame, eyebrow: "STD", title: "Demo" {
             node: Node, label: "Input", sublabel: "stream"
             edge: Edge, from: (0, 0), to: (80, 0), label: "flow"
             badge: Badge, label: "LIVE"
-            note: Callout, title: "Note", body: "Theme aware"
+            note: CalloutCard, title: "Note", body: "Theme aware"
           }
         }
       }
@@ -702,7 +702,7 @@ page: Frame, eyebrow: "STD", title: "Demo" {
             "Node",
             "Edge",
             "Badge",
-            "Callout",
+            "CalloutCard",
             "Atmosphere",
             "Backdrop",
             "GlassPanel",
@@ -747,7 +747,7 @@ fn std_modules_are_excluded_from_disk_sources_and_work_standalone() {
         .load_file_standalone(&diagram_path)
         .expect("standalone load of std virtual path");
     let symbols = standalone.file_symbols(&diagram_path).expect("diagram symbols");
-    for comp in ["Node", "Edge", "Badge", "Callout"] {
+    for comp in ["Node", "Edge", "Badge", "CalloutCard"] {
         assert!(symbols.components.contains_key(comp), "missing {comp}");
     }
 }
@@ -757,11 +757,11 @@ fn std_fx_backdrop_expands_all_kinds() {
     let source = r#"
 import "std/fx"
 bg_default: Backdrop
-bg_dots: Backdrop, kind: "dot_grid"
-bg_blueprint: Backdrop, kind: "blueprint_grid", spacing: 24, major_every: 5
-bg_cross: Backdrop, kind: "cross_grid", opacity: 0.2
-bg_paper: Backdrop, kind: "paper_grain", grain_amount: 0.02
-bg_solid: Backdrop, kind: "solid"
+bg_dots: Backdrop, kind: dot_grid
+bg_blueprint: Backdrop, kind: blueprint_grid, spacing: 24, major_every: 5
+bg_cross: Backdrop, kind: cross_grid, opacity: 0.2
+bg_paper: Backdrop, kind: paper_grain, grain_amount: 0.02
+bg_solid: Backdrop, kind: solid
 "#;
     let entry = PathBuf::from("/virtual/backdrop_kinds.amx");
     let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);

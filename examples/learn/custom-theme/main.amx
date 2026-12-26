@@ -17,7 +17,7 @@ let left_x = cx - 210
 let right_x = cx + 210
 
 #0s
-  bg_grid: Backdrop, kind: "dot_grid", spacing: 32, opacity: 0.16
+  bg_grid: Backdrop, kind: dot_grid, spacing: 32, opacity: 0.16
   title: Text("Nord Custom Theme"), at: (cx, 120), font_size: 48, font_weight: 700, color: theme.color.ink
   subtitle: Text("Derived from bg + ink + accent in animatix.toml"), at: (cx, 174), font_size: 22, color: theme.color.ink_secondary
   divider: Line((cx - 420, 218), (cx + 420, 218)), stroke: theme.color.line, stroke_width: 2

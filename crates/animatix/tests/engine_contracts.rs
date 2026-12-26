@@ -8,6 +8,7 @@ mod applicability_table_agrees_with_reads;
 mod captions_and_speech_sync;
 mod conciseness_and_broadcast;
 mod dsl_polish_phase1;
+mod dsl_polish_phase2;
 mod evolve_simulation;
 mod full_pipeline_contract;
 mod geometry_count_contract;

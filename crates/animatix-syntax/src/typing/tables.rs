@@ -109,6 +109,16 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
                 map.insert((alias.alias_name.to_string(), prop), prop_ty);
             }
         }
+        // Built-in effect stage parameters (including `Pattern.kind` bare enums + `enabled`).
+        for effect in crate::schema::effect_specs() {
+            for param in &effect.params {
+                if let Some(ty) = crate::symbol_table::effect_param_type(param) {
+                    map.entry((effect.type_name.to_string(), param.name.to_string())).or_insert(ty);
+                }
+            }
+            map.entry((effect.type_name.to_string(), "enabled".to_string()))
+                .or_insert(Type::Bool);
+        }
         map
     })
 }
