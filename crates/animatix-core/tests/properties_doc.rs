@@ -137,7 +137,7 @@ fn property_reference_matches_descriptors() {
         ("size", "`Box3D`", ("`Vec3`", "`Vec3`"), ("`Vec2`", "`Vec2`")),
         (
             "source",
-            "`Snapshot`",
+            "`Snapshot`, `Space3D`",
             ("`Actor(Actor)`", "`BuildTimeOnly`"),
             ("`Str`", "`String`"),
         ),
@@ -164,8 +164,10 @@ fn property_reference_matches_descriptors() {
             }
             assert_eq!((authored_type, runtime_kind), default);
             assert!(
-                !actors.split(',').any(|listed| listed.trim() == actor),
-                "default {name} row at line {line} also lists {actor}"
+                !actors
+                    .split(',')
+                    .any(|listed| actor.split(',').any(|a| listed.trim() == a.trim())),
+                "default {name} row at line {line} also lists one of {actor}"
             );
         }
         if !documented.insert(name) {

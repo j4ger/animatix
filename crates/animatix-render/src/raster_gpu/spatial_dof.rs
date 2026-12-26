@@ -47,6 +47,8 @@ struct PostFilterUniform {
 
 pub(super) struct DofGpu {
     coc_quad: RenderPipeline,
+    coc_analytic: RenderPipeline,
+    coc_analytic_blend: RenderPipeline,
     coc_mesh: RenderPipeline,
     coc_mesh_blend: RenderPipeline,
     prefilter: RenderPipeline,
@@ -90,6 +92,7 @@ impl DofGpu {
     pub(super) fn new(
         device: &Device,
         quad_bgl: &wgpu::BindGroupLayout,
+        analytic_bgl: &wgpu::BindGroupLayout,
         mesh_bgl: &wgpu::BindGroupLayout,
         quad_attrs: &[wgpu::VertexAttribute],
         mesh_attrs: &[wgpu::VertexAttribute],
@@ -125,24 +128,42 @@ impl DofGpu {
             quad_bgl,
             &coc_bgl,
             include_str!("spatial_coc_quad.wgsl"),
-            VertexBufferLayout {
+            Some(VertexBufferLayout {
                 array_stride: QUAD_BYTES,
                 step_mode: wgpu::VertexStepMode::Instance,
                 attributes: quad_attrs,
-            },
+            }),
             true,
             "Animatix spatial DoF CoC quad",
+        );
+        let coc_analytic = create_coc_pipeline(
+            device,
+            analytic_bgl,
+            &coc_bgl,
+            include_str!("spatial_coc_analytic.wgsl"),
+            None,
+            true,
+            "Animatix spatial DoF CoC analytic",
+        );
+        let coc_analytic_blend = create_coc_pipeline(
+            device,
+            analytic_bgl,
+            &coc_bgl,
+            include_str!("spatial_coc_analytic.wgsl"),
+            None,
+            false,
+            "Animatix spatial DoF CoC analytic translucent",
         );
         let coc_mesh = create_coc_pipeline(
             device,
             mesh_bgl,
             &coc_bgl,
             include_str!("spatial_coc_mesh.wgsl"),
-            VertexBufferLayout {
+            Some(VertexBufferLayout {
                 array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: mesh_attrs,
-            },
+            }),
             true,
             "Animatix spatial DoF CoC mesh",
         );
@@ -151,11 +172,11 @@ impl DofGpu {
             mesh_bgl,
             &coc_bgl,
             include_str!("spatial_coc_mesh.wgsl"),
-            VertexBufferLayout {
+            Some(VertexBufferLayout {
                 array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: mesh_attrs,
-            },
+            }),
             false,
             "Animatix spatial DoF CoC mesh translucent",
         );
@@ -259,6 +280,8 @@ impl DofGpu {
 
         Self {
             coc_quad,
+            coc_analytic,
+            coc_analytic_blend,
             coc_mesh,
             coc_mesh_blend,
             prefilter,
@@ -403,6 +426,7 @@ impl DofGpu {
         batches: &[Batch],
         quad_buf: Option<&(wgpu::Buffer, u64)>,
         blank_quad_bg: &wgpu::BindGroup,
+        analytic_bg: &wgpu::BindGroup,
         blank_mesh_bg: &wgpu::BindGroup,
         crop_dyn_offset: u32,
         slot: usize,
@@ -467,6 +491,14 @@ impl DofGpu {
                     );
                     pass.draw(0..6, 0..range.end - range.start);
                 },
+                Batch::Analytic {
+                    dyn_offset,
+                    kind: 0,
+                } => {
+                    pass.set_pipeline(&self.coc_analytic);
+                    pass.set_bind_group(0, analytic_bg, &[*dyn_offset, crop_dyn_offset]);
+                    pass.draw(0..6, 0..1);
+                },
                 Batch::Mesh {
                     buffer,
                     group,
@@ -525,23 +557,37 @@ impl DofGpu {
             tpass.set_viewport(0.0, 0.0, tile_extent[0] as f32, tile_extent[1] as f32, 0.0, 1.0);
             tpass.set_scissor_rect(0, 0, tile_extent[0], tile_extent[1]);
             tpass.set_bind_group(1, &self.coc_bg, &[coc_dyn_offset]);
-            tpass.set_pipeline(&self.coc_mesh_blend);
+            let mut active_analytic = None;
             for batch in batches {
-                if let Batch::Mesh {
-                    buffer,
-                    group,
-                    dyn_offset,
-                    vertices,
-                    translucent: true,
-                } = batch
-                {
-                    tpass.set_vertex_buffer(0, buffer.slice(..));
-                    tpass.set_bind_group(
-                        0,
-                        group.as_ref().unwrap_or(blank_mesh_bg),
-                        &[*dyn_offset, crop_dyn_offset],
-                    );
-                    tpass.draw(vertices.clone(), 0..1);
+                match batch {
+                    Batch::Mesh {
+                        buffer,
+                        group,
+                        dyn_offset,
+                        vertices,
+                        translucent: true,
+                    } => {
+                        if active_analytic != Some(false) {
+                            tpass.set_pipeline(&self.coc_mesh_blend);
+                            active_analytic = Some(false);
+                        }
+                        tpass.set_vertex_buffer(0, buffer.slice(..));
+                        tpass.set_bind_group(
+                            0,
+                            group.as_ref().unwrap_or(blank_mesh_bg),
+                            &[*dyn_offset, crop_dyn_offset],
+                        );
+                        tpass.draw(vertices.clone(), 0..1);
+                    },
+                    Batch::Analytic { dyn_offset, kind } if *kind > 0 => {
+                        if active_analytic != Some(true) {
+                            tpass.set_pipeline(&self.coc_analytic_blend);
+                            active_analytic = Some(true);
+                        }
+                        tpass.set_bind_group(0, analytic_bg, &[*dyn_offset, crop_dyn_offset]);
+                        tpass.draw(0..6, 0..1);
+                    },
+                    _ => {},
                 }
             }
             drop(tpass);
@@ -1167,7 +1213,7 @@ fn create_coc_pipeline(
     group0_bgl: &wgpu::BindGroupLayout,
     coc_bgl: &wgpu::BindGroupLayout,
     source: &str,
-    vertices: VertexBufferLayout<'_>,
+    vertices: Option<VertexBufferLayout<'_>>,
     depth_write: bool,
     label: &str,
 ) -> RenderPipeline {
@@ -1180,6 +1226,7 @@ fn create_coc_pipeline(
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(source.into()),
     });
+    let vertex_buffers = [vertices];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(&layout),
@@ -1187,7 +1234,11 @@ fn create_coc_pipeline(
             module: &shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
-            buffers: &[Some(vertices)],
+            buffers: if vertex_buffers[0].is_some() {
+                &vertex_buffers
+            } else {
+                &[]
+            },
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader,

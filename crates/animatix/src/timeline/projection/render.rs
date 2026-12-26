@@ -163,6 +163,7 @@ impl Contents {
 struct SpaceTraversalFilter<'a> {
     target: Option<EntityId>,
     hide_ids: &'a [EntityId],
+    derived: bool,
 }
 
 impl<'a> SpaceTraversalFilter<'a> {
@@ -170,6 +171,7 @@ impl<'a> SpaceTraversalFilter<'a> {
         Self {
             target: None,
             hide_ids: &[],
+            derived: false,
         }
     }
 
@@ -327,6 +329,7 @@ impl Timeline {
                 SpaceTraversalFilter {
                     target: (target != owner).then_some(target),
                     hide_ids: &src.hide_ids,
+                    derived: true,
                 },
             )
         } else {
@@ -788,6 +791,7 @@ impl Timeline {
                         owner_size,
                         opacity,
                         accumulated_scale,
+                        !filter.derived,
                         frame,
                         out,
                         items,
@@ -856,6 +860,7 @@ impl Timeline {
             });
         }
     }
+    #[allow(clippy::too_many_arguments)]
     fn collect_plane(
         &self,
         id: EntityId,
@@ -865,6 +870,7 @@ impl Timeline {
         owner_size: Option<[f32; 3]>,
         opacity: f32,
         scale: f64,
+        record_bounds: bool,
         frame: &RenderFrame,
         out: &mut RenderOutputs,
         items: &mut Contents,
@@ -1039,7 +1045,7 @@ impl Timeline {
                 out.hit_regions.append(&mut surface.hits);
             }
         }
-        if let Some(label) = self.world.label(id) {
+        if record_bounds && let Some(label) = self.world.label(id) {
             self.record_precise_bounds(id.0, label, bounds);
         }
         items.include(bounds);
