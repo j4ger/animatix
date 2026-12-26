@@ -226,3 +226,60 @@ fn derived_space_does_not_overwrite_owner_child_precise_bounds() {
         "derived cam must not overwrite owner child precise_bounds: got {card_bounds:?}"
     );
 }
+
+#[test]
+fn derived_space_inherits_host_point_lights_and_respects_hide() {
+    use crate::scene::Draw;
+    let tl = timeline(
+        r#"#0s
+        world: Space3D, at:(32, 32), size:(64, 64), view:"top", lighting: none {
+            lamp: PointLight, xyz:(0, 0, 28), color:hex_color("ff2200"), radius:80, intensity:4.0
+            subject: Group3D {
+                block: Box3D, size:(36, 36, 12), xyz:(0, 0, 0), color:hex_color("ffffff")
+            }
+        }
+        cam_sub: Space3D, source: world.subject, at:(96, 32), size:(64, 64), view:"top", lighting: none
+        cam_dark: Space3D, source: world, hide: {world.lamp}, at:(160, 32), size:(64, 64), view:"top", lighting: none
+        "#,
+    );
+    let scene = tl.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 192,
+            height: 64,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let spatial_layers: Vec<_> = scene
+        .draws()
+        .iter()
+        .filter_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spatial_layers.len(), 3, "expected 3 SpatialLayer draws");
+
+    let active_lights = |layer: &crate::scene::SpatialLayer| {
+        layer
+            .point_lights
+            .iter()
+            .filter(|l| l.intensity > 0.0 && l.radius > 0.0)
+            .count()
+    };
+    assert_eq!(active_lights(spatial_layers[0]), 1, "host world should collect world.lamp");
+    assert_eq!(
+        active_lights(spatial_layers[1]),
+        1,
+        "derived subtree Space3D should inherit host-world PointLight by default"
+    );
+    assert_eq!(
+        active_lights(spatial_layers[2]),
+        0,
+        "derived Space3D hiding world.lamp should suppress its illumination"
+    );
+}
