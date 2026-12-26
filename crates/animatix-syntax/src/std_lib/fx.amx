@@ -28,7 +28,7 @@ pub component Atmosphere(
       amount: grain_amount,
       monochrome: true,
       animated: grain_animated
-    floor: Rect, size: (w, h), anchor: scene.center, color: theme.color.bg, render_style: none, legend: false
+    floor: Rect, size: (w, h), anchor: scene.center, color: theme.color.bg, opacity: 1, render_style: none, legend: false
     orb: Ellipse, size: (w * glow_reach[0], h * glow_reach[1]),
       at: (w * glow_center[0], h * glow_center[1]),
       opacity: clamp(glow_strength, 0, 1), blend: blend, render_style: none, legend: false,
@@ -72,7 +72,7 @@ pub component Backdrop(
   grain_amount: Num = 0.015
 ) {
   if kind == "solid" {
-    floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+    floor: Rect, size: (w, h), anchor: scene.center, color: color, opacity: 1, render_style: none, legend: false
   } else if kind == "paper_grain" {
     stage_fx: Filter {
       paper: Grain,
@@ -80,7 +80,7 @@ pub component Backdrop(
         monochrome: true,
         animated: false,
         size: 6
-      floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+      floor: Rect, size: (w, h), anchor: scene.center, color: color, opacity: 1, render_style: none, legend: false
     }
   } else {
     stage_fx: Filter {
@@ -91,7 +91,7 @@ pub component Backdrop(
         opacity: opacity,
         color: pattern_color,
         major_every: major_every
-      floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+      floor: Rect, size: (w, h), anchor: scene.center, color: color, opacity: 1, render_style: none, legend: false
     }
   }
 }

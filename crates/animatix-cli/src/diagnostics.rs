@@ -104,13 +104,13 @@ pub fn diagnostic_to_json(d: &Diagnostic) -> serde_json::Value {
     value
 }
 
-/// Semantic diagnostics use the same keys as [`diagnostic_to_json`].
+/// Semantic diagnostics use the same 1-based keys as [`diagnostic_to_json`].
 pub fn semantic_diagnostic_to_json(d: &animatix_analyzer::Diagnostic) -> serde_json::Value {
     serde_json::json!({
-        "line": d.line,
-        "col": d.col,
-        "end_line": d.end_line,
-        "end_col": d.end_col,
+        "line": d.line + 1,
+        "col": d.col + 1,
+        "end_line": d.end_line + 1,
+        "end_col": d.end_col + 1,
         "message": d.message,
         "code": d.code.as_deref(),
         "severity": format!("{:?}", d.severity).to_lowercase(),
