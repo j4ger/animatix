@@ -11,7 +11,11 @@ use animatix_render::frame_sequence::{FpsRate, FrameFormat};
 use clap::{Args as ClapArgs, ValueEnum};
 use tracing::{error, info};
 
-use crate::build::{SetArgs, load_and_build_for_export};
+use super::export_spec::{
+    fps_to_u32, preset_reflow_canvas, resolve_gif_spec, resolve_image_dimensions,
+    resolve_video_spec,
+};
+use crate::build::{BuildOverrides, SetArgs, load_and_build_for_export};
 use crate::io_paths::{
     HoldSpec, derive_sibling_output, emit_summary, parse_hold_spec, parse_time_literal,
     resolve_scene_input,
@@ -368,8 +372,8 @@ pub fn dispatch(args: RenderArgs) {
         .unwrap_or_else(|| default_output_path(&resolved_input, format, args.at));
     let theme = args.set.theme().map(str::to_owned);
     let appearance = args.set.appearance().map(str::to_owned);
-    let explicit_canvas = args.set.canvas().is_some();
-    let defines = args.set.clone().overrides();
+    let overrides = args.set.clone().overrides();
+    let explicit_canvas = overrides.canvas.is_some();
     let preset_name = args.preset.map(CliExportPreset::as_str);
 
     if args.transparent
@@ -402,7 +406,7 @@ pub fn dispatch(args: RenderArgs) {
                 args.transparent,
                 preset_name,
                 explicit_canvas,
-                &defines,
+                &overrides,
             );
         },
         RenderFormat::Mp4 | RenderFormat::Webm | RenderFormat::Mov => {
@@ -433,17 +437,17 @@ pub fn dispatch(args: RenderArgs) {
                 },
                 preset_name,
                 explicit_canvas,
-                &defines,
+                &overrides,
                 incremental,
             );
         },
         RenderFormat::Gif => {
-            let fps = args.fps.map(fps_to_u32).unwrap_or(15);
+            let explicit_fps = args.fps.map(fps_to_u32);
             run_gif(
                 &resolved_input,
                 args.width,
                 args.height,
-                fps,
+                explicit_fps,
                 args.duration,
                 args.hold,
                 output_path,
@@ -454,7 +458,7 @@ pub fn dispatch(args: RenderArgs) {
                 explicit_canvas,
                 args.poster,
                 args.poster_time,
-                &defines,
+                &overrides,
             );
         },
         RenderFormat::Html => {
@@ -462,7 +466,7 @@ pub fn dispatch(args: RenderArgs) {
             super::render_embed::run_embed(super::render_embed::EmbedOptions {
                 input: resolved_input,
                 output: output_path,
-                defines,
+                overrides,
                 theme,
                 appearance,
                 src_url: args.src_url,
@@ -481,7 +485,7 @@ pub fn dispatch(args: RenderArgs) {
             super::render_frames::run_frames(super::render_frames::FramesOptions {
                 input: resolved_input,
                 output: output_path,
-                defines,
+                overrides,
                 fps,
                 format: args.frame_format,
                 start: args.start,
@@ -508,7 +512,7 @@ pub fn dispatch(args: RenderArgs) {
             };
             if let Err(err) = run_subtitles(
                 &resolved_input,
-                &defines,
+                &overrides,
                 args.track.as_deref(),
                 sub_format,
                 &output_path,
@@ -519,7 +523,7 @@ pub fn dispatch(args: RenderArgs) {
         },
         RenderFormat::M4a => {
             if let Err(err) =
-                super::chapters::run_audio(&resolved_input, &defines, args.duration, &output_path)
+                super::chapters::run_audio(&resolved_input, &overrides, args.duration, &output_path)
             {
                 error!("{err}");
                 std::process::exit(1);
@@ -529,52 +533,43 @@ pub fn dispatch(args: RenderArgs) {
     }
 }
 
-fn fps_to_u32(fps: FpsRate) -> u32 {
-    (fps.numerator / f64::from(fps.denominator.max(1))).round().max(1.0) as u32
-}
-
-/// Build the scene for export and auto-sync `__canvas` when the chosen preset
+/// Build the scene for export and auto-sync logical canvas dimensions when the chosen preset
 /// has a different orientation (landscape / portrait / square) than the scene's
 /// authored canvas and the caller did not pass `--canvas`.
 pub(super) fn load_and_build_with_preset_sync(
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
     explicit_preset: Option<&str>,
     explicit_canvas: bool,
-) -> (BuildTarget, Vec<(String, String)>) {
-    let (target, _graph, effective_defines) =
-        load_and_build_with_preset_sync_and_graph(input, defines, explicit_preset, explicit_canvas);
-    (target, effective_defines)
+) -> (BuildTarget, BuildOverrides) {
+    let (target, _graph, effective_overrides) = load_and_build_with_preset_sync_and_graph(
+        input,
+        overrides,
+        explicit_preset,
+        explicit_canvas,
+    );
+    (target, effective_overrides)
 }
 
 fn load_and_build_with_preset_sync_and_graph(
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
     explicit_preset: Option<&str>,
     explicit_canvas: bool,
-) -> (BuildTarget, animatix_syntax::module::ModuleGraph, Vec<(String, String)>) {
-    let (target, graph) = crate::build::load_and_build_for_export_with_graph(input, defines);
-    let mut effective_defines = defines.to_vec();
-    if explicit_canvas {
-        return (target, graph, effective_defines);
-    }
-    let Ok(Some(preset)) = resolve_preset(&target, explicit_preset) else {
-        return (target, graph, effective_defines);
-    };
-    let (cw, ch) = target
-        .configured_canvas_size()
-        .unwrap_or((target.canvas_dimensions().width, target.canvas_dimensions().height));
-    if preset.width.cmp(&preset.height) != cw.cmp(&ch) {
+) -> (BuildTarget, animatix_syntax::module::ModuleGraph, BuildOverrides) {
+    let (target, graph) = crate::build::load_and_build_for_export_with_graph(input, overrides);
+    if let Some((pw, ph, preset_name, cw, ch)) =
+        preset_reflow_canvas(&target, explicit_preset, explicit_canvas)
+    {
         info!(
-            "Reflowing logical canvas from {cw}x{ch} to {}x{} to match preset '{}'",
-            preset.width, preset.height, preset.name
+            "Reflowing logical canvas from {cw}x{ch} to {pw}x{ph} to match preset '{preset_name}'"
         );
-        effective_defines.push(("__canvas".into(), format!("{}x{}", preset.width, preset.height)));
+        let effective = overrides.clone().with_canvas((pw, ph));
         let (rebuilt, rebuilt_graph) =
-            crate::build::load_and_build_for_export_with_graph(input, &effective_defines);
-        return (rebuilt, rebuilt_graph, effective_defines);
+            crate::build::load_and_build_for_export_with_graph(input, &effective);
+        return (rebuilt, rebuilt_graph, effective);
     }
-    (target, graph, effective_defines)
+    (target, graph, overrides.clone())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -589,18 +584,13 @@ fn run_image(
     transparent: bool,
     export_preset: Option<&str>,
     explicit_canvas: bool,
-    set: &[(String, String)],
+    overrides: &BuildOverrides,
 ) {
     info!("Rendering Animatix image: {}", input.display());
-    let (target, _) = load_and_build_with_preset_sync(input, set, export_preset, explicit_canvas);
-    let (width, height) = match resolve_preset(&target, export_preset) {
-        Ok(Some(preset)) => export::output_dimensions(
-            target.canvas_dimensions(),
-            width,
-            height,
-            (preset.width, preset.height),
-        ),
-        Ok(None) => output_dimensions(&target, width, height, (1280, 720)),
+    let (target, _) =
+        load_and_build_with_preset_sync(input, overrides, export_preset, explicit_canvas);
+    let (width, height) = match resolve_image_dimensions(&target, width, height, export_preset) {
+        Ok(dims) => dims,
         Err(message) => {
             error!("{message}");
             std::process::exit(2);
@@ -690,7 +680,7 @@ fn run_video(
     settings: export::ExportSettings,
     export_preset: Option<&str>,
     explicit_canvas: bool,
-    set: &[(String, String)],
+    overrides: &BuildOverrides,
     incremental: Option<IncrementalRequest>,
 ) {
     if let Err(err) = super::doctor::ensure_ffmpeg_for_render() {
@@ -699,8 +689,8 @@ fn run_video(
     }
 
     info!("Rendering Animatix video: {}", input.display());
-    let (target, graph, effective_defines) =
-        load_and_build_with_preset_sync_and_graph(input, set, export_preset, explicit_canvas);
+    let (target, graph, effective_overrides) =
+        load_and_build_with_preset_sync_and_graph(input, overrides, export_preset, explicit_canvas);
     let hold = hold_spec.resolve(&target);
 
     if let Some(request) = incremental {
@@ -718,7 +708,7 @@ fn run_video(
             debug_bounds,
             settings,
             export_preset: export_preset.map(str::to_owned),
-            defines: effective_defines,
+            overrides: effective_overrides,
             cache_dir: request.cache_dir,
             dependencies: request.dependencies,
         };
@@ -754,7 +744,7 @@ fn run_video(
     }
 
     let (width, height, fps, settings) =
-        match effective_video_settings(&target, width, height, fps, settings, export_preset) {
+        match resolve_video_spec(&target, width, height, fps, settings, export_preset) {
             Ok(settings) => settings,
             Err(message) => {
                 error!("{message}");
@@ -823,44 +813,12 @@ fn run_video(
     ));
 }
 
-pub(super) fn effective_video_settings(
-    target: &BuildTarget,
-    width: Option<u32>,
-    height: Option<u32>,
-    fps: u32,
-    settings: export::ExportSettings,
-    export_preset: Option<&str>,
-) -> Result<(u32, u32, u32, export::ExportSettings), String> {
-    if let Some(preset) = resolve_preset(target, export_preset)? {
-        let (width, height) =
-            video_output_dimensions(target, width, height, (preset.width, preset.height));
-        let video_codec = if settings.transparent {
-            settings.video_codec
-        } else {
-            preset.video_codec
-        };
-        return Ok((
-            width,
-            height,
-            preset.fps,
-            export::ExportSettings {
-                video_codec,
-                h264_preset: preset.h264_preset,
-                ..settings
-            },
-        ));
-    }
-    let fallback = target.configured_canvas_size().unwrap_or((1280, 720));
-    let (width, height) = video_output_dimensions(target, width, height, fallback);
-    Ok((width, height, fps, settings))
-}
-
 #[allow(clippy::too_many_arguments)]
 fn run_gif(
     input: &Path,
     width: Option<u32>,
     height: Option<u32>,
-    fps: u32,
+    explicit_fps: Option<u32>,
     duration: Option<f64>,
     hold_spec: HoldSpec,
     output_file: PathBuf,
@@ -871,30 +829,20 @@ fn run_gif(
     explicit_canvas: bool,
     poster: Option<PathBuf>,
     poster_time: Option<f64>,
-    set: &[(String, String)],
+    overrides: &BuildOverrides,
 ) {
     info!("Rendering Animatix GIF: {}", input.display());
-    let (target, _) = load_and_build_with_preset_sync(input, set, export_preset, explicit_canvas);
+    let (target, _) =
+        load_and_build_with_preset_sync(input, overrides, export_preset, explicit_canvas);
     let hold = hold_spec.resolve(&target);
-    let (width, height, fps) = match resolve_preset(&target, export_preset) {
-        Ok(Some(preset)) => {
-            let (w, h) = export::output_dimensions(
-                target.canvas_dimensions(),
-                width,
-                height,
-                (preset.width, preset.height),
-            );
-            (w, h, preset.fps)
-        },
-        Ok(None) => {
-            let (w, h) = output_dimensions(&target, width, height, (640, 360));
-            (w, h, fps)
-        },
-        Err(message) => {
-            error!("{message}");
-            std::process::exit(2);
-        },
-    };
+    let (width, height, fps) =
+        match resolve_gif_spec(&target, width, height, explicit_fps, 15, export_preset) {
+            Ok(spec) => spec,
+            Err(message) => {
+                error!("{message}");
+                std::process::exit(2);
+            },
+        };
     let effective_duration = export::export_duration_s(target.duration_s(), hold, duration);
     info!(
         "Output configuration: {}x{} at {} FPS for {:.2}s -> {}",
@@ -988,12 +936,12 @@ fn run_gif(
 
 fn run_subtitles(
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
     track: Option<&str>,
     format: SubtitleFormat,
     output: &Path,
 ) -> Result<(), String> {
-    let target = load_and_build_for_export(input, defines);
+    let target = load_and_build_for_export(input, overrides);
     let cues = target.subtitle_cues(track);
     if cues.is_empty() {
         return Err("no subtitle cues within the selected timeline and track".to_owned());
@@ -1043,59 +991,4 @@ pub(super) fn export_debug_options(draw_bounds: bool) -> DebugRenderOptions {
         draw_bounds,
         ..Default::default()
     }
-}
-
-fn output_dimensions(
-    target: &BuildTarget,
-    width: Option<u32>,
-    height: Option<u32>,
-    fallback: (u32, u32),
-) -> (u32, u32) {
-    export::output_dimensions(
-        target.canvas_dimensions(),
-        width,
-        height,
-        target.configured_canvas_size().unwrap_or(fallback),
-    )
-}
-
-fn video_output_dimensions(
-    target: &BuildTarget,
-    width: Option<u32>,
-    height: Option<u32>,
-    fallback: (u32, u32),
-) -> (u32, u32) {
-    let (w, h) = export::output_dimensions(target.canvas_dimensions(), width, height, fallback);
-    match (width, height) {
-        (Some(_), None) => (w, h.saturating_add(h % 2)),
-        (None, Some(_)) => (w.saturating_add(w % 2), h),
-        _ => (w, h),
-    }
-}
-
-fn resolve_preset(
-    target: &BuildTarget,
-    explicit: Option<&str>,
-) -> Result<Option<export::ExportPreset>, String> {
-    let configured = match target {
-        BuildTarget::SingleScene(timeline) => timeline.export_preset(),
-        BuildTarget::MultiScene(composition) => composition
-            .scenes
-            .values()
-            .next()
-            .and_then(|scene| scene.timeline.export_preset()),
-    };
-    explicit
-        .or(configured)
-        .map(|name| {
-            export::ExportPreset::by_name(name).copied().ok_or_else(|| {
-                let source = if explicit.is_some() {
-                    ""
-                } else {
-                    " from config"
-                };
-                format!("Unknown export preset '{name}'{source}")
-            })
-        })
-        .transpose()
 }

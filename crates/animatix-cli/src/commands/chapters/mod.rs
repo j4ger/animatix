@@ -15,8 +15,8 @@ use animatix_syntax::module::ModuleGraph;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::render::effective_video_settings;
-use crate::build::{print_build_diagnostics, try_load_and_build_in};
+use super::export_spec::resolve_video_spec;
+use crate::build::{BuildOverrides, print_build_diagnostics, try_load_and_build_in};
 
 /// Incremental chapter export request from `render video`.
 pub struct IncrementalOptions {
@@ -33,7 +33,7 @@ pub struct IncrementalOptions {
     pub debug_bounds: bool,
     pub settings: ExportSettings,
     pub export_preset: Option<String>,
-    pub defines: Vec<(String, String)>,
+    pub overrides: BuildOverrides,
     pub cache_dir: Option<PathBuf>,
     pub dependencies: Vec<PathBuf>,
 }
@@ -102,7 +102,7 @@ pub fn try_run_incremental(options: IncrementalOptions) -> Result<bool, String> 
     if options.scene.is_some() || options.input == Path::new("-") {
         return Ok(false);
     }
-    let (target, graph) = load(&options.input, &options.defines)?;
+    let (target, graph) = load(&options.input, &options.overrides)?;
     try_run_incremental_with_loaded(options, &target, &graph)
 }
 
@@ -140,7 +140,7 @@ pub fn run_incremental(options: IncrementalOptions) -> Result<(), String> {
     if options.scene.is_some() {
         return Err("render video --incremental exports every chapter; remove --scene".into());
     }
-    let (target, graph) = load(&options.input, &options.defines)?;
+    let (target, graph) = load(&options.input, &options.overrides)?;
     run_incremental_with_loaded(options, &target, &graph)
 }
 
@@ -231,7 +231,7 @@ fn run_with_loaded(
     graph: &ModuleGraph,
     ffmpeg: &FfmpegBinary,
 ) -> Result<(), String> {
-    let (width, height, fps, settings) = effective_video_settings(
+    let (width, height, fps, settings) = resolve_video_spec(
         target,
         options.width,
         options.height,
@@ -319,7 +319,7 @@ fn run_with_loaded(
         "preset": settings.h264_preset.as_str(),
         "threads": format!("{:?}", settings.max_render_threads),
         "debug_bounds": options.debug_bounds,
-        "defines": options.defines,
+        "defines": options.overrides.canonical_hash_value(),
     });
     let scene_keys = scene_keys(&plan, &mut inputs)?;
     let audio_json = plan
@@ -405,11 +405,11 @@ fn run_with_loaded(
 
 pub fn run_audio(
     input: &Path,
-    defines: &[(String, String)],
+    overrides: &BuildOverrides,
     duration: Option<f64>,
     output: &Path,
 ) -> Result<(), String> {
-    let (target, _) = load(input, defines)?;
+    let (target, _) = load(input, overrides)?;
     let duration =
         encode::export_duration_s(target.duration_s(), encode::DEFAULT_HOLD_SECONDS, duration);
     encode::render_mixed_audio(&scheduled_audio(&target), duration, output, |warning| {
@@ -418,9 +418,9 @@ pub fn run_audio(
     .map_err(|err| err.to_string())
 }
 
-fn load(input: &Path, defines: &[(String, String)]) -> Result<(BuildTarget, ModuleGraph), String> {
+fn load(input: &Path, overrides: &BuildOverrides) -> Result<(BuildTarget, ModuleGraph), String> {
     let mut graph = ModuleGraph::new();
-    let (target, diagnostics) = try_load_and_build_in(&mut graph, input, defines)?;
+    let (target, diagnostics) = try_load_and_build_in(&mut graph, input, overrides)?;
     print_build_diagnostics(&diagnostics);
     if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
         return Err("The program contains build errors".into());

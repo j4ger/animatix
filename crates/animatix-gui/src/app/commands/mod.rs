@@ -88,6 +88,13 @@ pub enum Command {
 
     FindReplaceOne,
     FindReplaceAll,
+
+    // Preview-only Work Input overrides
+    SetWorkInputOverride {
+        name: String,
+        value: Option<animatix::timeline::Value>,
+    },
+    ResetWorkInputOverrides,
 }
 
 /// UI actions outside document history.

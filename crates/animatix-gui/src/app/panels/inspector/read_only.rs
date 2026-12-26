@@ -61,6 +61,7 @@ pub(crate) fn inspector_panel_ui(ctx: &mut InspectorContext<'_>, ui: &mut egui::
                         source_path: ctx.source_path,
                         source_text: ctx.source_text,
                         source_current: ctx.source_current,
+                        session_overrides: ctx.session_overrides,
                     };
                     actor_summary(&mut inspection, timeline, id, &target.label, ui);
                 } else if let Some(timeline) = ctx.timeline {
@@ -70,7 +71,7 @@ pub(crate) fn inspector_panel_ui(ctx: &mut InspectorContext<'_>, ui: &mut egui::
     });
 }
 
-fn scene_summary(ctx: &InspectorContext<'_>, timeline: &Timeline, ui: &mut egui::Ui) {
+fn scene_summary(ctx: &mut InspectorContext<'_>, timeline: &Timeline, ui: &mut egui::Ui) {
     ui.add_space(8.0);
     ui.strong(
         ctx.active_scene
@@ -97,47 +98,9 @@ fn scene_summary(ctx: &InspectorContext<'_>, timeline: &Timeline, ui: &mut egui:
         ));
     }
     value_rows(ui, rows);
-    work_inputs_summary(ctx, timeline, ui);
+    super::work_inputs::work_inputs_editor(ctx, timeline, ui);
     ui.add_space(crate::app::design_tokens::spatial::SPACE_5);
     ui.label(crate::app::i18n::text(ui, "gui-inspector-select-object"));
-}
-
-fn work_inputs_summary(ctx: &InspectorContext<'_>, timeline: &Timeline, ui: &mut egui::Ui) {
-    let (schema, effective) = match ctx.composition {
-        Some(comp) => (comp.work_input_schema(), comp.effective_work_inputs()),
-        None => (timeline.work_input_schema(), timeline.effective_work_inputs()),
-    };
-    if schema.is_empty() {
-        return;
-    }
-    ui.add_space(crate::app::design_tokens::spatial::SPACE_4);
-    ui.separator();
-    ui.strong(text(ui, "gui-inspector-work-inputs"));
-    for spec in schema.specs() {
-        ui.push_id(("work_input_spec", &spec.name), |ui| {
-            let mut header = format!("{} : {}", spec.name, spec.ty.as_str());
-            match (spec.min, spec.max) {
-                (Some(lo), Some(hi)) => header.push_str(&format!(" [{lo}..={hi}]")),
-                (Some(lo), None) => header.push_str(&format!(" [>={lo}]")),
-                (None, Some(hi)) => header.push_str(&format!(" [<={hi}]")),
-                (None, None) => {},
-            }
-            if !spec.options.is_empty() {
-                header.push_str(&format!(" {{{}}}", spec.options.join(" | ")));
-            }
-            ui.label(RichText::new(header).small().strong());
-            let val_str = effective
-                .get(&spec.name)
-                .and_then(animatix::timeline::input_schema::value_to_json)
-                .map(|j| j.to_string())
-                .unwrap_or_else(|| spec.format_default_summary());
-            ui.add(egui::Label::new(RichText::new(val_str).monospace()).wrap());
-            if let Some(desc) = &spec.description {
-                ui.small(desc);
-            }
-            ui.add_space(4.0);
-        });
-    }
 }
 
 fn selection_summary(ctx: &mut InspectorContext<'_>, ui: &mut egui::Ui) {

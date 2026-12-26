@@ -702,3 +702,233 @@ evolve [dt: 0.1, from: 0s, to: 0.5s, sample_rate: 10] {
         "expected ModifierRuntimeError diagnostic for out-of-bounds list index, got: {diagnostics:?}"
     );
 }
+
+#[test]
+fn newly_lowered_math_curve_and_physics_builtins_compile_to_vm_and_match_ast() {
+    let src = r#"
+evolve [dt: 0.1, from: 0s, to: 0.2s, sample_rate: 10] {
+    pub state s_remap = 0.0
+    pub state s_remap_zero = 0.0
+    pub state s_pulse = 0.0
+    pub state s_pulse_hard = 0.0
+    pub state s_ang = 0.0
+    pub state s_ang_zero = 0.0
+    pub state v_rot2 = (1.0, 0.0)
+    pub state v_refl = (0.0, 0.0)
+    pub state v_proj = (0.0, 0.0)
+    pub state v_proj_zero = (0.0, 0.0)
+    pub state v_damp = (0.0, 0.0)
+    pub state v_clen = (0.0, 0.0)
+    pub state v_polar = (0.0, 0.0)
+    pub state v_sph = (0.0, 0.0, 0.0)
+    pub state v_refr = (0.0, 0.0)
+    pub state v_refr_tir = (0.0, 0.0)
+    pub state v_rot3 = (0.0, 0.0, 0.0)
+    pub state v_bz2 = (0.0, 0.0)
+    pub state v_bz3 = (0.0, 0.0, 0.0)
+    pub state v_cr = (0.0, 0.0)
+
+    s_remap = remap(1.5, 0.0, 1.0, 10.0, 20.0) + remap_clamped(1.5, 0.0, 1.0, 10.0, 20.0)
+    s_remap_zero = remap(5.0, 2.0, 2.0, 7.0, 9.0) + remap_clamped(5.0, 2.0, 2.0, 3.0, 9.0)
+    s_pulse = curve::smooth_pulse(0.0, 1.0, 0.25, 0.125)
+    s_pulse_hard = curve::smooth_pulse(0.0, 1.0, 0.0, 0.5) + curve::smooth_pulse(0.0, 1.0, -0.1, 1.5)
+    s_ang = angle_between((1.0, 0.0), (0.0, 2.0))
+    s_ang_zero = angle_between((0.0, 0.0, 0.0), (1.0, 2.0, 3.0))
+    v_rot2 = rotate_vec2((1.0, 0.0), 1.5707963267948966)
+    v_refl = reflect((1.0, -1.0), (0.0, 2.0))
+    v_proj = project((3.0, 4.0), (2.0, 0.0))
+    v_proj_zero = project((3.0, 4.0), (0.0, 0.0))
+    v_damp = phys::damp((0.0, 0.0), (10.0, 20.0), 4.0, dt)
+    v_clen = phys::clamp_length((3.0, 4.0), 2.5) + phys::clamp_length((3.0, 4.0), -1.0)
+    v_polar = phys::from_polar(2.0, 0.5)
+    v_sph = phys::from_spherical(3.0, 0.4, 0.7)
+    v_refr = phys::refract((0.6, -0.8), (0.0, 1.0), 0.75)
+    v_refr_tir = phys::refract((0.8, -0.6), (0.0, 1.0), 1.5)
+    v_rot3 = phys::rotate_vec3((1.0, 0.0, 0.0), (0.0, 0.0, 2.0), 1.5707963267948966)
+    v_bz2 = curve::bezier2((0.0, 0.0), (1.0, 2.0), (3.0, 0.0), 0.4)
+    v_bz3 = curve::bezier3((0.0, 0.0, 0.0), (1.0, 2.0, 3.0), (2.0, 1.0, 0.0), (3.0, 0.0, 1.0), 0.35)
+    v_cr = curve::catmull_rom((0.0, 0.0), (1.0, 2.0), (3.0, 1.0), (4.0, -1.0), 0.5)
+}
+"#;
+    let env = crate::timeline::builtins::standard_environment();
+    let blocks = parse_evolve_blocks(src, &env);
+    let tmp_tl = Timeline::new();
+    let mut lower_diags = Vec::new();
+    let program = lower_evolve_block(
+        &blocks[0],
+        &tmp_tl,
+        &EvolveBakeConfig::default(),
+        &HashMap::new(),
+        &mut lower_diags,
+    )
+    .expect("lower evolve block");
+    assert!(lower_diags.is_empty(), "unexpected lower diags: {lower_diags:?}");
+    assert!(
+        !program.has_fallback,
+        "all 16 newly lowered math/curve/physics builtins must compile directly to VM without AST fallback"
+    );
+
+    let (tl, _out, diags) = bake_source(src, EvolveBakeConfig::default());
+    assert!(diags.is_empty(), "unexpected bake diags: {diags:?}");
+
+    let eval_ast = |expr_src: &str| -> Value {
+        let (ast, errs) = parse_source(&format!("let r = {expr_src}"));
+        assert!(errs.is_empty());
+        let Some(Stmt::LetDecl { value, .. }) = ast.unwrap().into_iter().next() else {
+            panic!("expected LetDecl");
+        };
+        let mut e = env.clone();
+        e.set("dt", Value::Num(0.1));
+        crate::timeline::utils::evaluate_expr(&value, &e).expect("AST eval")
+    };
+
+    let check_num = |state_name: &str, expr_src: &str| {
+        let Value::Num(got) = baked_series(&tl, state_name).evaluate(0.1) else {
+            panic!("{state_name} not Num");
+        };
+        let Value::Num(exp) = eval_ast(expr_src) else {
+            panic!("{expr_src} not Num");
+        };
+        assert!((got - exp).abs() <= 1e-12, "{state_name}: got {got}, expected {exp}");
+    };
+    let check_vec2 = |state_name: &str, expr_src: &str| {
+        let Value::Vec2(got) = baked_series(&tl, state_name).evaluate(0.1) else {
+            panic!("{state_name} not Vec2");
+        };
+        let Value::Vec2(exp) = eval_ast(expr_src) else {
+            panic!("{expr_src} not Vec2");
+        };
+        assert!(
+            (got[0] - exp[0]).abs() <= 1e-12 && (got[1] - exp[1]).abs() <= 1e-12,
+            "{state_name}: got {got:?}, expected {exp:?}"
+        );
+    };
+    let check_vec3 = |state_name: &str, expr_src: &str| {
+        let Value::Vec3(got) = baked_series(&tl, state_name).evaluate(0.1) else {
+            panic!("{state_name} not Vec3");
+        };
+        let Value::Vec3(exp) = eval_ast(expr_src) else {
+            panic!("{expr_src} not Vec3");
+        };
+        assert!(
+            (got[0] - exp[0]).abs() <= 1e-12
+                && (got[1] - exp[1]).abs() <= 1e-12
+                && (got[2] - exp[2]).abs() <= 1e-12,
+            "{state_name}: got {got:?}, expected {exp:?}"
+        );
+    };
+
+    check_num(
+        "s_remap",
+        "remap(1.5, 0.0, 1.0, 10.0, 20.0) + remap_clamped(1.5, 0.0, 1.0, 10.0, 20.0)",
+    );
+    check_num(
+        "s_remap_zero",
+        "remap(5.0, 2.0, 2.0, 7.0, 9.0) + remap_clamped(5.0, 2.0, 2.0, 3.0, 9.0)",
+    );
+    check_num("s_pulse", "curve::smooth_pulse(0.0, 1.0, 0.25, 0.125)");
+    check_num(
+        "s_pulse_hard",
+        "curve::smooth_pulse(0.0, 1.0, 0.0, 0.5) + curve::smooth_pulse(0.0, 1.0, -0.1, 1.5)",
+    );
+    check_num("s_ang", "angle_between((1.0, 0.0), (0.0, 2.0))");
+    check_num("s_ang_zero", "angle_between((0.0, 0.0, 0.0), (1.0, 2.0, 3.0))");
+    check_vec2("v_rot2", "rotate_vec2((1.0, 0.0), 1.5707963267948966)");
+    check_vec2("v_refl", "reflect((1.0, -1.0), (0.0, 2.0))");
+    check_vec2("v_proj", "project((3.0, 4.0), (2.0, 0.0))");
+    check_vec2("v_proj_zero", "project((3.0, 4.0), (0.0, 0.0))");
+    check_vec2("v_damp", "phys::damp((0.0, 0.0), (10.0, 20.0), 4.0, dt)");
+    check_vec2(
+        "v_clen",
+        "phys::clamp_length((3.0, 4.0), 2.5) + phys::clamp_length((3.0, 4.0), -1.0)",
+    );
+    check_vec2("v_polar", "phys::from_polar(2.0, 0.5)");
+    check_vec3("v_sph", "phys::from_spherical(3.0, 0.4, 0.7)");
+    check_vec2("v_refr", "phys::refract((0.6, -0.8), (0.0, 1.0), 0.75)");
+    check_vec2("v_refr_tir", "phys::refract((0.8, -0.6), (0.0, 1.0), 1.5)");
+    check_vec3(
+        "v_rot3",
+        "phys::rotate_vec3((1.0, 0.0, 0.0), (0.0, 0.0, 2.0), 1.5707963267948966)",
+    );
+    check_vec2("v_bz2", "curve::bezier2((0.0, 0.0), (1.0, 2.0), (3.0, 0.0), 0.4)");
+    check_vec3(
+        "v_bz3",
+        "curve::bezier3((0.0, 0.0, 0.0), (1.0, 2.0, 3.0), (2.0, 1.0, 0.0), (3.0, 0.0, 1.0), 0.35)",
+    );
+    check_vec2(
+        "v_cr",
+        "curve::catmull_rom((0.0, 0.0), (1.0, 2.0), (3.0, 1.0), (4.0, -1.0), 0.5)",
+    );
+}
+
+#[test]
+fn fallback_supports_for_match_return_and_block_lexical_scoping() {
+    // `list_set` forces AST fallback while exercising `for`, `match`, `return`,
+    // and inner-block `let` shadowing restoration.
+    let src = r#"
+evolve [dt: 0.1, from: 0s, to: 0.3s, sample_rate: 10] {
+    pub state acc = 0.0
+    let outer = 10.0
+    let arr = list_set({1.0, 2.0, 3.0}, 1, 5.0)
+    if step >= 0.0 {
+        let outer = 999.0
+        acc += outer - 999.0
+    }
+    for v, idx in arr {
+        match idx {
+            0 => { acc += v }
+            1 => { acc += v }
+            _ => {
+                acc += outer
+                return
+            }
+        }
+    }
+    // Unreachable because `idx == 2` executed `return`!
+    acc += 10000.0
+}
+"#;
+    let env = crate::timeline::builtins::standard_environment();
+    let blocks = parse_evolve_blocks(src, &env);
+    let tmp_tl = Timeline::new();
+    let mut lower_diags = Vec::new();
+    let program = lower_evolve_block(
+        &blocks[0],
+        &tmp_tl,
+        &EvolveBakeConfig::default(),
+        &HashMap::new(),
+        &mut lower_diags,
+    )
+    .expect("lower fallback block");
+    assert!(program.has_fallback, "list_set must route to AST fallback");
+
+    let (tl, _out, diags) = bake_source(src, EvolveBakeConfig::default());
+    assert!(diags.is_empty(), "unexpected fallback diags: {diags:?}");
+    // Each step adds `1.0 + 5.0 + 10.0 = 16.0` (inner `let outer = 999.0` did not clobber
+    // `outer = 10.0`, and `return` exited the step before `acc += 10000.0`).
+    // 3 steps (0.0 -> 0.3 at dt=0.1) => 48.0.
+    let Value::Num(final_acc) = baked_series(&tl, "acc").evaluate(0.3) else {
+        panic!("acc not Num");
+    };
+    assert!((final_acc - 48.0).abs() < 1e-9, "expected 48.0, got {final_acc}");
+}
+
+#[test]
+fn fallback_rejects_unsupported_timeline_stmt_with_diagnostic() {
+    let src = r#"
+evolve [dt: 0.1, from: 0s, to: 0.2s, sample_rate: 10] {
+    pub state x = 1.0
+    let arr = list_set({1.0, 2.0}, 0, 3.0)
+    state stray = 2.0
+    x = x + arr[0]
+}
+"#;
+    let (_tl, _out, diags) = bake_source(src, EvolveBakeConfig::default());
+    assert!(
+        diags.iter().any(|d| {
+            d.code == crate::diagnostics::DiagnosticCode::ModifierRuntimeError
+                && d.message.contains("unsupported statement")
+        }),
+        "expected ModifierRuntimeError for stray state declaration in step body, got: {diags:?}"
+    );
+}

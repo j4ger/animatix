@@ -34,7 +34,14 @@ fn run_fast_audit(
         verify_frames: None,
         scene: None,
     };
-    crate::review::run_review(&path, &[], &options, "audit", None).expect("run_review")
+    crate::review::run_review(
+        &path,
+        &crate::build::BuildOverrides::default(),
+        &options,
+        "audit",
+        None,
+    )
+    .expect("run_review")
 }
 
 #[test]

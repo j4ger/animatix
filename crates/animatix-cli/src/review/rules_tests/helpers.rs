@@ -206,7 +206,7 @@ pub(super) fn explain_figure_audit_report() -> crate::review::report::AuditRepor
     };
     let mut report = crate::review::run_review(
         &root.join("crates/animatix-cli/tests/fixtures/amx/templates/explain-figure.amx"),
-        &[],
+        &crate::build::BuildOverrides::default(),
         &options,
         "audit",
         None,

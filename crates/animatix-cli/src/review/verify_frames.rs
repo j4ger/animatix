@@ -21,7 +21,7 @@ use image::{ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::build::try_load_and_build_in;
+use crate::build::{BuildOverrides, try_load_and_build_in};
 
 /// Upper bound on frames selected by one plan.
 pub(crate) const MAX_FRAMES: usize = 600;
@@ -279,7 +279,7 @@ pub fn capture_verify_frames(
     plan_path: &Path,
     output_dir: &Path,
     additional_inputs: &[PathBuf],
-    set: &[(String, String)],
+    set: &BuildOverrides,
 ) -> Result<VerifyFramesReceipt, String> {
     let mut graph = ModuleGraph::new();
     let (target, diagnostics) = try_load_and_build_in(&mut graph, input, set)?;

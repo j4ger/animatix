@@ -5,7 +5,7 @@ use animatix::timeline::SceneDimensions;
 use animatix_render::encode::{StoryboardSettings, render_storyboard_comparison};
 
 use super::{beats, compute_auto_storyboard_times, export_debug_options};
-use crate::build::try_load_and_build;
+use crate::build::{BuildOverrides, try_load_and_build};
 use crate::io_paths::derive_sibling_output;
 use crate::review::samples::target_duration_s;
 
@@ -14,7 +14,7 @@ pub(super) fn render(
     before: &Path,
     after: &Path,
     scene: Option<&str>,
-    set: &[(String, String)],
+    set: &BuildOverrides,
     tile_width: Option<u32>,
     tile_height: Option<u32>,
     max_width: u32,
@@ -76,7 +76,7 @@ pub(super) fn render(
 fn comparison_target(
     path: &Path,
     scene: Option<&str>,
-    set: &[(String, String)],
+    set: &BuildOverrides,
 ) -> Result<(BuildTarget, SceneDimensions), String> {
     let (target, diagnostics) = try_load_and_build(path, set)?;
     if let Some(error) = diagnostics.iter().find(|diagnostic| diagnostic.is_error()) {

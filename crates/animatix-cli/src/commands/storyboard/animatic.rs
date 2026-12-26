@@ -10,7 +10,7 @@ use base64::Engine as _;
 use serde::Serialize;
 
 use super::beats::{SemanticBeat, extract_semantic_beats, write_beats_json};
-use crate::build::load_and_build;
+use crate::build::{BuildOverrides, load_and_build};
 use crate::commands::render::export_debug_options;
 
 const TEMPLATE_HTML: &str = include_str!("animatic.html");
@@ -33,7 +33,7 @@ struct AnimaticPayload<'a> {
 /// Export `<stem>_animatic.html` (or explicit `output`) with 1 PNG per semantic beat.
 pub fn export_animatic(
     input: &Path,
-    set: &[(String, String)],
+    set: &BuildOverrides,
     max_beats: Option<usize>,
     debug_bounds: bool,
     beats_json: Option<&Path>,

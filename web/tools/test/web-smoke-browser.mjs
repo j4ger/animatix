@@ -31,7 +31,7 @@ export class Cdp {
     for (const entry of this.pending.values()) { clearTimeout(entry.timer); entry.reject(new Error(message)); }
     this.pending.clear();
   }
-  send(method, params = {}, timeout = 15000) {
+  send(method, params = {}, timeout = 45000) {
     return new Promise((resolve, reject) => {
       const id = ++this.nextId;
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`CDP ${method} timeout`)); }, timeout);

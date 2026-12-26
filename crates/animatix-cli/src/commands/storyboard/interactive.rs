@@ -10,13 +10,13 @@ use image::codecs::png::PngEncoder;
 use indexmap::IndexSet;
 use serde_json::json;
 
-use crate::build::load_and_build_for_export;
+use crate::build::{BuildOverrides, load_and_build_for_export};
 use crate::frame_source::resolve_frame_target;
 use crate::review::{facts::collect_camera_shots, report::camera_shot_json};
 
 pub(super) fn export(
     input: &Path,
-    set: &[(String, String)],
+    set: &BuildOverrides,
     fps: u32,
     output: Option<PathBuf>,
 ) -> Result<(PathBuf, usize), String> {

@@ -56,6 +56,7 @@ NATIVE_LEAF_PREFIXES = (
     "crates/animatix-cli/",
     "crates/animatix-gui/",
     "crates/animatix-lsp/",
+    "crates/animatix-mcp/",
     "crates/animatix-narration/",
 )
 
@@ -154,7 +155,15 @@ def jobs_for_changed_paths(changed_paths: list[str], all_job_ids: set[str]) -> t
             continue
 
         if path.startswith(WEB_SDK_PREFIXES):
-            selected.update({"fast-checks", "check-lint", "workspace-tests", "web-build"})
+            selected.update({
+                "fast-checks",
+                "check-lint",
+                "audits-features",
+                "native-build-smoke",
+                "workspace-tests",
+                "examples-eparts",
+                "web-build",
+            })
             continue
 
         if path.startswith("tools/xtask/") or path.startswith(CORE_SHARED_PREFIXES):
