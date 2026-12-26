@@ -348,7 +348,7 @@ config { canvas: (1280, 720), theme: "studio", appearance: dark }
 # Intro
 config { duration: 2s }
 #0s
-bg: Backdrop(kind: "dot_grid")
+bg: Backdrop(kind: dot_grid)
 t: Text("One"), at: (50%, 50%)
 play Outro [fade, 400ms]
 

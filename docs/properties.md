@@ -541,6 +541,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `fill_to` | `Num \| Enum(none, axis, bottom, top)` | `BuildTimeOnly` | — | — | `PlotCurve` |
 | `point_radius` | `Num` | `F32` | ✓ | ✓ | `ScatterPlot` |
 | `point_shape` | `Enum(circle, square, diamond, cross, ring)` | `Enum<circle, square, diamond, cross, ring>` | ✓ | ✓ | `ScatterPlot` |
+| `child_coord` | `Enum(local, data)` | `Enum<local, data>` | ✓ | ✓ | `Graph` |
 <!-- generated-property-table:plotting:end -->
 
 `func` transitions use assignment modifiers, e.g. `[1s]` for output blending or

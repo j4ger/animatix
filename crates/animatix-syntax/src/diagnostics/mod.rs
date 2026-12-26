@@ -159,6 +159,8 @@ pub enum DiagnosticCode {
     InvalidPropertyValue,
     /// Actor label uses reserved `__` prefix.
     ReservedLabelPrefix,
+    /// A `component` definition shadows a built-in actor or built-in actor alias.
+    ComponentShadowsBuiltin,
     /// A property was placed inside braces without a preceding actor, so it was dropped.
     BracedPropertySilentDrop,
     /// A Callout `target` references an actor that does not exist in the timeline.

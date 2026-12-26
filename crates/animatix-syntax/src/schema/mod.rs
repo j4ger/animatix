@@ -132,6 +132,8 @@ pub struct EffectParamSpecDef {
     pub name: Box<str>,
     /// Declared value kind.
     pub kind: PropertyValueKind,
+    /// Optional ordered bare-enum variants accepted for this parameter.
+    pub enum_variants: Option<&'static [&'static str]>,
 }
 
 /// One author-visible effect kind inside a `Filter` scope. Effects are not

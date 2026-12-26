@@ -491,7 +491,8 @@ impl Timeline {
                     | "transform" | "blur" | "brightness" | "contrast" | "saturate"
                     | "hue_rotate" | "sepia" | "gap" | "padding" | "align" | "cols" | "data"
                     | "bar_width" | "bar_colors" | "direction" | "max_value" | "show_axis"
-                    | "show_labels" | "palette" | "color_domain" | "out_of_range" => {},
+                    | "show_labels" | "palette" | "color_domain" | "out_of_range" | "coord"
+                    | "child_coord" => {},
                     _ => {
                         let eval_env = self.build_eval_env(time_ms as u64);
                         if let Ok(Value::Num(n)) = evaluate_expr(&prop.value, &eval_env) {

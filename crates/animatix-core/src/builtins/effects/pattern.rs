@@ -18,10 +18,13 @@ const DEFAULT_MAJOR_EVERY: f32 = 4.0;
 const MIN_MAJOR_EVERY: f32 = 2.0;
 const MAX_KIND: u32 = 2;
 
+/// Authored bare-enum variants for [`Pattern`] `kind` (`0..=2`).
+pub const PATTERN_KINDS: &[&str] = &["dot_grid", "blueprint_grid", "cross_grid"];
+
 /// `Pattern` parameters (48-byte std140 layout).
 ///
-/// - `kind`: pattern style (`0` = `dot_grid`, `1` = `blueprint_grid`,
-///   `2` = `cross_grid`). Clamped to `0..=2` when packed.
+/// - `kind`: pattern style (`dot_grid`, `blueprint_grid`, `cross_grid`; legacy
+///   integer indices `0..=2` remain accepted). Clamped to `0..=2` when packed.
 /// - `spacing`: grid cell size in scene pixels (default `32.0`, clamped
 ///   `>= 16.0` to prevent moiré shimmer). Marked `.pixel()` so lower-res
 ///   renders scale spacing consistently.
@@ -32,7 +35,8 @@ const MAX_KIND: u32 = 2;
 /// - `major_every`: major grid interval for `blueprint_grid` (default `4.0`,
 ///   clamped `>= 2.0`).
 pub const PATTERN_PARAMS: &[EffectParamSpec] = &[
-    EffectParamSpec::new("kind", EffectParamKind::U32, EffectParamValue::U32(0), 0, 4),
+    EffectParamSpec::new("kind", EffectParamKind::U32, EffectParamValue::U32(0), 0, 4)
+        .with_enum(PATTERN_KINDS),
     EffectParamSpec::new(
         "spacing",
         EffectParamKind::F32,

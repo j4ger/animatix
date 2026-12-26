@@ -4,7 +4,7 @@ config { canvas: (960, 540), theme: "paper", appearance: light, duration: 6.2 }
 
 // Declare Backdrop inside #0s so it appears immediately with zero warnings
 #0s
-bg: Backdrop("paper_grain", grain_amount: 0.03)
+bg: Backdrop(paper_grain, grain_amount: 0.03)
 
 eyebrow: Text("GEOMETRY NOTES · NO. 01"), at: (72, 52), text_anchor: left, font_size: 13, color: theme.color.accent, opacity: 0
 heading: Text("Pythagorean Result"), at: (72, 92), text_anchor: left, font_size: 36, color: theme.color.ink, opacity: 0

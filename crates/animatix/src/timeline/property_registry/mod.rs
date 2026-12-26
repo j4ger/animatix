@@ -274,6 +274,12 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("caption_shadow", vec2 0.0, 0.0),
     tagged!("caption_shadow_color", color 0.0, 0.0, 0.0, 0.75),
     b!("char_progress", V::F32, CharProgress, val!(f32 1.0)),
+    b!(
+        "child_coord",
+        V::Enum(animatix_core::property::COORD_SPACE_VALUES),
+        Tagged,
+        val!(enum "local")
+    ),
     b!("clip", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("clip_viewport", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!("code", V::String, TextContent, val!(str "")),
