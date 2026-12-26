@@ -681,9 +681,9 @@ impl<'s> Placement<'s> {
             || props.iter().any(|p| p.name == "section_normal");
         if !has_section
             && matches!(role, SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D)
-            && let Some(p) = props
-                .iter()
-                .find(|p| matches!(p.name.as_str(), "section_offset" | "section_cap_color" | "section_hatch"))
+            && let Some(p) = props.iter().find(|p| {
+                matches!(p.name.as_str(), "section_offset" | "section_cap_color" | "section_hatch")
+            })
         {
             self.report(
                 label.unwrap_or(ty),

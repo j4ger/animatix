@@ -234,7 +234,8 @@ impl SweepBasis {
         // A degeneracy after the reveal front does not invalidate earlier frames.
         let mut points = self.points[..end_index].to_vec();
         points.push(tip);
-        Self::build_sweep(&points, self.radius, self.taper).map(|sweep| sweep.mesh)
+        let uv_total_len = (self.taper <= 1.0e-6).then(|| *self.distances.last().unwrap_or(&0.0));
+        Self::build_sweep(&points, self.radius, self.taper, uv_total_len).map(|sweep| sweep.mesh)
     }
 
     fn reveal_tip(&self, progress: f64) -> (usize, V3) {
@@ -260,10 +261,15 @@ impl SweepBasis {
     }
 
     fn full_sweep(&self) -> Result<FullSweep, String> {
-        Self::build_sweep(&self.points, self.radius, self.taper)
+        Self::build_sweep(&self.points, self.radius, self.taper, None)
     }
 
-    fn build_sweep(points: &[V3], radius: f64, taper: f64) -> Result<FullSweep, String> {
+    fn build_sweep(
+        points: &[V3],
+        radius: f64,
+        taper: f64,
+        uv_total_len: Option<f64>,
+    ) -> Result<FullSweep, String> {
         let mut frames = Vec::with_capacity(points.len());
         frames.push(RingFrame::first(sub(points[1], points[0]))?);
         for i in 1..points.len() {
@@ -277,12 +283,18 @@ impl SweepBasis {
         for pair in points.windows(2) {
             arc.push(arc.last().unwrap() + distance_sq(pair[0], pair[1]).sqrt());
         }
-        let total_len = *arc.last().unwrap_or(&0.0);
+        let total_len = uv_total_len.unwrap_or_else(|| *arc.last().unwrap_or(&0.0));
         let denom = (points.len().saturating_sub(1)).max(1) as f64;
         let u_coords: Vec<f32> = arc
             .iter()
             .enumerate()
-            .map(|(i, &d)| if total_len > 1e-12 { (d / total_len) as f32 } else { (i as f64 / denom) as f32 })
+            .map(|(i, &d)| {
+                if total_len > 1e-12 {
+                    (d / total_len) as f32
+                } else {
+                    (i as f64 / denom) as f32
+                }
+            })
             .collect();
         for (i, (&center, &frame)) in points.iter().zip(&frames).enumerate() {
             let u = f64::from(u_coords[i]);
@@ -329,12 +341,24 @@ impl SweepBasis {
         let total_len = *self.distances.last().unwrap_or(&0.0);
         let mut u_coords = Vec::with_capacity(unchanged + 2);
         for &d in &self.distances[..unchanged] {
-            u_coords.push(if total_len > 1e-12 { (d / total_len) as f32 } else { 0.0 });
+            u_coords.push(if total_len > 1e-12 {
+                (d / total_len) as f32
+            } else {
+                0.0
+            });
         }
         let d_pen = self.distances[end_index - 1];
         let d_tip = d_pen + distance_sq(preceding, tip).sqrt();
-        u_coords.push(if total_len > 1e-12 { (d_pen / total_len) as f32 } else { 0.0 });
-        u_coords.push(if total_len > 1e-12 { (d_tip / total_len) as f32 } else { 1.0 });
+        u_coords.push(if total_len > 1e-12 {
+            (d_pen / total_len) as f32
+        } else {
+            0.0
+        });
+        u_coords.push(if total_len > 1e-12 {
+            (d_tip / total_len) as f32
+        } else {
+            1.0
+        });
         Ok(build_mesh(
             vertices,
             normals,
@@ -363,9 +387,17 @@ impl SweepBasis {
         let denom = end_index.max(1) as f64;
         let mut u_coords = Vec::with_capacity(total_rings);
         for (i, &d) in self.distances[..unchanged].iter().enumerate() {
-            u_coords.push(if trimmed_len > 1e-12 { (d / trimmed_len) as f32 } else { (i as f64 / denom) as f32 });
+            u_coords.push(if trimmed_len > 1e-12 {
+                (d / trimmed_len) as f32
+            } else {
+                (i as f64 / denom) as f32
+            });
         }
-        let u_pen_f = if trimmed_len > 1e-12 { d_pen / trimmed_len } else { (end_index - 1) as f64 / denom };
+        let u_pen_f = if trimmed_len > 1e-12 {
+            d_pen / trimmed_len
+        } else {
+            (end_index - 1) as f64 / denom
+        };
         u_coords.push(u_pen_f as f32);
         u_coords.push(1.0);
         let mut vertices = Vec::with_capacity(total_rings * SIDES + 2);
@@ -382,8 +414,9 @@ impl SweepBasis {
                 self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u.powf(0.75)));
             frame.ring_vertices_only(center, ring_r, &mut vertices);
         }
+        let u_pen = f64::from(u_coords[unchanged]);
         let r_pen =
-            self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u_pen_f.powf(0.75)));
+            self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u_pen.powf(0.75)));
         penultimate.ring(preceding, r_pen, &mut vertices, &mut normals);
         let r_end = self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96));
         end.ring(tip, r_end, &mut vertices, &mut normals);

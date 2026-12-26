@@ -1352,8 +1352,10 @@ stage.pipe.pattern_phase = 0.5 [1s]
     let (f1, _) = renderer.render_canvas_observable(&timeline, 0.5, dims, opts).unwrap();
     let changed_pixels = f0
         .rgba
-        .chunks_exact(4)
-        .zip(f1.rgba.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(f1.rgba.as_chunks::<4>().0)
         .filter(|(a, b)| {
             a[0].abs_diff(b[0]) > 8 || a[1].abs_diff(b[1]) > 8 || a[2].abs_diff(b[2]) > 8
         })
@@ -1405,8 +1407,10 @@ stage: Space3D, at:(48,48), view:ortho(-28, 24), lighting:studio_pbr {
     let (p1, _) = renderer.render_canvas_observable(&hatched, 0.0, dims, opts).unwrap();
     let changed_pixels = p0
         .rgba
-        .chunks_exact(4)
-        .zip(p1.rgba.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(p1.rgba.as_chunks::<4>().0)
         .filter(|(a, b)| a[0].abs_diff(b[0]) > 25)
         .count();
     assert!(
