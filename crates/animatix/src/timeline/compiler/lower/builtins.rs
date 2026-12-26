@@ -19,6 +19,7 @@ impl<'a> Lowerer<'a> {
         if args.iter().any(|a| a.is_named()) {
             return Ok(None);
         }
+        let name = name.strip_prefix("std::").unwrap_or(name);
         if name == "format" {
             return self.lower_format_call(args).map(Some);
         }
@@ -67,6 +68,9 @@ impl<'a> Lowerer<'a> {
         if let Some(id) = self.try_lower_scalar_op_builtin(name, &arg_ids)? {
             return Ok(Some(id));
         }
+        if let Some(id) = self.try_lower_math_curve_phys_builtin(name, &arg_ids)? {
+            return Ok(Some(id));
+        }
         self.try_lower_special_builtin(name, &arg_ids)
     }
 
@@ -75,17 +79,11 @@ impl<'a> Lowerer<'a> {
         name: &str,
         args: &[ExprId],
     ) -> Result<Option<ExprId>, CompileError> {
+        // Monomorphic scalar builtins (`sin`, `cos`, `sqrt`, `ln`, `floor`, etc.)
+        // delegate directly to `ScalarOp` via `try_lower_scalar_op_builtin`; only
+        // polymorphic vector-overloaded ops remain here.
         let op = match name {
-            "sin" => HirUnaryOp::Sin,
-            "cos" => HirUnaryOp::Cos,
-            "tan" => HirUnaryOp::Tan,
-            "sqrt" => HirUnaryOp::Sqrt,
-            "exp" => HirUnaryOp::Exp,
-            "ln" | "log" => HirUnaryOp::Ln,
             "abs" => HirUnaryOp::Abs,
-            "floor" => HirUnaryOp::Floor,
-            "ceil" => HirUnaryOp::Ceil,
-            "round" => HirUnaryOp::Round,
             "length" => HirUnaryOp::VecLen,
             "normalize" => HirUnaryOp::VecNorm,
             _ => return Ok(None),
@@ -103,7 +101,6 @@ impl<'a> Lowerer<'a> {
             HirUnaryOp::Abs if ty == HirTy::Scalar || ty.is_vec() => ty,
             HirUnaryOp::VecLen if ty.is_vec() => HirTy::Scalar,
             HirUnaryOp::VecNorm if ty.is_vec() => ty,
-            _ if ty == HirTy::Scalar => HirTy::Scalar,
             _ => {
                 return Err(CompileError::TypeMismatch {
                     context: format!("call to `{name}`"),
@@ -120,10 +117,10 @@ impl<'a> Lowerer<'a> {
         name: &str,
         args: &[ExprId],
     ) -> Result<Option<ExprId>, CompileError> {
+        // Monomorphic `pow` delegates to `ScalarOp::Pow`; only polymorphic/vector ops remain here.
         let op = match name {
             "min" => HirBinaryOp::Min,
             "max" => HirBinaryOp::Max,
-            "pow" => HirBinaryOp::Pow,
             "dot" => HirBinaryOp::Dot,
             "cross" => HirBinaryOp::Cross,
             "distance" => HirBinaryOp::Distance,
@@ -146,7 +143,6 @@ impl<'a> Lowerer<'a> {
             },
             HirBinaryOp::Dot | HirBinaryOp::Distance if lt == rt && lt.is_vec() => HirTy::Scalar,
             HirBinaryOp::Cross if lt == HirTy::Vec3 && rt == HirTy::Vec3 => HirTy::Vec3,
-            _ if lt == HirTy::Scalar && rt == HirTy::Scalar => HirTy::Scalar,
             _ => {
                 return Err(CompileError::TypeMismatch {
                     context: format!("call to `{name}`"),

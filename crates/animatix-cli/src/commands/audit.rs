@@ -150,7 +150,7 @@ pub fn run(args: AuditArgs) {
 
     let facts_only = format == AuditFormat::Facts;
     let detail = if full { Detail::Full } else { Detail::Summary };
-    let defines = set.overrides();
+    let overrides = set.overrides();
     let options = ReviewOptions {
         scene,
         policy,
@@ -172,11 +172,11 @@ pub fn run(args: AuditArgs) {
         run_dir,
         verify_frames,
     };
-    let report = match run_review(&resolved_input, &defines, &options, "audit", evidence.as_deref())
-    {
-        Ok(report) => report,
-        Err(e) => emit_input_error(format, &e),
-    };
+    let report =
+        match run_review(&resolved_input, &overrides, &options, "audit", evidence.as_deref()) {
+            Ok(report) => report,
+            Err(e) => emit_input_error(format, &e),
+        };
 
     match format {
         AuditFormat::Brief => {

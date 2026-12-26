@@ -81,6 +81,8 @@ impl Command {
 
             Self::FindReplaceOne => "Replace match".to_string(),
             Self::FindReplaceAll => "Replace all".to_string(),
+            Self::SetWorkInputOverride { name, .. } => format!("Set work input '{name}'"),
+            Self::ResetWorkInputOverrides => "Reset work inputs".to_string(),
         }
     }
 }

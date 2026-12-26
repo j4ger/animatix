@@ -12,13 +12,14 @@ use animatix_render::frame_sequence::{
 };
 use tracing::{error, info};
 
+use crate::build::BuildOverrides;
 use crate::io_paths::{HoldSpec, emit_summary};
 
 /// Resolved options for frame-sequence export.
 pub struct FramesOptions {
     pub input: PathBuf,
     pub output: PathBuf,
-    pub defines: Vec<(String, String)>,
+    pub overrides: BuildOverrides,
     pub fps: FpsRate,
     pub format: FrameFormat,
     pub start: f64,
@@ -50,7 +51,7 @@ pub fn run_frames(args: FramesOptions) {
 fn run_frames_inner(args: FramesOptions) -> Result<(), String> {
     let (target, _) = super::render::load_and_build_with_preset_sync(
         &args.input,
-        &args.defines,
+        &args.overrides,
         args.export_preset.as_deref(),
         args.explicit_canvas,
     );

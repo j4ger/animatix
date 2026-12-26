@@ -114,7 +114,8 @@ pub component Dot() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("delayed.amx");
     std::fs::write(&path, source).unwrap();
-    let (target, diagnostics) = crate::build::try_load_and_build(&path, &[]).unwrap();
+    let (target, diagnostics) =
+        crate::build::try_load_and_build(&path, &crate::build::BuildOverrides::default()).unwrap();
     assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
     let mut facts = crate::review::facts::collect_facts(
         &target,

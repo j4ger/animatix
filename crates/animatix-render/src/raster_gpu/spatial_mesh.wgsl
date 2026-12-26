@@ -578,7 +578,7 @@ fn shade_material(
             let base_a = clamp(params.color.a * lit.a, 0.0, 1.0);
             let out_a = spatial_glass_alpha(
                 base_a,
-                v.normal,
+                shade_normal,
                 params.view_dir.xyz,
                 params.material.z > 0.,
                 params.surface.x,
@@ -631,7 +631,7 @@ fn shade_material(
         fill_rgb = lit.rgb;
         fill_a = spatial_glass_alpha(
             clamp(fill_a * lit.a, 0.0, 1.0),
-            v.normal,
+            shade_normal,
             params.view_dir.xyz,
             params.material.z > 0.,
             params.surface.x,

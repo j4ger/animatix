@@ -87,6 +87,10 @@ impl GuiShell {
             Command::ZoomToAll => self.command_zoom_to_all(),
             // Find/replace applies its edit directly in the modal handler.
             Command::FindReplaceOne | Command::FindReplaceAll => vec![],
+            Command::SetWorkInputOverride { name, value } => {
+                self.command_set_work_input_override(&name, value)
+            },
+            Command::ResetWorkInputOverrides => self.command_reset_work_input_overrides(),
         }
     }
 
@@ -236,6 +240,34 @@ impl GuiShell {
             &mut self.ui_store,
             &mut self.workspace_store,
         )
+    }
+
+    fn command_set_work_input_override(
+        &mut self,
+        name: &str,
+        value: Option<animatix::timeline::Value>,
+    ) -> Vec<Effect> {
+        match self.document_store.source.document.set_work_input_override(name, value) {
+            Ok(true) => {
+                let debounce = self.ui_store.rebuild_debounce_ms.min(60);
+                self.preview_store.pending_rebuild_at =
+                    Some(Instant::now() + Duration::from_millis(debounce));
+                self.preview_store.preview_dirty = true;
+                vec![Effect::Repaint]
+            },
+            Ok(false) => vec![],
+            Err(detail) => vec![Effect::Toast(eparts::widget::toast::Toast::warning(detail))],
+        }
+    }
+
+    fn command_reset_work_input_overrides(&mut self) -> Vec<Effect> {
+        if self.document_store.source.document.reset_work_input_overrides() {
+            self.preview_store.pending_rebuild_at = None;
+            self.submit_rebuild();
+            self.preview_store.preview_dirty = true;
+            return vec![Effect::Repaint];
+        }
+        vec![]
     }
 
     pub(super) fn submit_rebuild(&mut self) {

@@ -720,4 +720,28 @@ for i in range(0, count) {
         Some(&animatix::timeline::Value::Num(4.0)),
         "rejected override must leave previous accepted state intact"
     );
+
+    // Editing source_text to tighten max=3 and remove `headline` prunes/clamps session_overrides
+    // cleanly so live rebuilds never wedge on stale preview overrides.
+    session.source_text = r#"
+config {
+  inputs: {
+    count(type: int, default: 2, min: 1, max: 3)
+  }
+}
+# Intro
+#0s
+for i in range(0, count) {
+  r[i]: Rect, size: (20, 20), at: (40 + i * 30, 60)
+}
+"#
+    .to_string();
+    session
+        .rebuild()
+        .expect("rebuild after schema edit prunes stale overrides cleanly");
+    assert!(!session.session_overrides.contains("headline"));
+    assert_eq!(
+        session.effective_work_inputs().unwrap().get("count"),
+        Some(&animatix::timeline::Value::Num(3.0)),
+    );
 }

@@ -268,6 +268,12 @@ pub(crate) fn eval_lerp(args: &[Value]) -> Result<Value, EvalError> {
             a[1] + (b[1] - a[1]) * t,
             a[2] + (b[2] - a[2]) * t,
         ])),
+        (Value::Vec4(a), Value::Vec4(b)) => Ok(Value::Vec4([
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+            a[3] + (b[3] - a[3]) * t,
+        ])),
         (Value::Color(a), Value::Color(b)) => Ok(Value::Color([
             a[0] + (b[0] - a[0]) * t,
             a[1] + (b[1] - a[1]) * t,
@@ -275,7 +281,7 @@ pub(crate) fn eval_lerp(args: &[Value]) -> Result<Value, EvalError> {
             a[3] + (b[3] - a[3]) * t,
         ])),
         (a, b) => Err(EvalError::TypeMismatch(format!(
-            "lerp expects matching Num, Vec2, Vec3, or Color endpoints, got {a:?} and {b:?}"
+            "lerp expects matching Num, Vec2, Vec3, Vec4, or Color endpoints, got {a:?} and {b:?}"
         ))),
     }
 }

@@ -20,6 +20,8 @@ pub(crate) use playback::format_timecode;
 pub(crate) mod preview;
 mod preview_pane;
 mod runtime;
+#[cfg(feature = "dev-screenshots")]
+pub use runtime::software_raster::SoftwareRasterizer;
 pub(crate) mod shell;
 pub(crate) mod stores;
 #[cfg(test)]

@@ -679,8 +679,25 @@ impl<'a> Codegen<'a> {
             return Ok(dst);
         }
         if let HirUnaryOp::Scalar(sop) = op {
+            use animatix_core::builtins::scalar::ScalarOp;
             let dst = self.alloc_f(1)?;
-            self.code.push(Instr::new(Opcode::CallScalar1, sop as u8, dst, src, 0));
+            let fast_op = match sop {
+                ScalarOp::Sin => Some(Opcode::SinF),
+                ScalarOp::Cos => Some(Opcode::CosF),
+                ScalarOp::Tan => Some(Opcode::TanF),
+                ScalarOp::Sqrt => Some(Opcode::SqrtF),
+                ScalarOp::Exp => Some(Opcode::ExpF),
+                ScalarOp::Ln => Some(Opcode::LnF),
+                ScalarOp::Floor => Some(Opcode::FloorF),
+                ScalarOp::Ceil => Some(Opcode::CeilF),
+                ScalarOp::Round => Some(Opcode::RoundF),
+                _ => None,
+            };
+            if let Some(opcode) = fast_op {
+                self.code.push(Instr::new(opcode, 0, dst, src, 0));
+            } else {
+                self.code.push(Instr::new(Opcode::CallScalar1, sop as u8, dst, src, 0));
+            }
             return Ok(dst);
         }
         let opcode = match op {
@@ -762,8 +779,13 @@ impl<'a> Codegen<'a> {
         }
 
         if let HirBinaryOp::Scalar(sop) = op {
+            use animatix_core::builtins::scalar::ScalarOp;
             let dst = self.alloc_f(1)?;
-            self.code.push(Instr::new(Opcode::CallScalar2, sop as u8, dst, a, b));
+            if sop == ScalarOp::Pow {
+                self.code.push(Instr::new(Opcode::PowF, 0, dst, a, b));
+            } else {
+                self.code.push(Instr::new(Opcode::CallScalar2, sop as u8, dst, a, b));
+            }
             return Ok(dst);
         }
         let opcode = match op {

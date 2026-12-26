@@ -96,7 +96,6 @@ impl DocumentSession {
     }
 
     /// Declared work-level parameter schema (`config { inputs: { ... } }`) for this document.
-    #[allow(dead_code)]
     pub fn work_input_schema(&self) -> Option<&animatix::timeline::WorkInputSchema> {
         if let Some(comp) = &self.composition {
             Some(comp.work_input_schema())
@@ -106,7 +105,7 @@ impl DocumentSession {
     }
 
     /// Effective resolved work-level parameter values (`defaults` merged with active overrides).
-    #[allow(dead_code)]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn effective_work_inputs(
         &self,
     ) -> Option<&std::collections::BTreeMap<String, animatix::timeline::Value>> {
@@ -117,9 +116,35 @@ impl DocumentSession {
         }
     }
 
+    /// Validate and set or clear (`None`) one preview-only work-level parameter override
+    /// against `work_input_schema` without modifying `source_text` or `is_dirty`.
+    pub fn set_work_input_override(
+        &mut self,
+        name: &str,
+        value: Option<animatix::timeline::Value>,
+    ) -> Result<bool, String> {
+        match value {
+            Some(raw_val) => {
+                let schema = self.work_input_schema().ok_or_else(|| {
+                    "no built document available for work-input validation".to_string()
+                })?;
+                let validated = schema
+                    .validate_value(name, &raw_val, animatix::timeline::OutOfBoundsPolicy::Clamp)
+                    .map_err(|e| e.to_string())?;
+                Ok(self.session_overrides.set(name.to_owned(), validated))
+            },
+            None => Ok(self.session_overrides.remove(name)),
+        }
+    }
+
+    /// Clear all preview-only work-level overrides without modifying `source_text`.
+    pub fn reset_work_input_overrides(&mut self) -> bool {
+        self.session_overrides.clear()
+    }
+
     /// Validate a JSON object of preview work-level overrides against `work_input_schema`
     /// and rebuild the preview session atomically without modifying `source_text`.
-    #[allow(dead_code)]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn validate_and_apply_work_inputs(
         &mut self,
         raw: &serde_json::Map<String, serde_json::Value>,
@@ -132,9 +157,10 @@ impl DocumentSession {
         let validated = schema.validate_json_map(raw, policy, false).map_err(|errs| {
             errs.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ")
         })?;
-        let previous = std::mem::replace(&mut self.work_input_overrides, validated.overrides);
+        let next = super::session_overrides::SessionOverrides::from_map(validated.overrides);
+        let previous = std::mem::replace(&mut self.session_overrides, next);
         if let Err(err) = self.rebuild() {
-            self.work_input_overrides = previous;
+            self.session_overrides = previous;
             return Err(err.to_string());
         }
         Ok(())

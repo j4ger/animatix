@@ -613,3 +613,56 @@ for i in range(0, bars) {
         failed.result.diagnostics
     );
 }
+
+#[test]
+fn preflight_preparation_validates_input_values_against_schema_and_falls_back_safely() {
+    let entry = r#"
+import "./sub.amx" as sub
+config {
+  inputs: {
+    bars(type: int, default: 2, min: 1, max: 5),
+    banner(type: str, default: "./default.png"),
+    title(type: str, default: "DefaultTitle")
+  }
+}
+# Intro
+#0s
+hero: Image, url: banner, size: (40, 40)
+lbl: Text, text: title
+for i in range(0, bars) {
+  cell[i]: Text, text: format("C{}", i)
+}
+#1s
+play sub::Tail
+"#;
+    let sub = r#"
+# Tail
+#0s
+sub_lbl: Text, text: title
+"#;
+    let modules = [(PathBuf::from("sub.amx"), sub.to_owned())];
+    let url = Some("https://example.test/scenes/main.amx");
+
+    // Out-of-bounds `bars`, wrong-type `banner`, and undeclared `rogue` fall back safely to
+    // declared defaults during preflight resource analysis, while valid `--set` overrides win.
+    let mut bad_inputs = std::collections::BTreeMap::new();
+    bad_inputs.insert("bars".into(), animatix::timeline::Value::Num(500_000.0));
+    bad_inputs.insert("banner".into(), animatix::timeline::Value::Num(42.0));
+    bad_inputs.insert("title".into(), animatix::timeline::Value::Str("FromInputs".into()));
+    bad_inputs.insert("rogue".into(), animatix::timeline::Value::Str("RogueText".into()));
+
+    let vars = [("title".to_owned(), r#""FromVars""#.to_owned())];
+    let prepared =
+        crate::host::prepare_document_with_inputs(entry, &modules, &vars, &bad_inputs, url);
+    assert!(
+        prepared.analysis.ok,
+        "preflight diagnostics: {:?}",
+        prepared.analysis.diagnostics
+    );
+    assert_eq!(prepared.analysis.assets.len(), 1);
+    assert_eq!(prepared.analysis.assets[0].url, "https://example.test/scenes/default.png");
+    assert!(prepared.analysis.fonts.text.contains("FromVars"));
+    assert!(!prepared.analysis.fonts.text.contains("FromInputs"));
+    assert!(prepared.analysis.fonts.text.contains("C1"));
+    assert!(!prepared.analysis.fonts.text.contains("C2"));
+}

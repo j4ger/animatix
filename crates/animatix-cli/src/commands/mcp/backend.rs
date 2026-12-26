@@ -805,8 +805,15 @@ fn run_fast_audit(
         run_dir: None,
         verify_frames: None,
     };
-    let report = run_review_with_source(resolved, source_override, &[], &options, "audit", None)
-        .map_err(|err| BackendError::ToolError(format!("fast audit failed: {err}")))?;
+    let report = run_review_with_source(
+        resolved,
+        source_override,
+        &crate::build::BuildOverrides::default(),
+        &options,
+        "audit",
+        None,
+    )
+    .map_err(|err| BackendError::ToolError(format!("fast audit failed: {err}")))?;
     Ok(report.to_brief_json(BRIEF_ANCHORS_LIMIT, candidates))
 }
 

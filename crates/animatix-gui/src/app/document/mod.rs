@@ -5,6 +5,7 @@ mod load;
 pub(crate) mod narration;
 mod query;
 mod save;
+pub(crate) mod session_overrides;
 pub(crate) mod session_rebuild;
 pub(crate) mod source_timing;
 mod timing;
@@ -68,8 +69,8 @@ pub struct DocumentSession {
     pub module_fns: HashMap<String, FnTemplate>,
     /// Text hash from the last successful build in this document context.
     last_source_hash: Option<u64>,
-    /// Hash of `work_input_overrides` from the last successful build in this document context.
-    last_work_inputs_hash: Option<u64>,
+    /// Hash of `session_overrides` from the last successful build in this document context.
+    last_overrides_hash: Option<u64>,
     /// Hash of the complete source graph at the last expansion attempt.
     last_expansion_hash: u64,
     /// Cached expansion result, including structured errors, for an unchanged source graph.
@@ -83,7 +84,7 @@ pub struct DocumentSession {
     /// Resolved custom themes discovered from `animatix.toml` / `themes/*.toml`.
     pub(crate) theme_catalog: Arc<animatix::timeline::ThemeCatalog>,
     /// Validated preview-only work-level parameter overrides (`config { inputs: { ... } }`).
-    pub work_input_overrides: std::collections::BTreeMap<String, animatix::timeline::Value>,
+    pub session_overrides: session_overrides::SessionOverrides,
 }
 
 /// Summary of a source text change.

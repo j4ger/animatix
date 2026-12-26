@@ -3,9 +3,11 @@
 mod assets;
 mod visitor;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use animatix::timeline::{Environment, Value, evaluate_expr, prepare_input_environment};
+use animatix::timeline::{
+    Environment, Value, evaluate_expr, prepare_input_environment_with_inputs,
+};
 use animatix_syntax::ast::{Expr, LoopPattern, Property, Stmt, TargetSegment, array_actor_label};
 use animatix_syntax::module::{
     ExpandedProgram, FunctionContext, InstanceFnRegistry, Namespace, SceneData,
@@ -20,6 +22,7 @@ struct Requirements<'a> {
     scene_methods: &'a HashMap<String, InstanceFnRegistry>,
     plan_depth: usize,
     overrides: HashSet<&'a str>,
+    validated_inputs: BTreeMap<String, Value>,
     actors: HashMap<String, String>,
     children: HashMap<String, HashSet<String>>,
     inline_parent: Option<String>,
@@ -34,31 +37,38 @@ struct Requirements<'a> {
     analysis: &'a mut AnalysisDto,
 }
 
-pub(super) fn collect(
+pub(super) fn collect<'a>(
     expanded: &ExpandedProgram,
     namespaces: &HashMap<String, Namespace>,
-    function_context: &FunctionContext,
-    vars: &[(String, String)],
-    input_values: &std::collections::BTreeMap<String, Value>,
-    analysis: &mut AnalysisDto,
+    function_context: &'a FunctionContext,
+    vars: &'a [(String, String)],
+    input_values: &'a BTreeMap<String, Value>,
+    analysis: &'a mut AnalysisDto,
 ) {
     let statements = &expanded.statements;
-    let (mut env, diagnostics) = prepare_input_environment(
+    let (env, diagnostics) = prepare_input_environment_with_inputs(
         statements,
         namespaces,
         vars,
+        input_values,
         Some(function_context),
         Some(&expanded.instance_methods),
+        None,
     );
-    for (name, val) in input_values {
-        env.set_host_global(name, val.clone());
-    }
     analysis
         .diagnostics
         .extend(diagnostics.iter().map(crate::dto::DiagnosticDto::from_diagnostic));
-    let mut overrides: HashSet<&str> = vars.iter().map(|(name, _)| name.as_str()).collect();
-    for name in input_values.keys() {
-        overrides.insert(name.as_str());
+    let mut overrides: HashSet<&'a str> = HashSet::new();
+    let mut validated_inputs = BTreeMap::new();
+    for name in input_values
+        .keys()
+        .map(String::as_str)
+        .chain(vars.iter().map(|(n, _)| n.as_str()))
+    {
+        if let Some(val) = env.get(name) {
+            overrides.insert(name);
+            validated_inputs.insert(name.to_owned(), val);
+        }
     }
     let mut visitor = Requirements {
         env,
@@ -66,6 +76,7 @@ pub(super) fn collect(
         scene_methods: &expanded.scene_methods,
         plan_depth: 0,
         overrides,
+        validated_inputs,
         actors: HashMap::new(),
         children: HashMap::new(),
         inline_parent: None,
@@ -354,12 +365,14 @@ impl Requirements<'_> {
             if let Some(module) = scoped.modules.get(&scene.definition_path) {
                 scoped.visible = module.visible_functions.clone().into();
             }
-            let (env, diagnostics) = prepare_input_environment(
+            let (env, diagnostics) = prepare_input_environment_with_inputs(
                 &expanded.statements,
                 &namespace.namespaces,
                 &[],
+                &self.validated_inputs,
                 Some(&scoped),
                 Some(&expanded.instance_methods),
+                None,
             );
             self.analysis
                 .diagnostics

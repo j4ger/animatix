@@ -14,6 +14,7 @@ mod read_only;
 pub(crate) mod source;
 #[cfg(test)]
 mod tests;
+mod work_inputs;
 use property_groups::{PropertyEntry, PropertyKind};
 pub(crate) use read_only::inspector_panel_ui;
 pub(crate) use source::parsed_declaration;
@@ -31,6 +32,7 @@ pub(crate) struct InspectorContext<'a> {
     pub source_text: &'a str,
     /// False while editor text is awaiting rebuild, or the last build failed.
     pub source_current: bool,
+    pub session_overrides: &'a crate::app::document::session_overrides::SessionOverrides,
 }
 
 impl<'a> InspectorContext<'a> {
@@ -52,6 +54,7 @@ impl<'a> InspectorContext<'a> {
             source_path: &document.file_path,
             source_text: &document.source_text,
             source_current: preview.source_is_current(document),
+            session_overrides: &document.session_overrides,
         }
     }
 }

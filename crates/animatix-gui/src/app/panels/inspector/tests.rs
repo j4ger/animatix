@@ -143,6 +143,7 @@ fn inspector_rendering_is_read_only_and_removes_stale_selection() {
         source_path: &doc.file_path,
         source_text: &doc.source_text,
         source_current: true,
+        session_overrides: &doc.session_overrides,
     };
     let egui = egui::Context::default();
     egui.run_ui(egui::RawInput::default(), |ui| inspector_panel_ui(&mut inspector, ui))
@@ -185,4 +186,91 @@ fn actual_parser_locates_relative_keyframes_but_rejects_generated_and_ambiguous_
     let ast = animatix_syntax::parser::parse_source_complete(text).ast.unwrap();
     assert_eq!(source::parsed_declaration(text, &ast, None, "box", "Rect", None), None);
     assert_eq!(source::parsed_declaration(text, &ast, None, "box[0]", "Rect", None), None);
+}
+
+#[test]
+fn inspector_work_inputs_controls_render_all_nine_types_and_validate_json() {
+    let source = r##"
+config {
+  inputs: {
+    gain(type: num, default: 0.5, min: 0.0, max: 2.0),
+    bars(type: int, default: 3, min: 1, max: 8),
+    active(type: bool, default: true),
+    mode(type: enum, options: {"fast", "slow"}, default: "fast"),
+    tint(type: color, default: "#ff0088"),
+    title(type: str, default: "Hello"),
+    pos2(type: vec2, default: (10, 20)),
+    pos3(type: vec3, default: (1, 2, 3)),
+    items(type: list, default: {1, 2, 3}),
+    meta(type: object, default: Object { region: "US" })
+  }
+}
+#0s
+lbl: Text, text: title
+"##;
+    let mut document = crate::app::test_support::make_document_store(source);
+    document
+        .source
+        .document
+        .set_work_input_override("bars", Some(animatix::timeline::Value::Num(6.0)))
+        .expect("override bars");
+    let doc = &document.source.document;
+    let preview = crate::app::test_support::preview_store(1.0, doc.scene_dimensions);
+    let mut selected = ActorSelection::default();
+    let mut commands = ActionQueue::default();
+    let mut inspector = InspectorContext {
+        preview: &preview.preview,
+        timeline: doc.active_timeline(),
+        composition: doc.composition.as_ref(),
+        active_scene: doc.active_scene.as_deref(),
+        selected_actors: &mut selected,
+        commands: &mut commands,
+        scene_dimensions: doc.scene_dimensions,
+        raw_statements: doc.raw_statements.as_deref(),
+        source_path: &doc.file_path,
+        source_text: &doc.source_text,
+        source_current: true,
+        session_overrides: &doc.session_overrides,
+    };
+    let egui_ctx = egui::Context::default();
+    egui_ctx
+        .run_ui(egui::RawInput::default(), |ui| inspector_panel_ui(&mut inspector, ui))
+        .drop_without_applying_deltas();
+    assert!(commands.is_empty(), "idle render without pointer/key input emits no commands");
+    assert!(!doc.is_dirty, "work input overrides must not mark document dirty");
+
+    let schema = doc.work_input_schema().expect("schema");
+    assert!(work_inputs::parse_and_validate_structured_json(schema, "items", "[4, 5, 6]").is_ok());
+    assert!(
+        work_inputs::parse_and_validate_structured_json(schema, "items", r#"{"wrong": 1}"#)
+            .is_err()
+    );
+    assert!(
+        work_inputs::parse_and_validate_structured_json(schema, "meta", r#"{"region": "APAC"}"#)
+            .is_ok()
+    );
+    assert!(work_inputs::parse_and_validate_structured_json(schema, "meta", "{bad json").is_err());
+}
+
+#[test]
+fn inspector_work_inputs_draft_ids_isolate_across_source_paths() {
+    let egui_ctx = egui::Context::default();
+    let path_a = std::path::Path::new("deck_a.amx");
+    let path_b = std::path::Path::new("deck_b.amx");
+    let draft_a = work_inputs::json_draft_id(path_a, "items");
+    let draft_b = work_inputs::json_draft_id(path_b, "items");
+    let err_a = work_inputs::json_err_id(path_a, "items");
+    let err_b = work_inputs::json_err_id(path_b, "items");
+    assert_ne!(draft_a, draft_b);
+    assert_ne!(err_a, err_b);
+
+    egui_ctx.data_mut(|d| {
+        d.insert_temp(draft_a, "{bad".to_string());
+        d.insert_temp(err_a, "JSON: broken".to_string());
+        d.insert_temp(draft_b, "[1, 2]".to_string());
+    });
+    work_inputs::clear_single_draft(&egui_ctx, path_a, "items");
+    assert!(egui_ctx.data_mut(|d| d.get_temp::<String>(draft_a)).is_none());
+    assert!(egui_ctx.data_mut(|d| d.get_temp::<String>(err_a)).is_none());
+    assert_eq!(egui_ctx.data_mut(|d| d.get_temp::<String>(draft_b)).as_deref(), Some("[1, 2]"));
 }

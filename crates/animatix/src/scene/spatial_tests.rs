@@ -182,3 +182,25 @@ fn spotlight_cone_attenuates_inside_penumbra_and_outside_outer() {
     assert!(center[0] > penumbra[0] && penumbra[0] > 0.0);
     assert_eq!(outside, [0.0; 3]);
 }
+
+#[test]
+fn glass_edge_alpha_cut_backface_uses_flipped_shade_normal_parity() {
+    let glass = SpatialMaterial {
+        metallic: 0.0,
+        roughness: 0.08,
+        ..Default::default()
+    };
+    let view_dir = [0.0, 0.0, 1.0];
+    let raw_backface_normal = [0.0, 0.0, -1.0];
+    let flipped_shade_normal = [0.0, 0.0, 1.0];
+
+    let front_center = glass.glass_edge_alpha(0.3, [0.0, 0.0, 1.0], view_dir, false);
+    let cut_backface_with_shade_normal =
+        glass.glass_edge_alpha(0.3, flipped_shade_normal, view_dir, false);
+    let unflipped_buggy = glass.glass_edge_alpha(0.3, raw_backface_normal, view_dir, false);
+
+    assert!((cut_backface_with_shade_normal - front_center).abs() < 1e-6);
+    let grazing_edge = glass.glass_edge_alpha(0.3, [1.0, 0.0, 0.0], view_dir, false);
+    assert!((unflipped_buggy - grazing_edge).abs() < 1e-6);
+    assert!(unflipped_buggy > front_center + 0.4);
+}

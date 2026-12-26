@@ -418,7 +418,8 @@ fn fold_binary(
                     return lhs;
                 }
             },
-            HirBinaryOp::Pow => {
+            HirBinaryOp::Pow
+            | HirBinaryOp::Scalar(animatix_core::builtins::scalar::ScalarOp::Pow) => {
                 if let HirExpr::Const(HirConst::Scalar(exp)) = rexpr {
                     if exp == 2.0 {
                         return module.push_expr(
