@@ -17,6 +17,7 @@ use super::hir::{
 };
 
 mod builtins;
+mod builtins_math;
 mod expr;
 mod stmt;
 

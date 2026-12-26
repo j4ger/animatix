@@ -795,15 +795,17 @@ pub fn builtin_caps(name: &str) -> BuiltinCaps {
         "abs" | "min" | "max" | "clamp" | "lerp" => C_ALL,
         "mix" => BuiltinCaps::CONST_FOLDABLE.union(BuiltinCaps::VM_CAPABLE),
         "length" | "normalize" | "dot" | "cross" | "distance" => C_PURE_VM,
-        "rotate_vec2" | "reflect" | "project" | "angle_between" => C_PURE_SAMPLER,
+        "rotate_vec2" | "reflect" | "project" | "angle_between" => {
+            C_PURE_SAMPLER.union(BuiltinCaps::VM_CAPABLE)
+        },
         "sum" => C_VM_SAMPLER,
-        "remap" | "remap_clamped" => C_PURE_SAMPLER,
+        "remap" | "remap_clamped" => C_PURE_SAMPLER.union(BuiltinCaps::VM_CAPABLE),
         "phys::damp"
         | "phys::refract"
         | "phys::clamp_length"
         | "phys::rotate_vec3"
         | "phys::from_polar"
-        | "phys::from_spherical" => C_PURE_SAMPLER,
+        | "phys::from_spherical" => C_PURE_SAMPLER.union(BuiltinCaps::VM_CAPABLE),
         "mean" | "variance" | "std_dev" | "prod" | "list_min" | "list_max" | "cumsum"
         | "interp" | "stats::sum" | "stats::mean" | "stats::variance" | "stats::std_dev"
         | "stats::prod" | "stats::min" | "stats::max" | "stats::cumsum" | "stats::interp"
@@ -813,7 +815,7 @@ pub fn builtin_caps(name: &str) -> BuiltinCaps {
         | "curve::bezier2"
         | "curve::bezier3"
         | "curve::catmull_rom"
-        | "curve::smooth_pulse" => C_PURE_SAMPLER,
+        | "curve::smooth_pulse" => C_PURE_SAMPLER.union(BuiltinCaps::VM_CAPABLE),
         "len" => BuiltinCaps::VM_CAPABLE,
         // Vector & color constructors
         "vec2" | "vec3" | "vec4" | "rgb" | "rgba" => BuiltinCaps::VM_CAPABLE,

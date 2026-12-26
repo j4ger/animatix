@@ -264,7 +264,7 @@ fn eval_expr<S: OverrideSink + ?Sized>(
     evaluate_expr_with_points(expr, env, Some(&frame_geometry))
 }
 
-fn match_pattern(scrutinee: &Value, pat: &MatchPattern) -> bool {
+pub(crate) fn match_pattern(scrutinee: &Value, pat: &MatchPattern) -> bool {
     match pat {
         MatchPattern::Wildcard => true,
         MatchPattern::Num(n) => matches!(scrutinee, Value::Num(v) if *v == *n),
@@ -523,7 +523,7 @@ fn insert_loop_locals<'a>(
     }
 }
 
-fn bind_loop_var(frame_env: &mut Environment, pattern: &LoopPattern, value: Value) {
+pub(crate) fn bind_loop_var(frame_env: &mut Environment, pattern: &LoopPattern, value: Value) {
     match pattern {
         LoopPattern::Single(name) => {
             frame_env.set(name, value);
