@@ -33,7 +33,7 @@ pub struct RebuildRequest {
     pub draft_cues: Vec<animatix::narration::DraftCueTime>,
     /// Workspace root used for relative asset URL resolution.
     pub workspace_root: Option<PathBuf>,
-    pub work_input_overrides: std::collections::BTreeMap<String, animatix::timeline::Value>,
+    pub session_overrides: super::session_overrides::SessionOverrides,
     pub cancellation: CancellationToken,
 }
 
@@ -149,7 +149,7 @@ impl RebuildWorker {
             evolve_bake_cache: std::sync::Arc::clone(&source.document.evolve_bake_cache),
             draft_cues: source.editor.draft_narration_cues().to_vec(),
             workspace_root: source.document.workspace_root.clone(),
-            work_input_overrides: source.document.work_input_overrides.clone(),
+            session_overrides: source.document.session_overrides.clone(),
             cancellation: self.cancel_source.token(),
         };
 
@@ -219,8 +219,9 @@ impl RebuildWorker {
                 continue;
             }
 
+            let request_overrides_hash = request.session_overrides.hash();
             session.evolve_bake_cache = std::sync::Arc::clone(&request.evolve_bake_cache);
-            session.work_input_overrides = request.work_input_overrides.clone();
+            session.session_overrides = request.session_overrides.clone();
             let asset_cache = request.asset_cache.clone();
             let rebuild_result = session.rebuild_with_caches(
                 asset_cache,
@@ -239,7 +240,7 @@ impl RebuildWorker {
                 Ok(()) => {
                     let duration_s = session.duration_s;
                     let scene_dimensions = session.scene_dimensions;
-                    let work_inputs_hash = session.work_inputs_hash();
+                    let effective_overrides = session.session_overrides.clone();
 
                     Ok(RebuildOutput {
                         raw_statements: session.raw_statements.unwrap_or_default(),
@@ -255,7 +256,8 @@ impl RebuildWorker {
                         duration_s,
                         scene_dimensions,
                         theme_catalog: std::sync::Arc::clone(&session.theme_catalog),
-                        work_inputs_hash,
+                        request_overrides_hash,
+                        effective_overrides,
                     })
                 },
                 Err(e) => Err(RebuildFailure {
@@ -360,7 +362,7 @@ mod tests {
                 ),
                 draft_cues: Vec::new(),
                 workspace_root: None,
-                work_input_overrides: std::collections::BTreeMap::new(),
+                session_overrides: crate::app::document::session_overrides::SessionOverrides::new(),
                 cancellation: token,
             })
             .expect("send request");

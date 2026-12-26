@@ -1,17 +1,17 @@
-//! Bounded widget screenshot binary.
+//! Headless zero-X11/Wayland widget screenshot binary.
 //!
-//! Renders isolated theme-aware eparts surfaces and saves one PNG, then exits.
-//! It is meant to be run under a timeout or xvfb when no display is available:
+//! Renders isolated theme-aware `eparts` surfaces through [`SoftwareRasterizer`]
+//! and writes one PNG directly on CPU without opening a window or requiring
+//! `DISPLAY`, `WAYLAND_DISPLAY`, or `xvfb-run`:
 //!
 //! ```bash
-//! timeout 30s cargo run --features dev-screenshots --bin widget-screenshot -- \
+//! cargo run --features dev-screenshots --bin widget-screenshot -- \
 //!   --widget overview --output /tmp/gui.png --theme light
 //! ```
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
+use animatix_gui::dev::SoftwareRasterizer;
 use animatix_gui::dev::png::save_screenshot;
 use animatix_gui::dev::screenshot_harness::{WIDGET_REGISTRY, install_theme, render_widget};
 use eframe::egui;
@@ -53,85 +53,60 @@ fn parse_args() -> Args {
     Args {
         widget,
         output,
-        width,
-        height,
+        width: width.max(1),
+        height: height.max(1),
         list,
         dark,
     }
 }
 
-struct ScreenshotApp {
-    widget: String,
-    output: PathBuf,
-    frame_count: u32,
-    done: Arc<AtomicBool>,
-    theme: Theme,
-    dark: bool,
-}
+fn render_headless_widget(args: &Args) -> Result<(), String> {
+    let ctx = egui::Context::default();
+    animatix_gui::fonts::install_fonts(&ctx);
+    let base_theme = if args.dark {
+        Theme::dark()
+    } else {
+        Theme::light()
+    };
+    install_theme(&ctx, base_theme, args.dark);
 
-impl ScreenshotApp {
-    fn new(widget: String, output: PathBuf, dark: bool) -> Self {
-        let theme = if dark { Theme::dark() } else { Theme::light() };
-        Self {
-            widget,
-            output,
-            frame_count: 0,
-            done: Arc::new(AtomicBool::new(false)),
-            theme,
-            dark,
-        }
+    let screen_rect = egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(args.width as f32, args.height as f32),
+    );
+    let mut rasterizer = SoftwareRasterizer::new();
+
+    // Run two UI passes so multi-pass egui layout/measurement settles identically to frame 2.
+    let mut last_shapes = Vec::new();
+    let mut last_ppp = 1.0_f32;
+    for _ in 0..2 {
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen_rect),
+                ..Default::default()
+            },
+            |ui| {
+                let theme = eparts::theme(ui);
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(theme.palette.surface.base))
+                    .show(ui, |ui| {
+                        let content_rect = ui.available_rect_before_wrap().shrink(20.0);
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+                            render_widget(ui, &args.widget, theme);
+                        });
+                    });
+            },
+        );
+        rasterizer.apply_textures_delta(output.textures_delta);
+        last_shapes = output.shapes;
+        last_ppp = output.pixels_per_point;
     }
-}
 
-impl eframe::App for ScreenshotApp {
-    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        visuals.panel_fill.to_normalized_gamma_f32()
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.frame_count += 1;
-
-        if self.frame_count == 1 {
-            install_theme(ui.ctx(), self.theme, self.dark);
-        }
-
-        let theme = eparts::theme(ui);
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme.palette.surface.base))
-            .show(ui, |ui| {
-                let content_rect = ui.available_rect_before_wrap().shrink(20.0);
-                ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
-                    render_widget(ui, &self.widget, theme);
-                });
-            });
-
-        if self.frame_count == 2 {
-            // egui 0.37 delivers screenshots through a one-shot callback
-            // instead of an `Event::Screenshot`.
-            let ctx = ui.ctx().clone();
-            let output = self.output.clone();
-            let done = Arc::clone(&self.done);
-            let pixels_per_point = ctx.pixels_per_point();
-            let callback_ctx = ctx.clone();
-            ctx.request_screenshot(move |image| {
-                match save_screenshot(&image, pixels_per_point, &output) {
-                    Ok(()) => println!("Screenshot saved to {}", output.display()),
-                    Err(e) => {
-                        eprintln!("Failed to save screenshot: {e}");
-                        std::process::exit(1);
-                    },
-                }
-                done.store(true, Ordering::SeqCst);
-                callback_ctx.request_repaint();
-            });
-        }
-
-        if self.done.load(Ordering::SeqCst) {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-        } else {
-            ui.ctx().request_repaint();
-        }
-    }
+    let primitives = ctx.tessellate(last_shapes, last_ppp);
+    let clear = ctx.global_style().visuals.panel_fill;
+    let image =
+        rasterizer.rasterize([args.width as usize, args.height as usize], &primitives, clear);
+    save_screenshot(&image, last_ppp, &args.output)
 }
 
 fn main() {
@@ -153,24 +128,11 @@ fn main() {
         std::process::exit(1);
     }
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(format!("Widget Screenshot: {}", args.widget))
-            .with_inner_size(egui::vec2(args.width as f32, args.height as f32))
-            .with_decorations(false),
-        ..Default::default()
-    };
-
-    if let Err(e) = eframe::run_native(
-        "Widget Screenshot",
-        options,
-        Box::new(|cc| {
-            animatix_gui::fonts::install_fonts(&cc.egui_ctx);
-            let app = ScreenshotApp::new(args.widget.clone(), args.output.clone(), args.dark);
-            Ok(Box::new(app))
-        }),
-    ) {
-        eprintln!("Failed to run widget screenshot: {e}");
-        std::process::exit(1);
+    match render_headless_widget(&args) {
+        Ok(()) => println!("Screenshot saved to {}", args.output.display()),
+        Err(err) => {
+            eprintln!("Failed to save screenshot: {err}");
+            std::process::exit(1);
+        },
     }
 }

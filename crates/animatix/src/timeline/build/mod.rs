@@ -25,7 +25,7 @@
 pub use entry::{BuildOptions, CarryInput};
 pub(crate) use inputs::extend_input_methods;
 pub use inputs::{
-    bind_input_loop, install_input_methods, prepare_input_environment,
+    bind_input_loop, extract_work_input_schema, install_input_methods, prepare_input_environment,
     prepare_input_environment_with_inputs,
 };
 use keyframe_utils::{insert_start_keyframes, preserve_delayed_values};

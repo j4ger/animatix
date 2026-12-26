@@ -38,7 +38,7 @@ pub(crate) struct CompileSnapshot {
     pub modifier_caches: Vec<ModifierCache>,
     pub evolve_bake_cache: Arc<animatix::timeline::EvolveBakeCache>,
     pub draft_cues: Vec<animatix::narration::DraftCueTime>,
-    pub work_input_overrides: std::collections::BTreeMap<String, animatix::timeline::Value>,
+    pub session_overrides: crate::app::document::session_overrides::SessionOverrides,
 }
 
 /// Shared atomic and `RwLock` state between the UI thread and the bridge worker.
@@ -173,7 +173,7 @@ fn build_compile_snapshot(document_store: &DocumentStore) -> CompileSnapshot {
         modifier_caches: source.document.modifier_caches(),
         evolve_bake_cache: Arc::clone(&source.document.evolve_bake_cache),
         draft_cues: source.editor.draft_narration_cues().to_vec(),
-        work_input_overrides: source.document.work_input_overrides.clone(),
+        session_overrides: source.document.session_overrides.clone(),
     }
 }
 

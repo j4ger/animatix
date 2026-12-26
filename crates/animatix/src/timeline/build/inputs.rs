@@ -56,25 +56,13 @@ pub fn prepare_input_environment_with_themes(
     )
 }
 
-/// Like [`prepare_input_environment_with_themes`], also validating and seeding
-/// structured `input_values` against any declared [`WorkInputSchema`].
-///
-/// When a work declares `config { inputs: { ... } }`, invalid or out-of-bounds
-/// `input_values` or `overrides` leave the declared default seeded during resource
-/// preparation so preflight font/asset discovery stays bounded and deterministic
-/// while `Timeline::build_with_options` reports the authoritative
-/// `InvalidConfigValue` diagnostic.
-pub fn prepare_input_environment_with_inputs(
+fn prepare_pre_input_environment(
     statements: &[Stmt],
     namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
-    overrides: &[(String, String)],
-    input_values: &std::collections::BTreeMap<String, Value>,
     function_context: Option<&crate::module::FunctionContext>,
     instance_methods: Option<&crate::module::InstanceFnRegistry>,
     theme_catalog: Option<&ThemeCatalog>,
-) -> (Environment, Vec<Diagnostic>) {
-    use crate::timeline::input_schema::OutOfBoundsPolicy;
-
+) -> (Environment, crate::timeline::WorkInputSchema, Vec<Diagnostic>) {
     let mut env = crate::timeline::builtins::standard_environment();
     let mut diagnostics = Vec::new();
     let fallback_context = function_context
@@ -201,6 +189,66 @@ pub fn prepare_input_environment_with_inputs(
             }
         }
     }
+    (env, work_schema, diagnostics)
+}
+
+/// Like [`prepare_input_environment_with_themes`], also validating and seeding
+/// structured `input_values` against any declared [`WorkInputSchema`].
+///
+/// When a work declares `config { inputs: { ... } }`, invalid or out-of-bounds
+/// `input_values` or `overrides` leave the declared default seeded during resource
+/// preparation so preflight font/asset discovery stays bounded and deterministic
+/// while `Timeline::build_with_options` reports the authoritative
+/// `InvalidConfigValue` diagnostic.
+pub fn prepare_input_environment_with_inputs(
+    statements: &[Stmt],
+    namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
+    overrides: &[(String, String)],
+    input_values: &std::collections::BTreeMap<String, Value>,
+    function_context: Option<&crate::module::FunctionContext>,
+    instance_methods: Option<&crate::module::InstanceFnRegistry>,
+    theme_catalog: Option<&ThemeCatalog>,
+) -> (Environment, Vec<Diagnostic>) {
+    use crate::timeline::input_schema::OutOfBoundsPolicy;
+
+    let (mut env, work_schema, mut diagnostics) = prepare_pre_input_environment(
+        statements,
+        namespaces,
+        function_context,
+        instance_methods,
+        theme_catalog,
+    );
+    let resolve_theme = |name: &str| -> Option<ActiveTheme> {
+        theme_catalog
+            .and_then(|catalog| catalog.resolve(name))
+            .or_else(|| BuiltInTheme::from_name(name).map(ActiveTheme::BuiltIn))
+    };
+    let mut selected_theme: Option<ActiveTheme> = None;
+    let mut selected_appearance: Option<Appearance> = None;
+    for statement in statements {
+        let Stmt::Config { settings, .. } = statement else {
+            continue;
+        };
+        for setting in settings {
+            match setting.name.as_str() {
+                "theme" => {
+                    if let Some(name) = config_string_value(&setting.value)
+                        && let Some(theme) = resolve_theme(&name)
+                    {
+                        selected_theme = Some(theme);
+                    }
+                },
+                "appearance" => {
+                    if let Expr::Ident(name) = &setting.value
+                        && let Some(appearance) = Appearance::from_name(name)
+                    {
+                        selected_appearance = Some(appearance);
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
     for spec in work_schema.specs() {
         if let Some(val) = &spec.default {
             env.set_host_global(&spec.name, val.clone());
@@ -292,6 +340,17 @@ pub fn prepare_input_environment_with_inputs(
         }
     }
     (env, diagnostics)
+}
+
+/// Extract the declared top-level [`WorkInputSchema`] from expanded statements without
+/// running a full timeline build (used by Studio to prune/clamp stale preview overrides
+/// after buffer edits before `BuildTarget::build_with_options`).
+pub fn extract_work_input_schema(
+    statements: &[Stmt],
+    namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
+    theme_catalog: Option<&ThemeCatalog>,
+) -> crate::timeline::WorkInputSchema {
+    prepare_pre_input_environment(statements, namespaces, None, None, theme_catalog).1
 }
 
 /// Install per-instance component methods into a preparation environment.

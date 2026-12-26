@@ -59,6 +59,8 @@ mod helpers;
 mod lookahead;
 mod run;
 mod screenshot;
+#[cfg(any(test, feature = "dev-screenshots"))]
+pub(crate) mod software_raster;
 
 #[cfg(feature = "dev-screenshots")]
 use screenshot::ScreenshotSession;
