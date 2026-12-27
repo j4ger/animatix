@@ -594,11 +594,13 @@ fn walk_fold_inline_item_dyn(folder: &mut dyn AstFolder, item: InlineItem) -> In
             index_var,
             iterable,
             body,
+            span,
         } => InlineItem::ForLoop {
             var,
             index_var,
             iterable: folder.fold_expr(iterable),
             body: body.into_iter().map(|c| folder.fold_inline_item(c)).collect(),
+            span,
         },
         InlineItem::SlotFill { slot, items } => InlineItem::SlotFill {
             slot,

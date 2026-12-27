@@ -196,6 +196,9 @@ fn restore_carried_entity(
         if let Some(span) = source_timeline.world.decl_span(source_id) {
             world.set_decl_span(id, *span);
         }
+        if let Some(prov) = source_timeline.world.provenance(source_id) {
+            world.set_provenance(id, prov.clone());
+        }
         world
             .hierarchy_mut(id)
             .reparented_at

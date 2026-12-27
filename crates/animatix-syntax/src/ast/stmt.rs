@@ -59,6 +59,9 @@ pub enum InlineItem {
         iterable: Expr,
         /// Body inline items to repeat.
         body: Vec<InlineItem>,
+        /// Authored loop location, when parsed from source.
+        #[cfg_attr(feature = "serde", serde(default))]
+        span: Option<Span>,
     },
     /// Expanded component statements executed in this container's placement context.
     /// The surface parser never emits this variant.

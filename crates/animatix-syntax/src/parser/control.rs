@@ -102,6 +102,7 @@ pub(crate) fn for_stmt<'src, B>(
     expr: ExprParser<'src>,
     modifiers: ModifiersParser<'src>,
     scoped_for_loop_body: B,
+    source: common::SourceIndex<'src>,
 ) -> impl Parser<'src, StrInput<'src>, Stmt, ParserExtra<'src>> + Clone
 where
     B: Parser<'src, StrInput<'src>, Vec<Stmt>, ParserExtra<'src>> + Clone + 'src,
@@ -130,13 +131,13 @@ where
                 .then(modifiers.clone())
                 .then(scoped_for_loop_body),
         ))
-        .map(|((((var, index_var), iterable), modifiers), body)| Stmt::ForLoop {
+        .map_with(move |((((var, index_var), iterable), modifiers), body), extra| Stmt::ForLoop {
             var,
             index_var,
             iterable,
             body,
             modifiers,
-            span: None,
+            span: common::source_span(&source, extra.span()),
         })
         .labelled("for loop")
         .as_context()

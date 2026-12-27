@@ -13,6 +13,7 @@ fn format_inline_for_loop_uses_newline_separator_and_uniform_indent() {
         var: LoopPattern::Single("i".into()),
         index_var: None,
         iterable: Expr::List(vec![Expr::Num(0.0), Expr::Num(1.0)]),
+        span: None,
         body: vec![
             InlineItem::Labeled {
                 label: "tile".into(),

@@ -173,6 +173,7 @@ impl AstFolder for ActorAliases {
             index_var,
             iterable,
             body,
+            span,
         } = item
         {
             let iterable = self.fold_expr(iterable);
@@ -185,6 +186,7 @@ impl AstFolder for ActorAliases {
                 index_var,
                 iterable,
                 body,
+                span,
             }
         } else {
             animatix_syntax::visit::walk_fold_inline_item(self, item)

@@ -221,6 +221,7 @@ pub use animation_track::{
 };
 pub use animatix_core::builtins::{caps_for_type, caps_from_info};
 pub use dispatch::{TrackFieldMut, TrackFieldRef};
+pub use world::{ActorProvenance, ComponentProvenance, LoopProvenance};
 pub use property_track::{Easing, Interpolate, PropertyTrack, TrackAccessor};
 use timing::{
     ParsedStaggerModifiers, StaggerMetric, StaggerOrigin, has_non_default_morph_options,
@@ -265,6 +266,9 @@ pub(crate) struct DeferredBuildState {
     pub(crate) pending_evolve_blocks: Vec<evolve::PendingEvolveBlock>,
     pub(crate) evolve_state_aliases: std::collections::HashMap<String, String>,
     pub(crate) next_anon_decl_id: usize,
+    pub(crate) component_origins: crate::module::ComponentOriginRegistry,
+    pub(crate) build_component_stack: Vec<world::ComponentProvenance>,
+    pub(crate) build_loop_stack: Vec<world::LoopProvenance>,
 }
 
 /// Self-contained frame evaluation output for background lookahead workers and

@@ -83,8 +83,9 @@ impl AstFolder for AstEquivalenceScrubber {
                     arg.span = None;
                 }
             },
-            InlineItem::Expr(_, span) | InlineItem::LetDecl { span, .. } => *span = None,
-            InlineItem::ForLoop { .. }
+            InlineItem::Expr(_, span)
+            | InlineItem::LetDecl { span, .. }
+            | InlineItem::ForLoop { span, .. } => *span = None,
             | InlineItem::SlotFill { .. }
             | InlineItem::ComponentBody(_)
             | InlineItem::SlotMarker => {},

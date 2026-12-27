@@ -40,8 +40,15 @@ fn expand_statements_in_context(
     let mut expanded = crate::module::ExpandedProgram::default();
     for stmt in statements {
         if let Stmt::Scene { name, .. } = stmt {
+            let saved_origins = std::mem::take(&mut ctx.component_origins);
             let registry = expanded.scene_methods.entry(name.clone()).or_default();
             expand_stmt_into(stmt, components, &mut expanded.statements, registry, &mut ctx);
+            let scene_origins = std::mem::replace(&mut ctx.component_origins, saved_origins);
+            expanded
+                .scene_component_origins
+                .entry(name.clone())
+                .or_default()
+                .extend(scene_origins);
         } else {
             expand_stmt_into(
                 stmt,
@@ -52,6 +59,7 @@ fn expand_statements_in_context(
             );
         }
     }
+    expanded.component_origins = ctx.component_origins;
     diagnostics.extend(ctx.diagnostics);
     expanded
 }

@@ -334,6 +334,7 @@ fn inline_item_extent_ms(item: &InlineItem, env: &Environment) -> Option<f64> {
             index_var,
             iterable,
             body,
+            ..
         } => inline_for_loop_extent_ms(var, index_var.as_deref(), iterable, body, env),
         InlineItem::Expr(expression, _) => match evaluate_expr(expression, env).ok()? {
             Value::TimelinePlan(plan) => plan.extent().map(PlanDuration::milliseconds),

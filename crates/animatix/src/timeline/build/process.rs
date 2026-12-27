@@ -61,13 +61,14 @@ impl BodyProcessor<'_> {
                 iterable,
                 body,
                 modifiers,
-                ..
+                span,
             } => self.timeline.process_for_loop_stmts(
                 var,
                 index_var,
                 iterable,
                 body,
                 modifiers,
+                *span,
                 self.time_ms,
                 self.parent_label,
                 self.diagnostics,
@@ -786,6 +787,33 @@ impl Timeline {
         } else {
             Cow::Borrowed(children)
         };
+        let pushed_component = if canonical_ty == "Group"
+            && !self.deferred_build.component_origins.is_empty()
+        {
+            let origin_key = qualified_label
+                .split('.')
+                .map(|seg| crate::ast::is_array_member_label(seg).unwrap_or(seg))
+                .collect::<Vec<_>>()
+                .join(".");
+            if let Some(origin) = self.deferred_build.component_origins.get(&origin_key).cloned() {
+                let call_site_path = span.and_then(|sp| self.resolve_span_path(sp));
+                self.deferred_build.build_component_stack.push(
+                    crate::timeline::world::ComponentProvenance {
+                        instance_label: resolved_label.clone(),
+                        component_name: origin.component_name,
+                        call_site_span: span,
+                        call_site_path,
+                        definition_span: origin.definition_span,
+                        definition_path: origin.definition_path,
+                    },
+                );
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
         self.process_actor_decl(
             &resolved_label,
             canonical_ty,
@@ -797,6 +825,20 @@ impl Timeline {
             diagnostics,
             span,
         );
+        if (!self.deferred_build.build_component_stack.is_empty()
+            || !self.deferred_build.build_loop_stack.is_empty())
+            && let Some(entity_id) = self.world.get_id(&resolved_label)
+            && self.world.provenance(entity_id).is_none()
+        {
+            let prov = crate::timeline::world::ActorProvenance {
+                components: self.deferred_build.build_component_stack.clone(),
+                loops: self.deferred_build.build_loop_stack.clone(),
+            };
+            std::sync::Arc::make_mut(&mut self.world).set_provenance(entity_id, prov);
+        }
+        if pushed_component {
+            self.deferred_build.build_component_stack.pop();
+        }
         // Apply camera settings before returning, including families that bypass
         // the generic property walk (`Timeline::apply_camera_follow_decl`).
         self.apply_camera_follow_decl(&resolved_label, &qualified_props, diagnostics);

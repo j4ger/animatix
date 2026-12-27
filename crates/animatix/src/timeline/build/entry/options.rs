@@ -78,6 +78,11 @@ pub struct BuildOptions<'a> {
     /// Per-scene component method registries from component expansion.
     pub scene_methods:
         Option<&'a std::collections::HashMap<String, crate::module::InstanceFnRegistry>>,
+    /// Component template origins retained by component expansion.
+    pub component_origins: Option<&'a crate::module::ComponentOriginRegistry>,
+    /// Per-scene component template origins from component expansion.
+    pub scene_component_origins:
+        Option<&'a std::collections::HashMap<String, crate::module::ComponentOriginRegistry>>,
     /// Scene-independent modifier block caches from the prior successful build.
     pub modifier_caches: &'a [Arc<crate::timeline::modifiers::ModifierCache>],
     /// Optional content-hashed cache of baked `evolve` simulation blocks
@@ -117,6 +122,8 @@ impl<'a> BuildOptions<'a> {
     pub fn with_expanded(mut self, expanded: &'a crate::module::ExpandedProgram) -> Self {
         self.instance_methods = Some(&expanded.instance_methods);
         self.scene_methods = Some(&expanded.scene_methods);
+        self.component_origins = Some(&expanded.component_origins);
+        self.scene_component_origins = Some(&expanded.scene_component_origins);
         if let Some(function_context) = expanded.expanded_function_context.as_ref() {
             self.function_context = Some(function_context);
         }

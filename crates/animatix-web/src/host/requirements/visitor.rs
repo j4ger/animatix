@@ -230,6 +230,7 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
             index_var,
             iterable,
             body,
+            ..
         } = item
         {
             match self.loop_values(iterable) {

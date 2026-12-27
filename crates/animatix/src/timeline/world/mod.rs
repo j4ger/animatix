@@ -8,6 +8,7 @@ mod keyframes;
 mod meta;
 mod payload;
 mod plan;
+mod provenance;
 mod records;
 mod view;
 pub use component::{AtomicEpochFlag, ComponentStore, RequiredStore, SyncMemo};
@@ -15,6 +16,7 @@ pub(crate) use component::{ShapeCommandMemoSlot, ShapeEpoch, SpinMutex, WorldIns
 pub use fields::{TrackFields, TrackFieldsMut};
 pub use hierarchy::SceneHierarchyComponent;
 pub use meta::EntityMeta;
+pub use provenance::{ActorProvenance, ComponentProvenance, LoopProvenance};
 pub use records::{MethodTableId, PlanOwnership};
 pub use view::{EntityMut, EntityRef};
 
@@ -82,6 +84,8 @@ pub struct World {
     pub(crate) legend: ComponentStore<LegendTracks>,
     /// Source span of the actor's declaration, for editor navigation.
     pub(crate) decl_span: ComponentStore<animatix_syntax::ast::Span>,
+    /// Component and build-time `for`-loop provenance for generated actors.
+    pub(crate) provenance: ComponentStore<ActorProvenance>,
     pub(crate) effects: ComponentStore<EffectChainTrack>,
     /// Dedicated component stores for primitive payloads.
     pub(crate) plot_payload: ComponentStore<PlotPayload>,
@@ -123,7 +127,7 @@ macro_rules! for_each_optional_store {
         plan_ownership, method_table_id, public_props, caps_overrides, container_layout,
         child_order, coordinate_frame,
         persistence, auto_color, transcript, local_bounds, legend, effects, plot_payload,
-        svg_payload, image_payload, snapshots, emitters, video_clips, contact_shadows, contact_casters, decl_span, }
+        svg_payload, image_payload, snapshots, emitters, video_clips, contact_shadows, contact_casters, decl_span, provenance, }
     };
 }
 

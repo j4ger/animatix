@@ -89,8 +89,12 @@ fn scrub_inline(items: &mut [InlineItem]) {
                 scrub_props(props);
                 scrub_inline(children);
             },
-            InlineItem::ForLoop { body, .. } | InlineItem::SlotFill { items: body, .. } => {
-                scrub_inline(body)
+            InlineItem::ForLoop { body, span, .. } => {
+                *span = None;
+                scrub_inline(body);
+            },
+            InlineItem::SlotFill { items: body, .. } => {
+                scrub_inline(body);
             },
             InlineItem::Expr(_, _) => {},
             InlineItem::LetDecl { span, .. } => *span = None,
@@ -942,6 +946,7 @@ fn every_inline_item_variant_round_trips() {
             var: LoopPattern::Single("entry".into()),
             index_var: Some("idx".into()),
             iterable: Expr::List(vec![Expr::Num(1.0), Expr::Num(2.0)]),
+            span: None,
             body: vec![InlineItem::Anonymous {
                 ty: "Rect".into(),
                 positional_args: vec![],

@@ -568,6 +568,7 @@ impl<'a> TypeEnv<'a> {
                 index_var,
                 iterable,
                 body,
+                span: _,
             } => {
                 self.check_expr_calls(iterable, diagnostics);
                 let iterable_ty = typing::infer_expr_type(iterable, &self.typed);

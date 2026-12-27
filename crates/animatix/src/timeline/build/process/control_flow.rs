@@ -137,6 +137,7 @@ impl Timeline {
         iterable: &Expr,
         body: &[Stmt],
         modifiers: &[Modifier],
+        loop_span: Option<crate::ast::Span>,
         time_ms: f64,
         parent_label: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
@@ -144,9 +145,18 @@ impl Timeline {
         let step_ms = parse_for_loop_step(modifiers, &self.env, time_ms, diagnostics);
         let scope = crate::timeline::env::LoopScope::capture(&self.env, var, index_var.as_deref());
         let saved_evolve_aliases = self.deferred_build.evolve_state_aliases.clone();
+        let loop_path = loop_span.and_then(|sp| self.resolve_span_path(sp));
         self.build_loop_scopes.push(scope.names().map(str::to_string).collect());
         self.build_loop_let_captures.push(Vec::new());
+        self.deferred_build.build_loop_stack.push(crate::timeline::world::LoopProvenance {
+            iteration: 0,
+            loop_span,
+            loop_path,
+        });
         for (idx, value) in for_iter_values(iterable, &self.env).into_iter().enumerate() {
+            if let Some(frame) = self.deferred_build.build_loop_stack.last_mut() {
+                frame.iteration = idx;
+            }
             self.deferred_build.evolve_state_aliases = saved_evolve_aliases.clone();
             if let Some(captures) = self.build_loop_let_captures.last_mut() {
                 captures.clear();
@@ -160,6 +170,7 @@ impl Timeline {
             }
             self.process_body(time_ms + step_ms * idx as f64, body, parent_label, diagnostics);
         }
+        self.deferred_build.build_loop_stack.pop();
         self.deferred_build.evolve_state_aliases = saved_evolve_aliases;
         self.build_loop_let_captures.pop();
         self.build_loop_scopes.pop();
@@ -173,15 +184,25 @@ impl Timeline {
         index_var: &Option<String>,
         iterable: &Expr,
         body: &[InlineItem],
+        loop_span: Option<crate::ast::Span>,
         time_ms: f64,
         parent_label: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let scope = crate::timeline::env::LoopScope::capture(&self.env, var, index_var.as_deref());
         let saved_evolve_aliases = self.deferred_build.evolve_state_aliases.clone();
+        let loop_path = loop_span.and_then(|sp| self.resolve_span_path(sp));
         self.build_loop_scopes.push(scope.names().map(str::to_string).collect());
         self.build_loop_let_captures.push(Vec::new());
+        self.deferred_build.build_loop_stack.push(crate::timeline::world::LoopProvenance {
+            iteration: 0,
+            loop_span,
+            loop_path,
+        });
         for (idx, value) in for_iter_values(iterable, &self.env).into_iter().enumerate() {
+            if let Some(frame) = self.deferred_build.build_loop_stack.last_mut() {
+                frame.iteration = idx;
+            }
             self.deferred_build.evolve_state_aliases = saved_evolve_aliases.clone();
             if let Some(captures) = self.build_loop_let_captures.last_mut() {
                 captures.clear();
@@ -195,6 +216,7 @@ impl Timeline {
             }
             self.process_inline_items(time_ms, body, parent_label, diagnostics);
         }
+        self.deferred_build.build_loop_stack.pop();
         self.deferred_build.evolve_state_aliases = saved_evolve_aliases;
         self.build_loop_let_captures.pop();
         self.build_loop_scopes.pop();

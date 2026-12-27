@@ -74,6 +74,20 @@ pub struct FnTemplate {
 /// Maps instance label → fn_name → function template.
 pub type InstanceFnRegistry = HashMap<String, HashMap<String, FnTemplate>>;
 
+/// Template-origin metadata recorded for one expanded component instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComponentOriginInfo {
+    /// Authored component template name (for example `"CalloutCard"`).
+    pub component_name: String,
+    /// Source span of the component definition or its first body statement.
+    pub definition_span: Option<Span>,
+    /// Defining source module path (may be a virtual `"std/..."` path).
+    pub definition_path: PathBuf,
+}
+
+/// Maps unindexed component instance label (for example `"hero_card"` or `"cards.badge"`) → origin.
+pub type ComponentOriginRegistry = HashMap<String, ComponentOriginInfo>;
+
 /// Fully expanded source statements together with per-instance component
 /// methods needed by the engine's callable VM.
 #[derive(Clone, Debug, Default)]
@@ -84,6 +98,10 @@ pub struct ExpandedProgram {
     pub instance_methods: InstanceFnRegistry,
     /// Methods scoped to each explicitly declared scene, keyed by scene name.
     pub scene_methods: HashMap<String, InstanceFnRegistry>,
+    /// Component template origins for instances outside explicit scene declarations.
+    pub component_origins: ComponentOriginRegistry,
+    /// Component template origins scoped to each explicitly declared scene.
+    pub scene_component_origins: HashMap<String, ComponentOriginRegistry>,
     /// Source-aware functions and module values after embedded plan expansion.
     /// Bare `expand_statements` calls have no module context and leave this unset.
     pub expanded_function_context: Option<FunctionContext>,

@@ -250,6 +250,8 @@ pub(super) struct SceneCollection {
     pub scene_sources: BTreeMap<String, std::path::PathBuf>,
     /// Compiler method scopes retained for the carry-aware build pass.
     pub scene_instance_methods: BTreeMap<String, crate::module::InstanceFnRegistry>,
+    /// Component template origins retained per scene.
+    pub scene_component_origins: BTreeMap<String, crate::module::ComponentOriginRegistry>,
     /// Expanded lexical definitions used by independently imported scenes.
     pub scene_function_contexts: BTreeMap<String, crate::module::FunctionContext>,
     /// Playback order computed from the edges (declaration order when there
@@ -271,6 +273,7 @@ impl SceneCollection {
             merged_bodies: BTreeMap::new(),
             scene_sources: BTreeMap::new(),
             scene_instance_methods: BTreeMap::new(),
+            scene_component_origins: BTreeMap::new(),
             scene_function_contexts: BTreeMap::new(),
             walk_order: Vec::new(),
             scheduled_cut_limits: BTreeMap::new(),
@@ -537,6 +540,14 @@ fn collect_scenes(
                     .unwrap_or_default();
                 state.scene_instance_methods.insert(name.clone(), methods);
                 scene_options.instance_methods = state.scene_instance_methods.get(name);
+                let mut origins = options.component_origins.cloned().unwrap_or_default();
+                if let Some(scene_origins) =
+                    options.scene_component_origins.and_then(|scenes| scenes.get(name))
+                {
+                    origins.extend(scene_origins.iter().map(|(k, v)| (k.clone(), v.clone())));
+                }
+                state.scene_component_origins.insert(name.clone(), origins);
+                scene_options.component_origins = state.scene_component_origins.get(name);
                 if let Some(source) = source {
                     state.scene_sources.insert(name.clone(), source.clone());
                 }
@@ -677,6 +688,7 @@ fn collect_cross_file_scenes(
             let mut merged = state.shared_prelude.clone();
             merged.extend(expanded.statements);
             state.scene_instance_methods.insert(target.clone(), expanded.instance_methods);
+            state.scene_component_origins.insert(target.clone(), expanded.component_origins);
             if let Some(context) = expanded.expanded_function_context {
                 state.scene_function_contexts.insert(target.clone(), context);
             }
@@ -700,6 +712,7 @@ fn collect_cross_file_scenes(
             let mut scene_options = source_options(options, Some(&scene_data.definition_path));
             scene_options.draft_cue_times = Default::default();
             scene_options.instance_methods = state.scene_instance_methods.get(&target);
+            scene_options.component_origins = state.scene_component_origins.get(&target);
             if let Some(context) = state.scene_function_contexts.get(&target) {
                 scene_options.function_context = Some(context);
             }
