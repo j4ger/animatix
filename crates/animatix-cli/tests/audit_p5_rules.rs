@@ -130,7 +130,7 @@ fn transition_overlap_fires_on_a_cross_scene_dissolve() {
     assert!(
         finding["suggestion"]
             .as_str()
-            .is_some_and(|text| text.contains("Fade outgoing text")),
+            .is_some_and(|text| text.contains("`dip`") && text.contains("fade outgoing text")),
         "{finding}"
     );
 }
@@ -167,7 +167,11 @@ fn transition_overlap_stays_clean_with_separate_bands_or_an_early_fade() {
 
 #[test]
 fn transition_overlap_ignores_spatial_wipes_and_pushes() {
-    for (name, transition) in [("wipe-left", "wipe_left"), ("push-left", "push_left")] {
+    for (name, transition) in [
+        ("wipe-left", "wipe_left"),
+        ("push-left", "push_left"),
+        ("dip", "dip"),
+    ] {
         let source = format!(
             concat!(
                 "config {{ canvas_size: (640, 360) }}\n",
