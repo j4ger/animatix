@@ -1,6 +1,8 @@
 use super::materials::{attachment, mesh_sampler_descriptor};
 use super::*;
+use animatix::scene::SpatialPatch;
 use animatix::scene::{SpatialTexture, SpatialTextureFilter};
+use kurbo::Affine;
 use kurbo::Rect;
 
 #[test]
