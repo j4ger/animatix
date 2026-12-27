@@ -279,6 +279,7 @@ impl Timeline {
                     .map_or(DEFAULT_SHADOW_BIAS, |tr| tr.evaluate(t).clamp(0.0, 0.05));
                 s.fog = sp.fog.as_ref().map_or_else(Default::default, |f| f.evaluate(t));
                 s.dof = sp.dof.as_ref().map_or_else(Default::default, |d| d.evaluate(t));
+                s.npr = sp.npr.as_ref().map_or_else(Default::default, |n| n.evaluate(t));
             },
             KindData::Group(gr) => {
                 s.scale = gr.scale.evaluate(t);

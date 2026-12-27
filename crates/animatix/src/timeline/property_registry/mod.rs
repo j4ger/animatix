@@ -303,6 +303,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "local")
     ),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),
+    b!("crease_deg", V::F32, NoStorage, val!(f32 35.0), ReadSource::None_),
     b!("crop", V::Vec4, Tagged, val!(vec4 0.0, 0.0, 1.0, 1.0)),
     b!("dash_offset", V::F32, DashOffset, val!(f32 0.0)),
     b!("dash_pattern", V::F32List, DashPattern, val!(f32_list)),
@@ -719,6 +720,14 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::Bool, NoStorage, val!(bool true)),
     b!("show_labels", V::Bool, NoStorage, val!(bool true)),
+    b!(
+        "silhouette_stroke",
+        V::Color,
+        NoStorage,
+        val!(color 0.0, 0.0, 0.0, 0.0),
+        ReadSource::None_
+    ),
+    b!("silhouette_width", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!(
         "size",
         V::Vec2,

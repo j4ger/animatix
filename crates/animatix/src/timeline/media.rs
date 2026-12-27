@@ -21,6 +21,7 @@ fn push_media_load_failure_diagnostic(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn seed_svg_track(
     world: &mut World,
     id: EntityId,
@@ -28,6 +29,7 @@ fn seed_svg_track(
     diagnostics: &mut Vec<Diagnostic>,
     subject_label: &str,
     url: &str,
+    node_id: Option<&str>,
     scale: f32,
     time_ms: u64,
 ) {
@@ -35,8 +37,27 @@ fn seed_svg_track(
         return;
     }
 
-    match asset_cache.load_svg_for(url, subject_label) {
-        Ok(mut parsed_paths) => {
+    let first_svg_seed = world.svg_payload(id).is_none_or(|s| s.svg_paths.is_empty());
+
+    let loaded = match node_id.filter(|s| !s.is_empty()) {
+        Some(node) => {
+            #[cfg(feature = "svg")]
+            {
+                asset_cache
+                    .load_svg_node_for(url, node, subject_label)
+                    .map(|n| (n.paths, Some(n.part_offset)))
+            }
+            #[cfg(not(feature = "svg"))]
+            {
+                let _ = node;
+                Err("SVG assets require the 'svg' feature (disabled in this build)".to_string())
+            }
+        },
+        None => asset_cache.load_svg_for(url, subject_label).map(|p| (p, None)),
+    };
+
+    match loaded {
+        Ok((mut parsed_paths, part_offset)) => {
             if scale != 1.0 {
                 let affine = kurbo::Affine::scale(scale as f64);
                 for path in &mut parsed_paths {
@@ -59,6 +80,18 @@ fn seed_svg_track(
                     measured_half_size,
                     Easing::Linear,
                 );
+                if first_svg_seed
+                    && let Some(off) = part_offset
+                    && (off[0] != 0.0 || off[1] != 0.0)
+                {
+                    let base = geometry.position.get(time_ms, [0.0, 0.0]);
+                    let shifted = [base[0] + off[0] * scale, base[1] + off[1] * scale];
+                    geometry.position.ensure([0.0, 0.0]).add_keyframe(
+                        time_ms,
+                        shifted,
+                        Easing::Linear,
+                    );
+                }
             }
             world.ensure_svg_payload(id).svg_paths = parsed_paths;
         },
@@ -383,6 +416,7 @@ impl Timeline {
         }
 
         let mut url = String::new();
+        let mut node_id: Option<String> = None;
         let mut scale = 1.0f32;
         let mut authored_size: Option<[f32; 2]> = None;
 
@@ -398,6 +432,19 @@ impl Timeline {
                     )
                     .map(|v| v.as_str())
                     .unwrap_or_default();
+                },
+                "node" if is_svg => {
+                    let s = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    )
+                    .map(|v| v.as_str())
+                    .unwrap_or_default();
+                    if !s.is_empty() {
+                        node_id = Some(s);
+                    }
                 },
                 "scale" => {
                     scale = evaluate_expr_with_lookup_diagnostic(
@@ -447,6 +494,7 @@ impl Timeline {
         for prop in props {
             let already_handled = match prop.name.as_str() {
                 "url" | "size" => true,
+                "node" if is_svg => true,
                 "scale" if is_svg => true, // Pre-parse scale, not transform scale
                 "at" | "anchor" | "offset" | "above" | "below" | "left_of" | "right_of" => true,
                 "gap" if has_relative => true,
@@ -491,6 +539,7 @@ impl Timeline {
                 diagnostics,
                 label,
                 &url,
+                node_id.as_deref(),
                 scale,
                 seed_time_ms,
             ),
@@ -583,6 +632,11 @@ impl Timeline {
         let assets = std::sync::Arc::make_mut(&mut self.asset_cache);
         assets.observe_disk_read(&normalized_source, false);
         assets.record_usage(&normalized_source, label);
+        if !normalized_source.is_empty()
+            && let Ok(spectrum) = assets.load_audio_spectrum_for(&normalized_source, label)
+        {
+            self.env.insert_audio_spectrum(label.to_string(), start_time_s, spectrum);
+        }
         self.warn_unknown_declaration_properties(label, "Audio", props, diagnostics);
         let volume = parsed.volume.clamp(0.0, 1.0);
         std::sync::Arc::make_mut(&mut self.world)

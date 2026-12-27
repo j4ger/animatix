@@ -334,6 +334,9 @@ const PINNED_PROPERTY_ORDER: &[&str] = &[
     "progress",
     "orient",
     "loop_path",
+    "silhouette_stroke",
+    "silhouette_width",
+    "crease_deg",
 ];
 
 #[test]

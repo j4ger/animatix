@@ -52,6 +52,9 @@ pub(super) enum ProjectionProp<'a> {
     DofBlur(f32),
     DofFocus(f32),
     DofRange(f32),
+    SilhouetteStroke([f32; 4]),
+    SilhouetteWidth(f32),
+    CreaseDeg(f32),
     SpotDir([f32; 3]),
     ConeDeg(f32),
     Penumbra(f32),
@@ -367,6 +370,33 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ if kind == Kind::Space => {
                     Err(PropError::Both("dof_focus must be a finite number"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "silhouette_stroke" => match value {
+                Value::Color(c) if kind == Kind::Space => {
+                    Ok(Self::SilhouetteStroke(c.map(|v| v as f32)))
+                },
+                _ if kind == Kind::Space => {
+                    Err(PropError::Both("silhouette_stroke must be a Color"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "silhouette_width" => match value {
+                Value::Num(v) if kind == Kind::Space && finite_f32(*v) && *v >= 0. => {
+                    Ok(Self::SilhouetteWidth(*v as f32))
+                },
+                _ if kind == Kind::Space => {
+                    Err(PropError::Both("silhouette_width must be a finite non-negative number"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "crease_deg" => match value {
+                Value::Num(v) if kind == Kind::Space && finite_f32(*v) => {
+                    Ok(Self::CreaseDeg((*v as f32).clamp(0.0, 180.0)))
+                },
+                _ if kind == Kind::Space => {
+                    Err(PropError::Both("crease_deg must be a finite number"))
                 },
                 _ => Err(PropError::IgnoreApply),
             },

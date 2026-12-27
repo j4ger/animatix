@@ -21,7 +21,7 @@ pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
 pub use spatial::{
     FaceArtwork, LightingProfile, SPATIAL_NEAR_W, SpatialCylinderData, SpatialDof,
     SpatialFaceShadow, SpatialFog, SpatialLayer, SpatialLightingPreset, SpatialMaterial,
-    SpatialMesh, SpatialMeshData, SpatialMeshPrefix, SpatialPatch, SpatialPattern,
+    SpatialMesh, SpatialMeshData, SpatialMeshPrefix, SpatialNpr, SpatialPatch, SpatialPattern,
     SpatialPointLight, SpatialPointLightsUniform, SpatialShadowConfig, SpatialShape,
     SpatialSphereData, SpatialTexture, SpatialTextureFilter, SpatialWireframe,
     next_spatial_mesh_id,
