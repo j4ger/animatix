@@ -20,6 +20,35 @@ fn ident(token: &Token) -> Option<&str> {
     }
 }
 
+fn declared_type_after_colon<'a>(
+    tokens: &'a [Token],
+    source: Option<&'a str>,
+    colon_idx: usize,
+    symbols: &SymbolTable,
+) -> Option<&'a str> {
+    if tokens.get(colon_idx)?.kind != TokenKind::Colon {
+        return None;
+    }
+    let first = tokens.get(colon_idx + 1)?;
+    let first_ident = ident(first)?;
+    let mut last_idx = colon_idx + 1;
+    while let Some([sep, next]) = tokens.get(last_idx + 1..last_idx + 3) {
+        if sep.kind == TokenKind::ColonColon && ident(next).is_some() {
+            last_idx += 2;
+        } else {
+            break;
+        }
+    }
+    if last_idx == colon_idx + 1 {
+        return symbols.has_actor_or_component_type(first_ident).then_some(first_ident);
+    }
+    let src = source?;
+    let last = &tokens[last_idx];
+    let raw = src.get(first.span.start..last.span.end)?;
+    (!raw.chars().any(char::is_whitespace) && symbols.has_actor_or_component_type(raw))
+        .then_some(raw)
+}
+
 fn before_body<'a>(
     tokens: &'a [Token],
     open: usize,
@@ -38,7 +67,7 @@ fn before_body<'a>(
             TokenKind::Keyword(k) if matches!(k.as_str(), "component" | "fn" | "scene") => {
                 return (Some(k), None);
             },
-            TokenKind::Ident(ty) if symbols.has_type(ty) => {
+            TokenKind::Ident(ty) if symbols.has_actor_or_component_type(ty) => {
                 if let [.., name, colon] = &header[..i]
                     && colon.kind == TokenKind::Colon
                 {
@@ -205,6 +234,16 @@ impl<'a> CursorSpace<'a> {
         symbols: &SymbolTable,
         receiver: Option<&str>,
     ) -> Self {
+        Self::at_with_source(tokens, None, byte, symbols, receiver)
+    }
+
+    pub fn at_with_source(
+        tokens: &'a [Token],
+        source: Option<&'a str>,
+        byte: usize,
+        symbols: &SymbolTable,
+        receiver: Option<&str>,
+    ) -> Self {
         let end = tokens.partition_point(|t| t.span.end <= byte);
         let prefix = &tokens[..end];
         let wanted_leaf = receiver.and_then(|wanted| wanted.rsplit('.').next());
@@ -221,7 +260,7 @@ impl<'a> CursorSpace<'a> {
                 TokenKind::Keyword(k) if k == "scene" => {
                     // `scene { ... }` blocks reset receiver visibility on entry/exit;
                     // fall back to the forward walk when any scene keyword exists.
-                    return Self::at_forward(tokens, end, symbols, receiver);
+                    return Self::at_forward(tokens, source, end, symbols, receiver);
                 },
                 TokenKind::RBrace => depth += 1,
                 TokenKind::LBrace if depth > 0 => depth -= 1,
@@ -236,10 +275,8 @@ impl<'a> CursorSpace<'a> {
                 TokenKind::Ident(label)
                     if wanted_leaf == Some(label.as_str())
                         && exact_target.is_none()
-                        && let Some([colon, ty_tok]) = tokens.get(i + 1..i + 3)
-                        && colon.kind == TokenKind::Colon
-                        && let Some(ty) = ident(ty_tok)
-                        && symbols.has_type(ty) =>
+                        && let Some(ty) =
+                            declared_type_after_colon(tokens, source, i + 1, symbols) =>
                 {
                     let decl_braces = enclosing_open_braces(tokens, i);
                     let decl_scopes = scopes_from_open_braces(tokens, &decl_braces, symbols);
@@ -273,6 +310,7 @@ impl<'a> CursorSpace<'a> {
 
     fn at_forward(
         tokens: &'a [Token],
+        source: Option<&'a str>,
         end: usize,
         symbols: &SymbolTable,
         receiver: Option<&str>,
@@ -288,10 +326,7 @@ impl<'a> CursorSpace<'a> {
             let current = scopes.last().expect("canvas scope");
             if let (Some(wanted), Some(label)) = (receiver, ident(t))
                 && wanted_leaf == Some(label)
-                && let [colon, ty, ..] = &tokens[i + 1..]
-                && colon.kind == TokenKind::Colon
-                && let Some(ty) = ident(ty)
-                && symbols.has_type(ty)
+                && let Some(ty) = declared_type_after_colon(tokens, source, i + 1, symbols)
             {
                 let (is_exact, is_suffix) = match_qualified_target(&scopes, label, wanted);
                 if is_exact {

@@ -145,6 +145,22 @@ impl ModuleGraph {
         self.resolve_symbols_by_id(entry_id, &mut visited)
     }
 
+    /// Resolve only the symbols imported by `path` (excluding `path`'s own local
+    /// declarations), so incremental analyzers can cache imported symbols across
+    /// edits to `path` without retaining stale local declarations.
+    pub fn resolve_import_symbols(&self, path: &Path) -> crate::symbol_table::SymbolTable {
+        let Some(entry_id) = self.file_id_for_path(path) else {
+            return crate::symbol_table::SymbolTable::default();
+        };
+        let Some(module) = self.files.get(&entry_id) else {
+            return crate::symbol_table::SymbolTable::default();
+        };
+        let mut merged = crate::symbol_table::SymbolTable::default();
+        let mut visited = HashSet::from([entry_id]);
+        self.merge_module_imports(module, &mut merged, &mut visited);
+        merged
+    }
+
     fn resolve_symbols_by_id(
         &self,
         file_id: FileId,
@@ -161,23 +177,32 @@ impl ModuleGraph {
             return merged;
         }
 
+        self.merge_module_imports(module, &mut merged, visited);
+
+        visited.remove(&file_id);
+        merged
+    }
+
+    fn merge_module_imports(
+        &self,
+        module: &ParsedModule,
+        merged: &mut crate::symbol_table::SymbolTable,
+        visited: &mut HashSet<FileId>,
+    ) {
         if let Some(resolved_imports) = &module.resolved_imports {
             for (import_id, alias) in resolved_imports {
                 let resolved = self.resolve_symbols_by_id(*import_id, visited);
-                merge_resolved_import(&mut merged, alias.as_deref(), &resolved);
+                merge_resolved_import(merged, alias.as_deref(), &resolved);
             }
         } else {
             for (import_path, alias) in &module.imports {
                 let resolved_path = Self::resolve_path(&module.path, import_path);
                 if let Some(import_id) = self.file_id_for_path(&resolved_path) {
                     let resolved = self.resolve_symbols_by_id(import_id, visited);
-                    merge_resolved_import(&mut merged, alias.as_deref(), &resolved);
+                    merge_resolved_import(merged, alias.as_deref(), &resolved);
                 }
             }
         }
-
-        visited.remove(&file_id);
-        merged
     }
 
     /// Cache local symbols without resolving imports, so analyzers can handle

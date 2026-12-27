@@ -19,10 +19,12 @@ test('real site covers the homepage preview, static docs and scene editing',()=>
 test('unknown configuration fails closed',()=>{
  assert.throws(()=>contracts('legacy'));assert.throws(()=>contracts('site','typo'));
 });
-test('journeys use public playback API and do not force lazy loading',()=>{
+test('journeys use public playback API, align paint budget with CDP, and do not force lazy loading',async()=>{
  const source=readFileSync(new URL('./web-smoke-journeys.mjs',import.meta.url),'utf8');
+ const {PAINT_TIMEOUT_MS}=await import('./web-smoke-journeys.mjs');
  assert.doesNotMatch(source, /\._state|\._loadedBundle|\.loadNow\(/);
  assert.match(source,/\.seek\(/);assert.match(source,/\.click\(/);
+ assert.ok(PAINT_TIMEOUT_MS>=45000, `expected >=45s SwiftShader paint budget, got ${PAINT_TIMEOUT_MS}`);
 });
 
 test('project base prefixes contracts and links, never silently tests root',async()=>{

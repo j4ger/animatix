@@ -255,7 +255,7 @@ pub(super) fn method_completions_with_inferred(
     else {
         return Vec::new();
     };
-    let component = symbols.component_defs.get(actor_type.as_ref());
+    let component = lookup_component_def(symbols, actor_type.as_ref());
     let component_methods = component
         .into_iter()
         .flat_map(|component| component.body.iter())
@@ -275,20 +275,23 @@ pub(super) fn method_completions_with_inferred(
         {
             items.push(item.clone());
         }
-        items.extend(component_method_completions(component, prefix));
+        items.extend(component_method_completions(component, &actor_type, symbols, prefix));
         return items;
     }
     let Some(component) = component else {
         return items;
     };
-    items.extend(component_method_completions(Some(component), prefix));
+    items.extend(component_method_completions(Some(component), &actor_type, symbols, prefix));
     items
 }
 
 fn component_method_completions(
     component: Option<&animatix_syntax::ast::ComponentDef>,
+    actor_type: &str,
+    symbols: &SymbolTable,
     prefix: &str,
 ) -> Vec<CompletionItem> {
+    let ns_scope = actor_type.rsplit_once("::").map_or("", |(ns, _)| ns);
     component
         .into_iter()
         .flat_map(|component| component.body.iter())
@@ -300,7 +303,8 @@ fn component_method_completions(
                 return_type,
                 ..
             } if name.starts_with(prefix) => {
-                let descriptor = from_function_parts("", name, params, return_type.as_ref());
+                let descriptor =
+                    from_function_parts("", ns_scope, name, params, return_type.as_ref(), symbols);
                 Some(CompletionItem {
                     label: name.clone(),
                     kind: CompletionKind::Callable,
@@ -364,6 +368,7 @@ fn actor_receiver_method_completions(
         .collect()
 }
 
+#[cfg(test)]
 pub(super) fn argument_completions(
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
@@ -372,10 +377,31 @@ pub(super) fn argument_completions(
     current_name: Option<&str>,
     supplied_names: &[String],
 ) -> Vec<CompletionItem> {
+    argument_completions_with_receiver(
+        symbols,
+        manifest,
+        callee,
+        None,
+        argument_index,
+        current_name,
+        supplied_names,
+    )
+}
+
+pub(super) fn argument_completions_with_receiver(
+    symbols: &SymbolTable,
+    manifest: &ExtensionManifest,
+    callee: Option<&str>,
+    known_receiver_type: Option<&str>,
+    argument_index: usize,
+    current_name: Option<&str>,
+    supplied_names: &[String],
+) -> Vec<CompletionItem> {
     let Some(callee) = callee else {
         return label_completions(symbols);
     };
-    let Some(callable) = callable_for(callee, symbols, manifest) else {
+    let Some(callable) = callable_for_with_receiver(callee, known_receiver_type, symbols, manifest)
+    else {
         if let Some(items) = actor_constructor_argument_completions(
             symbols,
             manifest,
@@ -496,14 +522,41 @@ fn face_method(name: &str) -> Option<CallableDescriptor> {
     FACE_METHOD_DESCRIPTOR.clone()
 }
 
+fn lookup_component_def<'a>(
+    symbols: &'a SymbolTable,
+    actor_type: &str,
+) -> Option<&'a animatix_syntax::ast::ComponentDef> {
+    symbols
+        .component_defs
+        .get(actor_type)
+        .or_else(|| symbols.resolve_namespaced_component_def(actor_type))
+        .or_else(|| {
+            symbols
+                .spatial_imports
+                .as_ref()
+                .and_then(|scopes| scopes.visible.get(actor_type))
+                .map(|entry| &entry.definition)
+        })
+}
+
 pub(crate) fn callable_for(
     callee: &str,
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
 ) -> Option<CallableDescriptor> {
+    callable_for_with_receiver(callee, None, symbols, manifest)
+}
+
+fn callable_for_with_receiver(
+    callee: &str,
+    known_receiver_type: Option<&str>,
+    symbols: &SymbolTable,
+    manifest: &ExtensionManifest,
+) -> Option<CallableDescriptor> {
     if let Some((receiver, method)) = callee.rsplit_once('.')
         && let Some(actor_type) = receiver_type(symbols, receiver)
-        && let Some(component) = symbols.component_defs.get(actor_type.as_ref())
+            .or_else(|| known_receiver_type.map(std::borrow::Cow::Borrowed))
+        && let Some(component) = lookup_component_def(symbols, actor_type.as_ref())
         && let Some(Stmt::FnDecl {
             is_pub: true,
             params,
@@ -514,7 +567,15 @@ pub(crate) fn callable_for(
             .iter()
             .find(|stmt| matches!(stmt, Stmt::FnDecl { is_pub: true, name, .. } if name == method))
     {
-        return Some(from_function_parts("", method, params, return_type.as_ref()));
+        let ns_scope = actor_type.rsplit_once("::").map_or("", |(ns, _)| ns);
+        return Some(from_function_parts(
+            "",
+            ns_scope,
+            method,
+            params,
+            return_type.as_ref(),
+            symbols,
+        ));
     }
     if let Some((receiver, name)) = callee.rsplit_once('.')
         && receiver_type(symbols, receiver)
@@ -540,16 +601,20 @@ pub(crate) fn callable_for(
     }
     if let Some(info) = symbols.resolve_namespaced_function(&callee) {
         let (namespace, name) = callee.rsplit_once("::").unwrap_or(("", callee.as_str()));
-        return Some(from_function_info(namespace, name, info));
+        return Some(from_function_info(namespace, name, info, symbols));
     }
     if !callee.contains("::")
         && let Some(info) = symbols.function_defs.get(&callee)
     {
-        return Some(from_function_info("", &callee, info));
+        return Some(from_function_info("", &callee, info, symbols));
     }
     if let Some((receiver, method)) = callee.rsplit_once("::")
-        && let Some(actor_type) = symbols.labels.get(receiver).and_then(|label| label.ty.as_deref())
-        && let Some(component) = symbols.component_defs.get(actor_type)
+        && let Some(actor_type) = symbols
+            .labels
+            .get(receiver)
+            .and_then(|label| label.ty.as_deref())
+            .or(known_receiver_type)
+        && let Some(component) = lookup_component_def(symbols, actor_type)
         && let Some(Stmt::FnDecl {
             is_pub,
             params,
@@ -561,7 +626,15 @@ pub(crate) fn callable_for(
             .find(|stmt| matches!(stmt, Stmt::FnDecl { name, .. } if name == method))
         && *is_pub
     {
-        return Some(from_function_parts("", method, params, return_type.as_ref()));
+        let ns_scope = actor_type.rsplit_once("::").map_or("", |(ns, _)| ns);
+        return Some(from_function_parts(
+            "",
+            ns_scope,
+            method,
+            params,
+            return_type.as_ref(),
+            symbols,
+        ));
     }
     None
 }
@@ -605,28 +678,39 @@ fn from_function_info(
     namespace: &str,
     name: &str,
     info: &animatix_syntax::symbol_table::FunctionInfo,
+    symbols: &SymbolTable,
 ) -> CallableDescriptor {
-    from_function_parts(namespace, name, &info.params, info.return_type.as_ref())
+    from_function_parts(
+        namespace,
+        namespace,
+        name,
+        &info.params,
+        info.return_type.as_ref(),
+        symbols,
+    )
 }
 
 fn from_function_parts(
     namespace: &str,
+    alias_scope: &str,
     name: &str,
     params: &[animatix_syntax::ast::ParamDef],
     result: Option<&TypeAnnotation>,
+    symbols: &SymbolTable,
 ) -> CallableDescriptor {
+    let resolve = |ann: &TypeAnnotation| from_type_annotation(ann, symbols, alias_scope, 0);
     let params = params
         .iter()
         .map(|param| CallableParam {
             name: param.name.clone(),
-            ty: param.param_type.as_ref().map_or(CallableType::Any, from_type_annotation),
+            ty: param.param_type.as_ref().map_or(CallableType::Any, resolve),
             default: None,
             optional: param.default.is_some(),
             variadic: false,
             help: String::new(),
         })
         .collect();
-    let return_type = result.map_or(CallableType::Any, from_type_annotation);
+    let return_type = result.map_or(CallableType::Any, resolve);
     let phase = if return_type == CallableType::Timeline {
         CallablePhase::Build
     } else {
@@ -643,9 +727,28 @@ fn from_function_parts(
     }
 }
 
-fn from_type_annotation(ty: &TypeAnnotation) -> CallableType {
+fn from_type_annotation(
+    ty: &TypeAnnotation,
+    symbols: &SymbolTable,
+    alias_scope: &str,
+    depth: usize,
+) -> CallableType {
+    if depth > 8 {
+        return CallableType::Any;
+    }
     match ty {
-        TypeAnnotation::Any | TypeAnnotation::Alias(_) => CallableType::Any,
+        TypeAnnotation::Any => CallableType::Any,
+        TypeAnnotation::Alias(alias_name) => {
+            let resolved = (!alias_scope.is_empty())
+                .then(|| symbols.namespace_table(alias_scope))
+                .flatten()
+                .and_then(|ns| ns.type_aliases.get(alias_name))
+                .or_else(|| symbols.type_aliases.get(alias_name))
+                .or_else(|| symbols.resolve_namespaced_type_alias(alias_name));
+            resolved.map_or(CallableType::Any, |target| {
+                from_type_annotation(target, symbols, alias_scope, depth + 1)
+            })
+        },
         TypeAnnotation::Num => CallableType::Num,
         TypeAnnotation::Duration => CallableType::Duration,
         TypeAnnotation::Timeline => CallableType::Timeline,
@@ -659,21 +762,37 @@ fn from_type_annotation(ty: &TypeAnnotation) -> CallableType {
         TypeAnnotation::Easing => CallableType::Easing,
         TypeAnnotation::Actor => CallableType::Actor,
         TypeAnnotation::Scene => CallableType::Scene,
-        TypeAnnotation::List(item) => CallableType::List(Box::new(from_type_annotation(item))),
-        TypeAnnotation::Tuple(items) => {
-            CallableType::Tuple(items.iter().map(from_type_annotation).collect())
-        },
+        TypeAnnotation::List(item) => CallableType::List(Box::new(from_type_annotation(
+            item,
+            symbols,
+            alias_scope,
+            depth + 1,
+        ))),
+        TypeAnnotation::Tuple(items) => CallableType::Tuple(
+            items
+                .iter()
+                .map(|item| from_type_annotation(item, symbols, alias_scope, depth + 1))
+                .collect(),
+        ),
         TypeAnnotation::Function { params, ret } => CallableType::Function {
             params: params
                 .iter()
                 .enumerate()
-                .map(|(index, ty)| (format!("arg{index}"), from_type_annotation(ty)))
+                .map(|(index, ty)| {
+                    (
+                        format!("arg{index}"),
+                        from_type_annotation(ty, symbols, alias_scope, depth + 1),
+                    )
+                })
                 .collect(),
-            ret: Box::new(from_type_annotation(ret)),
+            ret: Box::new(from_type_annotation(ret, symbols, alias_scope, depth + 1)),
         },
-        TypeAnnotation::Union(items) => {
-            CallableType::Union(items.iter().map(from_type_annotation).collect())
-        },
+        TypeAnnotation::Union(items) => CallableType::Union(
+            items
+                .iter()
+                .map(|item| from_type_annotation(item, symbols, alias_scope, depth + 1))
+                .collect(),
+        ),
         TypeAnnotation::Enum(values) => CallableType::Enum(values.clone()),
     }
 }

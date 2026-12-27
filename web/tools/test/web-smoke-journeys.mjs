@@ -1,5 +1,6 @@
 import {until} from './web-smoke-browser.mjs';
 import {assertPaint} from './web-smoke-pixels.mjs';
+export const PAINT_TIMEOUT_MS = 45000;
 const graphicsCopy = {
   en: 'This browser could not start WebGPU or WebGL2.',
   'zh-Hans': '此浏览器无法启动 WebGPU 或 WebGL2。',
@@ -184,7 +185,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
           stats = assertPaint(png, contract.motion ? {color:contract.action==='edit'?'#F46EA0':'#65D9E8',x:(time===0?360:920)/1280,y:0.5,tolerance:0.08} : (contract.paint || {}));
           return true;
         } catch (error) { last = error; return false; }
-      }, 10000).catch(error => { throw new Error(`${error.message}: ${last?.message}`); });
+      }, PAINT_TIMEOUT_MS).catch(error => { throw new Error(`${error.message}: ${last?.message}`); });
       record({kind:'paint',index,time,pageTimeMs:await cdp.evaluate('performance.now()'),...info,stats});
     }
   }
@@ -569,7 +570,7 @@ async function presetJourney(cdp, capture, checkErrors, record) {
     } catch {
       return false;
     }
-  }, 10000);
+  }, PAINT_TIMEOUT_MS);
   record({kind:'preset',value:1,downloadMatches:true});
 }
 

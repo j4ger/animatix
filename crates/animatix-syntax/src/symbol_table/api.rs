@@ -100,6 +100,13 @@ impl SymbolTable {
             || (self.include_builtins && builtin_symbols().types.contains(ty))
     }
 
+    /// Check whether `ty` is a built-in/extension primitive or a local/imported component.
+    pub fn has_actor_or_component_type(&self, ty: &str) -> bool {
+        self.has_type(ty)
+            || self.components.contains_key(ty)
+            || self.resolve_namespaced_component(ty).is_some()
+    }
+
     /// Iterate all known type names (built-in + overlay).
     pub fn all_types(&self) -> impl Iterator<Item = &str> {
         let base = self

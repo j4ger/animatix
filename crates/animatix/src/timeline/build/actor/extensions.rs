@@ -464,6 +464,11 @@ impl Timeline {
         let dash_offset = style_extras.map_or(0.0, |e| e.dash_offset.last(0.0));
         let timing =
             ActorKeyframeTiming::plain(t_start_ms, t_end_ms, easing, duration_ms, delay_ms);
+        let plot_swatch = if stroke_color[3] > 0.0 {
+            stroke_color
+        } else {
+            color
+        };
         let values = ActorKeyframeValues {
             position,
             size,
@@ -502,29 +507,56 @@ impl Timeline {
             diagnostics,
         );
 
-        for tagged_name in ["overflow", "child_coord", "coord"] {
-            if let Some(prop) = props.iter().find(|p| p.name == tagged_name)
-                && let Some(schema) =
-                    crate::timeline::property_registry::lookup_property(tagged_name)
+        let actor_caps = self.world.caps(track_id);
+        if !actor_caps.plot_host
+            && props
+                .iter()
+                .any(|p| matches!(p.name.as_str(), "color" | "stroke" | "stroke_color"))
+        {
+            std::sync::Arc::make_mut(&mut self.world).ensure_legend(track_id).color =
+                Some(plot_swatch);
+        }
+        let actor_type = self.world.actor_type(track_id).to_string();
+        let own_props = animatix_core::builtins::catalog_lookup(&actor_type)
+            .map_or(&[][..], |info| info.own_properties);
+        for prop in props {
+            if self
+                .world
+                .procedural_plot(track_id)
+                .is_some_and(|plot| plot.params.iter().any(|(name, _)| name == &prop.name))
             {
-                let prop_subject = format!("{label}.{tagged_name}");
-                if let Some(pv) = crate::timeline::property_engine::parse_property_value(
-                    schema.value_type,
-                    &prop.value,
-                    &eval_env,
+                continue;
+            }
+            let Some(schema) = crate::timeline::property_registry::lookup_property(&prop.name)
+            else {
+                continue;
+            };
+            if !schema.applicable.includes(&actor_caps, &actor_type)
+                && !own_props.contains(&prop.name.as_str())
+            {
+                continue;
+            }
+            let field = schema.field_for_actor(&actor_caps, &actor_type);
+            let crate::timeline::ActorField::Tagged(_) = field else {
+                continue;
+            };
+            let prop_subject = format!("{label}.{}", prop.name);
+            if let Some(pv) = crate::timeline::property_engine::parse_property_value(
+                schema.value_type_for_actor(&actor_type),
+                &prop.value,
+                &eval_env,
+                diagnostics,
+                &prop_subject,
+            ) {
+                std::sync::Arc::make_mut(&mut self.world).write_property_field(
+                    track_id,
+                    field,
+                    pv,
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
                     diagnostics,
-                    &prop_subject,
-                ) {
-                    std::sync::Arc::make_mut(&mut self.world).write_property_field(
-                        track_id,
-                        crate::timeline::ActorField::Tagged(tagged_name),
-                        pv,
-                        t_start_ms,
-                        t_end_ms,
-                        easing,
-                        diagnostics,
-                    );
-                }
+                );
             }
         }
 

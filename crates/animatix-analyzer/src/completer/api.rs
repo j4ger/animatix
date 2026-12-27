@@ -55,7 +55,7 @@ fn completions_at_byte(
         Some(CompletionContext::PropertyValue { receiver, .. }) => receiver.as_deref(),
         _ => None,
     };
-    let space = spatial::CursorSpace::at(tokens, byte, symbols, receiver);
+    let space = spatial::CursorSpace::at_with_source(tokens, Some(source), byte, symbols, receiver);
     let owner = space.owner.map_or(SpatialRole::Planar, role_for_type);
     let evolve_block = {
         let end = tokens.partition_point(|token| token.span.end <= context_byte);
@@ -162,10 +162,23 @@ fn completions_at_byte(
             {
                 extend_evolve_local_states(&mut items, tokens, open_brace);
             } else {
-                items.extend(argument_completions(
+                let receiver_ty =
+                    callee.as_deref().and_then(|c| c.rsplit_once('.')).and_then(|(recv, _)| {
+                        spatial::CursorSpace::at_with_source(
+                            tokens,
+                            Some(source),
+                            byte,
+                            symbols,
+                            Some(recv),
+                        )
+                        .target
+                        .map(|(ty, _)| ty)
+                    });
+                items.extend(super::callables::argument_completions_with_receiver(
                     symbols,
                     manifest,
                     callee.as_deref(),
+                    receiver_ty,
                     argument_index,
                     current_name.as_deref(),
                     &supplied_names,
@@ -292,7 +305,9 @@ fn method_position_completions(
     }
     if let Some((ty, domain)) = space_target {
         items.extend(member_property_completions(symbols, ty, manifest, domain, access, prefix));
-        if let Some(component) = symbols.components.get(ty) {
+        if let Some(component) =
+            symbols.components.get(ty).or_else(|| symbols.resolve_namespaced_component(ty))
+        {
             for public_prop in &component.public_props {
                 if public_prop.export_name.starts_with(prefix)
                     && !items.iter().any(|item| item.label == public_prop.export_name)

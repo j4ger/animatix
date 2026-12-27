@@ -676,6 +676,7 @@ fn fn_body_parser<'src>(ctx: &StmtCtx<'src>) -> StmtBoxed<'src, Vec<Stmt>> {
 }
 
 fn fn_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
+    let source = ctx.source.clone();
     let fn_body = fn_body_parser(ctx);
     keyword("pub")
         .or_not()
@@ -691,18 +692,24 @@ fn fn_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 .then(thin_arrow().ignore_then(ctx.type_annotation.clone()).or_not())
                 .then(fn_body),
         ))
-        .map(|((is_pub, name), ((params, return_type), body))| Stmt::FnDecl {
-            is_pub,
-            name,
-            params,
-            return_type,
-            body,
-            span: None,
-        })
+        .map_with(
+            move |((is_pub, name), ((params, return_type), body)),
+                  extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+                Stmt::FnDecl {
+                    is_pub,
+                    name,
+                    params,
+                    return_type,
+                    body,
+                    span: common::source_span(&source, extra.span()),
+                }
+            },
+        )
         .boxed()
 }
 
 fn component_def_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
+    let source = ctx.source.clone();
     keyword("pub")
         .or_not()
         .map(|p| p.is_some())
@@ -737,17 +744,20 @@ fn component_def_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                         }),
                 ),
         ))
-        .map(|((is_pub, name), (params, body))| {
-            Stmt::ComponentDef(
-                ComponentDef {
-                    is_pub,
-                    name,
-                    params,
-                    body,
-                },
-                None,
-            )
-        })
+        .map_with(
+            move |((is_pub, name), (params, body)),
+                  extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+                Stmt::ComponentDef(
+                    ComponentDef {
+                        is_pub,
+                        name,
+                        params,
+                        body,
+                    },
+                    common::source_span(&source, extra.span()),
+                )
+            },
+        )
         .labelled("component definition")
         .as_context()
         .boxed()
