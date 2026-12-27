@@ -284,9 +284,8 @@ stage.orbit.pattern_phase = 2.0 [1s]
                 crate::scene::Draw::Backdrop(b) => stack.push(&b.children),
                 crate::scene::Draw::Spatial { layer, .. } => {
                     for patch in &layer.patches {
-                        if let crate::scene::SpatialShape::Mesh { material, data, .. } =
-                            &patch.shape
-                        {
+                        if let crate::scene::SpatialShape::Mesh(m) = &patch.shape {
+                            let (material, data) = (&m.material, &m.data);
                             if material.pattern == crate::scene::SpatialPattern::Trail {
                                 assert!(
                                     (material.pattern_phase - 1.0).abs() < 0.05,
@@ -383,11 +382,11 @@ stage.planet.roughness = 0.90 [0.2s]
         for draw in scene.draws() {
             if let crate::scene::Draw::Spatial { layer, .. } = draw {
                 for patch in &layer.patches {
-                    if let crate::scene::SpatialShape::Mesh { material, .. }
-                    | crate::scene::SpatialShape::Sphere { material, .. }
-                    | crate::scene::SpatialShape::Cylinder { material, .. } = &patch.shape
-                    {
-                        out.push(material.pattern);
+                    match &patch.shape {
+                        crate::scene::SpatialShape::Mesh(m) => out.push(m.material.pattern),
+                        crate::scene::SpatialShape::Sphere(s) => out.push(s.material.pattern),
+                        crate::scene::SpatialShape::Cylinder(c) => out.push(c.material.pattern),
+                        _ => {},
                     }
                 }
             }
@@ -510,8 +509,8 @@ fn surface_plot_accepts_stroke_and_stroke_width_for_gpu_wireframe() {
                 },
                 crate::scene::Draw::Spatial { layer, .. } => {
                     for patch in &layer.patches {
-                        if let crate::scene::SpatialShape::Mesh { wireframe, .. } = &patch.shape {
-                            found = *wireframe;
+                        if let crate::scene::SpatialShape::Mesh(m) = &patch.shape {
+                            found = m.wireframe;
                         }
                     }
                 },
@@ -786,7 +785,8 @@ fn box3d_bevel_and_new_surface_patterns_route_to_mesh_unless_face_children() {
     let mut saw_plain_box_plane = false;
     for patch in &layer.patches {
         match &patch.shape {
-            crate::scene::SpatialShape::Mesh { material, .. } => {
+            crate::scene::SpatialShape::Mesh(m) => {
+                let material = &m.material;
                 mesh_patterns.push(material.pattern);
             },
             crate::scene::SpatialShape::Face => {
@@ -895,7 +895,7 @@ fn section_cap_color_and_hatch_propagate_to_spatial_material() {
         .patches
         .iter()
         .filter_map(|p| match &p.shape {
-            crate::scene::SpatialShape::Mesh { material, .. } => Some(*material),
+            crate::scene::SpatialShape::Mesh(m) => Some(m.material),
             _ => None,
         })
         .collect();
@@ -948,7 +948,7 @@ fn pattern_speed_integrates_smoothly_across_ramps_without_backward_flow() {
             .patches
             .iter()
             .filter_map(|p| match &p.shape {
-                crate::scene::SpatialShape::Mesh { material, .. } => Some(material.pattern_phase),
+                crate::scene::SpatialShape::Mesh(m) => Some(m.material.pattern_phase),
                 _ => None,
             })
             .collect();
@@ -1016,7 +1016,7 @@ fn tube_polyline_uvs_are_arc_length_parameterized() {
         .patches
         .iter()
         .find_map(|p| match &p.shape {
-            crate::scene::SpatialShape::Mesh { data, .. } => Some(data),
+            crate::scene::SpatialShape::Mesh(m) => Some(&m.data),
             _ => None,
         })
         .expect("expected tube mesh");

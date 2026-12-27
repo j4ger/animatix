@@ -60,7 +60,7 @@ impl Timeline {
         env: &Environment,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let old = geometry.mesh.as_deref();
+        let old = geometry.mesh();
         let mut source = old.map(|mesh| mesh.source.clone());
         let mut texture = old.and_then(|mesh| mesh.texture_source.clone());
         let mut node = old.and_then(|mesh| mesh.node.clone());
@@ -185,7 +185,7 @@ impl Timeline {
         } else {
             None
         };
-        geometry.mesh = Some(Box::new(MeshInstance {
+        geometry.set_mesh(MeshInstance {
             source,
             texture_source: texture,
             node,
@@ -193,6 +193,6 @@ impl Timeline {
             replacement,
             scale,
             node_pose,
-        }));
+        });
     }
 }

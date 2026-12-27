@@ -86,7 +86,7 @@ stage: Space3D, at:(32,32), view:perspective(45, 25, 220), section_normal:(1,0,0
     let mesh_count = layer
         .patches
         .iter()
-        .filter(|p| matches!(p.shape, SpatialShape::Mesh { .. }) && !p.section_planes.is_empty())
+        .filter(|p| matches!(p.shape, SpatialShape::Mesh(_)) && !p.section_planes.is_empty())
         .count();
     assert!(
         mesh_count >= 2,
@@ -453,7 +453,7 @@ stage: Space3D, at:(80,80), view:perspective(-48, 26, 400), section_normal:(1,0,
         .patches
         .iter()
         .filter_map(|patch| match &patch.shape {
-            SpatialShape::Mesh { rows, data, .. } if data.normals.is_none() => Some((*rows, data)),
+            SpatialShape::Mesh(m) if m.data.normals.is_none() => Some((m.rows, &m.data)),
             _ => None,
         })
         .collect();

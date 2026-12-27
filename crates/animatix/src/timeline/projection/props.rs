@@ -241,7 +241,7 @@ impl<'a> ProjectionProp<'a> {
                 match value {
                     Value::Num(val)
                         if (key != "taper" || kind == Kind::Tube)
-                            && is_shaded_solid(kind)
+                            && kind.is_shaded_solid()
                             && finite_f32(*val) =>
                     {
                         let v = *val as f32;
@@ -260,7 +260,7 @@ impl<'a> ProjectionProp<'a> {
                 }
             },
             "surface_pattern" => match value {
-                Value::Str(s) if is_shaded_solid(kind) => crate::scene::SpatialPattern::parse(s)
+                Value::Str(s) if kind.is_shaded_solid() => crate::scene::SpatialPattern::parse(s)
                     .map(Self::SurfacePattern)
                     .ok_or(PropError::Split {
                         set: "surface_pattern must be one of none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, or ripple",
@@ -274,7 +274,7 @@ impl<'a> ProjectionProp<'a> {
                 _ => Err(PropError::IgnoreApply),
             },
             "anchor_z" => match value {
-                Value::Str(s) if supports_anchor_z(kind) => {
+                Value::Str(s) if kind.supports_anchor_z() => {
                     AnchorZ::parse(s).map(Self::AnchorZ).ok_or(PropError::Split {
                         set: "anchor_z must be one of center, bottom, or top",
                         apply: "invalid spatial override",
@@ -406,7 +406,7 @@ impl<'a> ProjectionProp<'a> {
             },
             "shade" => match value {
                 Value::Str(s)
-                    if is_shaded_solid(kind) && matches!(s.as_str(), "flat" | "matte") =>
+                    if kind.is_shaded_solid() && matches!(s.as_str(), "flat" | "matte") =>
                 {
                     Ok(Self::FlatShade(s == "flat"))
                 },

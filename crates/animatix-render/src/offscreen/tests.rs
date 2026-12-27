@@ -242,7 +242,7 @@ cylinder.opacity = 0.5
             .unwrap();
         let spatial = program.scene.draws().iter().any(|draw| {
             matches!(draw, Draw::Spatial { layer, .. } if layer.patches.iter().any(|patch| {
-                matches!(&patch.shape, SpatialShape::Mesh { texture: Some(_), .. })
+                matches!(&patch.shape, SpatialShape::Mesh(m) if m.texture.is_some())
             }))
         });
         assert!(spatial, "translucent cylinders stay on the GPU spatial path");
@@ -353,18 +353,12 @@ stage.view = ortho(azimuth_deg:159,pitch_deg:12) [0.8s, ease:ease_in_out]
         }));
         assert!(patches.patches.iter().any(|patch| {
             !patch.section_planes.is_empty()
-                && matches!(
-                    &patch.shape,
-                    SpatialShape::Mesh {
-                        texture: Some(_),
-                        ..
-                    }
-                )
+                && matches!(&patch.shape, SpatialShape::Mesh(m) if m.texture.is_some())
         }));
         assert!(
             patches.patches.iter().any(|patch| {
                 !patch.section_planes.is_empty()
-                    && matches!(&patch.shape, SpatialShape::Mesh { texture: None, .. })
+                    && matches!(&patch.shape, SpatialShape::Mesh(m) if m.texture.is_none())
             }),
             "the intersected box should contribute a GPU cap mesh"
         );

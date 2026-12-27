@@ -10,8 +10,8 @@ use patch_caps::{
 use super::super::{ModelSample, ProjectedGeometry};
 use super::*;
 use crate::scene::{
-    FaceArtwork, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialPatch, SpatialPattern,
-    SpatialShape, SpatialTexture,
+    FaceArtwork, SpatialCylinderData, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialMeshData,
+    SpatialPatch, SpatialPattern, SpatialShape, SpatialSphereData, SpatialTexture,
 };
 
 pub(super) const MAX_PATCHES: usize = 65536;
@@ -73,7 +73,7 @@ pub(super) fn collect(
     let sectioned = sections.is_some_and(|planes| !planes.is_empty());
     let canvas_to_camera = world.inverse();
 
-    if g.kind == Kind::Sphere {
+    if g.kind() == Kind::Sphere {
         let radius = f64::from(sample.radius);
         let cam_pose = Pose {
             o: pose.o,
@@ -144,7 +144,7 @@ pub(super) fn collect(
             ink: SpatialPatch {
                 corners: [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],
                 color,
-                shape: SpatialShape::Sphere {
+                shape: SpatialShape::Sphere(Box::new(SpatialSphereData {
                     canvas_rect,
                     canvas_to_camera,
                     q_rows,
@@ -158,7 +158,7 @@ pub(super) fn collect(
                     camera_right: camera.right.map(|v| v as f32),
                     camera_down: camera.down.map(|v| v as f32),
                     camera_eye: camera.eye.map(|v| v as f32),
-                },
+                })),
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
@@ -169,7 +169,7 @@ pub(super) fn collect(
         return;
     }
 
-    if g.kind == Kind::Cylinder {
+    if g.kind() == Kind::Cylinder {
         let radius = f64::from(sample.radius);
         let half_height = f64::from(sample.height) * 0.5;
         let q_rows = q_space_rows(pose, camera, world, 1.0);
@@ -252,7 +252,7 @@ pub(super) fn collect(
             ink: SpatialPatch {
                 corners: [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],
                 color,
-                shape: SpatialShape::Cylinder {
+                shape: SpatialShape::Cylinder(Box::new(SpatialCylinderData {
                     canvas_rect,
                     canvas_to_camera,
                     q_rows,
@@ -265,7 +265,7 @@ pub(super) fn collect(
                     world_center: pose.o,
                     pose_axes: axes,
                     camera_in_local,
-                },
+                })),
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
@@ -706,71 +706,24 @@ pub(super) fn split_for_hidden_strokes(
 
 fn depth_only_occluder(patch: &SpatialPatch) -> SpatialPatch {
     let shape = match &patch.shape {
-        SpatialShape::Sphere {
-            canvas_rect,
-            canvas_to_camera,
-            q_rows,
-            radius,
-            material,
-            world_center,
-            camera_center,
-            camera_right,
-            camera_down,
-            camera_eye,
-            ..
-        } => SpatialShape::Sphere {
-            canvas_rect: *canvas_rect,
-            canvas_to_camera: *canvas_to_camera,
-            q_rows: *q_rows,
-            radius: *radius,
+        SpatialShape::Sphere(s) => SpatialShape::Sphere(Box::new(SpatialSphereData {
             light: None,
-            material: *material,
-            world_center: *world_center,
-            camera_center: *camera_center,
-            camera_right: *camera_right,
-            camera_down: *camera_down,
-            camera_eye: *camera_eye,
-        },
-        SpatialShape::Cylinder {
-            canvas_rect,
-            canvas_to_camera,
-            q_rows,
-            radius,
-            half_height,
-            material,
-            world_center,
-            pose_axes,
-            camera_in_local,
-            ..
-        } => SpatialShape::Cylinder {
-            canvas_rect: *canvas_rect,
-            canvas_to_camera: *canvas_to_camera,
-            q_rows: *q_rows,
-            radius: *radius,
-            half_height: *half_height,
+            ..(**s).clone()
+        })),
+        SpatialShape::Cylinder(c) => SpatialShape::Cylinder(Box::new(SpatialCylinderData {
             light: None,
-            material: *material,
-            world_center: *world_center,
-            pose_axes: *pose_axes,
-            camera_in_local: *camera_in_local,
-        },
-        SpatialShape::Mesh {
-            rows,
-            world_rows,
-            view_dir,
-            material,
-            data,
-            ..
-        } => SpatialShape::Mesh {
-            rows: *rows,
-            world_rows: *world_rows,
+            ..(**c).clone()
+        })),
+        SpatialShape::Mesh(m) => SpatialShape::Mesh(Box::new(SpatialMeshData {
+            rows: m.rows,
+            world_rows: m.world_rows,
             light: None,
-            view_dir: *view_dir,
-            material: *material,
+            view_dir: m.view_dir,
+            material: m.material,
             texture: None,
             wireframe: None,
-            data: std::sync::Arc::clone(data),
-        },
+            data: std::sync::Arc::clone(&m.data),
+        })),
         other => other.clone(),
     };
     SpatialPatch {
@@ -859,7 +812,7 @@ pub(super) fn mesh(
         owner,
         [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],
         color,
-        SpatialShape::Mesh {
+        SpatialShape::Mesh(Box::new(SpatialMeshData {
             rows,
             world_rows,
             light,
@@ -868,7 +821,7 @@ pub(super) fn mesh(
             texture,
             wireframe: None,
             data,
-        },
+        })),
     );
     patch.ink.section_planes =
         sections::gpu_clip_planes(sections, pose, scale).unwrap_or_else(|| vec![[f64::NAN; 4]]);

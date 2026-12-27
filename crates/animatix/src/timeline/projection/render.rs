@@ -206,7 +206,7 @@ impl Timeline {
         let Some(root_sample) = self.model_sample(root, frame.time_ms, frame.overrides) else {
             return;
         };
-        let derived = settings.space_source.as_deref().and_then(|src| {
+        let derived = settings.space_source().and_then(|src| {
             let owner = src.owner_space?;
             let target = src.source_target?;
             let owner_settings = self.world.geometry(owner).projection.as_ref()?;
@@ -238,7 +238,10 @@ impl Timeline {
             frame.scene_dimensions.width as f64,
             frame.scene_dimensions.height as f64,
         );
-        let viewport_clip = settings
+        let Some(space) = settings.space() else {
+            return;
+        };
+        let viewport_clip = space
             .clip_viewport
             .then_some(root_sample.viewport_size)
             .flatten()
@@ -268,33 +271,33 @@ impl Timeline {
             translucent: false,
             opacity_scopes: vec![],
             art_opacity: None,
-            light: if settings.light.is_some() {
+            light: if space.light.is_some() {
                 root_sample.light_dir
             } else {
                 derived.map_or(root_sample.light_dir, |(_, _, _, _, os)| os.light_dir)
             },
-            lighting: if settings.lighting_explicit {
+            lighting: if space.lighting_explicit {
                 root_sample.lighting
             } else {
                 derived.map_or(root_sample.lighting, |(_, _, _, _, os)| os.lighting)
             },
             shadows: {
-                let eff_lighting = if settings.lighting_explicit {
+                let eff_lighting = if space.lighting_explicit {
                     root_sample.lighting
                 } else {
                     derived.map_or(root_sample.lighting, |(_, _, _, _, os)| os.lighting)
                 };
-                let eff_shadows = if settings.shadows.is_some() {
+                let eff_shadows = if space.shadows.is_some() {
                     root_sample.shadows
                 } else {
                     derived.map_or(root_sample.shadows, |(_, _, _, _, os)| os.shadows)
                 };
-                let eff_light_dir = if settings.light.is_some() {
+                let eff_light_dir = if space.light.is_some() {
                     root_sample.light_dir
                 } else {
                     derived.map_or(root_sample.light_dir, |(_, _, _, _, os)| os.light_dir)
                 };
-                let eff_bias = if settings.shadow_bias.is_some() {
+                let eff_bias = if space.shadow_bias.is_some() {
                     root_sample.shadow_bias
                 } else {
                     derived.map_or(root_sample.shadow_bias, |(_, _, _, _, os)| os.shadow_bias)
@@ -307,7 +310,7 @@ impl Timeline {
                 )
             },
             point_lights: Default::default(),
-            fog: if settings.fog.is_some() {
+            fog: if space.fog.is_some() {
                 root_sample.fog
             } else {
                 derived.map_or(root_sample.fog, |(_, _, _, _, os)| os.fog)
@@ -727,7 +730,7 @@ impl Timeline {
         };
         let pose = sample.placed(g, parent, owner_size, cam, parent_scale);
         let accumulated_scale = parent_scale
-            * if g.kind == Kind::Group {
+            * if g.kind() == Kind::Group {
                 f64::from(sample.scale)
             } else {
                 1.
@@ -738,14 +741,14 @@ impl Timeline {
             sample
         };
         let sections = section_planes(g, scaled_sample, pose, cam, inherited_sections);
-        let depth_scope = (items.patches.is_none() && opacity < 1. && g.kind != Kind::Plane)
+        let depth_scope = (items.patches.is_none() && opacity < 1. && g.kind() != Kind::Plane)
             .then_some(items.serial + 1);
         let layer_opacity = opacity;
         let opacity = if depth_scope.is_some() { 1. } else { opacity };
         items.serial += 1;
         let omit = !frame.paint_omissions.is_empty()
             && self.world.label(id).is_some_and(|label| frame.paint_omissions.contains(&label));
-        match g.kind {
+        match g.kind() {
             Kind::Box
             | Kind::Sphere
             | Kind::Cylinder
@@ -827,14 +830,14 @@ impl Timeline {
             | Kind::Boolean => {},
             Kind::Space => return,
         }
-        if !matches!(g.kind, Kind::Extrude | Kind::Lathe | Kind::Boolean) {
+        if !matches!(g.kind(), Kind::Extrude | Kind::Lathe | Kind::Boolean) {
             for &child in &self.world.hierarchy(id).children {
                 self.collect_space(
                     child,
                     world,
                     cam,
                     pose,
-                    scaled_sample.face_owner(g.kind),
+                    scaled_sample.face_owner(g.kind()),
                     sections.clone(),
                     opacity,
                     accumulated_scale,
@@ -875,7 +878,7 @@ impl Timeline {
         };
         let order = items.serial;
         let front = dot(cam.toward_eye(pose.o), pose.n);
-        if front.abs() < 1e-10 || (!g.double_sided && front < 0.) {
+        if front.abs() < 1e-10 || (!g.double_sided() && front < 0.) {
             return;
         }
         let surface_transform = world * cam.surface_affine(pose);
@@ -888,13 +891,13 @@ impl Timeline {
         let parent_id = self.world.hierarchy(id).parent;
         let owner = parent_id
             .and_then(|p| self.world.geometry(p).projection.as_ref())
-            .filter(|p| p.kind.has_faces());
+            .filter(|p| p.kind().has_faces());
         let clip = owner_size.map(|d| {
-            let [w, h] = super::face_size(&g.mount, d.map(f64::from));
+            let [w, h] = super::face_size(g.mount(), d.map(f64::from));
             Rect::from_center_size(Point::ORIGIN, (w, h))
         });
         let clip_path = clip.map(|r| {
-            if owner.is_some_and(|g| g.kind == Kind::Cylinder) {
+            if owner.is_some_and(|g| g.kind() == Kind::Cylinder) {
                 Circle::new(Point::ORIGIN, r.width() * 0.5).to_path(0.1)
             } else {
                 r.to_path(0.1)
@@ -1008,7 +1011,7 @@ impl Timeline {
             && !patches::mount(
                 patches,
                 parent_id,
-                &g.mount,
+                g.mount(),
                 transform,
                 clip,
                 &surface.scene,
@@ -1019,7 +1022,7 @@ impl Timeline {
                 world,
                 id,
                 surface.sections.as_deref().filter(|_| cut == Cut::Intersects),
-                g.section.is_some(),
+                g.section().is_some(),
             )
         {
             items.patches = None;

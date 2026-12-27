@@ -1,8 +1,9 @@
 //! Directional shadow-map pass, tight light-space framing, and camera-orbit cache for [`super::SpatialGpu`].
 
 use animatix::scene::{
-    SpatialFog, SpatialLayer, SpatialLightingPreset, SpatialPatch, SpatialPointLight,
-    SpatialPointLightsUniform, SpatialShadowConfig, SpatialShape,
+    SpatialCylinderData, SpatialFog, SpatialLayer, SpatialLightingPreset, SpatialMeshData,
+    SpatialPatch, SpatialPointLight, SpatialPointLightsUniform, SpatialShadowConfig, SpatialShape,
+    SpatialSphereData,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -458,9 +459,10 @@ impl ShadowGpu {
                 continue;
             }
             match &patch.shape {
-                SpatialShape::Mesh {
-                    world_rows, data, ..
-                } => {
+                SpatialShape::Mesh(mesh) => {
+                    let SpatialMeshData {
+                        world_rows, data, ..
+                    } = mesh.as_ref();
                     if data.triangles.is_empty() {
                         continue;
                     }
@@ -528,11 +530,12 @@ impl ShadowGpu {
                         });
                     }
                 },
-                SpatialShape::Sphere {
-                    radius,
-                    world_center,
-                    ..
-                } => {
+                SpatialShape::Sphere(sphere) => {
+                    let SpatialSphereData {
+                        radius,
+                        world_center,
+                        ..
+                    } = sphere.as_ref();
                     let r = f64::from(*radius);
                     if !r.is_finite() || r <= 0.0 {
                         continue;
@@ -552,13 +555,14 @@ impl ShadowGpu {
                     let dyn_offset = push_uniform(&mut self.draw_uniform_scratch, &words);
                     draws.push(ShadowCasterDraw::Sphere { dyn_offset });
                 },
-                SpatialShape::Cylinder {
-                    radius,
-                    half_height,
-                    world_center,
-                    pose_axes,
-                    ..
-                } => {
+                SpatialShape::Cylinder(cyl) => {
+                    let SpatialCylinderData {
+                        radius,
+                        half_height,
+                        world_center,
+                        pose_axes,
+                        ..
+                    } = cyl.as_ref();
                     let r = f64::from(*radius);
                     let hh = f64::from(*half_height).max(1e-4);
                     if !r.is_finite() || r <= 0.0 || !hh.is_finite() {
@@ -722,13 +726,11 @@ fn is_opaque_caster(patch: &SpatialPatch) -> bool {
         return false;
     }
     match &patch.shape {
-        SpatialShape::Mesh { data, .. } => patch.color[3] >= 0.999 && !data.triangles.is_empty(),
-        SpatialShape::Sphere { radius, .. } => patch.color[3] >= 0.999 && *radius > 0.0,
-        SpatialShape::Cylinder {
-            radius,
-            half_height,
-            ..
-        } => patch.color[3] >= 0.999 && *radius > 0.0 && *half_height >= 0.0,
+        SpatialShape::Mesh(m) => patch.color[3] >= 0.999 && !m.data.triangles.is_empty(),
+        SpatialShape::Sphere(s) => patch.color[3] >= 0.999 && s.radius > 0.0,
+        SpatialShape::Cylinder(c) => {
+            patch.color[3] >= 0.999 && c.radius > 0.0 && c.half_height >= 0.0
+        },
         SpatialShape::Face => patch.color[3] >= 0.999 && patch.face_shadow.is_some(),
         _ => false,
     }
@@ -736,9 +738,9 @@ fn is_opaque_caster(patch: &SpatialPatch) -> bool {
 
 fn is_lit_receiver(patch: &SpatialPatch) -> bool {
     match &patch.shape {
-        SpatialShape::Mesh { light, .. }
-        | SpatialShape::Sphere { light, .. }
-        | SpatialShape::Cylinder { light, .. } => light.is_some() && patch.color[3] > 0.0,
+        SpatialShape::Mesh(m) => m.light.is_some() && patch.color[3] > 0.0,
+        SpatialShape::Sphere(s) => s.light.is_some() && patch.color[3] > 0.0,
+        SpatialShape::Cylinder(c) => c.light.is_some() && patch.color[3] > 0.0,
         SpatialShape::Face => patch.face_shadow.is_some_and(|fs| fs.shadow_rgb.is_some()),
         _ => false,
     }
@@ -775,9 +777,9 @@ fn should_render_shadows(layer: &SpatialLayer) -> bool {
         }
         if is_opaque_caster(patch) {
             match &patch.shape {
-                SpatialShape::Mesh { .. } => mesh_casters += 1,
+                SpatialShape::Mesh(_) => mesh_casters += 1,
                 SpatialShape::Face => face_casters += 1,
-                SpatialShape::Sphere { .. } | SpatialShape::Cylinder { .. } => sphere_casters += 1,
+                SpatialShape::Sphere(_) | SpatialShape::Cylinder(_) => sphere_casters += 1,
                 _ => {},
             }
         }
@@ -807,9 +809,10 @@ fn shadow_cache_key(cfg: SpatialShadowConfig, patches: &[SpatialPatch]) -> u64 {
             continue;
         }
         match &patch.shape {
-            SpatialShape::Mesh {
-                world_rows, data, ..
-            } => {
+            SpatialShape::Mesh(mesh) => {
+                let SpatialMeshData {
+                    world_rows, data, ..
+                } = mesh.as_ref();
                 0u8.hash(&mut h);
                 data.id.hash(&mut h);
                 data.triangles.len().hash(&mut h);
@@ -831,24 +834,26 @@ fn shadow_cache_key(cfg: SpatialShadowConfig, patches: &[SpatialPatch]) -> u64 {
                     }
                 }
             },
-            SpatialShape::Sphere {
-                radius,
-                world_center,
-                ..
-            } => {
+            SpatialShape::Sphere(sphere) => {
+                let SpatialSphereData {
+                    radius,
+                    world_center,
+                    ..
+                } = sphere.as_ref();
                 1u8.hash(&mut h);
                 radius.to_bits().hash(&mut h);
                 for v in world_center {
                     v.to_bits().hash(&mut h);
                 }
             },
-            SpatialShape::Cylinder {
-                radius,
-                half_height,
-                world_center,
-                pose_axes,
-                ..
-            } => {
+            SpatialShape::Cylinder(cyl) => {
+                let SpatialCylinderData {
+                    radius,
+                    half_height,
+                    world_center,
+                    pose_axes,
+                    ..
+                } = cyl.as_ref();
                 3u8.hash(&mut h);
                 radius.to_bits().hash(&mut h);
                 half_height.to_bits().hash(&mut h);
@@ -928,9 +933,10 @@ fn compute_light_projection(
             continue;
         }
         match &patch.shape {
-            SpatialShape::Mesh {
-                world_rows, data, ..
-            } => {
+            SpatialShape::Mesh(mesh) => {
+                let SpatialMeshData {
+                    world_rows, data, ..
+                } = mesh.as_ref();
                 let b = data.bounds;
                 for i in 0..8 {
                     let mp = [b[i & 1][0], b[(i >> 1) & 1][1], b[(i >> 2) & 1][2]];
@@ -951,11 +957,12 @@ fn compute_light_projection(
                     include_light_point(basis, wp, &mut min_l, &mut max_l);
                 }
             },
-            SpatialShape::Sphere {
-                radius,
-                world_center,
-                ..
-            } => {
+            SpatialShape::Sphere(sphere) => {
+                let SpatialSphereData {
+                    radius,
+                    world_center,
+                    ..
+                } = sphere.as_ref();
                 let r = f64::from(*radius);
                 let lp = [
                     dot3(basis.lx, *world_center),
@@ -969,13 +976,14 @@ fn compute_light_projection(
                     }
                 }
             },
-            SpatialShape::Cylinder {
-                radius,
-                half_height,
-                world_center,
-                pose_axes,
-                ..
-            } => {
+            SpatialShape::Cylinder(cyl) => {
+                let SpatialCylinderData {
+                    radius,
+                    half_height,
+                    world_center,
+                    pose_axes,
+                    ..
+                } = cyl.as_ref();
                 let r = f64::from(*radius);
                 let hh = f64::from(*half_height);
                 let [u, v, n] = *pose_axes;

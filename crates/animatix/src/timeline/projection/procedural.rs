@@ -318,7 +318,7 @@ impl Timeline {
         scene_dimensions: SceneDimensions,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<Arc<SpatialMesh>> {
-        match g.kind {
+        match g.kind() {
             Kind::Cylinder if sample.cylinder_is_tapered() => {
                 let top_radius = sample.top_radius.unwrap_or(sample.radius);
                 Some(cached_tapered_cylinder_mesh(
@@ -551,7 +551,7 @@ impl Timeline {
                 frame.overrides,
             );
             let child_affine = pose_to_affine3(child_pose);
-            match child_g.kind {
+            match child_g.kind() {
                 Kind::Group => {
                     self.collect_3d_boolean_children(
                         child_id,
@@ -608,7 +608,7 @@ impl Timeline {
                     }
                 },
                 Kind::Mesh => {
-                    if let Some(instance) = child_g.mesh.as_deref() {
+                    if let Some(instance) = child_g.mesh() {
                         let scaled_affine =
                             child_affine.then_after(&Affine3::from_scale([instance.scale; 3]));
                         for (_part, mesh) in instance.draw_parts() {

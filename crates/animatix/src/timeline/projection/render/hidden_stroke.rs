@@ -469,7 +469,7 @@ s: Space3D, at:(32,32), view:"top" {
         let mesh_idx = layer
             .patches
             .iter()
-            .position(|p| matches!(p.shape, crate::scene::SpatialShape::Mesh { .. }))
+            .position(|p| matches!(p.shape, crate::scene::SpatialShape::Mesh(_)))
             .unwrap();
         let hidden_idx = layer
             .patches

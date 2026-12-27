@@ -655,29 +655,17 @@ impl FnvHasher {
     fn write_spatial_shape(&mut self, shape: &SpatialShape) {
         match shape {
             SpatialShape::Face => self.write_u8(0),
-            SpatialShape::Sphere {
-                canvas_rect,
-                canvas_to_camera,
-                q_rows,
-                radius,
-                light,
-                material,
-                world_center,
-                camera_center,
-                camera_right,
-                camera_down,
-                camera_eye,
-            } => {
+            SpatialShape::Sphere(sp) => {
                 self.write_u8(1);
-                self.write_rect(*canvas_rect);
-                self.write_affine(*canvas_to_camera);
-                for row in q_rows {
+                self.write_rect(sp.canvas_rect);
+                self.write_affine(sp.canvas_to_camera);
+                for row in &sp.q_rows {
                     for v in row {
                         self.write_f64(*v);
                     }
                 }
-                self.write_f32(*radius);
-                match light {
+                self.write_f32(sp.radius);
+                match &sp.light {
                     None => self.write_u8(0),
                     Some(l) => {
                         self.write_u8(1);
@@ -686,46 +674,35 @@ impl FnvHasher {
                         }
                     },
                 }
-                self.write_spatial_material(*material);
-                for v in world_center {
+                self.write_spatial_material(sp.material);
+                for v in &sp.world_center {
                     self.write_f64(*v);
                 }
-                for v in camera_center {
+                for v in &sp.camera_center {
                     self.write_f64(*v);
                 }
-                for v in camera_right {
+                for v in &sp.camera_right {
                     self.write_f32(*v);
                 }
-                for v in camera_down {
+                for v in &sp.camera_down {
                     self.write_f32(*v);
                 }
-                for v in camera_eye {
+                for v in &sp.camera_eye {
                     self.write_f32(*v);
                 }
             },
-            SpatialShape::Cylinder {
-                canvas_rect,
-                canvas_to_camera,
-                q_rows,
-                radius,
-                half_height,
-                light,
-                material,
-                world_center,
-                pose_axes,
-                camera_in_local,
-            } => {
+            SpatialShape::Cylinder(cyl) => {
                 self.write_u8(6);
-                self.write_rect(*canvas_rect);
-                self.write_affine(*canvas_to_camera);
-                for row in q_rows {
+                self.write_rect(cyl.canvas_rect);
+                self.write_affine(cyl.canvas_to_camera);
+                for row in &cyl.q_rows {
                     for v in row {
                         self.write_f64(*v);
                     }
                 }
-                self.write_f32(*radius);
-                self.write_f32(*half_height);
-                match light {
+                self.write_f32(cyl.radius);
+                self.write_f32(cyl.half_height);
+                match &cyl.light {
                     None => self.write_u8(0),
                     Some(l) => {
                         self.write_u8(1);
@@ -734,16 +711,16 @@ impl FnvHasher {
                         }
                     },
                 }
-                self.write_spatial_material(*material);
-                for v in world_center {
+                self.write_spatial_material(cyl.material);
+                for v in &cyl.world_center {
                     self.write_f64(*v);
                 }
-                for axis in pose_axes {
+                for axis in &cyl.pose_axes {
                     for v in axis {
                         self.write_f64(*v);
                     }
                 }
-                for row in camera_in_local {
+                for row in &cyl.camera_in_local {
                     for v in row {
                         self.write_f64(*v);
                     }
@@ -781,16 +758,17 @@ impl FnvHasher {
                     },
                 }
             },
-            SpatialShape::Mesh {
-                rows,
-                world_rows,
-                light,
-                view_dir,
-                material,
-                texture,
-                wireframe,
-                data,
-            } => {
+            SpatialShape::Mesh(mesh) => {
+                let animatix::scene::SpatialMeshData {
+                    rows,
+                    world_rows,
+                    light,
+                    view_dir,
+                    material,
+                    texture,
+                    wireframe,
+                    data,
+                } = mesh.as_ref();
                 self.write_u8(5);
                 for row in rows {
                     for v in row {

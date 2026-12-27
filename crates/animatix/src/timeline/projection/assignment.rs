@@ -50,24 +50,24 @@ impl Timeline {
             return false;
         };
         if !g.is_space()
-            && !(g.kind == Kind::Group && n == "scale")
+            && !(g.kind() == Kind::Group && n == "scale")
             && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)
         {
             diag.push(issue(message.to_owned()));
             return true;
         }
-        if g.kind == Kind::Mesh && model::declaration_property(n) {
+        if g.kind() == Kind::Mesh && model::declaration_property(n) {
             diag.push(issue(format!("Mesh3D {n} is fixed at declaration")));
             return true;
         }
         if n == "func"
-            && (g.path.is_some() || g.surface.is_some() || g.tube.is_some())
+            && (g.path().is_some() || g.surface().is_some() || g.tube().is_some())
             && matches!(blend, crate::timeline::plot::FuncBlendMode::Opacity)
         {
             diag.push(issue("Model functions support blend: output".into()));
             return true;
         }
-        if let Some(path) = &mut g.path
+        if let Some(path) = g.path_mut()
             && path.owns(n)
         {
             if op.is_compound() {
@@ -84,7 +84,7 @@ impl Timeline {
             }
             return true;
         }
-        if let Some(surface) = &mut g.surface
+        if let Some(surface) = g.surface_mut()
             && animatix_core::spatial::is_surface_plot_prop(n)
         {
             if op.is_compound() {
@@ -101,7 +101,7 @@ impl Timeline {
             }
             return true;
         }
-        if let Some(tube) = &mut g.tube
+        if let Some(tube) = g.tube_mut()
             && tube.owns(n)
         {
             if op.is_compound() {
@@ -118,7 +118,7 @@ impl Timeline {
             }
             return true;
         }
-        if !spatial_key(n) && !owns_dimension(g.kind, n) {
+        if !spatial_key(n) && !g.kind().owns_dimension(n) {
             return false;
         }
         let evaluated = if op.is_compound() {
@@ -171,7 +171,7 @@ impl Timeline {
         };
         if let Err(e) = result {
             diag.push(issue(e));
-        } else if matches!((g.kind, n), (Kind::Box, "size") | (Kind::Cylinder, "radius")) {
+        } else if matches!((g.kind(), n), (Kind::Box, "size") | (Kind::Cylinder, "radius")) {
             self.resize_solid_faces(id, start, end, e, diag);
         }
         true

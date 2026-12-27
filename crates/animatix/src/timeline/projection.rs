@@ -10,6 +10,8 @@ mod assignment;
 mod authoring;
 pub(super) use authoring::{face_size, face_slots, register};
 mod contact;
+mod kind_data;
+use kind_data::{KindData, PlaneData, SpaceData};
 mod lighting;
 mod props;
 use props::ProjectionProp;
@@ -57,8 +59,46 @@ enum Kind {
 }
 
 impl Kind {
-    fn has_faces(self) -> bool {
+    const fn has_faces(self) -> bool {
         matches!(self, Self::Box | Self::Cylinder)
+    }
+
+    const fn has_radius(self) -> bool {
+        matches!(self, Self::Sphere | Self::Cylinder | Self::Tube | Self::Torus | Self::Light)
+    }
+
+    const fn has_model_sampler(self) -> bool {
+        matches!(self, Self::Curve | Self::HeightField | Self::Tube)
+    }
+
+    const fn supports_anchor_z(self) -> bool {
+        matches!(
+            self,
+            Self::Box | Self::Cylinder | Self::Sphere | Self::Torus | Self::Extrude | Self::Mesh
+        )
+    }
+
+    const fn is_shaded_solid(self) -> bool {
+        matches!(
+            self,
+            Self::Sphere
+                | Self::Box
+                | Self::Cylinder
+                | Self::HeightField
+                | Self::Tube
+                | Self::Mesh
+                | Self::Torus
+                | Self::Extrude
+                | Self::Lathe
+                | Self::Boolean
+        )
+    }
+
+    fn owns_dimension(self, name: &str) -> bool {
+        matches!(
+            (self, name),
+            (Self::Box | Self::Space, "size") | (Self::Cylinder, "height") | (Self::Group, "scale")
+        )
     }
 }
 
@@ -93,75 +133,14 @@ impl AnchorZ {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(crate) struct ProjectedGeometry {
-    kind: Kind,
     xyz: PropertyTrack<[f32; 3]>,
     angles: PropertyTrack<[f32; 3]>,
-    dimensions: PropertyTrack<[f32; 3]>,
-    radius: PropertyTrack<f32>,
-    azimuth_deg: PropertyTrack<f32>,
-    pitch_deg: PropertyTrack<f32>,
-    mount: String,
-    double_sided: bool,
-    flat: bool,
-    #[cfg_attr(feature = "serde", serde(default))]
-    anchor_z: AnchorZ,
-    #[cfg_attr(feature = "serde", serde(default))]
-    scale: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    light: Option<Box<PropertyTrack<[f32; 3]>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    lighting: u8,
-    #[cfg_attr(feature = "serde", serde(default))]
-    section: Option<Box<SectionTracks>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    path: Option<plot::ModelPath>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    surface: Option<Box<surface::SurfacePlot>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    tube: Option<Box<tube::Tube>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    height: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    top_radius: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    tube_radius: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    segments: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    depth: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    bevel: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    sweep_deg: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(skip))]
-    mesh: Option<Box<model::MeshInstance>>,
-    // Retain the original angle track so existing serialized spaces load unchanged.
-    #[cfg_attr(feature = "serde", serde(default))]
-    inverse_distance: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    look_at: Option<Box<PropertyTrack<[f32; 3]>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    viewport_size: Option<Box<PropertyTrack<[f32; 2]>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    clip_viewport: bool,
-    #[cfg_attr(feature = "serde", serde(default))]
-    shadows: Option<Box<PropertyTrack<bool>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    shadow_bias: Option<Box<PropertyTrack<f32>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    fog: Option<Box<lighting::FogTracks>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    dof: Option<Box<lighting::DofTracks>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    local_light: Option<Box<lighting::LocalLightTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
-    visible: Option<Box<PropertyTrack<bool>>>,
-    #[cfg_attr(feature = "serde", serde(default))]
-    lighting_explicit: bool,
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub(crate) space_source: Option<Box<SpaceSource>>,
+    anchor_z: AnchorZ,
+    flat: bool,
+    data: KindData,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -286,6 +265,22 @@ impl MaterialTracks {
         self.pattern_keys.clear();
         // Preserve `self.authored` so preset material inheritance remains accurate after freeze.
     }
+
+    fn latest(&self) -> Option<u64> {
+        [
+            self.metallic.last_keyframe_time(),
+            self.roughness.last_keyframe_time(),
+            self.rim.last_keyframe_time(),
+            self.emissive.last_keyframe_time(),
+            self.pattern_phase.last_keyframe_time(),
+            self.pattern_speed.last_keyframe_time(),
+            self.taper.last_keyframe_time(),
+            self.pattern_keys.last().map(|(k, _)| *k),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -295,6 +290,34 @@ struct SectionTracks {
     offset: PropertyTrack<f32>,
     cap_color: PropertyTrack<[f32; 4]>,
     hatch: PropertyTrack<bool>,
+}
+
+impl SectionTracks {
+    fn animated(&self) -> bool {
+        self.offset.keyframes.len() > 1
+            || self.normal.keyframes.len() > 1
+            || self.cap_color.keyframes.len() > 1
+            || self.hatch.keyframes.len() > 1
+    }
+
+    fn freeze(&mut self, t: u64) {
+        self.normal = track(self.normal.evaluate(t));
+        self.offset = track(self.offset.evaluate(t));
+        self.cap_color = track(self.cap_color.evaluate(t));
+        self.hatch = track(self.hatch.evaluate(t));
+    }
+
+    fn latest(&self) -> Option<u64> {
+        [
+            self.normal.last_keyframe_time(),
+            self.offset.last_keyframe_time(),
+            self.cap_color.last_keyframe_time(),
+            self.hatch.last_keyframe_time(),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
 }
 
 impl Interpolate for [f32; 3] {
@@ -441,16 +464,9 @@ fn finite_f32(v: f64) -> bool {
 }
 
 fn valid_radius(kind: Kind, radius: f64) -> bool {
-    matches!(kind, Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::Light)
+    kind.has_radius()
         && positive_length(radius)
         && (kind != Kind::Cylinder || positive_length(2. * radius))
-}
-
-fn owns_dimension(kind: Kind, name: &str) -> bool {
-    matches!(
-        (kind, name),
-        (Kind::Box | Kind::Space, "size") | (Kind::Cylinder, "height") | (Kind::Group, "scale")
-    )
 }
 
 fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
@@ -459,16 +475,177 @@ fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
 }
 
 impl ProjectedGeometry {
+    const fn kind(&self) -> Kind {
+        self.data.kind()
+    }
+
+    fn space(&self) -> Option<&SpaceData> {
+        match &self.data {
+            KindData::Space(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn space_mut(&mut self) -> Option<&mut SpaceData> {
+        match &mut self.data {
+            KindData::Space(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn space_source(&self) -> Option<&SpaceSource> {
+        self.space().and_then(|s| s.space_source.as_ref())
+    }
+
+    pub(crate) fn space_source_mut(&mut self) -> Option<&mut SpaceSource> {
+        self.space_mut().and_then(|s| s.space_source.as_mut())
+    }
+
+    pub(crate) fn set_space_source(&mut self, source: SpaceSource) {
+        if let Some(space) = self.space_mut() {
+            space.space_source = Some(source);
+        }
+    }
+
+    fn section(&self) -> Option<&SectionTracks> {
+        match &self.data {
+            KindData::Space(s) => s.section.as_ref(),
+            KindData::Group(g) => g.section.as_ref(),
+            _ => None,
+        }
+    }
+
+    fn section_slot_mut(&mut self) -> Option<&mut Option<SectionTracks>> {
+        match &mut self.data {
+            KindData::Space(s) => Some(&mut s.section),
+            KindData::Group(g) => Some(&mut g.section),
+            _ => None,
+        }
+    }
+
+    fn path(&self) -> Option<&plot::ModelPath> {
+        match &self.data {
+            KindData::Line(p) | KindData::Arrow(p) | KindData::Curve(p) => p.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn path_mut(&mut self) -> Option<&mut plot::ModelPath> {
+        match &mut self.data {
+            KindData::Line(p) | KindData::Arrow(p) | KindData::Curve(p) => p.as_deref_mut(),
+            _ => None,
+        }
+    }
+
+    fn set_path(&mut self, path: plot::ModelPath) {
+        match &mut self.data {
+            KindData::Line(slot) | KindData::Arrow(slot) | KindData::Curve(slot) => {
+                *slot = Some(Box::new(path));
+            },
+            _ => {},
+        }
+    }
+
+    fn surface(&self) -> Option<&surface::SurfacePlot> {
+        match &self.data {
+            KindData::HeightField(s) => s.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn surface_mut(&mut self) -> Option<&mut surface::SurfacePlot> {
+        match &mut self.data {
+            KindData::HeightField(s) => s.as_deref_mut(),
+            _ => None,
+        }
+    }
+
+    fn set_surface(&mut self, surface: surface::SurfacePlot) {
+        if let KindData::HeightField(slot) = &mut self.data {
+            *slot = Some(Box::new(surface));
+        }
+    }
+
+    fn tube(&self) -> Option<&tube::Tube> {
+        match &self.data {
+            KindData::Tube(t) => t.tube.as_ref(),
+            _ => None,
+        }
+    }
+
+    fn tube_mut(&mut self) -> Option<&mut tube::Tube> {
+        match &mut self.data {
+            KindData::Tube(t) => t.tube.as_mut(),
+            _ => None,
+        }
+    }
+
+    fn set_tube(&mut self, tube: tube::Tube) {
+        if let KindData::Tube(t) = &mut self.data {
+            t.tube = Some(tube);
+        }
+    }
+
+    fn mesh(&self) -> Option<&model::MeshInstance> {
+        match &self.data {
+            KindData::Mesh(m) => m.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn set_mesh(&mut self, mesh: model::MeshInstance) {
+        if let KindData::Mesh(slot) = &mut self.data {
+            *slot = Some(Box::new(mesh));
+        }
+    }
+
+    fn plane(&self) -> Option<&PlaneData> {
+        match &self.data {
+            KindData::Plane(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    fn mount(&self) -> &str {
+        self.plane().map_or("top", |p| p.mount.as_str())
+    }
+
+    fn double_sided(&self) -> bool {
+        self.plane().is_none_or(|p| p.double_sided)
+    }
+
+    fn radius_track(&self) -> Option<&PropertyTrack<f32>> {
+        match &self.data {
+            KindData::Sphere(r) => Some(r),
+            KindData::Cylinder(c) => Some(&c.radius),
+            KindData::Tube(t) => Some(&t.radius),
+            KindData::Torus(t) => Some(&t.radius),
+            KindData::Light(l) => Some(&l.radius),
+            _ => None,
+        }
+    }
+
+    fn radius_track_mut(&mut self) -> Option<&mut PropertyTrack<f32>> {
+        match &mut self.data {
+            KindData::Sphere(r) => Some(r),
+            KindData::Cylinder(c) => Some(&mut c.radius),
+            KindData::Tube(t) => Some(&mut t.radius),
+            KindData::Torus(t) => Some(&mut t.radius),
+            KindData::Light(l) => Some(&mut l.radius),
+            _ => None,
+        }
+    }
+
     pub(super) fn has_faces(&self) -> bool {
-        self.kind.has_faces()
+        self.kind().has_faces()
     }
 
     pub(super) fn face_dimensions(&self, t: u64) -> Option<[f64; 3]> {
-        match self.kind {
-            Kind::Box => Some(self.dimensions.evaluate(t).map(f64::from)),
-            Kind::Cylinder => {
-                let d = 2. * f64::from(self.radius.evaluate(t));
-                Some([d, d, f64::from(self.height.as_ref()?.evaluate(t))])
+        match &self.data {
+            KindData::Box(b) => Some(b.dimensions.evaluate(t).map(f64::from)),
+            KindData::Cylinder(c) => {
+                let d = 2. * f64::from(c.radius.evaluate(t));
+                Some([d, d, f64::from(c.height.evaluate(t))])
             },
             _ => None,
         }
@@ -490,141 +667,39 @@ impl ProjectedGeometry {
     }
 
     pub(crate) fn is_space(&self) -> bool {
-        self.kind == Kind::Space
+        self.kind() == Kind::Space
     }
 
     pub(super) fn has_model_sampler(&self) -> bool {
-        matches!(self.kind, Kind::Curve | Kind::HeightField | Kind::Tube)
+        self.kind().has_model_sampler()
     }
+
     pub(super) fn animated(&self) -> bool {
-        if self.path.as_ref().is_some_and(|path| path.animated())
-            || self.surface.as_ref().is_some_and(|surface| surface.animated())
-            || self.tube.as_ref().is_some_and(|tube| tube.animated())
-        {
-            return true;
-        }
         self.xyz.keyframes.len() > 1
             || self.angles.keyframes.len() > 1
-            || self.dimensions.keyframes.len() > 1
-            || self.radius.keyframes.len() > 1
-            || self.height.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.top_radius.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.tube_radius.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.segments.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.depth.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.bevel.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.sweep_deg.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.scale.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.azimuth_deg.keyframes.len() > 1
-            || self.pitch_deg.keyframes.len() > 1
-            || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.look_at.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.viewport_size.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.light.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.shadows.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.visible.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.shadow_bias.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
-            || self.dof.as_ref().is_some_and(|dof| dof.has_keyframes())
-            || self.local_light.as_ref().is_some_and(|ll| ll.has_keyframes())
-            || self.section.as_ref().is_some_and(|section| {
-                section.offset.keyframes.len() > 1
-                    || section.normal.keyframes.len() > 1
-                    || section.cap_color.keyframes.len() > 1
-                    || section.hatch.keyframes.len() > 1
-            })
-            || self.material.as_ref().is_some_and(|m| m.animated())
+            || self.data.animated()
+            || self.material.as_deref().is_some_and(MaterialTracks::animated)
     }
+
     pub(super) fn freeze(&mut self, t: u64) {
-        if let Some(path) = &mut self.path {
-            path.freeze(t);
-        }
-        if let Some(surface) = &mut self.surface {
-            surface.freeze(t);
-        }
-        if let Some(tube) = &mut self.tube {
-            tube.freeze(t);
-        }
         self.xyz = track(self.xyz.evaluate(t));
         self.angles = track(self.angles.evaluate(t));
-        self.dimensions = track(self.dimensions.evaluate(t));
-        self.radius = track(self.radius.evaluate(t));
-        if let Some(scale) = &mut self.scale {
-            **scale = track(scale.evaluate(t));
-        }
-        if let Some(height) = &mut self.height {
-            **height = track(height.evaluate(t));
-        }
-        if let Some(top_radius) = &mut self.top_radius {
-            **top_radius = track(top_radius.evaluate(t));
-        }
-        if let Some(tube_radius) = &mut self.tube_radius {
-            **tube_radius = track(tube_radius.evaluate(t));
-        }
-        if let Some(segments) = &mut self.segments {
-            **segments = track(segments.evaluate(t));
-        }
-        if let Some(depth) = &mut self.depth {
-            **depth = track(depth.evaluate(t));
-        }
-        if let Some(bevel) = &mut self.bevel {
-            **bevel = track(bevel.evaluate(t));
-        }
-        if let Some(sweep_deg) = &mut self.sweep_deg {
-            **sweep_deg = track(sweep_deg.evaluate(t));
-        }
-        self.azimuth_deg = track(self.azimuth_deg.evaluate(t));
-        self.pitch_deg = track(self.pitch_deg.evaluate(t));
-        if let Some(distance) = &mut self.inverse_distance {
-            **distance = track(distance.evaluate(t));
-        }
-        if let Some(look_at) = &mut self.look_at {
-            **look_at = track(look_at.evaluate(t));
-        }
-        if let Some(viewport_size) = &mut self.viewport_size {
-            **viewport_size = track(viewport_size.evaluate(t));
-        }
-        if let Some(light) = &mut self.light {
-            **light = track(light.evaluate(t));
-        }
-        if let Some(shadows) = &mut self.shadows {
-            **shadows = track(shadows.evaluate(t));
-        }
-        if let Some(visible) = &mut self.visible {
-            **visible = track(visible.evaluate(t));
-        }
-        if let Some(shadow_bias) = &mut self.shadow_bias {
-            **shadow_bias = track(shadow_bias.evaluate(t));
-        }
-        if let Some(fog) = &mut self.fog {
-            fog.freeze(t);
-        }
-        if let Some(dof) = &mut self.dof {
-            dof.freeze(t);
-        }
-        if let Some(ll) = &mut self.local_light {
-            ll.freeze(t);
-        }
-        if let Some(section) = &mut self.section {
-            section.normal = track(section.normal.evaluate(t));
-            section.offset = track(section.offset.evaluate(t));
-            section.cap_color = track(section.cap_color.evaluate(t));
-            section.hatch = track(section.hatch.evaluate(t));
-        }
+        self.data.freeze(t);
         if let Some(material) = &mut self.material {
             material.freeze(t);
         }
     }
+
     pub(crate) fn is_light(&self) -> bool {
-        self.kind == Kind::Light
+        self.kind() == Kind::Light
     }
 
     pub(crate) fn is_visible_at(&self, t: u64) -> bool {
-        self.visible.as_deref().is_none_or(|tr| tr.evaluate(t))
+        self.space().and_then(|s| s.visible.as_ref()).is_none_or(|tr| tr.evaluate(t))
     }
 
     pub(super) fn lighting_preset(&self) -> crate::scene::SpatialLightingPreset {
-        match self.lighting {
+        match self.space().map_or(0, |s| s.lighting) {
             1 => crate::scene::SpatialLightingPreset::StudioPbr,
             2 => crate::scene::SpatialLightingPreset::CyberRim,
             3 => crate::scene::SpatialLightingPreset::MatteDraft,
@@ -632,6 +707,7 @@ impl ProjectedGeometry {
             _ => crate::scene::SpatialLightingPreset::Default,
         }
     }
+
     fn fallback_light_dir(&self) -> [f32; 3] {
         let raw = self
             .lighting_preset()
@@ -639,124 +715,106 @@ impl ProjectedGeometry {
             .map_or(LEGACY_LIGHT_DIR, |d| d.map(f64::from));
         math::unit(raw).map(|v| v as f32)
     }
+
     fn track(&self, n: &str) -> Option<ModelTrack<'_>> {
+        let kind = self.kind();
         match n {
-            "xyz" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.xyz)),
-            "rotate_deg" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.angles)),
-            "size" if self.kind == Kind::Box => Some(ModelTrack::Vec3(&self.dimensions)),
-            "size" if self.kind == Kind::Space => {
-                self.viewport_size.as_deref().map(ModelTrack::Vec2)
+            "xyz" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.xyz)),
+            "rotate_deg" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.angles)),
+            "metallic" if kind.is_shaded_solid() => {
+                return Some(ModelTrack::Scalar(&self.material.as_ref()?.metallic));
             },
-            "view" if self.kind == Kind::Space => Some(ModelTrack::View(
-                &self.azimuth_deg,
-                &self.pitch_deg,
-                self.inverse_distance.as_deref(),
-            )),
-            "view.azimuth_deg" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.azimuth_deg))
+            "roughness" if kind.is_shaded_solid() => {
+                return Some(ModelTrack::Scalar(&self.material.as_ref()?.roughness));
             },
-            "view.pitch_deg" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.pitch_deg))
+            "rim" if kind.is_shaded_solid() => {
+                return Some(ModelTrack::Scalar(&self.material.as_ref()?.rim));
             },
-            "view.distance" if self.kind == Kind::Space => {
-                Some(ModelTrack::ViewDistance(self.inverse_distance.as_deref()))
+            "emissive" if kind.is_shaded_solid() => {
+                return Some(ModelTrack::Scalar(&self.material.as_ref()?.emissive));
             },
-            "look_at" if self.kind == Kind::Space => self.look_at.as_deref().map(ModelTrack::Vec3),
-            "light_dir" if self.kind == Kind::Space => self.light.as_deref().map(ModelTrack::Vec3),
-            "shadows" if self.kind == Kind::Space => self.shadows.as_deref().map(ModelTrack::Bool),
-            "visible" if self.kind == Kind::Space => self.visible.as_deref().map(ModelTrack::Bool),
-            "shadow_bias" if self.kind == Kind::Space => {
-                self.shadow_bias.as_deref().map(ModelTrack::Scalar)
+            "pattern_phase" if kind.is_shaded_solid() => {
+                return Some(ModelTrack::Scalar(&self.material.as_ref()?.pattern_phase));
             },
-            "fog_density" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.fog.as_ref()?.density))
+            "pattern_speed" if kind.is_shaded_solid() => {
+                return Some(ModelTrack::Scalar(&self.material.as_ref()?.pattern_speed));
             },
-            "fog_near" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.fog.as_ref()?.near))
+            _ => {},
+        }
+        match (&self.data, n) {
+            (KindData::Space(s), "size") => s.viewport_size.as_ref().map(ModelTrack::Vec2),
+            (KindData::Space(s), "view") => {
+                Some(ModelTrack::View(&s.azimuth_deg, &s.pitch_deg, s.inverse_distance.as_ref()))
             },
-            "fog_far" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.fog.as_ref()?.far))
+            (KindData::Space(s), "view.azimuth_deg") => Some(ModelTrack::Scalar(&s.azimuth_deg)),
+            (KindData::Space(s), "view.pitch_deg") => Some(ModelTrack::Scalar(&s.pitch_deg)),
+            (KindData::Space(s), "view.distance") => {
+                Some(ModelTrack::ViewDistance(s.inverse_distance.as_ref()))
             },
-            "dof_blur" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.dof.as_ref()?.blur))
+            (KindData::Space(s), "look_at") => s.look_at.as_ref().map(ModelTrack::Vec3),
+            (KindData::Space(s), "light_dir") => s.light.as_ref().map(ModelTrack::Vec3),
+            (KindData::Space(s), "shadows") => s.shadows.as_ref().map(ModelTrack::Bool),
+            (KindData::Space(s), "visible") => s.visible.as_ref().map(ModelTrack::Bool),
+            (KindData::Space(s), "shadow_bias") => s.shadow_bias.as_ref().map(ModelTrack::Scalar),
+            (KindData::Space(s), "fog_density") => {
+                Some(ModelTrack::Scalar(&s.fog.as_ref()?.density))
             },
-            "dof_focus" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.dof.as_ref()?.focus))
+            (KindData::Space(s), "fog_near") => Some(ModelTrack::Scalar(&s.fog.as_ref()?.near)),
+            (KindData::Space(s), "fog_far") => Some(ModelTrack::Scalar(&s.fog.as_ref()?.far)),
+            (KindData::Space(s), "dof_blur") => Some(ModelTrack::Scalar(&s.dof.as_ref()?.blur)),
+            (KindData::Space(s), "dof_focus") => Some(ModelTrack::Scalar(&s.dof.as_ref()?.focus)),
+            (KindData::Space(s), "dof_range") => Some(ModelTrack::Scalar(&s.dof.as_ref()?.range)),
+            (KindData::Space(s), "section_normal") => {
+                Some(ModelTrack::Vec3(&s.section.as_ref()?.normal))
             },
-            "dof_range" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.dof.as_ref()?.range))
+            (KindData::Space(s), "section_offset") => {
+                Some(ModelTrack::Scalar(&s.section.as_ref()?.offset))
             },
-            "spot_dir" if self.kind == Kind::Light => {
-                Some(ModelTrack::Vec3(&self.local_light.as_ref()?.direction))
+            (KindData::Space(s), "section_hatch") => {
+                Some(ModelTrack::Bool(&s.section.as_ref()?.hatch))
             },
-            "cone_deg" if self.kind == Kind::Light => {
-                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.cone_deg))
+            (KindData::Group(g), "scale") => Some(ModelTrack::Scalar(&g.scale)),
+            (KindData::Group(g), "section_normal") => {
+                Some(ModelTrack::Vec3(&g.section.as_ref()?.normal))
             },
-            "penumbra" if self.kind == Kind::Light => {
-                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.penumbra))
+            (KindData::Group(g), "section_offset") => {
+                Some(ModelTrack::Scalar(&g.section.as_ref()?.offset))
             },
-            "intensity" if self.kind == Kind::Light => {
-                Some(ModelTrack::Scalar(&self.local_light.as_ref()?.intensity))
+            (KindData::Group(g), "section_hatch") => {
+                Some(ModelTrack::Bool(&g.section.as_ref()?.hatch))
             },
-            "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
-                Some(ModelTrack::Vec3(&self.section.as_ref()?.normal))
+            (KindData::Box(b), "size") => Some(ModelTrack::Vec3(&b.dimensions)),
+            (KindData::Box(b), "bevel") => Some(ModelTrack::Scalar(&b.bevel)),
+            (KindData::Sphere(r), "radius") => Some(ModelTrack::Scalar(r)),
+            (KindData::Cylinder(c), "radius") => Some(ModelTrack::Scalar(&c.radius)),
+            (KindData::Cylinder(c), "height") => Some(ModelTrack::Scalar(&c.height)),
+            (KindData::Cylinder(c), "top_radius") => c.top_radius.as_ref().map(ModelTrack::Scalar),
+            (KindData::Tube(t), "radius") => Some(ModelTrack::Scalar(&t.radius)),
+            (KindData::Torus(t), "radius") => Some(ModelTrack::Scalar(&t.radius)),
+            (KindData::Torus(t), "tube_radius") => Some(ModelTrack::Scalar(&t.tube_radius)),
+            (KindData::Torus(t), "segments") => Some(ModelTrack::Scalar(&t.segments)),
+            (KindData::Extrude(e), "depth") => Some(ModelTrack::Scalar(&e.depth)),
+            (KindData::Extrude(e), "bevel") => Some(ModelTrack::Scalar(&e.bevel)),
+            (KindData::Lathe(l), "segments") => Some(ModelTrack::Scalar(&l.segments)),
+            (KindData::Lathe(l), "sweep_deg") => Some(ModelTrack::Scalar(&l.sweep_deg)),
+            (KindData::Light(l), "radius") => Some(ModelTrack::Scalar(&l.radius)),
+            (KindData::Light(l), "spot_dir") => Some(ModelTrack::Vec3(&l.tracks.direction)),
+            (KindData::Light(l), "cone_deg") => Some(ModelTrack::Scalar(&l.tracks.cone_deg)),
+            (KindData::Light(l), "penumbra") => Some(ModelTrack::Scalar(&l.tracks.penumbra)),
+            (KindData::Light(l), "intensity") => Some(ModelTrack::Scalar(&l.tracks.intensity)),
+            (KindData::Line(p) | KindData::Arrow(p) | KindData::Curve(p), "from" | "to") => {
+                p.as_deref()?.endpoint(n).map(ModelTrack::Vec3)
             },
-            "section_offset" if matches!(self.kind, Kind::Space | Kind::Group) => {
-                Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
-            },
-            "section_hatch" if matches!(self.kind, Kind::Space | Kind::Group) => {
-                Some(ModelTrack::Bool(&self.section.as_ref()?.hatch))
-            },
-            "radius"
-                if matches!(
-                    self.kind,
-                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::Light
-                ) =>
-            {
-                Some(ModelTrack::Scalar(&self.radius))
-            },
-            "top_radius" if self.kind == Kind::Cylinder => {
-                self.top_radius.as_deref().map(ModelTrack::Scalar)
-            },
-            "tube_radius" if self.kind == Kind::Torus => {
-                self.tube_radius.as_deref().map(ModelTrack::Scalar)
-            },
-            "segments" if matches!(self.kind, Kind::Torus | Kind::Lathe) => {
-                self.segments.as_deref().map(ModelTrack::Scalar)
-            },
-            "depth" if self.kind == Kind::Extrude => self.depth.as_deref().map(ModelTrack::Scalar),
-            "bevel" if matches!(self.kind, Kind::Extrude | Kind::Box) => {
-                self.bevel.as_deref().map(ModelTrack::Scalar)
-            },
-            "scale" if self.kind == Kind::Group => self.scale.as_deref().map(ModelTrack::Scalar),
-            "sweep_deg" if self.kind == Kind::Lathe => {
-                self.sweep_deg.as_deref().map(ModelTrack::Scalar)
-            },
-            "metallic" if is_shaded_solid(self.kind) => {
-                Some(ModelTrack::Scalar(&self.material.as_ref()?.metallic))
-            },
-            "roughness" if is_shaded_solid(self.kind) => {
-                Some(ModelTrack::Scalar(&self.material.as_ref()?.roughness))
-            },
-            "rim" if is_shaded_solid(self.kind) => {
-                Some(ModelTrack::Scalar(&self.material.as_ref()?.rim))
-            },
-            "emissive" if is_shaded_solid(self.kind) => {
-                Some(ModelTrack::Scalar(&self.material.as_ref()?.emissive))
-            },
-            "pattern_phase" if is_shaded_solid(self.kind) => {
-                Some(ModelTrack::Scalar(&self.material.as_ref()?.pattern_phase))
-            },
-            "pattern_speed" if is_shaded_solid(self.kind) => {
-                Some(ModelTrack::Scalar(&self.material.as_ref()?.pattern_speed))
-            },
-            "height" => self.height.as_deref().map(ModelTrack::Scalar),
-            "from" | "to" => self.path.as_ref()?.endpoint(n).map(ModelTrack::Vec3),
             _ => None,
         }
     }
+
     pub(crate) fn has_positive_bevel(&self) -> bool {
-        self.bevel.as_ref().is_some_and(|b| track_ever_positive(b))
+        match &self.data {
+            KindData::Box(b) => track_ever_positive(&b.bevel),
+            KindData::Extrude(e) => track_ever_positive(&e.bevel),
+            _ => false,
+        }
     }
 
     pub(crate) fn has_active_surface_pattern(&self) -> bool {
@@ -766,20 +824,25 @@ impl ProjectedGeometry {
     }
 
     pub(crate) fn is_active_local_light_node(&self) -> bool {
-        self.kind == Kind::Light
-            && track_ever_positive(&self.radius)
-            && self.local_light.as_ref().is_none_or(|ll| track_ever_positive(&ll.intensity))
+        matches!(
+            &self.data,
+            KindData::Light(l)
+                if track_ever_positive(&l.radius) && track_ever_positive(&l.tracks.intensity)
+        )
     }
 
     pub(super) fn read(&self, n: &str, t: u64) -> Option<Value> {
         if let Some(track) = self.track(n) {
             return Some(track.read(t));
         }
-        Some(match (n, self.kind) {
+        let kind = self.kind();
+        Some(match (n, kind) {
             ("look_at", Kind::Space) => Value::Vec3([0.; 3]),
             ("light_dir", Kind::Space) => Value::Vec3(self.fallback_light_dir().map(f64::from)),
             ("lighting", Kind::Space) => Value::Str(self.lighting_preset().as_str().into()),
-            ("clip_viewport", Kind::Space) => Value::Bool(self.clip_viewport),
+            ("clip_viewport", Kind::Space) => {
+                Value::Bool(self.space().is_some_and(|s| s.clip_viewport))
+            },
             ("shadows", Kind::Space) => Value::Bool(true),
             ("visible", Kind::Space) => Value::Bool(true),
             ("shadow_bias", Kind::Space) => Value::Num(f64::from(DEFAULT_SHADOW_BIAS)),
@@ -788,92 +851,58 @@ impl ProjectedGeometry {
                 Kind::Space,
             ) => Value::Num(0.0),
             ("fog_color", Kind::Space) => Value::Color(
-                self.fog.as_ref().map_or([0.0; 4], |f| f.color.evaluate(t).map(f64::from)),
+                self.space()
+                    .and_then(|s| s.fog.as_ref())
+                    .map_or([0.0; 4], |f| f.color.evaluate(t).map(f64::from)),
             ),
             ("section_cap_color", Kind::Space | Kind::Group) => Value::Color(
-                self.section
-                    .as_ref()
-                    .map_or([0.0; 4], |s| s.cap_color.evaluate(t).map(f64::from)),
+                self.section().map_or([0.0; 4], |s| s.cap_color.evaluate(t).map(f64::from)),
             ),
             ("section_hatch", Kind::Space | Kind::Group) => Value::Bool(false),
-            ("spot_dir", Kind::Light) => Value::Vec3([0.0, 0.0, -1.0]),
-            ("cone_deg", Kind::Light) => Value::Num(0.0),
-            ("penumbra", Kind::Light) => Value::Num(0.3),
-            ("intensity", Kind::Light) => Value::Num(1.0),
-            ("shade", k) if is_shaded_solid(k) => {
+            ("shade", k) if k.is_shaded_solid() => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
             ("metallic" | "rim" | "emissive" | "pattern_phase" | "pattern_speed", k)
-                if is_shaded_solid(k) =>
+                if k.is_shaded_solid() =>
             {
                 Value::Num(0.0)
             },
-            ("roughness", k) if is_shaded_solid(k) => Value::Num(1.0),
-            ("scale", Kind::Group) => Value::Num(1.0),
-            ("anchor_z", k) if supports_anchor_z(k) => Value::Str(self.anchor_z.as_str().into()),
+            ("roughness", k) if k.is_shaded_solid() => Value::Num(1.0),
+            ("anchor_z", k) if k.supports_anchor_z() => Value::Str(self.anchor_z.as_str().into()),
             ("taper", Kind::Tube) => Value::Num(0.0),
-            ("top_radius", Kind::Cylinder) => Value::Num(self.radius.evaluate(t) as f64),
-            ("surface_pattern", k) if is_shaded_solid(k) => Value::Str(
+            ("top_radius", Kind::Cylinder) => {
+                Value::Num(self.radius_track().map_or(1., |r| r.evaluate(t)) as f64)
+            },
+            ("surface_pattern", k) if k.is_shaded_solid() => Value::Str(
                 self.material
                     .as_ref()
                     .map_or("none", |m| m.spatial_pattern_at(t).as_str())
                     .into(),
             ),
-            ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
-            ("mount", Kind::Plane) => Value::Str(self.mount.clone()),
+            ("double_sided", Kind::Plane) => Value::Bool(self.double_sided()),
+            ("mount", Kind::Plane) => Value::Str(self.mount().into()),
             _ => return None,
         })
     }
+
     pub(super) fn easing(&self, n: &str, t: u64) -> Option<Easing> {
         self.track(n)?.easing(t)
     }
+
     pub(super) fn times(&self, n: &str) -> Option<Vec<u64>> {
         self.track(n).map(|t| t.times())
     }
+
     pub(super) fn is_animating(&self, n: &str, t: u64) -> bool {
         self.track(n).is_some_and(|track| track.animating(t))
     }
+
     pub(super) fn latest(&self) -> Option<u64> {
         [
             self.xyz.last_keyframe_time(),
             self.angles.last_keyframe_time(),
-            self.azimuth_deg.last_keyframe_time(),
-            self.pitch_deg.last_keyframe_time(),
-            self.inverse_distance.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.look_at.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.viewport_size.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.light.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.shadows.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.visible.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.shadow_bias.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.fog.as_ref().and_then(|f| f.latest()),
-            self.dof.as_ref().and_then(|d| d.latest()),
-            self.local_light.as_ref().and_then(|ll| ll.latest()),
-            self.path.as_ref().and_then(|p| p.latest()),
-            self.surface.as_ref().and_then(|s| s.latest()),
-            self.tube.as_ref().and_then(|t| t.latest()),
-            self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
-            self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
-            self.section.as_ref().and_then(|section| section.cap_color.last_keyframe_time()),
-            self.section.as_ref().and_then(|section| section.hatch.last_keyframe_time()),
-            self.radius.last_keyframe_time(),
-            self.scale.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.height.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.top_radius.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.tube_radius.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.segments.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.depth.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.bevel.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.sweep_deg.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.dimensions.last_keyframe_time(),
-            self.material.as_ref().and_then(|m| m.metallic.last_keyframe_time()),
-            self.material.as_ref().and_then(|m| m.roughness.last_keyframe_time()),
-            self.material.as_ref().and_then(|m| m.rim.last_keyframe_time()),
-            self.material.as_ref().and_then(|m| m.emissive.last_keyframe_time()),
-            self.material.as_ref().and_then(|m| m.pattern_phase.last_keyframe_time()),
-            self.material.as_ref().and_then(|m| m.pattern_speed.last_keyframe_time()),
-            self.material.as_ref().and_then(|m| m.taper.last_keyframe_time()),
-            self.material.as_ref().and_then(|m| m.pattern_keys.last().map(|(k, _)| *k)),
+            self.data.latest(),
+            self.material.as_deref().and_then(MaterialTracks::latest),
         ]
         .into_iter()
         .flatten()
@@ -881,25 +910,21 @@ impl ProjectedGeometry {
     }
 }
 
-fn supports_anchor_z(kind: Kind) -> bool {
-    matches!(
-        kind,
-        Kind::Box | Kind::Cylinder | Kind::Sphere | Kind::Torus | Kind::Extrude | Kind::Mesh
-    )
-}
+#[cfg(test)]
+mod size_tests {
+    use super::*;
 
-fn is_shaded_solid(kind: Kind) -> bool {
-    matches!(
-        kind,
-        Kind::Sphere
-            | Kind::Box
-            | Kind::Cylinder
-            | Kind::HeightField
-            | Kind::Tube
-            | Kind::Mesh
-            | Kind::Torus
-            | Kind::Extrude
-            | Kind::Lathe
-            | Kind::Boolean
-    )
+    #[test]
+    fn projected_geometry_and_kind_data_stay_compact() {
+        assert!(
+            std::mem::size_of::<KindData>() <= 16,
+            "KindData grew to {} bytes",
+            std::mem::size_of::<KindData>()
+        );
+        assert!(
+            std::mem::size_of::<ProjectedGeometry>() <= 160,
+            "ProjectedGeometry grew to {} bytes",
+            std::mem::size_of::<ProjectedGeometry>()
+        );
+    }
 }
