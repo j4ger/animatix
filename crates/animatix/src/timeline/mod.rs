@@ -221,13 +221,13 @@ pub use animation_track::{
 };
 pub use animatix_core::builtins::{caps_for_type, caps_from_info};
 pub use dispatch::{TrackFieldMut, TrackFieldRef};
-pub use world::{ActorProvenance, ComponentProvenance, LoopProvenance};
 pub use property_track::{Easing, Interpolate, PropertyTrack, TrackAccessor};
 use timing::{
     ParsedStaggerModifiers, StaggerMetric, StaggerOrigin, has_non_default_morph_options,
     parse_stagger_modifiers, push_modifier_diagnostic, push_unknown_target_path_diagnostic,
     push_unsupported_stagger_statement_diagnostic, sequence_stmt_kind,
 };
+pub use world::{ActorProvenance, ComponentProvenance, LoopProvenance};
 
 pub use crate::primitives::primitive_info_by_name;
 

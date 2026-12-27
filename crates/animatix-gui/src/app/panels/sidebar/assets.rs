@@ -127,16 +127,13 @@ pub(super) fn assets_content_ui(
         return;
     }
     for (path, kind) in assets {
-        let filename = Path::new(&path)
-            .file_name()
-            .and_then(|p| p.to_str())
-            .unwrap_or(path.as_str());
-        ui.add(egui::Label::new(filename).truncate())
-            .on_hover_text(render(
-                ui,
-                "gui-assets-entry",
-                &[("kind", text(ui, kind)), ("name", path)],
-            ));
+        let filename =
+            Path::new(&path).file_name().and_then(|p| p.to_str()).unwrap_or(path.as_str());
+        ui.add(egui::Label::new(filename).truncate()).on_hover_text(render(
+            ui,
+            "gui-assets-entry",
+            &[("kind", text(ui, kind)), ("name", path)],
+        ));
     }
 }
 
@@ -162,13 +159,11 @@ pub(crate) fn stage_media_import(
     std::fs::create_dir_all(&assets_dir)
         .map_err(|e| format!("cannot create '{}': {e}", assets_dir.display()))?;
     let dest_path = assets_dir.join(file_name);
-    let same_file = match (
-        std::fs::canonicalize(source_media_path),
-        std::fs::canonicalize(&dest_path),
-    ) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    };
+    let same_file =
+        match (std::fs::canonicalize(source_media_path), std::fs::canonicalize(&dest_path)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => false,
+        };
     if !same_file {
         std::fs::copy(source_media_path, &dest_path)
             .map_err(|e| format!("cannot copy to '{}': {e}", dest_path.display()))?;
@@ -176,10 +171,7 @@ pub(crate) fn stage_media_import(
 
     let relative_asset_path = format!("assets/{file_name}");
     let label = sanitize_actor_label(
-        source_media_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("media"),
+        source_media_path.file_stem().and_then(|s| s.to_str()).unwrap_or("media"),
     );
     let ext = source_media_path
         .extension()
@@ -225,14 +217,17 @@ fn build_inserted_source(
     active_scene: Option<&str>,
     snippet: &str,
 ) -> Option<String> {
-    let nl = if before.contains("\r\n") { "\r\n" } else { "\n" };
+    let nl = if before.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let scenes = collect_scene_byte_ranges(before);
     if !scenes.is_empty() {
         let (scene_start_byte, scene_end_byte) = match active_scene {
-            Some(target) => scenes
-                .iter()
-                .find(|(name, _, _)| *name == target)
-                .map(|&(_, s, e)| (s, e))?,
+            Some(target) => {
+                scenes.iter().find(|(name, _, _)| *name == target).map(|&(_, s, e)| (s, e))?
+            },
             None => scenes.last().map(|&(_, s, e)| (s, e))?,
         };
         let scene_slice = &before[scene_start_byte..scene_end_byte];
@@ -311,10 +306,8 @@ fn collect_scene_byte_ranges(source: &str) -> Vec<(&str, usize, usize)> {
 }
 
 fn parse_scene_header_name(trimmed_line: &str) -> Option<&str> {
-    let without_comment = trimmed_line
-        .split_once("//")
-        .map_or(trimmed_line, |(head, _)| head)
-        .trim();
+    let without_comment =
+        trimmed_line.split_once("//").map_or(trimmed_line, |(head, _)| head).trim();
     let rest = without_comment.strip_prefix('#')?.trim();
     if rest.is_empty()
         || rest.starts_with('+')
@@ -325,10 +318,7 @@ fn parse_scene_header_name(trimmed_line: &str) -> Option<&str> {
     {
         return None;
     }
-    let valid_ident = rest
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+    let valid_ident = rest.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     valid_ident.then_some(rest)
 }
@@ -359,10 +349,37 @@ fn sanitize_actor_label(stem: &str) -> String {
     } else if trimmed.chars().next().is_some_and(|c| c.is_ascii_digit())
         || matches!(
             trimmed,
-            "for" | "in" | "let" | "pub" | "fn" | "if" | "else" | "match" | "always"
-                | "config" | "play" | "camera" | "true" | "false" | "evolve" | "state"
-                | "scene" | "import" | "component" | "return" | "while" | "export"
-                | "as" | "from" | "theme" | "type" | "str" | "num" | "int" | "bool" | "color"
+            "for"
+                | "in"
+                | "let"
+                | "pub"
+                | "fn"
+                | "if"
+                | "else"
+                | "match"
+                | "always"
+                | "config"
+                | "play"
+                | "camera"
+                | "true"
+                | "false"
+                | "evolve"
+                | "state"
+                | "scene"
+                | "import"
+                | "component"
+                | "return"
+                | "while"
+                | "export"
+                | "as"
+                | "from"
+                | "theme"
+                | "type"
+                | "str"
+                | "num"
+                | "int"
+                | "bool"
+                | "color"
         )
     {
         format!("clip_{trimmed}")

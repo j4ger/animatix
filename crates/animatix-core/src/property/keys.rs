@@ -7,8 +7,7 @@ pub const ROTATE_Y: PropKey<f32> = PropKey::for_name("rotate_y");
 pub const VALUE: PropKey<f32> = PropKey::for_name("value");
 pub const BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("backdrop_radius");
 pub const WORD_BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("word_backdrop_radius");
-pub const WORD_BACKDROP_TRANSITION: PropKey<f32> =
-    PropKey::for_name("word_backdrop_transition");
+pub const WORD_BACKDROP_TRANSITION: PropKey<f32> = PropKey::for_name("word_backdrop_transition");
 pub const BACKDROP_STROKE_WIDTH: PropKey<f32> = PropKey::for_name("backdrop_stroke_width");
 pub const POP_SCALE: PropKey<f32> = PropKey::for_name("pop_scale");
 pub const TRANSITION_TIME: PropKey<f32> = PropKey::for_name("transition_time");

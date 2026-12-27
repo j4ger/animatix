@@ -6,10 +6,10 @@ mod offscreen_blur_area_workload;
 mod plate_oracle;
 
 mod geometry_plate;
+mod mask_matte_gpu;
 #[cfg(unix)]
 mod motion_output;
 mod offscreen_blur_area_contract;
 mod offscreen_render;
 mod presentation_submit;
 mod raster_reuse;
-mod mask_matte_gpu;

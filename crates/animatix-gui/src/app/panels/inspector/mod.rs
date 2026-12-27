@@ -12,10 +12,10 @@ mod property_groups;
 mod property_groups_legend;
 mod provenance;
 mod read_only;
-mod video_clip;
 pub(crate) mod source;
 #[cfg(test)]
 mod tests;
+mod video_clip;
 mod work_inputs;
 use property_groups::{PropertyEntry, PropertyKind};
 pub(crate) use read_only::inspector_panel_ui;

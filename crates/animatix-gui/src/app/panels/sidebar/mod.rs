@@ -37,10 +37,8 @@ pub(crate) struct OutlineReveal {
 /// so their signatures don't depend on the full surface.
 pub(crate) struct SidebarContext<'a> {
     pub document: &'a crate::app::document::DocumentSession,
-    pub source_editor: Option<(
-        &'a crate::editor::EditorBuffer,
-        crate::app::document::version::SourceEpoch,
-    )>,
+    pub source_editor:
+        Option<(&'a crate::editor::EditorBuffer, crate::app::document::version::SourceEpoch)>,
     pub workspace_root: Option<&'a Path>,
     pub expanded_dirs: &'a HashSet<PathBuf>,
     pub file_tree: &'a [FileTreeEntry],

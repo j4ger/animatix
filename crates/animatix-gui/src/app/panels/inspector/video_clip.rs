@@ -19,10 +19,7 @@ pub(super) fn video_clip_card(clip: &VideoClipInfo, ui: &mut egui::Ui) {
             "gui-inspector-video-resolution",
             format!("{} × {}", meta.display_size[0], meta.display_size[1]),
         ),
-        (
-            "gui-inspector-video-stream-duration",
-            format!("{:.3} s", meta.duration_s),
-        ),
+        ("gui-inspector-video-stream-duration", format!("{:.3} s", meta.duration_s)),
         (
             "gui-inspector-video-timeline-range",
             format!("{:.3} s – {:.3} s", clip.start_s, clip.end_s),
@@ -31,14 +28,8 @@ pub(super) fn video_clip_card(clip: &VideoClipInfo, ui: &mut egui::Ui) {
             "gui-inspector-video-trim-range",
             format!("{:.3} s → {:.3} s", clip.in_point_s, clip.out_point_s),
         ),
-        (
-            "gui-inspector-video-rate",
-            format!("{:.2}×", clip.playback_rate),
-        ),
-        (
-            "gui-inspector-video-fit-end",
-            format!("{fit} · {end_behavior}"),
-        ),
+        ("gui-inspector-video-rate", format!("{:.2}×", clip.playback_rate)),
+        ("gui-inspector-video-fit-end", format!("{fit} · {end_behavior}")),
     ];
 
     if let Some(fps) = meta.fps {

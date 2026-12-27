@@ -73,7 +73,11 @@ impl Timeline {
             Some(crate::timeline::Value::Num(v)) if v.is_finite() => (*v as f32).max(0.0),
             _ => {
                 let sampled = plan.sample_f32_prop("feather", time_ms, 0.0);
-                if sampled.is_finite() { sampled.max(0.0) } else { 0.0 }
+                if sampled.is_finite() {
+                    sampled.max(0.0)
+                } else {
+                    0.0
+                }
             },
         };
         let mode_raw = match node_ov.and_then(|ov| ov.get("mask_mode")) {
@@ -236,10 +240,7 @@ impl Timeline {
                     });
                     self.eval_caches.precise_bounds.borrow_mut().rollback_from(pb_start);
                     matte.conservative_bounds().or_else(|| {
-                        scratch_hits
-                            .into_iter()
-                            .map(|h| h.bounds)
-                            .reduce(|acc, r| acc.union(r))
+                        scratch_hits.into_iter().map(|h| h.bounds).reduce(|acc, r| acc.union(r))
                     })
                 } else {
                     matte.fill(
@@ -257,9 +258,7 @@ impl Timeline {
         let bounds = if resolved.invert {
             if resolved.has_explicit_size {
                 Some(
-                    (global_transform * resolved.box_path.clone())
-                        .bounding_box()
-                        .inflate(2.0, 2.0),
+                    (global_transform * resolved.box_path.clone()).bounding_box().inflate(2.0, 2.0),
                 )
             } else {
                 None
@@ -323,8 +322,7 @@ impl Timeline {
             frame.overrides,
         );
 
-        let is_soft_or_matte =
-            resolved.feather > 0.0 || resolved.mask_mode != MaskMode::Clip;
+        let is_soft_or_matte = resolved.feather > 0.0 || resolved.mask_mode != MaskMode::Clip;
         let cached_spec = if is_soft_or_matte
             || self.subtree_contains_backdrop(&ordered, resolved.clip_child_id)
         {
@@ -357,9 +355,7 @@ impl Timeline {
                     let hit_start = out.hit_regions.len();
                     let bounds_start = self.eval_caches.precise_bounds.borrow().written.len();
                     for &child_id in slice {
-                        if self.world.exists(child_id)
-                            && resolved.clip_child_id != Some(child_id)
-                        {
+                        if self.world.exists(child_id) && resolved.clip_child_id != Some(child_id) {
                             self.evaluate_node_by_id(
                                 child_id,
                                 global_transform,
@@ -403,9 +399,7 @@ impl Timeline {
                         );
                     }
                     for &child_id in slice {
-                        if self.world.exists(child_id)
-                            && resolved.clip_child_id != Some(child_id)
-                        {
+                        if self.world.exists(child_id) && resolved.clip_child_id != Some(child_id) {
                             self.evaluate_node_by_id(
                                 child_id,
                                 global_transform,
@@ -603,7 +597,9 @@ fn emit_masked_subscene(
                 let mut bd = (**bd).clone();
                 let mut backdrop_clipped_out = false;
                 let intersect_backdrop_clip =
-                    |clip: &mut crate::timeline::effects::EffectRegion, bounds: kurbo::Rect| -> bool {
+                    |clip: &mut crate::timeline::effects::EffectRegion,
+                     bounds: kurbo::Rect|
+                     -> bool {
                         let clip_rect = kurbo::Rect::from_origin_size(
                             (f64::from(clip.origin[0]), f64::from(clip.origin[1])),
                             (f64::from(clip.size.width), f64::from(clip.size.height)),

@@ -148,11 +148,13 @@ impl Timeline {
         let loop_path = loop_span.and_then(|sp| self.resolve_span_path(sp));
         self.build_loop_scopes.push(scope.names().map(str::to_string).collect());
         self.build_loop_let_captures.push(Vec::new());
-        self.deferred_build.build_loop_stack.push(crate::timeline::world::LoopProvenance {
-            iteration: 0,
-            loop_span,
-            loop_path,
-        });
+        self.deferred_build
+            .build_loop_stack
+            .push(crate::timeline::world::LoopProvenance {
+                iteration: 0,
+                loop_span,
+                loop_path,
+            });
         for (idx, value) in for_iter_values(iterable, &self.env).into_iter().enumerate() {
             if let Some(frame) = self.deferred_build.build_loop_stack.last_mut() {
                 frame.iteration = idx;
@@ -194,11 +196,13 @@ impl Timeline {
         let loop_path = loop_span.and_then(|sp| self.resolve_span_path(sp));
         self.build_loop_scopes.push(scope.names().map(str::to_string).collect());
         self.build_loop_let_captures.push(Vec::new());
-        self.deferred_build.build_loop_stack.push(crate::timeline::world::LoopProvenance {
-            iteration: 0,
-            loop_span,
-            loop_path,
-        });
+        self.deferred_build
+            .build_loop_stack
+            .push(crate::timeline::world::LoopProvenance {
+                iteration: 0,
+                loop_span,
+                loop_path,
+            });
         for (idx, value) in for_iter_values(iterable, &self.env).into_iter().enumerate() {
             if let Some(frame) = self.deferred_build.build_loop_stack.last_mut() {
                 frame.iteration = idx;

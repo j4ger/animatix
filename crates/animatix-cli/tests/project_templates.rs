@@ -228,7 +228,19 @@ fn render_preset_shorts_1080p_reflows_explainer_to_portrait_without_explicit_can
 #[test]
 fn all_video_starters_and_script_scaffold_pass_portrait_shorts_safe_area_audit() {
     let root = tempfile::tempdir().expect("temporary portrait audit directory");
-    let templates = ["minimal", "explainer", "code", "algorithm", "derivation", "architecture", "metrics", "mechanism-3d", "narrated", "launch", "square"];
+    let templates = [
+        "minimal",
+        "explainer",
+        "code",
+        "algorithm",
+        "derivation",
+        "architecture",
+        "metrics",
+        "mechanism-3d",
+        "narrated",
+        "launch",
+        "square",
+    ];
 
     for template in templates {
         let init = run(root.path(), &["init", "--template", template, template]);

@@ -37,10 +37,7 @@ pub(crate) fn storyboard_panel_ui(ctx: &mut StoryboardContext<'_>, ui: &mut egui
             return;
         }
 
-        let pacing_warnings = beats
-            .iter()
-            .filter(|b| b.short_dwell || b.high_cps)
-            .count();
+        let pacing_warnings = beats.iter().filter(|b| b.short_dwell || b.high_cps).count();
         let diag_count = ctx.diagnostics.len();
 
         ui.horizontal_wrapped(|ui| {
@@ -68,7 +65,8 @@ pub(crate) fn storyboard_panel_ui(ctx: &mut StoryboardContext<'_>, ui: &mut egui
             .show(ui, |ui| {
                 for beat in &beats {
                     let beat_end = beat.global_time_s + beat.dwell_s.max(0.02);
-                    let is_active = playhead_s >= beat.global_time_s - 1e-3 && playhead_s < beat_end;
+                    let is_active =
+                        playhead_s >= beat.global_time_s - 1e-3 && playhead_s < beat_end;
                     let frame = egui::Frame::NONE
                         .fill(if is_active {
                             active_bg
@@ -110,8 +108,7 @@ pub(crate) fn storyboard_panel_ui(ctx: &mut StoryboardContext<'_>, ui: &mut egui
                                     ctx.commands
                                         .push_back(Command::SelectScene(beat.scene.clone()).into());
                                 }
-                                ctx.commands
-                                    .push_back(Command::ScrubTo(beat.global_time_s).into());
+                                ctx.commands.push_back(Command::ScrubTo(beat.global_time_s).into());
                             }
 
                             ui.small(with_arg(

@@ -4,9 +4,9 @@ mod backdrop_roi;
 mod composite;
 mod counters;
 mod filter_atlas;
-mod mask;
 #[cfg(test)]
 mod filter_atlas_tests;
+mod mask;
 mod retained;
 mod transition;
 
@@ -495,9 +495,9 @@ impl FrameGpu {
         let flags = scene.flags();
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
         let first_effect = if flags.intersects(SceneFlags::HAS_EFFECTS) {
-            draws
-                .iter()
-                .position(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_) | Draw::Mask(_)))
+            draws.iter().position(|draw| {
+                matches!(draw, Draw::Filter(_) | Draw::Backdrop(_) | Draw::Mask(_))
+            })
         } else {
             None
         };

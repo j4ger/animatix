@@ -331,7 +331,7 @@ pub(super) fn draw_work_units(draw: &Draw) -> usize {
         | Draw::Sampled(_)
         | Draw::Filter(_)
         | Draw::Backdrop(_)
-            | Draw::Mask(_) => 0,
+        | Draw::Mask(_) => 0,
     }
 }
 

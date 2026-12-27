@@ -640,14 +640,22 @@ pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
         let trimmed = raw_line.trim();
         if matches!(trimmed, "[STREAM]" | "[/STREAM]") {
             if !cur.is_empty() {
-                std::mem::take(&mut cur).commit(&mut info, &mut video_duration_s, &mut any_duration_s);
+                std::mem::take(&mut cur).commit(
+                    &mut info,
+                    &mut video_duration_s,
+                    &mut any_duration_s,
+                );
             }
             in_format_section = false;
             continue;
         }
         if trimmed == "[FORMAT]" {
             if !cur.is_empty() {
-                std::mem::take(&mut cur).commit(&mut info, &mut video_duration_s, &mut any_duration_s);
+                std::mem::take(&mut cur).commit(
+                    &mut info,
+                    &mut video_duration_s,
+                    &mut any_duration_s,
+                );
             }
             in_format_section = true;
             continue;

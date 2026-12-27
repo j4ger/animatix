@@ -435,11 +435,7 @@ outer_mask: Mask, feather: 6 {
         })
         .expect("outer feathered MaskDraw on Backdrop.children");
     assert!(
-        child_mask
-            .content
-            .draws()
-            .iter()
-            .any(|d| matches!(d, Draw::Push { .. })),
+        child_mask.content.draws().iter().any(|d| matches!(d, Draw::Push { .. })),
         "Backdrop.children must preserve enclosing inner Group Draw::Push layers"
     );
 }

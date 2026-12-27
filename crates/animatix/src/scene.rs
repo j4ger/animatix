@@ -769,35 +769,48 @@ impl Scene {
         let mut bounds: Option<Rect> = None;
         for draw in self.draws.iter() {
             let extent = match draw {
-                Draw::Fill { path, transform, .. }
-                | Draw::BlurredRect { clip: path, transform, .. } => {
-                    Some(transform.transform_rect_bbox(path.bounding_box()))
-                },
-                Draw::FillRect { rect, transform, .. }
-                | Draw::Texture { rect, transform, .. } => {
-                    Some(transform.transform_rect_bbox(*rect))
-                },
-                Draw::Stroke { path, style, transform, .. } => {
+                Draw::Fill {
+                    path, transform, ..
+                }
+                | Draw::BlurredRect {
+                    clip: path,
+                    transform,
+                    ..
+                } => Some(transform.transform_rect_bbox(path.bounding_box())),
+                Draw::FillRect {
+                    rect, transform, ..
+                }
+                | Draw::Texture {
+                    rect, transform, ..
+                } => Some(transform.transform_rect_bbox(*rect)),
+                Draw::Stroke {
+                    path,
+                    style,
+                    transform,
+                    ..
+                } => {
                     let pad = style.width.abs() * style.miter_limit.abs().max(1.5) * 0.5 + 1.0;
                     Some(transform.transform_rect_bbox(path.bounding_box().inflate(pad, pad)))
                 },
                 Draw::StrokeRect(sr) => {
-                    let pad = sr.style.width.abs() * sr.style.miter_limit.abs().max(1.5) * 0.5 + 1.0;
+                    let pad =
+                        sr.style.width.abs() * sr.style.miter_limit.abs().max(1.5) * 0.5 + 1.0;
                     Some(sr.transform.transform_rect_bbox(sr.rect.inflate(pad, pad)))
                 },
                 Draw::Glyphs(run) => glyph_run_bounds(run),
                 Draw::Spatial { layer, transform } => {
                     Some(transform.transform_rect_bbox(layer.bounds))
                 },
-                Draw::Sampled(sampled) => {
-                    Some(sampled.transform.transform_rect_bbox(sampled.rect))
-                },
-                Draw::Filter(filter) => filter.region.map(|r| {
-                    Rect::from_origin_size(
-                        (f64::from(r.origin[0]), f64::from(r.origin[1])),
-                        (f64::from(r.size.width), f64::from(r.size.height)),
-                    )
-                }).or_else(|| filter.scene.conservative_bounds()),
+                Draw::Sampled(sampled) => Some(sampled.transform.transform_rect_bbox(sampled.rect)),
+                Draw::Filter(filter) => filter
+                    .region
+                    .map(|r| {
+                        Rect::from_origin_size(
+                            (f64::from(r.origin[0]), f64::from(r.origin[1])),
+                            (f64::from(r.size.width), f64::from(r.size.height)),
+                        )
+                    })
+                    .or_else(|| filter.scene.conservative_bounds()),
                 Draw::Mask(mask) => mask.mask.bounds.or_else(|| mask.content.conservative_bounds()),
                 Draw::Backdrop(_) => return None,
                 Draw::Push { .. } | Draw::Pop => continue,

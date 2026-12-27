@@ -440,7 +440,8 @@ pub fn write_beats_json(beats: &[SemanticBeat], path: &Path) -> Result<(), Strin
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
     }
-    let beats_json: Vec<serde_json::Value> = beats.iter().map(SemanticBeat::to_json_value).collect();
+    let beats_json: Vec<serde_json::Value> =
+        beats.iter().map(SemanticBeat::to_json_value).collect();
     let payload = serde_json::json!({
         "schema_version": 1,
         "beat_count": beats.len(),

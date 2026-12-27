@@ -43,11 +43,7 @@ fn every_descriptor_has_known_non_empty_doc_group() {
     assert_eq!(known.len(), DOC_GROUPS.len(), "DOC_GROUPS contains duplicate group ids");
     let mut used = HashSet::new();
     for desc in PROPERTY_DESCRIPTORS {
-        assert!(
-            !desc.doc_group.is_empty(),
-            "descriptor `{}` is missing a doc_group",
-            desc.name
-        );
+        assert!(!desc.doc_group.is_empty(), "descriptor `{}` is missing a doc_group", desc.name);
         assert!(
             known.contains(desc.doc_group),
             "descriptor `{}` references unknown doc_group `{}`",

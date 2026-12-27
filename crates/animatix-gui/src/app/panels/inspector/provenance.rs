@@ -61,12 +61,7 @@ fn render_provenance_details(
             } else if !same_file && call_path.is_file() {
                 let target_label = format!("{} ({pos})", short_path_label(call_path));
                 if ui
-                    .link(with_arg(
-                        lang,
-                        "gui-inspector-go-to-call-site",
-                        "position",
-                        target_label,
-                    ))
+                    .link(with_arg(lang, "gui-inspector-go-to-call-site", "position", target_label))
                     .clicked()
                 {
                     ctx.commands.push_back(
@@ -90,21 +85,13 @@ fn render_provenance_details(
     }
 
     for lp in &provenance.loops {
-        ui.label(with_arg(
-            lang,
-            "gui-inspector-origin-loop",
-            "iteration",
-            lp.iteration,
-        ));
+        ui.label(with_arg(lang, "gui-inspector-origin-loop", "iteration", lp.iteration));
         if let Some(loop_span) = lp.loop_span {
             let loop_path = lp.loop_path.as_deref().unwrap_or(ctx.source_path);
             let same_file = paths_equivalent(loop_path, ctx.source_path);
             let pos = format!("{}:{}", loop_span.start_line, loop_span.start_col);
             if same_file && ctx.source_current {
-                if ui
-                    .link(with_arg(lang, "gui-inspector-go-to-loop", "position", pos))
-                    .clicked()
-                {
+                if ui.link(with_arg(lang, "gui-inspector-go-to-loop", "position", pos)).clicked() {
                     ctx.commands.push_back(
                         Command::ScrollToLine(
                             loop_span.start_line.saturating_sub(1),
@@ -116,12 +103,7 @@ fn render_provenance_details(
             } else if !same_file && loop_path.is_file() {
                 let target_label = format!("{} ({pos})", short_path_label(loop_path));
                 if ui
-                    .link(with_arg(
-                        lang,
-                        "gui-inspector-go-to-loop",
-                        "position",
-                        target_label,
-                    ))
+                    .link(with_arg(lang, "gui-inspector-go-to-loop", "position", target_label))
                     .clicked()
                 {
                     ctx.commands.push_back(
@@ -159,25 +141,16 @@ fn render_template_link(
 
     if same_file && ctx.source_current {
         if ui
-            .link(with_arg(
-                lang,
-                "gui-inspector-go-to-template",
-                "target",
-                display_target,
-            ))
+            .link(with_arg(lang, "gui-inspector-go-to-template", "target", display_target))
             .clicked()
         {
-            ctx.commands
-                .push_back(Command::ScrollToLine(line.saturating_sub(1), col.saturating_sub(1)).into());
+            ctx.commands.push_back(
+                Command::ScrollToLine(line.saturating_sub(1), col.saturating_sub(1)).into(),
+            );
         }
     } else if !is_virtual && definition_path.is_file() {
         if ui
-            .link(with_arg(
-                lang,
-                "gui-inspector-go-to-template",
-                "target",
-                display_target,
-            ))
+            .link(with_arg(lang, "gui-inspector-go-to-template", "target", display_target))
             .clicked()
         {
             ctx.commands.push_back(
@@ -190,12 +163,7 @@ fn render_template_link(
             );
         }
     } else {
-        ui.small(with_arg(
-            lang,
-            "gui-inspector-template-readonly",
-            "target",
-            display_target,
-        ));
+        ui.small(with_arg(lang, "gui-inspector-template-readonly", "target", display_target));
     }
 }
 
@@ -218,4 +186,3 @@ fn paths_equivalent(a: &Path, b: &Path) -> bool {
         _ => false,
     }
 }
-

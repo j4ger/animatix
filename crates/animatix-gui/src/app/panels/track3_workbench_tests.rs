@@ -251,10 +251,7 @@ fn video_clip_inspector_and_media_import_source_patch_support_undo() {
     let mut shell = GuiShell::load(scene_file.clone(), false);
     let draft = stage_media_import(&scene_file, &external_media).expect("stage media import");
     assert!(project_dir.join("assets/intro-voice.wav").is_file());
-    assert_eq!(
-        draft.snippet,
-        "intro_voice: Audio, source: \"assets/intro-voice.wav\""
-    );
+    assert_eq!(draft.snippet, "intro_voice: Audio, source: \"assets/intro-voice.wav\"");
     // Staging alone MUST NOT mutate the editor buffer!
     assert_eq!(shell.document_store.source.text(), initial_source);
 
@@ -281,7 +278,8 @@ fn video_clip_inspector_and_media_import_source_patch_support_undo() {
 
     // 3. Multi-scene CRLF buffer: minimal SourcePatch range, CRLF preserved, and absent imported
     //    scene rejected cleanly instead of mutating the wrong scene.
-    let multi_crlf = "#intro\r\n#0s\r\n  a: Text(\"A\")\r\n\r\n#outro\r\n#0s\r\n  b: Text(\"B\")\r\n";
+    let multi_crlf =
+        "#intro\r\n#0s\r\n  a: Text(\"A\")\r\n\r\n#outro\r\n#0s\r\n  b: Text(\"B\")\r\n";
     let crlf_file = project_dir.join("multi.amx");
     std::fs::write(&crlf_file, multi_crlf).expect("write multi.amx");
     let mut crlf_shell = GuiShell::load(crlf_file, false);
@@ -310,7 +308,10 @@ fn video_clip_inspector_and_media_import_source_patch_support_undo() {
     crlf_shell.handle_action(Command::ApplySourcePatch(intro_patch).into());
     let updated_crlf = crlf_shell.document_store.source.text().to_string();
     assert!(updated_crlf.contains(&format!("  {}\r\n\r\n#outro", draft.snippet)));
-    assert!(!updated_crlf.replace("\r\n", "").contains('\n'), "CRLF endings must be preserved");
+    assert!(
+        !updated_crlf.replace("\r\n", "").contains('\n'),
+        "CRLF endings must be preserved"
+    );
 }
 
 #[test]
@@ -337,41 +338,14 @@ fn storyboard_tab_toggles_cleanly_renders_pacing_badges_and_clicks_to_seek() {
     .expect("write story.amx");
 
     let mut shell = GuiShell::load(scene_path, false);
-    assert!(
-        shell
-            .ui_store
-            .view
-            .tree
-            .tiles
-            .find_pane(&WorkspaceTab::Storyboard)
-            .is_none()
-    );
+    assert!(shell.ui_store.view.tree.tiles.find_pane(&WorkspaceTab::Storyboard).is_none());
 
     // Focus via DemoTab::Storyboard and co-exist cleanly with Curves & Timeline.
     shell.handle_action(ViewAction::FocusTab(DemoTab::Storyboard).into());
-    assert!(persistence::pane_visible(
-        &shell.ui_store.view.tree,
-        WorkspaceTab::Storyboard
-    ));
+    assert!(persistence::pane_visible(&shell.ui_store.view.tree, WorkspaceTab::Storyboard));
     shell.handle_action(ViewAction::ShowCurves.into());
-    assert!(
-        shell
-            .ui_store
-            .view
-            .tree
-            .tiles
-            .find_pane(&WorkspaceTab::Storyboard)
-            .is_some()
-    );
-    assert!(
-        shell
-            .ui_store
-            .view
-            .tree
-            .tiles
-            .find_pane(&WorkspaceTab::Curves)
-            .is_some()
-    );
+    assert!(shell.ui_store.view.tree.tiles.find_pane(&WorkspaceTab::Storyboard).is_some());
+    assert!(shell.ui_store.view.tree.tiles.find_pane(&WorkspaceTab::Curves).is_some());
 
     // Render Storyboard panel headlessly, verify pacing badges, and click `@rapid_beat` to seek.
     let egui_ctx = egui::Context::default();
@@ -443,18 +417,7 @@ fn storyboard_tab_toggles_cleanly_renders_pacing_badges_and_clicks_to_seek() {
 
     // Toggle off Storyboard while Curves stays open, then close Curves and verify Timeline unwraps cleanly.
     shell.handle_action(ViewAction::ShowStoryboard.into());
-    assert!(
-        shell
-            .ui_store
-            .view
-            .tree
-            .tiles
-            .find_pane(&WorkspaceTab::Storyboard)
-            .is_none()
-    );
+    assert!(shell.ui_store.view.tree.tiles.find_pane(&WorkspaceTab::Storyboard).is_none());
     shell.handle_action(ViewAction::ShowCurves.into());
-    assert!(persistence::pane_visible(
-        &shell.ui_store.view.tree,
-        WorkspaceTab::Timeline
-    ));
+    assert!(persistence::pane_visible(&shell.ui_store.view.tree, WorkspaceTab::Timeline));
 }

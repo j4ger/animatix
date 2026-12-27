@@ -84,8 +84,7 @@ fn inline_needs_span_clear(item: &InlineItem) -> bool {
                 || children.iter().any(inline_needs_span_clear)
         },
         InlineItem::ForLoop { span, body, .. } => {
-            span.is_some_and(|span| span.file.is_none())
-                || body.iter().any(inline_needs_span_clear)
+            span.is_some_and(|span| span.file.is_none()) || body.iter().any(inline_needs_span_clear)
         },
         InlineItem::SlotFill { items, .. } => items.iter().any(inline_needs_span_clear),
         // `ComponentBody` wraps statements and may need import stripping itself.

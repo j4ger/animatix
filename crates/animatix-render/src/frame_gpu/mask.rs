@@ -8,8 +8,7 @@ use animatix::timeline::effects::{
 use kurbo::{Affine, Rect};
 
 use super::{
-    FORMAT, FrameCommands, FrameGpu, PaintTarget, Parameters, PixelRect, encode_copy,
-    raster_scale,
+    FORMAT, FrameCommands, FrameGpu, PaintTarget, Parameters, PixelRect, encode_copy, raster_scale,
 };
 
 fn blur_chain(radius: f32) -> EffectChain {
@@ -172,10 +171,7 @@ impl FrameGpu {
         let max_dim = self.device.limits().max_texture_dimension_2d.min(u32::from(u16::MAX));
         let max_pad_x = max_dim.saturating_sub(area.width) / 2;
         let max_pad_y = max_dim.saturating_sub(area.height) / 2;
-        let pad = (feather_px.ceil() as u32)
-            .clamp(1, 256)
-            .min(max_pad_x)
-            .min(max_pad_y);
+        let pad = (feather_px.ceil() as u32).clamp(1, 256).min(max_pad_x).min(max_pad_y);
         let pw = area.width + 2 * pad;
         let ph = area.height + 2 * pad;
         let padded = self.scratch(pw, ph);
