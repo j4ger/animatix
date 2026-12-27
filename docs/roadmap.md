@@ -28,6 +28,7 @@ closed work lives in git history — do not re-add it here.
 |---|---|---|
 | Effects / `Mask` | Overlapping backdrop scope merging | Backdrop reads live target sequentially (no automatic union merging across overlapping `BackdropBlur`/`BackdropColorGrade` scopes). |
 | `Code` | Custom syntax highlighting themes | Arbitrary per-role palettes / `.tmTheme` deferred until a concrete content need. |
+| `evolve` / Physics | Higher-order adaptive stepping & event root-finding | Follow-up: `rk45` Dormand–Prince adaptive step control and sub-step collision zero-crossing root-finding for stiff ODEs and fast contacts in `evolve` blocks. |
 
 ## Governance & Architecture Follow-Ups
 

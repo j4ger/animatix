@@ -47,6 +47,8 @@ impl AstFolder for AstEquivalenceScrubber {
             | Stmt::Stagger { span, .. }
             | Stmt::StateDecl { span, .. }
             | Stmt::Evolve { span, .. }
+            | Stmt::PoseDecl { span, .. }
+            | Stmt::OnEvent { span, .. }
             | Stmt::Always { span, .. }
             | Stmt::Conditional { span, .. }
             | Stmt::Match { span, .. }

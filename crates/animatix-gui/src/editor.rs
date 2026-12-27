@@ -26,6 +26,7 @@ pub(crate) mod source_patch;
 #[cfg(test)]
 mod tests;
 mod viewport;
+pub(crate) mod viewport_gizmo;
 
 pub(crate) use cell_view::CellPlayback;
 

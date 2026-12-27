@@ -260,6 +260,22 @@ impl<'ast> AstVisitor<'ast> for BodyProcessor<'_> {
                 self.time_ms,
                 self.parent_label,
             ),
+            Stmt::PoseDecl {
+                name,
+                initial,
+                variants,
+                ..
+            } => {
+                self.timeline.register_pose_decl(name, initial, variants);
+            },
+            Stmt::OnEvent {
+                event,
+                target,
+                body,
+                ..
+            } => {
+                self.timeline.register_on_event(*event, target, body.clone());
+            },
             Stmt::Return { value, span, .. } => {
                 let _ = (value, span);
                 self.diagnostics.push(Diagnostic::error(

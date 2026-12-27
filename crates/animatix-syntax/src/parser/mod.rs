@@ -59,6 +59,7 @@ mod error;
 mod evolve;
 pub(crate) mod expr;
 pub(crate) mod inline;
+mod interaction;
 pub(crate) mod interpolation;
 pub(crate) mod stmt;
 mod stmt_dispatch;

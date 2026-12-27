@@ -350,6 +350,51 @@ pub enum IntegrateStmt {
     },
 }
 
+/// A single named variant inside a `pose` declaration.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct PoseVariant {
+    /// Variant name (e.g. `idle`, `active`, `hovered`).
+    pub name: String,
+    /// Statements describing property overrides for this variant.
+    pub body: Vec<Stmt>,
+    /// Optional source span for this variant.
+    pub span: Option<Span>,
+}
+
+/// Interactive event kind for contextual `on <event>(target) { ... }` handlers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum OnEventKind {
+    /// Pointer click/tap on the target actor.
+    Click,
+    /// Pointer entered the target actor's hit region.
+    PointerEnter,
+    /// Pointer left the target actor's hit region.
+    PointerLeave,
+}
+
+impl OnEventKind {
+    /// Surface DSL spelling of this event kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Click => "click",
+            Self::PointerEnter => "pointer_enter",
+            Self::PointerLeave => "pointer_leave",
+        }
+    }
+
+    /// Parse a contextual event name into an [`OnEventKind`].
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "click" => Some(Self::Click),
+            "pointer_enter" => Some(Self::PointerEnter),
+            "pointer_leave" => Some(Self::PointerLeave),
+            _ => None,
+        }
+    }
+}
+
 /// Top-level or nested statement in the Animatix DSL.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -401,6 +446,32 @@ pub enum Stmt {
         /// Scoped integrator body statements (`let`, `d(x) = expr`, `if/else`).
         body: Vec<IntegrateStmt>,
         /// Source span for this integrator block.
+        span: Option<Span>,
+    },
+
+    /// Contextual finite-state pose declaration:
+    /// `pose mode = idle { idle { ... } active { ... } }`
+    PoseDecl {
+        /// Pose state machine variable name.
+        name: String,
+        /// Initial variant name.
+        initial: String,
+        /// Named pose variants and their property-override bodies.
+        variants: Vec<PoseVariant>,
+        /// Source span for this declaration.
+        span: Option<Span>,
+    },
+
+    /// Contextual interaction event handler:
+    /// `on click(card) { ... }`, `on pointer_enter(card) { ... }`, `on pointer_leave(card) { ... }`
+    OnEvent {
+        /// Event kind (`click`, `pointer_enter`, `pointer_leave`).
+        event: OnEventKind,
+        /// Target actor label path.
+        target: Vec<TargetSegment>,
+        /// Handler body statements executed when the event fires.
+        body: Vec<Stmt>,
+        /// Source span for this handler.
         span: Option<Span>,
     },
 

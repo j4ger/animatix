@@ -133,7 +133,8 @@ pub fn collect_stmt_bodies_mut(stmt: &mut Stmt) -> Vec<&mut Vec<Stmt>> {
             bodies
         },
         Stmt::Match { arms, .. } => arms.iter_mut().map(|(_, body)| body).collect(),
-        Stmt::ForLoop { body, .. } => {
+        Stmt::PoseDecl { variants, .. } => variants.iter_mut().map(|v| &mut v.body).collect(),
+        Stmt::OnEvent { body, .. } | Stmt::ForLoop { body, .. } => {
             vec![body]
         },
         _ => vec![],
@@ -150,11 +151,17 @@ pub fn recurse_stmt_bodies(stmt: &Stmt, f: &mut dyn FnMut(&[Stmt])) {
         | Stmt::Stagger { body, .. }
         | Stmt::Always { body, .. }
         | Stmt::Evolve { body, .. }
+        | Stmt::OnEvent { body, .. }
         | Stmt::ComponentDef(crate::ast::ComponentDef { body, .. }, _)
         | Stmt::FnDecl { body, .. }
         | Stmt::Scene { body, .. }
         | Stmt::Block { body, .. } => {
             f(body);
+        },
+        Stmt::PoseDecl { variants, .. } => {
+            for v in variants {
+                f(&v.body);
+            }
         },
         Stmt::Conditional {
             then_branch,

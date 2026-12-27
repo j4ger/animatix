@@ -653,6 +653,13 @@ impl Timeline {
             );
         }
 
+        // Layer 6.5: apply active/blending `pose` overrides on top of `always` modifiers.
+        if !self.pose_defs.is_empty()
+            && let Some(env) = state.frame_env.as_ref()
+        {
+            self.apply_pose_overrides(env, &mut state.frame_overrides.0);
+        }
+
         // Re-apply suppressed/transient overrides so user interaction wins over modifier execution.
         for label in state.suppressed_actors {
             state.frame_overrides.0.set_by_world_label(

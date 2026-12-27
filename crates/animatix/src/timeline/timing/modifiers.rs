@@ -21,6 +21,8 @@ pub(crate) fn sequence_stmt_kind(stmt: &Stmt) -> &'static str {
         Stmt::Always { .. } => "always block",
         Stmt::Evolve { .. } => "evolve block",
         Stmt::Integrate { .. } => "integrator block",
+        Stmt::PoseDecl { .. } => "pose declaration",
+        Stmt::OnEvent { .. } => "event handler",
         Stmt::StateDecl { .. } => "state declaration",
         Stmt::ReactiveBinding { .. } => "reactive binding",
         Stmt::PublicProp { .. } => "public property",

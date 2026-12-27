@@ -224,6 +224,34 @@ fn walk_fold_stmt_dyn(folder: &mut dyn AstFolder, stmt: Stmt) -> Stmt {
             body: fold_integrate_stmts(folder, body),
             span,
         },
+        Stmt::PoseDecl {
+            name,
+            initial,
+            variants,
+            span,
+        } => Stmt::PoseDecl {
+            name,
+            initial,
+            variants: variants
+                .into_iter()
+                .map(|mut v| {
+                    v.body = folder.fold_stmts(v.body);
+                    v
+                })
+                .collect(),
+            span,
+        },
+        Stmt::OnEvent {
+            event,
+            target,
+            body,
+            span,
+        } => Stmt::OnEvent {
+            event,
+            target: target.into_iter().map(|seg| folder.fold_target_segment(seg)).collect(),
+            body: folder.fold_stmts(body),
+            span,
+        },
         Stmt::ReactiveBinding {
             target,
             property,

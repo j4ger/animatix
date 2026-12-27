@@ -90,6 +90,17 @@ impl Timeline {
         self.world.bump_shape_epoch();
     }
 
+    /// Lightweight invalidation for pointer/pose interaction ticks.
+    ///
+    /// Bumps `content_epoch` and drops only `frame_cache` and `transform_cache`,
+    /// preserving structural caches and the last-painted `hit_regions` so rapid
+    /// same-frame `pointermove` + `click` sequences never wipe hit targets.
+    pub fn invalidate_interaction_frame(&self) {
+        self.eval_caches.content_epoch.set(self.eval_caches.content_epoch.get() + 1);
+        self.eval_caches.frame_cache.borrow_mut().take();
+        self.eval_caches.transform_cache.borrow_mut().clear();
+    }
+
     /// The document's mutation epoch, current for this timeline. Two reads with
     /// no mutation between them return the same value; any edit that invalidates
     /// the scene cache also moves this, which is what makes it safe to name a
@@ -299,6 +310,9 @@ impl Clone for Timeline {
             compiled_modifiers: self.compiled_modifiers.clone(),
             modifier_written_targets: Arc::clone(&self.modifier_written_targets),
             modifier_layout_targets: Arc::clone(&self.modifier_layout_targets),
+            pose_defs: self.pose_defs.clone(),
+            pose_targets: self.pose_targets.clone(),
+            on_events: self.on_events.clone(),
             colorscheme: self.colorscheme.clone(),
             style_preset: self.style_preset.clone(),
             theme_catalog: self.theme_catalog.clone(),

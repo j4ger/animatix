@@ -378,6 +378,18 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
                     self.visit_stmt(inner);
                 }
             },
+            Stmt::PoseDecl { variants, .. } => {
+                for v in variants {
+                    for inner in &v.body {
+                        self.visit_stmt(inner);
+                    }
+                }
+            },
+            Stmt::OnEvent { body, .. } => {
+                for inner in body {
+                    self.visit_stmt(inner);
+                }
+            },
             Stmt::ActorDecl {
                 label,
                 array_index,
