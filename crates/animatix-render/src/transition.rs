@@ -56,7 +56,7 @@ impl TransitionUniforms {
                 1.0
             },
             visibility_boundary: match transition_type {
-                0 => 0.5,                // Cut: replace the outgoing source here.
+                0 | 13 => 0.5,           // Cut / Dip: switch from outgoing to incoming here.
                 12 => 0.55,              // ZoomThrough: begin blending after the hold.
                 2..=5 | 10..=11 => 0.04, // Spatial wipe mask feather.
                 _ => 0.0,
@@ -79,6 +79,10 @@ impl TransitionUniforms {
                     self.progress >= self.visibility_boundary,
                 ),
                 12 => (true, self.progress > self.visibility_boundary),
+                13 => (
+                    self.progress < self.visibility_boundary,
+                    self.progress > self.visibility_boundary,
+                ),
                 _ => (true, true),
             }
         }
@@ -616,6 +620,14 @@ mod tests {
         let uniforms = TransitionUniforms::new(2.0, "iris", f32::NAN);
         assert_eq!(uniforms.progress, 1.0, "progress is clamped to [0, 1]");
         assert_eq!(uniforms.transition_type, 10);
+        let dip_early = TransitionUniforms::new(0.25, "dip", 16.0 / 9.0);
+        assert_eq!(dip_early.transition_type, 13);
+        assert_eq!(dip_early.visibility_boundary, 0.5);
+        assert_eq!(dip_early.visible_sources(), (true, false));
+        let dip_mid = TransitionUniforms::new(0.5, "dip", 16.0 / 9.0);
+        assert_eq!(dip_mid.visible_sources(), (false, false));
+        let dip_late = TransitionUniforms::new(0.75, "dip", 16.0 / 9.0);
+        assert_eq!(dip_late.visible_sources(), (false, true));
         assert_eq!(uniforms.aspect, 1.0, "invalid aspect falls back to square");
     }
 

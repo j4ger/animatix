@@ -26,7 +26,7 @@ config { canvas: (1280, 720), theme: "studio", appearance: dark }
 config { duration: 4s }
 #0s
 t: Text("Chapter 1"), at: (50%, 50%), font_size: 48, color: theme.color.ink
-play Outro [fade, 600ms]
+play Outro [dip, 600ms]
 
 # Outro
 config { duration: 4s }
@@ -35,7 +35,7 @@ t2: Text("Chapter 2"), at: (50%, 50%), font_size: 48, color: theme.color.accent,
 #0.3s
 fade_in(target: t2, duration: 400ms)
 ```
-(For `[fade, ...]`, start incoming chapter actors at `opacity: 0` or fade out outgoing content first—or use `[wipe_left, 600ms]`—to avoid `transition.overlap` warnings.)
+(`dip`, `wipe_left`, and `push_left` never overlap scenes; `fade` is a simultaneous cross-dissolve best used with `persist` or staggered opacity.)
 
 ## 2. Core Syntax Rules
 - **2-space indentation** (`animatix fmt`).
@@ -43,7 +43,7 @@ fade_in(target: t2, duration: 400ms)
 - **Coordinates**: responsive percentages `(50%, 50%)` or logical pixels `(x, y)` using `w`, `h`, `center`.
 - **Declarations & paint order**: `label: ActorType(pos_arg), prop: value, ...` — declare delayed actors before `#0s` (hidden by default, `opacity: 0`) and first-frame-visible actors inside `#0s` (`opacity: 1`). Later declarations paint on top of earlier ones (declare backdrops and 3D stages first, foreground/HUD layers after).
 - **Keyframes & cues**: `#0s`, `#+0.5s`, `#>` / `#>0.5s` (relative to previous block end), `#2b` (beats), `#voice@marker` (narration/actor sync).
-- **Multi-scene & transitions**: declare chapters with `# SceneA` / `# SceneB` (each with its own `config { duration: ... }` and `#0s`) and hand off via `play SceneB [fade, 600ms]` (or `wipe_left`, `slide_left`, `cut`).
+- **Multi-scene & transitions**: declare chapters with `# SceneA` / `# SceneB` (each with its own `config { duration: ... }` and `#0s`) and hand off via `play SceneB [dip, 600ms]` (dip-to-black, zero overlap), `fade` (cross-dissolve), `wipe_left`, `push_left`, or `cut`.
 - **Animations & actions**: `actor.prop = value [dur, ease]`, `actor.at += (dx, dy) [dur, ease]`, `fade_in(a) [0.4s, out]`, `fade_in({a, b}) [0.4s, out]`, `draw_in(a) [0.8s, out]`, `wipe_in(a, direction: left | right | top | bottom) [0.5s, out]`, `reveal_in(title) [0.6s, out]`, `highlight(eq, term: "x", color: theme.color.accent) [0.4s]`.
 - **Bare-ident enums**: `appearance: dark | light | auto`, `ease: linear | in | out | in_out | spring_snappy | spring_smooth | spring_gentle | spring_bouncy`, `render_style: none | sketch | risograph | blueprint | ink | chalk`.
 - **Layouts**: `Row`, `Col`, `Grid`, `Stack`, `Group` (flat scene namespace — use unique child labels or `component`).

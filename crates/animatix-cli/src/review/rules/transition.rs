@@ -56,7 +56,7 @@ fn visible_actor<'a>(
 
 /// Returns true for transitions that composite both scenes across the full frame
 /// simultaneously (where overlapping actors visibly collide). Spatially partitioned
-/// wipes (`wipe_*`, `iris`, `clock_wipe`), displacements (`push_*`), and `cut` do
+/// wipes (`wipe_*`, `iris`, `clock_wipe`), displacements (`push_*`), `dip`, and `cut` do
 /// not blend full-screen actor regions together.
 fn is_full_frame_blend_transition(transition_id: &str) -> bool {
     matches!(transition_id, "fade" | "zoom_through")
@@ -252,9 +252,9 @@ fn push_transition_issue(facts: &ReviewFacts, candidate: &Candidate, out: &mut V
             applicability: Some("maybe"),
         }),
         suggestion: concat!(
-            "Fade outgoing text and non-persisted panels to opacity 0 before the transition ",
-            "starts (or reveal incoming text after the dissolve midpoint), and carry shared ",
-            "anchors across with `persist`."
+            "Switch to a non-overlapping transition (`dip` or `wipe_left`), or fade outgoing ",
+            "text before the dissolve starts / reveal incoming text after the midpoint (and ",
+            "carry shared anchors across with `persist`)."
         )
         .to_string(),
         waived_by: None,

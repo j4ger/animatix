@@ -95,6 +95,12 @@ pub static REGISTRY: &[TransitionDef] = &[
         default_duration_ms: 700,
         shader_case: 12,
     },
+    TransitionDef {
+        id: "dip",
+        display_name: "Dip",
+        default_duration_ms: 600,
+        shader_case: 13,
+    },
 ];
 
 /// Look up a transition definition by its ID.
@@ -144,6 +150,11 @@ mod tests {
             assert!(!def.display_name.is_empty(), "'{name}' needs a display name");
             assert!(all_ids().contains(&name), "'{name}' must be part of the generated id list");
         }
+
+        let dip = find("dip").expect("Expected transition 'dip' to be recognized");
+        assert_eq!(dip.shader_case, 13);
+        assert_eq!(dip.default_duration_ms, 600);
+        assert!(all_ids().contains(&"dip"));
 
         // FLIP is a `shared_id` overlay, not a transition id.
         assert!(find("flip").is_none(), "FLIP must not be registered as a `play` transition");

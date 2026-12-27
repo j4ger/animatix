@@ -696,6 +696,42 @@ fn zoom_through_crossfades_late() {
     );
 }
 
+/// Dip fades outgoing to black through `progress = 0.5` and then fades incoming
+/// in from black, so the two scenes never overlap visually.
+#[test]
+fn dip_fades_out_then_in_through_black() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let warm = solid_scene("(0.9, 0.1, 0.1, 1)", 64);
+    let cool = solid_scene("(0.1, 0.2, 0.9, 1)", 64);
+
+    let early = transition_with_id(&mut renderer, &warm, &cool, 0.25, "dip", dims);
+    let early_avg = average(&early);
+    assert!(
+        early_avg[0] > 80.0 && early_avg[2] < 40.0,
+        "dip at 0.25 must show attenuated outgoing warm scene only, got {early_avg:?}"
+    );
+
+    let mid = transition_with_id(&mut renderer, &warm, &cool, 0.5, "dip", dims);
+    let mid_avg = average(&mid);
+    assert!(
+        mid_avg[0] < 5.0 && mid_avg[1] < 5.0 && mid_avg[2] < 5.0,
+        "dip at 0.5 must reach black with zero cross-scene overlap, got {mid_avg:?}"
+    );
+
+    let late = transition_with_id(&mut renderer, &warm, &cool, 0.75, "dip", dims);
+    let late_avg = average(&late);
+    assert!(
+        late_avg[2] > 80.0 && late_avg[0] < 40.0,
+        "dip at 0.75 must show attenuated incoming cool scene only, got {late_avg:?}"
+    );
+}
+
 /// A shared `shared_id` must be suppressed from both scene rasters and drawn
 /// once in the floating FLIP overlay at the interpolated position. Without
 /// suppression both copies would paint at their endpoints; without the
