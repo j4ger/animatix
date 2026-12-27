@@ -169,6 +169,16 @@ impl World {
         self.decl_span.get_or_insert_with(id, || span);
     }
 
+    /// Component and `for`-loop provenance for `id`, when expanded from a template or loop.
+    pub fn provenance(&self, id: EntityId) -> Option<&super::ActorProvenance> {
+        self.provenance.get(id)
+    }
+
+    /// Record component/`for`-loop provenance on first declaration of `id`.
+    pub fn set_provenance(&mut self, id: EntityId, prov: super::ActorProvenance) {
+        self.provenance.get_or_insert_with(id, || prov);
+    }
+
     /// Borrow an entity's legend data, when it participates in a legend.
     #[inline(always)]
     pub fn legend(&self, id: EntityId) -> Option<&LegendTracks> {

@@ -342,6 +342,7 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
                 index_var,
                 iterable,
                 body,
+                ..
             } => {
                 self.scan_expr(iterable, "a container `for` iterable");
                 self.with_shadowed_loop_vars(var, index_var.as_deref(), |this| {

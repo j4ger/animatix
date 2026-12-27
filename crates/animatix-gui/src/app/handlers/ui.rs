@@ -77,6 +77,11 @@ pub fn handle_show_curves(ui_store: &mut UiStore) -> Vec<Effect> {
     vec![]
 }
 
+pub fn handle_show_storyboard(ui_store: &mut UiStore) -> Vec<Effect> {
+    crate::app::persistence::toggle_storyboard_comparison(&mut ui_store.view.tree);
+    vec![]
+}
+
 pub fn handle_show_timeline(ui_store: &mut UiStore) -> Vec<Effect> {
     crate::app::persistence::show_timeline(&mut ui_store.view.tree);
     vec![]
@@ -91,6 +96,10 @@ pub fn handle_focus_tab(ui_store: &mut UiStore, tab: crate::app::commands::DemoT
         DemoTab::Code => handle_apply_layout(ui_store, crate::app::LayoutPreset::Code),
         DemoTab::Curves => {
             crate::app::persistence::show_curve_comparison(&mut ui_store.view.tree);
+            vec![]
+        },
+        DemoTab::Storyboard => {
+            crate::app::persistence::show_storyboard_comparison(&mut ui_store.view.tree);
             vec![]
         },
         DemoTab::Timeline => handle_show_timeline(ui_store),

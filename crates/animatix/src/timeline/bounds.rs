@@ -51,4 +51,13 @@ impl BoundsTable {
             }
         }
     }
+
+    /// Discard any bounds written since `from` without allocating.
+    pub(super) fn rollback_from(&mut self, from: usize) {
+        for slot in self.written.drain(from..) {
+            if let Some(entry) = self.slots.get_mut(slot as usize) {
+                *entry = None;
+            }
+        }
+    }
 }

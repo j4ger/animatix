@@ -122,6 +122,7 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
             index_var,
             iterable,
             body,
+            span: _,
         } => {
             let header = format_loop_header(var, index_var.as_deref(), iterable, indent_size);
             let block = format_inline_block(body, "\n", 0, indent_size);

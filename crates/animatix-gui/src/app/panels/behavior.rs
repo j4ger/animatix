@@ -9,7 +9,9 @@ use crate::app::commands::ActionQueue;
 use crate::app::design_tokens::spatial::{RADIUS_M, STROKE_WIDTH, spatial};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::keyboard::ShortcutRegistry;
-use crate::app::panels::{curves_panel, editor, inspector, preview_panel, sidebar, timeline_panel};
+use crate::app::panels::{
+    curves_panel, editor, inspector, preview_panel, sidebar, storyboard_panel, timeline_panel,
+};
 use crate::app::preview::selection;
 use crate::app::stores::{DocumentStore, PreviewStore, WorkspaceStore};
 
@@ -52,6 +54,10 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
             WorkspaceTab::Sidebar => {
                 let mut ctx = sidebar::SidebarContext {
                     document: &self.document_store.source.document,
+                    source_editor: Some((
+                        &self.document_store.source.editor,
+                        self.document_store.source.epoch(),
+                    )),
                     workspace_root: Some(&self.workspace_store.workspace_root),
                     expanded_dirs: &self.workspace_store.expanded_dirs,
                     file_tree: &self.workspace_store.file_tree,
@@ -223,6 +229,19 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                 };
                 curves_panel::curves_panel_ui(&mut ctx, ui);
             },
+            WorkspaceTab::Storyboard => {
+                let doc = &self.document_store.source.document;
+                let mut ctx = storyboard_panel::StoryboardContext {
+                    generation: self.document_store.generation.0,
+                    preview: &self.preview_store.preview,
+                    timeline: doc.timeline.as_ref(),
+                    composition: doc.composition.as_ref(),
+                    active_scene: doc.active_scene.as_deref(),
+                    diagnostics: &doc.diagnostics,
+                    commands: self.commands,
+                };
+                storyboard_panel::storyboard_panel_ui(&mut ctx, ui);
+            },
         }
         UiResponse::None
     }
@@ -235,6 +254,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
             WorkspaceTab::Inspector => "gui-panel-inspector",
             WorkspaceTab::Timeline => "gui-panel-timeline",
             WorkspaceTab::Curves => "gui-panel-curves",
+            WorkspaceTab::Storyboard => "gui-panel-storyboard",
         };
         RichText::new(crate::app::i18n::text_for(self.language, title))
             .font(TextRole::BodyMedium.font_id())
@@ -302,6 +322,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                 WorkspaceTab::Inspector => icons::SLIDERS_HORIZONTAL,
                 WorkspaceTab::Timeline => icons::FILM_STRIP,
                 WorkspaceTab::Curves => icons::BEZIER_CURVE,
+                WorkspaceTab::Storyboard => icons::SQUARES_FOUR,
             },
             _ => icons::STACK,
         };

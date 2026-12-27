@@ -219,6 +219,13 @@ fn push_palette_view_items(items: &mut Vec<PaletteItem>, language: Language) {
         keywords: "toggle curves review graph fcurve keyframe easing panel bottom",
     });
     items.push(PaletteItem {
+        label: text_for(language, "gui-command-storyboard"),
+        english_label: text_for(Language::English, "gui-command-storyboard"),
+        icon: egui_phosphor::regular::SQUARES_FOUR,
+        action: ShellAction::View(ViewAction::ShowStoryboard),
+        keywords: "toggle storyboard beats audit dwell cps pacing review panel bottom",
+    });
+    items.push(PaletteItem {
         label: text_for(language, "gui-command-timeline"),
         english_label: text_for(Language::English, "gui-command-timeline"),
         icon: egui_phosphor::regular::FILM_STRIP,

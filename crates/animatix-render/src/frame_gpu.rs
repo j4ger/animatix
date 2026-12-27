@@ -6,6 +6,7 @@ mod counters;
 mod filter_atlas;
 #[cfg(test)]
 mod filter_atlas_tests;
+mod mask;
 mod retained;
 mod transition;
 
@@ -494,9 +495,9 @@ impl FrameGpu {
         let flags = scene.flags();
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
         let first_effect = if flags.intersects(SceneFlags::HAS_EFFECTS) {
-            draws
-                .iter()
-                .position(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)))
+            draws.iter().position(|draw| {
+                matches!(draw, Draw::Filter(_) | Draw::Backdrop(_) | Draw::Mask(_))
+            })
         } else {
             None
         };
@@ -557,6 +558,7 @@ impl FrameGpu {
         };
         let has_inline = draws.iter().any(|draw| {
             matches!(draw, Draw::Filter(filter) if filter.placement == CompositePlacement::Inline)
+                || matches!(draw, Draw::Mask(_))
         });
         let pass_raster_directly = raster_is_identity || !has_inline || raster_inv.is_finite();
         let mut base = Vec::with_capacity(draws.len());
@@ -576,6 +578,24 @@ impl FrameGpu {
                         commands,
                     )?;
                     draw_idx += consumed;
+                },
+                Draw::Mask(mask_draw) => {
+                    if let Some((view, area)) = self.masked_scene(mask_draw, target, commands)? {
+                        let id = u64::try_from(base.len()).map_err(|error| error.to_string())?;
+                        textures.insert(id, view);
+                        base.push(Draw::Texture {
+                            id,
+                            rect: area,
+                            opacity: 1.0,
+                            transform: if pass_raster_directly {
+                                raster_inv
+                            } else {
+                                Affine::IDENTITY
+                            },
+                            static_revision: None,
+                        });
+                    }
+                    draw_idx += 1;
                 },
                 Draw::Filter(_) | Draw::Backdrop(_) => {
                     deferred.push(&draws[draw_idx]);
@@ -687,7 +707,7 @@ impl FrameGpu {
                 }
             },
             Draw::Backdrop(bd) => {
-                self.backdrop(destination, &bd.backdrop, raster, commands)?;
+                self.backdrop(target, &bd.backdrop, commands)?;
                 if !bd.children.draws().is_empty()
                     && let Some(roi) =
                         backdrop_roi::backdrop_children_roi(&bd.children, raster, destination)
@@ -798,11 +818,15 @@ impl FrameGpu {
 
     fn backdrop(
         &mut self,
-        destination: &wgpu::TextureView,
+        target: PaintTarget<'_>,
         backdrop: &PendingBackdrop,
-        raster: Affine,
         commands: &mut FrameCommands,
     ) -> Result<(), String> {
+        let PaintTarget {
+            view: destination,
+            raster,
+            ..
+        } = target;
         let Some(region) = PixelRect::rasterized(backdrop.region, raster, destination) else {
             return Ok(());
         };
@@ -842,19 +866,34 @@ impl FrameGpu {
             raster,
             commands,
         )?;
-        self.composite(
-            destination,
-            &filtered,
-            dispatch.rect(),
-            clip.rect(),
-            [
-                3.0,
-                backdrop.alpha,
-                backdrop.corner_radius * raster_scale(raster),
-                0.0,
-            ],
-            commands,
-        );
+        let settings = [
+            3.0,
+            backdrop.alpha,
+            backdrop.corner_radius * raster_scale(raster),
+            0.0,
+        ];
+        if backdrop.masks.is_empty() {
+            self.composite(
+                destination,
+                &filtered,
+                dispatch.rect(),
+                clip.rect(),
+                settings,
+                commands,
+            );
+        } else if let Some(scissor) = PixelRect::clipped(clip.rect(), destination) {
+            self.composite_masked_backdrop(
+                target,
+                &backdrop.masks,
+                &filtered,
+                (width, height),
+                dispatch.rect(),
+                clip.rect(),
+                scissor,
+                settings,
+                commands,
+            )?;
+        }
         Ok(())
     }
 
@@ -1059,8 +1098,8 @@ fn raster_bounds(region: EffectRegion, raster: Affine) -> Rect {
 }
 
 fn raster_scale(raster: Affine) -> f32 {
-    let [a, b, ..] = raster.as_coeffs();
-    a.hypot(b) as f32
+    let [a, b, c, d, ..] = raster.as_coeffs();
+    a.hypot(b).max(c.hypot(d)) as f32
 }
 
 fn scaled_extent(extent: u32, scale: f32) -> u32 {
@@ -1125,7 +1164,7 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
             run.transform = raster * run.transform;
         },
         Draw::Sampled(sampled) => sampled.transform = raster * sampled.transform,
-        Draw::Filter(_) | Draw::Backdrop(_) | Draw::Pop => {},
+        Draw::Filter(_) | Draw::Backdrop(_) | Draw::Mask(_) | Draw::Pop => {},
     }
     draw
 }

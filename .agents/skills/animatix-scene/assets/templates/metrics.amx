@@ -1,0 +1,67 @@
+import "std/layout"
+
+import "std/diagram"
+
+config {
+  theme: "studio",
+  canvas: (1280, 720),
+  duration: 4.2,
+  inputs: {
+    kicker(type: str, default: "METRICS COMPARISON", description: "Eyebrow label (<= 32 chars, 1 line)"),
+    headline(type: str, default: "Quarterly throughput growth", description: "Primary title (<= 36 chars, max 2 lines)"),
+    q1(type: num, default: 32, min: 0, max: 100, description: "Q1 throughput"),
+    q2(type: num, default: 48, min: 0, max: 100, description: "Q2 throughput"),
+    q3(type: num, default: 69, min: 0, max: 100, description: "Q3 throughput"),
+    q4(type: num, default: 86, min: 0, max: 100, description: "Q4 throughput"),
+    peak_badge(type: str, default: "Q4 PEAK · 86 (+169%)", description: "Leader badge (<= 24 chars)"),
+    takeaway_body(type: str, default: "Throughput climbed +54 req/s from Q1 to Q4 across every quarter.", description: "Callout copy (<= 90 chars, max 4 lines)")
+  }
+}
+
+let labels = {"Q1", "Q2", "Q3", "Q4"}
+let zeros = {0, 0, 0, 0}
+let values = {q1, q2, q3, q4}
+let bar_w = 0.52
+let bar_gap = 0.48
+let x_max = 4 * bar_w + 5 * bar_gap
+let y_max = 110
+let y_ticks = {0, 25, 50, 75, 100}
+let ratio = 0.62
+let chart_w = primary_width(ratio)
+let chart_h = min(340 * unit(), primary_height(ratio))
+let note_w = secondary_width(ratio)
+
+#0s
+  page: Frame, eyebrow: kicker, title: headline {
+    @main {
+      body: Split, ratio: ratio {
+        @primary {
+          graph: Graph, size: (chart_w, chart_h), x_domain: (0, x_max), y_domain: (0, y_max), y_ticks: y_ticks, tick_labels: y, padding: 48 * unit() {
+            bars: BarChart, data: zip(labels, zeros), bar_width: bar_w, gap: bar_gap, max_value: y_max, show_axis: true, show_labels: true, bar_colors: {theme.color.line, theme.color.line, theme.color.ink_muted, theme.color.ok}
+          }
+        }
+        @secondary {
+          aside: Col, gap: theme.gap * 0.7, align: start {
+            leader_badge: Badge, label: peak_badge, tint: theme.color.ok, opacity: 0
+            summary_card: CalloutCard, title: "TAKEAWAY", body: takeaway_body, width: min(360 * unit(), note_w), tint: theme.color.ok, opacity: 0
+          }
+        }
+      }
+    }
+    @footer {
+      footnote: Text("Throughput in req/s · shared zero baseline across quarters"), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(), fit_min_size: 14 * unit(), fit_max_lines: 1
+    }
+  }
+
+#0.25s
+  bars.data = zip(labels, values) [0.95s, ease: spring(8, 0)]
+
+#0.75s
+  leader_badge.opacity = 1 [0.35s, ease: expo_out]
+  pulse(target: leader_badge, intensity: 0.06) [0.35s]
+
+#1.4s
+  summary_card.opacity = 1 [0.4s, ease: expo_out]
+
+#2.5s
+  pulse(target: leader_badge, intensity: 0.04) [0.35s]

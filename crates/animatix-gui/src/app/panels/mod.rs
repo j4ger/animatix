@@ -13,6 +13,9 @@ pub mod timeline_panel;
 pub mod editor;
 pub mod preview_panel;
 pub mod sidebar;
+pub mod storyboard_panel;
+#[cfg(test)]
+mod track3_workbench_tests;
 
 mod api;
 #[cfg(test)]

@@ -328,6 +328,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `isolate_opacity`: `Bool` [I] — Group
 - `invert`: `Bool` [AS] — Mask
 - `keep_clip`: `Bool` [AS] — Mask
+- `feather`: `Num` [AS] — Mask
+- `mask_mode`: `Enum(clip, alpha, luminance)` [AS] — Mask
 
 ## 3D Material & Section
 

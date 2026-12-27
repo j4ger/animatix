@@ -225,3 +225,217 @@ math_mask: Mask, at: (300, 220), clip: formula {
     assert!(clips[2].elements().len() > 8, "Text clip must contain glyph contours");
     assert!(clips[3].elements().len() > 8, "Math clip must contain formula glyph contours");
 }
+
+#[test]
+fn mask_feather_and_alpha_luminance_mattes_emit_draw_mask_and_preserve_fast_path() {
+    use crate::scene::{MaskMode, Scene};
+    use crate::timeline::effects::{EffectChain, EffectRegion, FilterBackend};
+    use crate::timeline::image::SceneImage;
+
+    struct RecordingBackend;
+    impl FilterBackend for RecordingBackend {
+        fn records_scene_effects(&self) -> bool {
+            true
+        }
+        fn render_scene_to_image_gpu_filtered(
+            &mut self,
+            _: &Scene,
+            _: SceneDimensions,
+            _: Option<EffectRegion>,
+            _: &EffectChain,
+        ) -> Result<SceneImage, String> {
+            Err("recording only".into())
+        }
+    }
+
+    let timeline = build_timeline(
+        r#"
+#0s
+hard_clip: Mask {
+    @clip { Circle(50) }
+    Rect { size: (120, 120), color: red }
+}
+
+soft_clip: Mask, feather: 14 {
+    @clip { Circle(50) }
+    Rect { size: (120, 120), color: blue }
+}
+
+alpha_matte: Mask, mask_mode: alpha {
+    @clip { Circle(50) { color: (1.0, 1.0, 1.0, 0.5) } }
+    Rect { size: (120, 120), color: green }
+}
+
+luma_matte: Mask, mask_mode: luminance, invert: true {
+    @clip { Rect { size: (80, 80), color: #202020 } }
+    Rect { size: (120, 120), color: yellow }
+}
+
+frosted_star: Mask, feather: 8 {
+    @clip { Polygon { sides: 6, radius: 70 } }
+    glass: Filter, size: (160, 160) {
+        frost: BackdropBlur, radius: 16
+        Rect { size: (160, 160), color: (1.0, 1.0, 1.0, 0.15) }
+    }
+}
+
+#1s
+soft_clip.feather = 28 [1s]
+"#,
+    );
+
+    let mut recorder = RecordingBackend;
+    let mut backend: Option<&mut dyn FilterBackend> = Some(&mut recorder);
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    let program = timeline.evaluate_program_with_debug(
+        0.0,
+        dims,
+        crate::timeline::DebugRenderOptions::default(),
+        &mut backend,
+    );
+    let scene = &program.scene;
+
+    // 1. `hard_clip` stays on the zero-overhead Draw::Push / Draw::Pop fast path.
+    let push_count = scene.draws().iter().filter(|d| matches!(d, Draw::Push { .. })).count();
+    assert_eq!(push_count, 1, "only hard_clip should emit top-level Draw::Push");
+
+    // 2. `soft_clip`, `alpha_matte`, and `luma_matte` emit inline `Draw::Mask`.
+    let masks: Vec<_> = scene
+        .draws()
+        .iter()
+        .filter_map(|d| match d {
+            Draw::Mask(m) => Some(m.as_ref()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(masks.len(), 3, "expected 3 inline Draw::Mask scopes");
+    assert_eq!(masks[0].mask.mode, MaskMode::Clip);
+    assert!((masks[0].mask.feather - 14.0).abs() < 1e-3);
+    assert!(!masks[0].mask.invert);
+
+    assert_eq!(masks[1].mask.mode, MaskMode::Alpha);
+    assert!(!masks[1].mask.matte.draws().is_empty());
+
+    assert_eq!(masks[2].mask.mode, MaskMode::Luminance);
+    assert!(masks[2].mask.invert);
+
+    // 3. `frosted_star` attaches its vector/feathered MaskSpec onto `Draw::Backdrop`
+    //    and wraps `BackdropDraw.children` in the same mask!
+    let backdrops: Vec<_> = scene
+        .draws()
+        .iter()
+        .filter_map(|d| match d {
+            Draw::Backdrop(b) => Some(b.as_ref()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(backdrops.len(), 1, "expected 1 Draw::Backdrop for frosted_star");
+    assert_eq!(backdrops[0].backdrop.masks.len(), 1);
+    assert_eq!(backdrops[0].backdrop.masks[0].mode, MaskMode::Clip);
+    assert!((backdrops[0].backdrop.masks[0].feather - 8.0).abs() < 1e-3);
+    assert!(
+        backdrops[0].children.draws().iter().any(|d| matches!(d, Draw::Mask(_))),
+        "BackdropDraw.children must also be masked by the enclosing feathered Mask"
+    );
+
+    // 4. Keyframe animation at t=2.0s updates `soft_clip.feather` to 28.0.
+    let program_t2 = timeline.evaluate_program_with_debug(
+        2.0,
+        dims,
+        crate::timeline::DebugRenderOptions::default(),
+        &mut backend,
+    );
+    let soft_t2 = program_t2
+        .scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Mask(m) => Some(m.as_ref()),
+            _ => None,
+        })
+        .expect("soft_clip at t=2s");
+    assert!((soft_t2.mask.feather - 28.0).abs() < 1e-3);
+}
+
+#[test]
+fn masked_backdrop_inside_clipped_or_translucent_group_preserves_inner_layers() {
+    use crate::scene::{MaskMode, Scene};
+    use crate::timeline::effects::{EffectChain, EffectRegion, FilterBackend};
+    use crate::timeline::image::SceneImage;
+
+    struct RecordingBackend;
+    impl FilterBackend for RecordingBackend {
+        fn records_scene_effects(&self) -> bool {
+            true
+        }
+        fn render_scene_to_image_gpu_filtered(
+            &mut self,
+            _: &Scene,
+            _: SceneDimensions,
+            _: Option<EffectRegion>,
+            _: &EffectChain,
+        ) -> Result<SceneImage, String> {
+            Err("recording only".into())
+        }
+    }
+
+    let timeline = build_timeline(
+        r#"
+#0s
+bg: Rect, at: (160, 90), size: (300, 160), color: #2563eb
+outer_mask: Mask, feather: 6 {
+    @clip { Circle(80), at: (160, 90) }
+    inner_group: Group, at: (160, 90), size: (100, 70), overflow: clip, opacity: 0.5 {
+        glass: Filter, size: (180, 130) {
+            frost: BackdropBlur, radius: 10
+            badge: Rect, size: (60, 30), color: #ffffff
+        }
+    }
+}
+"#,
+    );
+    let mut recorder = RecordingBackend;
+    let mut backend: Option<&mut dyn FilterBackend> = Some(&mut recorder);
+    let program = timeline.evaluate_program_with_debug(
+        0.0,
+        DIMS,
+        crate::timeline::DebugRenderOptions::default(),
+        &mut backend,
+    );
+    let backdrops: Vec<_> = program
+        .scene
+        .draws()
+        .iter()
+        .filter_map(|d| match d {
+            Draw::Backdrop(b) => Some(b.as_ref()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(backdrops.len(), 1);
+    assert!((backdrops[0].backdrop.alpha - 0.5).abs() < 1e-4);
+    assert_eq!(backdrops[0].backdrop.clip.size.width, 100);
+    assert_eq!(backdrops[0].backdrop.clip.size.height, 70);
+    assert_eq!(
+        backdrops[0].backdrop.masks.len(),
+        2,
+        "expected inner Group clip MaskSpec plus outer feathered MaskSpec"
+    );
+    assert_eq!(backdrops[0].backdrop.masks[0].mode, MaskMode::Clip);
+    assert!((backdrops[0].backdrop.masks[1].feather - 6.0).abs() < 1e-3);
+    let child_mask = backdrops[0]
+        .children
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Mask(m) => Some(m.as_ref()),
+            _ => None,
+        })
+        .expect("outer feathered MaskDraw on Backdrop.children");
+    assert!(
+        child_mask.content.draws().iter().any(|d| matches!(d, Draw::Push { .. })),
+        "Backdrop.children must preserve enclosing inner Group Draw::Push layers"
+    );
+}

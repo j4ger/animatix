@@ -1,0 +1,58 @@
+import "std/layout"
+
+import "std/diagram"
+
+config {
+  theme: "studio",
+  canvas: (1080, 1080),
+  duration: 4.4,
+  inputs: {
+    kicker(type: str, default: "SQUARE BRIEF · 1:1", description: "Eyebrow label (<= 28 chars, 1 line)"),
+    headline(type: str, default: "Batch caching cuts p99 latency", description: "Square title (<= 34 chars, max 2 lines)"),
+    before_ms(type: num, default: 180, min: 20, max: 500, description: "Uncached p99 latency (ms)"),
+    after_ms(type: num, default: 28, min: 5, max: 250, description: "Cached p99 latency (ms)"),
+    takeaway_body(type: str, default: "Coalescing duplicate reads drops tail latency 6.4x under burst load.", description: "Callout copy (<= 84 chars, max 3 lines)")
+  }
+}
+
+let card_w = min(680 * unit(), safe_width() * 0.92)
+let track_w = max(160 * unit(), card_w - 2 * theme.inset)
+let bar_h = 24 * unit()
+let scale_max = max(200, max(before_ms, after_ms) * 1.1)
+let before_w = clamp((before_ms / scale_max) * track_w, bar_h, track_w)
+let after_w = clamp((after_ms / scale_max) * track_w, bar_h, track_w)
+
+#0s
+  page: Frame, eyebrow: kicker, title: headline {
+    @main {
+      stack: Col, gap: theme.gap * 0.95, align: center {
+        delta_badge: Badge, label: "6.4× LOWER TAIL LATENCY", tint: theme.color.ok
+        meter: Col, size: (card_w, auto), padding: theme.inset, align: start, gap: theme.gap * 0.6,
+          backdrop: true, backdrop_color: theme.color.surface_raised, backdrop_radius: theme.radius,
+          backdrop_stroke: theme.color.line_subtle, backdrop_stroke_width: 1.5 * unit() {
+          before_lbl: Text("UNCACHED P99 (MS)"), role: roles::eyebrow, color: theme.color.warn, text_align: left, text_max_width: track_w, fit_min_size: 12 * unit(), fit_max_lines: 1
+          before_track: Stack, align: start {
+            before_bg: Rect, size: (track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.08)
+            before_bar: Rect, size: (bar_h, bar_h), corner_radius: bar_h * 0.5, color: theme.color.warn
+          }
+          after_lbl: Text("COALESCED CACHE P99 (MS)"), role: roles::eyebrow, color: theme.color.ok, text_align: left, text_max_width: track_w, fit_min_size: 12 * unit(), fit_max_lines: 1
+          after_track: Stack, align: start {
+            after_bg: Rect, size: (track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.08)
+            after_bar: Rect, size: (bar_h, bar_h), corner_radius: bar_h * 0.5, color: theme.color.ok
+          }
+        }
+        summary: CalloutCard, title: "KEY FINDING", body: takeaway_body, width: card_w, tint: theme.color.ok, opacity: 0
+      }
+    }
+    @footer {
+      foot: Text("1:1 square feed card · safe margins scale cleanly across aspects"), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(), fit_min_size: 13 * unit(), fit_max_lines: 1
+    }
+  }
+
+#0.25s
+  before_bar.size = (before_w, bar_h) [0.75s, ease: expo_out]
+  after_bar.size = (after_w, bar_h) [0.55s, ease: spring(10, 10)]
+
+#1.05s
+  summary.opacity = 1 [0.4s, ease: expo_out]
+  pulse(target: delta_badge, intensity: 0.06) [0.35s]

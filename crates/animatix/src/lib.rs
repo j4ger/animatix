@@ -18,6 +18,7 @@ pub mod property_descriptor;
 pub mod renderer;
 pub mod resource_paths;
 pub mod scene;
+pub mod storyboard;
 pub mod time;
 pub mod timeline;
 

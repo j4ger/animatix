@@ -167,6 +167,9 @@ fn actor_summary(
     }
     value_rows(ui, rows);
     ui.small(text(ui, "gui-inspector-samples-help"));
+    if let Some(clip) = timeline.video_clip_info(id) {
+        super::video_clip::video_clip_card(&clip, ui);
+    }
     ui.add_space(10.0);
     let time_ms = animatix::time::sample_tick_millis(local_s);
     for group in build_property_groups(timeline, id, time_ms) {
@@ -253,7 +256,9 @@ fn source_card(
     } else {
         None
     };
+    let mut has_origin = false;
     if let Some(span) = location {
+        has_origin = true;
         ui.add(egui::Label::new(ctx.source_path.display().to_string()).wrap());
         if ui
             .link(with_arg(
@@ -267,7 +272,11 @@ fn source_card(
             ctx.commands
                 .push_back(Command::ScrollToLine(span.start_line - 1, span.start_col - 1).into());
         }
-    } else {
+    }
+    if super::provenance::render_provenance_rows(ctx, timeline, id, ui) {
+        has_origin = true;
+    }
+    if !has_origin {
         ui.small(text(ui, "gui-inspector-no-declaration"));
         ui.small(text(ui, "gui-inspector-origins"));
     }
@@ -284,7 +293,7 @@ pub(super) fn local_time(ctx: &InspectorContext<'_>, global_s: f64) -> f64 {
         })
 }
 
-fn value_rows(ui: &mut egui::Ui, rows: Vec<(&str, String)>) {
+pub(super) fn value_rows(ui: &mut egui::Ui, rows: Vec<(&str, String)>) {
     use egui::{Label, TextWrapMode, WidgetText};
     let gap = eparts::spatial(ui).space_3;
     let mut key_width = 0.0_f32;

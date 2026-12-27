@@ -1070,6 +1070,7 @@ fn hash_inline_item<H: CanonicalHasher + ?Sized>(h: &mut H, item: &InlineItem) {
             index_var,
             iterable,
             body,
+            span: _,
         } => {
             h.tag(2);
             hash_loop_pattern(h, var);

@@ -259,7 +259,7 @@ impl NativeAsset {
 
 impl VideoAsset for NativeAsset {
     fn metadata(&self) -> VideoMetadata {
-        self.media.metadata
+        self.media.metadata.clone()
     }
 
     fn frame_at(&self, time_s: f64) -> Result<Option<SceneImage>, String> {
@@ -396,6 +396,11 @@ fn probe_media(path: &Path) -> Result<ProbedMedia, String> {
             display_size: [w, h],
             duration_s,
             audio_start_s: info.has_audio.then_some(0.0),
+            fps: info.fps,
+            nb_frames: info.nb_frames,
+            video_codec: info.video_codec.map(Arc::from),
+            audio_codec: info.audio_codec.map(Arc::from),
+            rotation_deg: info.rotation_deg,
         },
         video_start_s: 0.0,
         pts_table,

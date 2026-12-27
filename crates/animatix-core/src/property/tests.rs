@@ -119,6 +119,7 @@ fn typed_keys_match_descriptors_and_value_kinds() {
         keys::START_ANGLE,
         keys::END_ANGLE,
         keys::INNER_RADIUS,
+        keys::FEATHER,
     ] {
         assert_key_matches(key, K::F32);
     }
@@ -178,6 +179,7 @@ fn typed_keys_match_descriptors_and_value_kinds() {
         keys::SHARED_ID,
         keys::SHARED_TEXT_TRANSITION,
         keys::CAPTION_MODE,
+        keys::MASK_MODE,
         keys::SELECTED_SPAN,
         keys::SPLIT_BY,
         keys::ORIENTATION,

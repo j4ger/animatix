@@ -211,6 +211,7 @@ fn expand_inline_items(
                 index_var,
                 iterable,
                 body,
+                span,
             } => {
                 let (expanded_body, nested_hoisted) =
                     expand_inline_items(body, components, registry, ctx);
@@ -222,6 +223,7 @@ fn expand_inline_items(
                     index_var: index_var.clone(),
                     iterable: expand_expr(iterable, components, ctx),
                     body: expanded_body,
+                    span: *span,
                 });
             },
             InlineItem::ComponentBody(_) | InlineItem::SlotMarker => result.push(item.clone()),

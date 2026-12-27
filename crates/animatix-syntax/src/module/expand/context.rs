@@ -22,6 +22,8 @@ pub(super) struct ExpansionCtx {
     pub(super) diagnostics: Vec<crate::diagnostics::Diagnostic>,
     /// Per-source component maps used when expanding imported definitions.
     component_scopes: Arc<ComponentScopeMap>,
+    /// Recorded template origins for component instances expanded in the current scope.
+    pub(super) component_origins: crate::module::ComponentOriginRegistry,
 }
 
 impl ExpansionCtx {
@@ -33,6 +35,7 @@ impl ExpansionCtx {
             active: Vec::new(),
             diagnostics: Vec::new(),
             component_scopes: Arc::new(HashMap::new()),
+            component_origins: HashMap::new(),
         }
     }
 

@@ -27,6 +27,47 @@ fn fs_over(vertex: Vertex) -> @location(0) vec4f {
 }
 "#;
 
+const MASK_SHADERS: &str = r#"
+@fragment
+fn fs_mask_apply(vertex: Vertex) -> @location(0) vec4f {
+    let matte = textureSampleLevel(source_texture, linear_sampler, vertex.uv, 0.0);
+    var weight = select(
+        matte.a,
+        clamp(dot(matte.rgb, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0),
+        params.settings.x > 0.5
+    );
+    if params.settings.y > 0.5 {
+        weight = 1.0 - weight;
+    }
+    weight = clamp(weight, 0.0, 1.0) * params.settings.z;
+    if params.settings.w > 0.5 {
+        return vec4f(weight);
+    }
+    let content = textureSampleLevel(base_texture, linear_sampler, vertex.uv, 0.0);
+    return content * weight;
+}
+
+@fragment
+fn fs_masked_over(vertex: Vertex) -> @location(0) vec4f {
+    let point = vertex.position.xy;
+    if any(point < params.clip.xy) || any(point >= params.clip.zw) {
+        return vec4f(0.0);
+    }
+    let uv = (point - params.source.xy) / max(params.source.zw, vec2f(1e-6));
+    let half_size = (params.clip.zw - params.clip.xy) * 0.5;
+    let corner = min(params.settings.z, min(half_size.x, half_size.y));
+    let q = abs(point - (params.clip.xy + half_size)) - half_size + corner;
+    let distance = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - corner;
+    let coverage = 1.0 - smoothstep(0.0, 1.0, distance);
+    let scissor_origin = floor(max(params.clip.xy, vec2f(0.0)));
+    let matte_uv = (point - scissor_origin) / max(vec2f(textureDimensions(base_texture)), vec2f(1.0));
+    let mask_a = textureSampleLevel(base_texture, linear_sampler, matte_uv, 0.0).a;
+    let foreground = textureSampleLevel(source_texture, linear_sampler, uv, 0.0);
+    let alpha = coverage * params.settings.y * clamp(mask_a, 0.0, 1.0);
+    return foreground * alpha;
+}
+"#;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 pub(super) struct Parameters {
@@ -45,6 +86,8 @@ pub(super) struct Compositor {
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     layer_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     over_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    mask_apply_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    masked_over_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     uniform_stride: u64,
     uniform_capacity: usize,
     uniform_buffer: wgpu::Buffer,
@@ -120,10 +163,11 @@ impl Compositor {
                 immediate_size: 0,
             });
         let shader_source = format!(
-            "{}{}{}",
+            "{}{}{}{}",
             include_str!("../raster_gpu/spatial_sample.wgsl"),
             include_str!("composite.wgsl"),
             OVER_SHADER,
+            MASK_SHADERS,
         );
         let uniform_stride =
             u64::from(device.limits().min_uniform_buffer_offset_alignment).max(256);
@@ -146,6 +190,8 @@ impl Compositor {
             pipelines: HashMap::new(),
             layer_pipelines: HashMap::new(),
             over_pipelines: HashMap::new(),
+            mask_apply_pipelines: HashMap::new(),
+            masked_over_pipelines: HashMap::new(),
             uniform_stride,
             uniform_capacity: INITIAL_UNIFORM_CAPACITY,
             uniform_buffer,
@@ -497,6 +543,76 @@ impl Compositor {
         let mut pass =
             begin_pass(encoder, destination, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT));
         pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &bindings, &[offset]);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// Modulate premultiplied `content` by `matte` (alpha or Rec.709 luminance,
+    /// optionally inverted) into `destination`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn encode_mask_apply(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        content: &wgpu::TextureView,
+        matte: &wgpu::TextureView,
+        destination: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        settings: [f32; 4],
+    ) {
+        let params = Parameters {
+            clip: [0.0; 4],
+            source: [0.0; 4],
+            settings,
+        };
+        let offset = self.write_params(device, queue, &params);
+        let bindings = self.dual_bind_group(device, content, matte);
+        let pipeline = self.mask_apply_pipelines.entry(format).or_insert_with(|| {
+            self.counters.transient_gpu_objects += 1;
+            pipeline(device, &self.pipeline_layout, &self.shader, format, "fs_mask_apply", None)
+        });
+        let mut pass =
+            begin_pass(encoder, destination, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT));
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &bindings, &[offset]);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// Blend premultiplied `source` onto `destination` inside `clip`, modulated
+    /// by both the panel's SDF rounded-rect and `matte` (`.a` covering `scissor`).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn encode_masked_over_in_place(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        matte: &wgpu::TextureView,
+        source: &wgpu::TextureView,
+        destination: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        clip: kurbo::Rect,
+        params: Parameters,
+    ) {
+        let Some(scissor) = PixelRect::clipped(clip, destination) else {
+            return;
+        };
+        let offset = self.write_params(device, queue, &params);
+        let bindings = self.dual_bind_group(device, matte, source);
+        let pipeline = self.masked_over_pipelines.entry(format).or_insert_with(|| {
+            self.counters.transient_gpu_objects += 1;
+            pipeline(
+                device,
+                &self.pipeline_layout,
+                &self.shader,
+                format,
+                "fs_masked_over",
+                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            )
+        });
+        let mut pass = begin_pass(encoder, destination, wgpu::LoadOp::Load);
+        pass.set_pipeline(pipeline);
+        pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
         pass.set_bind_group(0, &bindings, &[offset]);
         pass.draw(0..3, 0..1);
     }

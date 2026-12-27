@@ -203,11 +203,13 @@ pub(super) fn resolve_slots_in_items(
                 index_var,
                 iterable,
                 body,
+                span,
             } => vec![InlineItem::ForLoop {
                 var: var.clone(),
                 index_var: index_var.clone(),
                 iterable: iterable.clone(),
                 body: resolve_slots_in_items(body, slot_fills),
+                span: *span,
             }],
             other => vec![other.clone()],
         })

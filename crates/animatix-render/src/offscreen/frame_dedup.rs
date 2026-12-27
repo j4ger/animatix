@@ -971,6 +971,29 @@ impl FnvHasher {
         self.write_scene(&filter.scene);
     }
 
+    fn write_mask_spec(&mut self, spec: &animatix::scene::MaskSpec) {
+        self.write_u8(match spec.mode {
+            animatix::scene::MaskMode::Clip => 0,
+            animatix::scene::MaskMode::Alpha => 1,
+            animatix::scene::MaskMode::Luminance => 2,
+        });
+        self.write_f32(spec.feather);
+        self.write_u8(u8::from(spec.invert));
+        match spec.bounds {
+            None => self.write_u8(0),
+            Some(rect) => {
+                self.write_u8(1);
+                self.write_rect(rect);
+            },
+        }
+        self.write_scene(&spec.matte);
+    }
+
+    fn write_mask_draw(&mut self, mask: &animatix::scene::MaskDraw) {
+        self.write_mask_spec(&mask.mask);
+        self.write_scene(&mask.content);
+    }
+
     fn write_backdrop(&mut self, backdrop: &BackdropDraw) {
         let PendingBackdrop {
             region,
@@ -978,12 +1001,20 @@ impl FnvHasher {
             chain,
             corner_radius,
             alpha,
+            masks,
         } = &backdrop.backdrop;
         self.write_effect_region(*region);
         self.write_effect_region(*clip);
         self.write_effect_chain(chain);
         self.write_f32(*corner_radius);
         self.write_f32(*alpha);
+        self.write_usize(masks.len());
+        for m in masks {
+            self.write_mask_spec(m);
+            if !self.eligible {
+                return;
+            }
+        }
         self.write_scene(&backdrop.children);
     }
 
@@ -1138,41 +1169,14 @@ impl FnvHasher {
                 self.write_u8(12);
                 self.write_backdrop(backdrop);
             },
+            Draw::Mask(mask) => {
+                self.write_u8(13);
+                self.write_mask_draw(mask);
+            },
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dedup_cache_distinguishes_opaque_and_transparent_frames() {
-        let dims = SceneDimensions {
-            width: 320,
-            height: 240,
-        };
-        let mapping = CanvasMapping::new(dims, dims);
-        let scene = Scene::default();
-
-        let fp_opaque =
-            FrameFingerprint::compute_with_transparency(mapping, &scene, false).expect("fp opaque");
-        let fp_transparent =
-            FrameFingerprint::compute_with_transparency(mapping, &scene, true).expect("fp trans");
-        assert_ne!(fp_opaque, fp_transparent);
-
-        let mut cache = FrameDedupCache::new(true);
-        let d0 = cache.check(mapping, &scene, false);
-        let id0 = d0.pending_render_id().expect("first opaque frame misses");
-        cache.commit_submitted(d0, mapping, &scene, false);
-
-        let d1 = cache.check(mapping, &scene, false);
-        assert_eq!(d1.hit_render_id(), Some(id0));
-
-        let d2 = cache.check(mapping, &scene, true);
-        assert!(
-            d2.pending_render_id().is_some(),
-            "toggling transparent=true must miss dedup cache"
-        );
-    }
-}
+#[path = "frame_dedup_tests.rs"]
+mod tests;

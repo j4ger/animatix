@@ -44,7 +44,7 @@ pub(crate) enum FlatItem {
     /// `@slotname { items }` in component instantiation blocks
     SlotFill(String, Vec<InlineItem>),
     /// `for item, i in list { ... }` or `for (a, b) in list { ... }` inside container children
-    ForLoop(LoopPattern, Option<String>, Expr, Vec<InlineItem>),
+    ForLoop(LoopPattern, Option<String>, Expr, Vec<InlineItem>, Option<Span>),
     /// A function call or timeline plan placed in the containing actor's body.
     Expr(Expr, Option<Span>),
     /// `let name = value` inside a container or inline `for` block.
@@ -91,6 +91,7 @@ pub(crate) fn parser<'src>(
             );
         let slot_marker = at_slot().to(FlatItem::SlotMarker);
         let for_item = {
+            let for_source = source.clone();
             let loop_var_pat = common::ident_decl_occ(OccurrenceKind::Variable)
                 .map(LoopPattern::Single)
                 .or(common::ident_decl_occ(OccurrenceKind::Variable)
@@ -108,9 +109,13 @@ pub(crate) fn parser<'src>(
                             inline_items.clone().delimited_by(lbrace(), rbrace()),
                         )),
                 ))
-                .map(|(((var, index_var), iterable), body)| {
-                    FlatItem::ForLoop(var, index_var, iterable, body)
-                })
+                .map_with(
+                    move |(((var, index_var), iterable), body),
+                          extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+                        let span = common::source_span(&for_source, extra.span());
+                        FlatItem::ForLoop(var, index_var, iterable, body, span)
+                    },
+                )
         };
         let labeled = label_expr
             .clone()
@@ -280,12 +285,13 @@ fn collect_inline_items(
                 }
             },
             FlatItem::SlotMarker => result.push(InlineItem::SlotMarker),
-            FlatItem::ForLoop(var, index_var, iterable, body) => {
+            FlatItem::ForLoop(var, index_var, iterable, body, span) => {
                 result.push(InlineItem::ForLoop {
                     var,
                     index_var,
                     iterable,
                     body,
+                    span,
                 });
             },
             FlatItem::SlotFill(name, items) => {

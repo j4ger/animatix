@@ -77,6 +77,9 @@ pub(super) fn seed_environment<'a>(
             function_context.as_deref(),
         );
     }
+    if let Some(component_origins) = options.component_origins {
+        timeline.deferred_build.component_origins = component_origins.clone();
+    }
     let function_scope = options
         .function_scope
         .or_else(|| fallback_context.as_ref().map(|(_, path)| path.as_path()));

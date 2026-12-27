@@ -584,6 +584,7 @@ impl AstFolder for LocalClockFolder {
                 index_var,
                 iterable,
                 body,
+                span,
             } => {
                 let iterable = self.fold_expr(iterable);
                 let previous = self.bound_t;
@@ -595,6 +596,7 @@ impl AstFolder for LocalClockFolder {
                     index_var,
                     iterable,
                     body,
+                    span,
                 }
             },
             other => animatix_syntax::visit::walk_fold_inline_item(self, other),

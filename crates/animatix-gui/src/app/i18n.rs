@@ -48,9 +48,15 @@ pub(crate) fn template_title(
         ProjectTemplate::Article => "gui-template-article",
         ProjectTemplate::Explainer => "gui-template-explainer",
         ProjectTemplate::Code => "gui-template-code",
+        ProjectTemplate::Algorithm => "gui-template-algorithm",
+        ProjectTemplate::Derivation => "gui-template-derivation",
+        ProjectTemplate::Architecture => "gui-template-architecture",
+        ProjectTemplate::Metrics => "gui-template-metrics",
+        ProjectTemplate::Mechanism3D => "gui-template-mechanism-3d",
         ProjectTemplate::Narrated => "gui-template-narrated",
         ProjectTemplate::Launch => "gui-template-launch",
         ProjectTemplate::Shorts => "gui-template-shorts",
+        ProjectTemplate::Square => "gui-template-square",
     };
     text_for(language, id)
 }

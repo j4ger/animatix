@@ -519,7 +519,7 @@
       "display_name": "Mask",
       "category": "container",
       "category_label": "Containers",
-      "doc": "Masking container that clips children to a shape, rounded box, or inverted cutout.",
+      "doc": "Masking container that clips or mattes children via hard/feathered geometry, alpha, or luminance.",
       "default_stub": null,
       "positional_keys": [],
       "value_prop": null,
@@ -531,7 +531,9 @@
       "own_properties": [
         "clip",
         "invert",
-        "keep_clip"
+        "keep_clip",
+        "feather",
+        "mask_mode"
       ],
       "advanced": true
     },
@@ -13676,6 +13678,26 @@
           "name": "keep_clip",
           "authored_type": "Bool",
           "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Mask"
+          ]
+        },
+        {
+          "name": "feather",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Mask"
+          ]
+        },
+        {
+          "name": "mask_mode",
+          "authored_type": "Enum(clip, alpha, luminance)",
+          "runtime_kind": "Enum<clip, alpha, luminance>",
           "animated": true,
           "assignable": true,
           "actors": [

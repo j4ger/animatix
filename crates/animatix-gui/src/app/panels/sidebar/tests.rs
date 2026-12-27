@@ -52,6 +52,7 @@ impl Navigator {
                 sidebar_ui(
                     &mut SidebarContext {
                         document,
+                        source_editor: None,
                         workspace_root: self.workspace_root.as_deref(),
                         expanded_dirs: &self.expanded_dirs,
                         file_tree: &self.files,
@@ -340,6 +341,7 @@ fn hovering_truncated_file_row_shows_workspace_relative_path_tooltip() {
                 sidebar_ui(
                     &mut SidebarContext {
                         document: &document,
+                        source_editor: None,
                         workspace_root: nav.workspace_root.as_deref(),
                         expanded_dirs: &nav.expanded_dirs,
                         file_tree: &nav.files,

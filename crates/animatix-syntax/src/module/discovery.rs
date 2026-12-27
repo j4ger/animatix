@@ -36,7 +36,7 @@ impl AstFolder for ImportStripper {
 
     fn fold_inline_item(&mut self, mut item: InlineItem) -> InlineItem {
         if !self.preserve_keyframe_spans
-            && let InlineItem::Labeled { span, .. } = &mut item
+            && let InlineItem::Labeled { span, .. } | InlineItem::ForLoop { span, .. } = &mut item
             && span.is_some_and(|s| s.file.is_none())
         {
             *span = None;
@@ -83,7 +83,9 @@ fn inline_needs_span_clear(item: &InlineItem) -> bool {
             span.is_some_and(|span| span.file.is_none())
                 || children.iter().any(inline_needs_span_clear)
         },
-        InlineItem::ForLoop { body, .. } => body.iter().any(inline_needs_span_clear),
+        InlineItem::ForLoop { span, body, .. } => {
+            span.is_some_and(|span| span.file.is_none()) || body.iter().any(inline_needs_span_clear)
+        },
         InlineItem::SlotFill { items, .. } => items.iter().any(inline_needs_span_clear),
         // `ComponentBody` wraps statements and may need import stripping itself.
         InlineItem::ComponentBody(_) => true,
@@ -109,12 +111,16 @@ fn clear_span_for_rebuilt(stmt: &mut Stmt, preserve_keyframe_spans: bool) {
         {
             *span = None
         },
+        Stmt::ForLoop { span, .. }
+            if !preserve_keyframe_spans && span.is_some_and(|s| s.file.is_none()) =>
+        {
+            *span = None
+        },
         Stmt::Sequence { span, .. }
         | Stmt::Stagger { span, .. }
         | Stmt::Always { span, .. }
         | Stmt::ComponentDef(_, span)
         | Stmt::FnDecl { span, .. }
-        | Stmt::ForLoop { span, .. }
         | Stmt::Conditional { span, .. }
         | Stmt::Match { span, .. } => *span = None,
         _ => {},

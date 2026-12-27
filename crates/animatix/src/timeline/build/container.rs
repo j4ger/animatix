@@ -102,13 +102,14 @@ impl Timeline {
                     index_var,
                     iterable,
                     body,
-                    ..
+                    span,
                 } => {
                     self.process_for_loop_inline_items(
                         var,
                         index_var,
                         iterable,
                         body,
+                        *span,
                         time_ms,
                         parent_label,
                         diagnostics,

@@ -46,7 +46,7 @@
 - `Grid` — 2D grid container with configurable columns and spacing. Own: `cols`.
 - `Stack` — Z-ordered overlapping layout container.
 - `Group` (2D+3D; children: Default → inherits placement) — Structural grouping and transform inheritance without arranging children.
-- `Mask` — Masking container that clips children to a shape, rounded box, or inverted cutout. Own: `clip`, `invert`, `keep_clip`.
+- `Mask` — Masking container that clips or mattes children via hard/feathered geometry, alpha, or luminance. Own: `clip`, `invert`, `keep_clip`, `feather`, `mask_mode`.
 - `Filter` — Applies a GPU effect chain to content or to the rendered backdrop.
 - `Captions` — Aggregates speech-synced subtitle cues with karaoke and kinetic styling.
 - `Space3D` (children: Default → Model) — A model space with an orthographic or perspective view on the 2D canvas.

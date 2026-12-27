@@ -8,8 +8,14 @@ const SCENE: &str = "main.amx";
 const MINIMAL: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/minimal.amx"))];
 const EXPLAINER: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/explainer.amx"))];
 const CODE: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/code.amx"))];
+const ALGORITHM: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/algorithm.amx"))];
+const DERIVATION: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/derivation.amx"))];
+const ARCHITECTURE: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/architecture.amx"))];
+const METRICS: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/metrics.amx"))];
+const MECHANISM_3D: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/mechanism-3d.amx"))];
 const LAUNCH: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/launch.amx"))];
 const SHORTS: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/shorts.amx"))];
+const SQUARE: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/square.amx"))];
 const NARRATED: [(&str, &[u8]); 3] = [
     (SCENE, include_bytes!("delivery/starter.amx")),
     ("narration.mp3", include_bytes!("delivery/narration.mp3")),
@@ -35,23 +41,41 @@ pub enum ProjectTemplate {
     Explainer,
     /// A synchronized code and state-diagram walkthrough.
     Code,
+    /// A step-by-step data-structure and pointer algorithm walkthrough.
+    Algorithm,
+    /// A progressive symbolic math derivation with sub-term highlighting.
+    Derivation,
+    /// A multi-node system architecture pipeline with semantic connectors.
+    Architecture,
+    /// A responsive benchmark and metrics comparison layout with bar charts.
+    Metrics,
+    /// A 3D exploded mechanism view with PBR shading and callout overlay.
+    Mechanism3D,
     /// A timed narrative with a bundled voice and captions.
     Narrated,
     /// A multi-scene product launch template (Hook -> Mechanism -> Metrics -> CTA).
     Launch,
     /// A 9:16 portrait short-form template with explicit platform safe-area insets.
     Shorts,
+    /// A 1:1 square social/feed card template with explicit content budgets.
+    Square,
 }
 
 impl ProjectTemplate {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 13] = [
         Self::Minimal,
         Self::Article,
         Self::Explainer,
         Self::Code,
+        Self::Algorithm,
+        Self::Derivation,
+        Self::Architecture,
+        Self::Metrics,
+        Self::Mechanism3D,
         Self::Narrated,
         Self::Launch,
         Self::Shorts,
+        Self::Square,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -60,9 +84,15 @@ impl ProjectTemplate {
             Self::Article => "article",
             Self::Explainer => "explainer",
             Self::Code => "code",
+            Self::Algorithm => "algorithm",
+            Self::Derivation => "derivation",
+            Self::Architecture => "architecture",
+            Self::Metrics => "metrics",
+            Self::Mechanism3D => "mechanism-3d",
             Self::Narrated => "narrated",
             Self::Launch => "launch",
             Self::Shorts => "shorts",
+            Self::Square => "square",
         }
     }
 
@@ -71,10 +101,16 @@ impl ProjectTemplate {
             Self::Minimal => "Minimal Scene",
             Self::Article => "Article Companion",
             Self::Explainer => "Math & Science Explainer",
-            Self::Code => "Code & Algorithm",
+            Self::Code => "Code Walkthrough",
+            Self::Algorithm => "Algorithm Trace",
+            Self::Derivation => "Math Derivation",
+            Self::Architecture => "System Architecture",
+            Self::Metrics => "Metrics Comparison",
+            Self::Mechanism3D => "3D Mechanism",
             Self::Narrated => "Narrated Video",
             Self::Launch => "Product & Project Launch",
             Self::Shorts => "Portrait Shorts",
+            Self::Square => "Square Card (1:1)",
         }
     }
 
@@ -85,9 +121,15 @@ impl ProjectTemplate {
             Self::Article => (&ARTICLE, ARTICLE_ENTRY),
             Self::Explainer => (&EXPLAINER, SCENE),
             Self::Code => (&CODE, SCENE),
+            Self::Algorithm => (&ALGORITHM, SCENE),
+            Self::Derivation => (&DERIVATION, SCENE),
+            Self::Architecture => (&ARCHITECTURE, SCENE),
+            Self::Metrics => (&METRICS, SCENE),
+            Self::Mechanism3D => (&MECHANISM_3D, SCENE),
             Self::Narrated => (&NARRATED, SCENE),
             Self::Launch => (&LAUNCH, SCENE),
             Self::Shorts => (&SHORTS, SCENE),
+            Self::Square => (&SQUARE, SCENE),
         };
         write_project(directory, files, entry)
     }
@@ -119,9 +161,15 @@ impl std::str::FromStr for ProjectTemplate {
             "article" => Ok(Self::Article),
             "explainer" | "math-explainer" => Ok(Self::Explainer),
             "code" => Ok(Self::Code),
+            "algorithm" | "algo" => Ok(Self::Algorithm),
+            "derivation" | "math-derivation" => Ok(Self::Derivation),
+            "architecture" | "arch" | "flow" | "flow-2d" => Ok(Self::Architecture),
+            "metrics" | "data-chart" | "chart" => Ok(Self::Metrics),
+            "mechanism-3d" | "exploded-3d" | "3d" => Ok(Self::Mechanism3D),
             "narrated" => Ok(Self::Narrated),
             "launch" => Ok(Self::Launch),
             "shorts" | "portrait-shorts" => Ok(Self::Shorts),
+            "square" | "1x1" | "feed" => Ok(Self::Square),
             "metric-brief" | "atmospheric-showcase" => Ok(Self::Minimal),
             _ => {
                 Err(io::Error::new(io::ErrorKind::InvalidInput, format!("unknown template '{id}'")))
@@ -741,7 +789,7 @@ mod tests {
     use super::ProjectTemplate;
 
     #[test]
-    fn all_five_templates_create_without_copied_layout_and_build_cleanly() {
+    fn all_templates_create_without_copied_layout_and_build_cleanly() {
         for template in ProjectTemplate::ALL {
             let dir = tempfile::tempdir().expect("tempdir");
             let entry = template.create(dir.path()).expect("create template");
@@ -792,9 +840,36 @@ mod tests {
             ProjectTemplate::Explainer
         );
         assert_eq!("code".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Code);
+        assert_eq!("algorithm".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Algorithm);
+        assert_eq!("algo".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Algorithm);
+        assert_eq!("derivation".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Derivation);
+        assert_eq!(
+            "math-derivation".parse::<ProjectTemplate>().unwrap(),
+            ProjectTemplate::Derivation
+        );
+        assert_eq!(
+            "architecture".parse::<ProjectTemplate>().unwrap(),
+            ProjectTemplate::Architecture
+        );
+        assert_eq!("flow-2d".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Architecture);
+        assert_eq!("flow".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Architecture);
+        assert_eq!("arch".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Architecture);
+        assert_eq!("metrics".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Metrics);
+        assert_eq!("data-chart".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Metrics);
+        assert_eq!("chart".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Metrics);
+        assert_eq!(
+            "mechanism-3d".parse::<ProjectTemplate>().unwrap(),
+            ProjectTemplate::Mechanism3D
+        );
+        assert_eq!("exploded-3d".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Mechanism3D);
+        assert_eq!("3d".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Mechanism3D);
         assert_eq!("narrated".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Narrated);
         assert_eq!("launch".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Launch);
         assert_eq!("shorts".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Shorts);
+        assert_eq!("portrait-shorts".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Shorts);
+        assert_eq!("square".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Square);
+        assert_eq!("1x1".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Square);
+        assert_eq!("feed".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Square);
         assert_eq!("metric-brief".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Minimal);
         assert_eq!(
             "atmospheric-showcase".parse::<ProjectTemplate>().unwrap(),

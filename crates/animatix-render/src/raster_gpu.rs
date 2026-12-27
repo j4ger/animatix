@@ -925,7 +925,8 @@ fn encode_draws_to_scene(
             Draw::Spatial { .. }
             | Draw::Sampled { .. }
             | Draw::Filter { .. }
-            | Draw::Backdrop { .. } => {
+            | Draw::Backdrop { .. }
+            | Draw::Mask(_) => {
                 return Err(RenderError::FrameRender(
                     "scene effects must be lowered by the frame compositor".into(),
                 ));

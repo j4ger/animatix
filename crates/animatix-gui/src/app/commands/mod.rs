@@ -25,6 +25,7 @@ pub enum DemoTab {
     Inspector,
     Code,
     Curves,
+    Storyboard,
     Timeline,
     Animate,
 }
@@ -108,6 +109,8 @@ pub enum ViewAction {
     ShowCode,
     /// Toggle the optional Curves comparison tab beside Timeline.
     ShowCurves,
+    /// Toggle the optional read-only Storyboard review tab beside Timeline.
+    ShowStoryboard,
     /// Show the bottom Timeline tab.
     ShowTimeline,
     /// Idempotently focus/reveal a named workspace tab or layout.

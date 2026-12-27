@@ -21,9 +21,9 @@ pub use std_modules::{
     std_source_for_virtual_path, std_virtual_path,
 };
 pub use types::{
-    ComponentEntry, ExpandedProgram, ExpansionError, FileId, FnTemplate, FunctionContext,
-    FunctionModule, InstanceFnRegistry, LoadedProgram, ModuleGraph, Namespace, SceneData,
-    SourceAccess,
+    ComponentEntry, ComponentOriginInfo, ComponentOriginRegistry, ExpandedProgram, ExpansionError,
+    FileId, FnTemplate, FunctionContext, FunctionModule, InstanceFnRegistry, LoadedProgram,
+    ModuleGraph, Namespace, SceneData, SourceAccess,
 };
 
 use std::collections::{HashMap, HashSet};

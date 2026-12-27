@@ -232,12 +232,14 @@ pub(super) fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
             index_var,
             iterable,
             body,
+            span,
             ..
         } if is_inline_structure(stmt) => Some(InlineItem::ForLoop {
             var: var.clone(),
             index_var: index_var.clone(),
             iterable: iterable.clone(),
             body: body.iter().filter_map(stmt_to_inline_item).collect(),
+            span: *span,
         }),
         _ => None,
     }
@@ -246,6 +248,34 @@ pub(super) fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
 /// Universal actor properties that may be written directly on a component
 /// instance. They apply to its Group, independently of the named parts.
 /// Props sharing a name with a component parameter remain template bindings.
+fn first_stmt_span(stmts: &[Stmt]) -> Option<crate::ast::Span> {
+    for stmt in stmts {
+        let span = match stmt {
+            Stmt::ActorDecl { span, .. }
+            | Stmt::LetDecl { span, .. }
+            | Stmt::StateDecl { span, .. }
+            | Stmt::PublicProp { span, .. }
+            | Stmt::Assignment { span, .. }
+            | Stmt::Keyframe { span, .. }
+            | Stmt::RelativeKeyframe { span, .. }
+            | Stmt::RelativeEndKeyframe { span, .. }
+            | Stmt::Always { span, .. }
+            | Stmt::ForLoop { span, .. }
+            | Stmt::Conditional { span, .. }
+            | Stmt::Match { span, .. }
+            | Stmt::Sequence { span, .. }
+            | Stmt::Stagger { span, .. }
+            | Stmt::Evolve { span, .. }
+            | Stmt::FnDecl { span, .. } => *span,
+            _ => None,
+        };
+        if span.is_some() {
+            return span;
+        }
+    }
+    None
+}
+
 pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &[
     "opacity",
     "at",
@@ -351,6 +381,14 @@ pub(super) fn expand_component_instance(
         component.definition.name.clone(),
         instance_label.to_string(),
     ));
+    ctx.component_origins.insert(
+        instance_label.to_string(),
+        crate::module::ComponentOriginInfo {
+            component_name: component.definition.name.clone(),
+            definition_span: first_stmt_span(&component.definition.body),
+            definition_path: component.source_path.clone(),
+        },
+    );
 
     // Slot fills keep caller names; the component's defining module wins
     // when both scopes define a name.

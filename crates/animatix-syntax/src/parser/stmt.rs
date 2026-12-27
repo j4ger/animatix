@@ -73,8 +73,13 @@ impl<'src> StmtCtx<'src> {
         let conditional =
             super::control::conditional_stmt(expr.clone(), scoped_always_body.clone()).boxed();
         let match_stmt = super::control::match_stmt(expr.clone(), scoped_always_body).boxed();
-        let for_stmt =
-            super::control::for_stmt(expr.clone(), modifiers.clone(), scoped_for_loop_body).boxed();
+        let for_stmt = super::control::for_stmt(
+            expr.clone(),
+            modifiers.clone(),
+            scoped_for_loop_body,
+            source.clone(),
+        )
+        .boxed();
         Self {
             stmt,
             expr,

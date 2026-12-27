@@ -139,10 +139,11 @@ fn parse_tab(name: &str) -> Result<DemoTab, String> {
         "inspector" => Ok(DemoTab::Inspector),
         "code" | "write" | "editor" => Ok(DemoTab::Code),
         "curves" | "curve" => Ok(DemoTab::Curves),
+        "storyboard" | "beats" => Ok(DemoTab::Storyboard),
         "timeline" => Ok(DemoTab::Timeline),
         "animate" | "preview" => Ok(DemoTab::Animate),
         _ => Err(format!(
-            "unknown tab '{name}' (expected inspector|code|curves|timeline|animate)"
+            "unknown tab '{name}' (expected inspector|code|curves|storyboard|timeline|animate)"
         )),
     }
 }

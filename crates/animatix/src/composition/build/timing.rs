@@ -167,6 +167,7 @@ fn inject_carried_state(
         let source = state.scene_sources.get(&scene_name).cloned();
         let mut scoped_options = super::builder::source_options(options, source.as_deref());
         scoped_options.instance_methods = state.scene_instance_methods.get(&scene_name);
+        scoped_options.component_origins = state.scene_component_origins.get(&scene_name);
         if let Some(context) = state.scene_function_contexts.get(&scene_name) {
             scoped_options.function_context = Some(context);
         }

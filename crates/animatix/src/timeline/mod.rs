@@ -227,6 +227,7 @@ use timing::{
     parse_stagger_modifiers, push_modifier_diagnostic, push_unknown_target_path_diagnostic,
     push_unsupported_stagger_statement_diagnostic, sequence_stmt_kind,
 };
+pub use world::{ActorProvenance, ComponentProvenance, LoopProvenance};
 
 pub use crate::primitives::primitive_info_by_name;
 
@@ -265,6 +266,9 @@ pub(crate) struct DeferredBuildState {
     pub(crate) pending_evolve_blocks: Vec<evolve::PendingEvolveBlock>,
     pub(crate) evolve_state_aliases: std::collections::HashMap<String, String>,
     pub(crate) next_anon_decl_id: usize,
+    pub(crate) component_origins: crate::module::ComponentOriginRegistry,
+    pub(crate) build_component_stack: Vec<world::ComponentProvenance>,
+    pub(crate) build_loop_stack: Vec<world::LoopProvenance>,
 }
 
 /// Self-contained frame evaluation output for background lookahead workers and

@@ -82,6 +82,8 @@ pub enum WorkspaceTab {
     /// Interactive F-curve editor. Shares the bottom tab group with the
     /// Timeline; absent from layouts persisted before it was introduced.
     Curves,
+    /// Opt-in read-only storyboard beat and dwell/CPS pacing review tab.
+    Storyboard,
 }
 
 /// Named workspace layouts (design doc §9.2).

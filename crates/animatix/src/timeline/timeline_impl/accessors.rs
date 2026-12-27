@@ -426,6 +426,21 @@ impl Timeline {
         self.named_cues.get(name).and_then(|(_, span)| *span)
     }
 
+    /// Component call-site/template and build-time `for`-loop provenance for `id`, if any.
+    pub fn actor_provenance(
+        &self,
+        id: EntityId,
+    ) -> Option<&crate::timeline::world::ActorProvenance> {
+        self.world.provenance(id)
+    }
+
+    pub(crate) fn resolve_span_path(&self, span: crate::ast::Span) -> Option<std::path::PathBuf> {
+        if let Some(file_id) = span.file {
+            return self.env.function_context.as_ref()?.source_files.get(&file_id).cloned();
+        }
+        self.env.source_path().map(std::path::Path::to_path_buf)
+    }
+
     pub(crate) fn validate_cue_range(
         &mut self,
         duration_s: f64,

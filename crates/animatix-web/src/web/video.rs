@@ -56,6 +56,11 @@ impl BrowserVideoFrames {
                 duration_s,
                 // Browser playback is a visual layer. The native renderer mixes audio.
                 audio_start_s: None,
+                fps: None,
+                nb_frames: None,
+                video_codec: None,
+                audio_codec: None,
+                rotation_deg: None,
             },
             frames: Mutex::default(),
         }))
@@ -75,7 +80,7 @@ impl BrowserVideoFrames {
 
 impl VideoAsset for BrowserVideoFrames {
     fn metadata(&self) -> VideoMetadata {
-        self.metadata
+        self.metadata.clone()
     }
 
     fn frame_at(&self, time_s: f64) -> Result<Option<SceneImage>, String> {

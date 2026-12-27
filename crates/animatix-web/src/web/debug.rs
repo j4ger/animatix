@@ -194,6 +194,9 @@ fn scene_path_count(scene: &Scene) -> u32 {
                 sampled.alternative.as_ref().map_or(0, |(scene, _)| scene_path_count(scene)),
             ),
             Draw::Backdrop(backdrop) => scene_path_count(&backdrop.children),
+            Draw::Mask(mask) => {
+                scene_path_count(&mask.content).saturating_add(scene_path_count(&mask.mask.matte))
+            },
             Draw::Pop | Draw::Glyphs(_) | Draw::Texture { .. } | Draw::Spatial { .. } => 0,
         })
     })
