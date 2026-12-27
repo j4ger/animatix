@@ -330,6 +330,9 @@ const PINNED_PROPERTY_ORDER: &[&str] = &[
     "child_coord",
     "feather",
     "mask_mode",
+    "silhouette_stroke",
+    "silhouette_width",
+    "crease_deg",
 ];
 
 #[test]

@@ -50,6 +50,8 @@ pub fn evaluate_callout(
             ctx.label,
             target_name
         );
+    } else if !target_name.is_empty() && !geom.is_targeted {
+        return Ok(None);
     }
 
     if let Some(overrides) = ctx.overrides {

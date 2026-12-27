@@ -742,7 +742,7 @@ declare_property_descriptors! {
     "texture" => (Applicable::Actors(&["Mesh3D"]), String) @ "media",
     "unit_scale" => (Applicable::Actors(&["Mesh3D"]), F32) @ "geometry",
     // Optional exact GLB node selector stored with the imported Mesh3D asset.
-    "node" => (Applicable::Actors(&["Mesh3D"]), String) @ "media",
+    "node" => (Applicable::Actors(&["Mesh3D", "Svg"]), String) @ "media",
     "relative_to" => (Applicable::Actors(&["Snapshot"]), Generic, Actor) @ "media",
     "above" => (Applicable::Everything, Generic, Actor) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "below" => (Applicable::Everything, Generic, Actor) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
@@ -831,6 +831,10 @@ declare_property_descriptors! {
     "feather" => (Applicable::PrimitiveOwned, F32) @ "containers"; F::ASSIGNABLE_AI,
     // Mask compositing mode ("clip" silhouette, "alpha" matte, or "luminance" matte).
     "mask_mode" => (Applicable::PrimitiveOwned, String, Enum(MASK_MODE_VALUES)) @ "containers"; F::ASSIGNABLE_AI,
+    // Optional pre-DoF NPR technical contour properties for Space3D layers.
+    "silhouette_stroke" => (Applicable::Actors(&["Space3D"]), Vec4, Color) @ "3d-lighting"; F::SPATIAL_AI,
+    "silhouette_width" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
+    "crease_deg" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

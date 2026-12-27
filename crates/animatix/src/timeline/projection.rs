@@ -417,6 +417,9 @@ fn spatial_key(n: &str) -> bool {
             | "dof_blur"
             | "dof_focus"
             | "dof_range"
+            | "silhouette_stroke"
+            | "silhouette_width"
+            | "crease_deg"
     )
 }
 pub(super) fn ordinary_props<'a>(
@@ -764,6 +767,12 @@ impl ProjectedGeometry {
             (KindData::Space(s), "dof_blur") => Some(ModelTrack::Scalar(&s.dof.as_ref()?.blur)),
             (KindData::Space(s), "dof_focus") => Some(ModelTrack::Scalar(&s.dof.as_ref()?.focus)),
             (KindData::Space(s), "dof_range") => Some(ModelTrack::Scalar(&s.dof.as_ref()?.range)),
+            (KindData::Space(s), "silhouette_width") => {
+                Some(ModelTrack::Scalar(&s.npr.as_ref()?.width))
+            },
+            (KindData::Space(s), "crease_deg") => {
+                Some(ModelTrack::Scalar(&s.npr.as_ref()?.crease_deg))
+            },
             (KindData::Space(s), "section_normal") => {
                 Some(ModelTrack::Vec3(&s.section.as_ref()?.normal))
             },
@@ -847,9 +856,16 @@ impl ProjectedGeometry {
             ("visible", Kind::Space) => Value::Bool(true),
             ("shadow_bias", Kind::Space) => Value::Num(f64::from(DEFAULT_SHADOW_BIAS)),
             (
-                "fog_density" | "fog_near" | "fog_far" | "dof_blur" | "dof_focus" | "dof_range",
+                "fog_density" | "fog_near" | "fog_far" | "dof_blur" | "dof_focus" | "dof_range"
+                | "silhouette_width",
                 Kind::Space,
             ) => Value::Num(0.0),
+            ("crease_deg", Kind::Space) => Value::Num(35.0),
+            ("silhouette_stroke", Kind::Space) => Value::Color(
+                self.space()
+                    .and_then(|s| s.npr.as_ref())
+                    .map_or([0.0; 4], |n| n.stroke.evaluate(t).map(f64::from)),
+            ),
             ("fog_color", Kind::Space) => Value::Color(
                 self.space()
                     .and_then(|s| s.fog.as_ref())

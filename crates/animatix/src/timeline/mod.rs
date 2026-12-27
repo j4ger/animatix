@@ -16,6 +16,7 @@ pub mod actor_caps;
 /// Asset loading and caching.
 pub mod assets;
 mod assignments;
+pub mod audio_analysis;
 pub mod behavior;
 pub use behavior::{BehaviorDef, BehaviorId, BehaviorRegistry};
 mod build;
@@ -202,7 +203,7 @@ pub use shapes::{
     parse_path_commands_expr, shape_type_for_actor, vector_shape_uses_custom_path,
 };
 #[cfg(feature = "svg")]
-pub use svg::parse_svg;
+pub use svg::{ParsedSvgNode, parse_svg, parse_svg_node};
 #[cfg(feature = "svg")]
 pub use svg_import::{SvgImportError, import_svg};
 pub(crate) use timing::{

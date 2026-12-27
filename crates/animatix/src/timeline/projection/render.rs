@@ -151,6 +151,7 @@ struct Contents {
     point_lights: [crate::scene::SpatialPointLight; 4],
     fog: crate::scene::SpatialFog,
     dof: crate::scene::SpatialDof,
+    npr: crate::scene::SpatialNpr,
     raster_scale: f64,
     pick_bounds: Option<Rect>,
 }
@@ -316,6 +317,7 @@ impl Timeline {
                 derived.map_or(root_sample.fog, |(_, _, _, _, os)| os.fog)
             },
             dof: root_sample.dof,
+            npr: root_sample.npr,
             raster_scale: scale,
             pick_bounds,
         };

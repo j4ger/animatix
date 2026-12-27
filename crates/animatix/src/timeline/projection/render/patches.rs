@@ -634,6 +634,7 @@ pub(super) fn layer(
         point_lights: items.point_lights,
         fog: items.fog,
         dof: items.dof,
+        npr: items.npr,
     })
 }
 
@@ -685,6 +686,7 @@ pub(super) fn split_for_hidden_strokes(
         point_lights: layer.point_lights,
         fog: layer.fog,
         dof: layer.dof,
+        npr: layer.npr,
     });
     let foreground = (!foreground_patches.is_empty()).then(|| {
         occluder_patches.extend(foreground_patches);
@@ -699,6 +701,7 @@ pub(super) fn split_for_hidden_strokes(
             point_lights: layer.point_lights,
             fog: layer.fog,
             dof: layer.dof,
+            npr: Default::default(),
         }
     });
     (solids, foreground)

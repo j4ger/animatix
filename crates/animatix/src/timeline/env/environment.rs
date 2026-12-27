@@ -31,6 +31,9 @@ pub struct Environment {
     /// Baked time-series for exported `evolve` `pub state` variables, callable as `state_var(s)`.
     pub(crate) baked_signals:
         Option<Arc<HashMap<String, crate::timeline::evolve::BakedTrackState>>>,
+    /// Precomputed 60 Hz 3-band audio spectra keyed by Audio actor label.
+    pub(crate) audio_spectra:
+        Option<Arc<HashMap<String, (f64, Arc<crate::timeline::audio_analysis::AudioSpectrum>)>>>,
     /// Shared base layer. `get()` checks overrides first, then falls back to
     /// base. Keeps the ~90-entry stdlib map out of every
     /// [`Timeline::build_frame_env`] copy.
@@ -97,6 +100,7 @@ impl Clone for Environment {
             canvas_defaults: self.canvas_defaults.clone(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
+            audio_spectra: self.audio_spectra.clone(),
             base: self.base.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
             callable_descriptors: Arc::clone(&self.callable_descriptors),
@@ -139,6 +143,7 @@ impl Environment {
             canvas_defaults: None,
             runtime_inputs: None,
             baked_signals: None,
+            audio_spectra: None,
             base: None,
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
@@ -171,6 +176,7 @@ impl Environment {
             canvas_defaults: self.canvas_defaults.clone(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
+            audio_spectra: self.audio_spectra.clone(),
             base: self.base.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
             callable_descriptors: Arc::clone(&self.callable_descriptors),
@@ -203,6 +209,7 @@ impl Environment {
             canvas_defaults: None,
             runtime_inputs: None,
             baked_signals: None,
+            audio_spectra: None,
             base: None,
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
@@ -235,6 +242,7 @@ impl Environment {
             canvas_defaults: None,
             runtime_inputs: None,
             baked_signals: None,
+            audio_spectra: None,
             base: Some(base),
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
@@ -471,6 +479,7 @@ impl Environment {
         self.function_context = source.function_context.clone();
         self.source_path = source.source_path.clone();
         self.baked_signals = source.baked_signals.clone();
+        self.audio_spectra = source.audio_spectra.clone();
         self.active_component_scope = None;
     }
 
@@ -499,8 +508,35 @@ impl Environment {
         }
         self.set_runtime_inputs(source.runtime_inputs.clone());
         self.baked_signals = source.baked_signals.clone();
+        self.audio_spectra = source.audio_spectra.clone();
         self.canvas_defaults = source.canvas_defaults.clone();
         self.frame_time_seconds = source.frame_time_seconds;
+    }
+
+    /// Register a 60 Hz 3-band spectrum for an Audio actor label.
+    pub(crate) fn insert_audio_spectrum(
+        &mut self,
+        label: String,
+        start_time_s: f64,
+        spectrum: Arc<crate::timeline::audio_analysis::AudioSpectrum>,
+    ) {
+        let mut map = self.audio_spectra.as_deref().cloned().unwrap_or_default();
+        map.insert(label, (start_time_s, spectrum));
+        self.audio_spectra = Some(Arc::new(map));
+        self.stamp.version += 1;
+    }
+
+    /// Sample normalized audio band energy in `[0.0, 1.0]` at the current frame/build clock.
+    pub(crate) fn sample_audio_band(&self, target: &str, band: usize) -> f64 {
+        let Some((start_s, spec)) = self.audio_spectra.as_deref().and_then(|m| m.get(target))
+        else {
+            return 0.0;
+        };
+        let t = self.frame_time_seconds.unwrap_or_else(|| match self.get("t") {
+            Some(Value::Num(n)) if n.is_finite() => n,
+            _ => 0.0,
+        });
+        spec.sample((t - start_s).max(0.0), band)
     }
 
     /// Mark this environment as evaluating a frame-time expression.

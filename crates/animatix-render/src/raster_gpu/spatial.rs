@@ -11,6 +11,8 @@ mod materials;
 mod mesh;
 #[path = "near_clip.rs"]
 mod near_clip;
+#[path = "spatial_npr.rs"]
+mod npr;
 #[path = "spatial_pipeline.rs"]
 mod setup;
 #[path = "spatial_shadows.rs"]
@@ -107,6 +109,7 @@ pub(super) struct SpatialGpu {
     mesh_blend: wgpu::RenderPipeline,
     shadows: shadows::ShadowGpu,
     dof: dof::DofGpu,
+    npr: npr::NprGpu,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
     analytic_group: wgpu::BindGroup,
@@ -245,6 +248,7 @@ impl SpatialGpu {
             &sampler,
             &crop_uniform_buf,
         );
+        let npr = npr::NprGpu::new(device, MESH_UNIFORM_BYTES);
         Self {
             quad_bgl,
             analytic_bgl,
@@ -255,6 +259,7 @@ impl SpatialGpu {
             mesh_blend,
             shadows,
             dof,
+            npr,
             geometry: Default::default(),
             transient_msaa: None,
             slots: Default::default(),
@@ -427,26 +432,29 @@ impl SpatialGpu {
         // Allocate point-lights/fog slot BEFORE prepare() so any buffer growth
         // rebuilds shadow bind groups before shadow_bg is cloned.
         let dof_active = layer.dof.is_active();
-        let (depth_decode, ref_z, depth_near, depth_far) = if layer.fog.is_active() || dof_active {
-            let mut near = f64::NEG_INFINITY;
-            let mut far = f64::INFINITY;
-            for patch in &layer.patches {
-                if let SpatialShape::Sphere(sphere) = &patch.shape {
-                    let r = f64::from(sphere.radius);
-                    near = near.max(sphere.camera_center[2] + r);
-                    far = far.min(sphere.camera_center[2] - r);
-                } else {
-                    for p in patch.corners {
-                        near = near.max(p[2]);
-                        far = far.min(p[2]);
+        let npr_active = layer.npr.is_active();
+        let (depth_decode, ref_z, depth_near, depth_far) =
+            if layer.fog.is_active() || dof_active || npr_active {
+                let mut near = f64::NEG_INFINITY;
+                let mut far = f64::INFINITY;
+                for patch in &layer.patches {
+                    if let SpatialShape::Sphere(sphere) = &patch.shape {
+                        let r = f64::from(sphere.radius);
+                        near = near.max(sphere.camera_center[2] + r);
+                        far = far.min(sphere.camera_center[2] - r);
+                    } else {
+                        for p in patch.corners {
+                            near = near.max(p[2]);
+                            far = far.min(p[2]);
+                        }
                     }
                 }
-            }
-            let (dd, rz) = ClipDepth::new(layer.inverse_distance, near, far).fog_decode_params();
-            (dd, rz, near, far)
-        } else {
-            ([0.0; 4], 0.0, 0.0, -1.0)
-        };
+                let (dd, rz) =
+                    ClipDepth::new(layer.inverse_distance, near, far).fog_decode_params();
+                (dd, rz, near, far)
+            } else {
+                ([0.0; 4], 0.0, 0.0, -1.0)
+            };
         if dof_active {
             self.dof.write_coc_uniform(
                 queue,
@@ -470,12 +478,13 @@ impl SpatialGpu {
             self.shadows.prepare(device, queue, encoder, layer, &mut self.geometry).clone();
         let lighting_offset = self.shadows.lighting_offset(layer.lighting);
         let mut any_translucent = false;
+        let depth_span = (depth_near - depth_far).max(1e-3) as f32;
         for tile in raster_tiles(grid.size(), max_tile) {
             let extent = tile.size;
             let crop = grid.crop(layer.bounds, tile.origin, tile.size);
             let crop_dyn_offset = self.alloc_crop_offset(device, queue, crop);
             let buffer = self.batches(device, queue, layer, faces, grid, tile);
-            let has_translucent = dof_active
+            let has_translucent = (dof_active || npr_active)
                 && self.batches_scratch.iter().any(|b| {
                     matches!(
                         b,
@@ -489,7 +498,7 @@ impl SpatialGpu {
                             }
                     )
                 });
-            any_translucent |= has_translucent;
+            any_translucent |= dof_active && has_translucent;
             self.draw_batches(
                 encoder,
                 &msaa_color,
@@ -503,6 +512,22 @@ impl SpatialGpu {
                 crop_dyn_offset,
                 has_translucent,
             );
+            if npr_active {
+                self.npr.encode_contours(
+                    device,
+                    queue,
+                    encoder,
+                    &color,
+                    &self.batches_scratch,
+                    buffer.as_ref(),
+                    &self.mesh_uniform_buf,
+                    layer.npr,
+                    extent,
+                    depth_decode,
+                    ref_z,
+                    depth_span,
+                );
+            }
             if has_translucent {
                 let depth_size = [depth.texture().width(), depth.texture().height()];
                 let (trans_msaa, trans_res) = self.dof.ensure_trans_color_tile(device, depth_size);
@@ -518,14 +543,18 @@ impl SpatialGpu {
                     buffer.as_ref(),
                     crop_dyn_offset,
                 );
-                if !single {
-                    self.dof.copy_trans_color_tile(
-                        device,
-                        encoder,
-                        tile.origin,
-                        extent,
-                        [width, height],
-                    );
+                if dof_active {
+                    if !single {
+                        self.dof.copy_trans_color_tile(
+                            device,
+                            encoder,
+                            tile.origin,
+                            extent,
+                            [width, height],
+                        );
+                    }
+                } else {
+                    self.npr.composite_translucent_over(device, encoder, &color, &trans_res);
                 }
             }
             if dof_active {

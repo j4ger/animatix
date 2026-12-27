@@ -408,6 +408,7 @@ const CATALOG: &[ConstCallable] = &[
     callable!("list_min", "Calculation", "Minimum value of a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
     callable!("list_max", "Calculation", "Maximum value of a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
     callable!("cumsum", "Calculation", "Cumulative prefix sums of a numeric list.", LIST_NUM, false, &[&[req("values", LIST_NUM)]]),
+    callable!("audio_band", "Media", "Sample 60 Hz 3-band audio energy (bass/mid/high or 0/1/2) in [0, 1].", NUM, false, &[&[req("audio_target", ANY), req("band", ANY)]]),
     callable!("interp", "Calculation", "Piecewise interpolation of x against sorted (xs, ys) samples, with optional per-segment easing.", NUM, false, &[&[req("x", NUM), req("xs", LIST_NUM), req("ys", LIST_NUM), opt("easing", EASING)]]),
     callable!("seconds", "Calculation", "", DURATION, false, &[VALUE_NUM]),
     callable!("milliseconds", "Calculation", "", DURATION, false, &[VALUE_NUM]),
