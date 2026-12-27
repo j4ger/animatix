@@ -47,7 +47,8 @@ pub fn extract_semantic_beats(target: &BuildTarget, max_beats: Option<usize>) ->
             collect_timeline_beats("main", 0.0, duration_s, timeline, &mut raw);
         },
         BuildTarget::MultiScene(comp) => {
-            for scene_name in comp.playback_order() {
+            let order = comp.playback_order();
+            for (idx, scene_name) in order.iter().enumerate() {
                 if let Some(scene) = comp.scenes.get(scene_name) {
                     let start_s = comp.scene_start_times.get(scene_name).copied().unwrap_or(0.0);
                     collect_timeline_beats(
@@ -57,6 +58,28 @@ pub fn extract_semantic_beats(target: &BuildTarget, max_beats: Option<usize>) ->
                         &scene.timeline,
                         &mut raw,
                     );
+                    let scene_end =
+                        animatix::time::add_seconds(start_s, scene.duration_s).min(duration_s);
+                    let next_start = order
+                        .get(idx + 1)
+                        .and_then(|next| comp.scene_start_times.get(next).copied());
+                    let pre_cut_margin = (scene.duration_s * 0.1).clamp(0.01, 0.05);
+                    let rest_global = next_start
+                        .map(|next_s| {
+                            animatix::time::add_seconds(next_s, -pre_cut_margin).max(start_s)
+                        })
+                        .unwrap_or(scene_end)
+                        .min(scene_end);
+                    if rest_global > start_s + 0.02 {
+                        raw.push(RawBeat {
+                            scene: scene_name.clone(),
+                            label: "rest".to_string(),
+                            kind: "rest",
+                            global_time_s: rest_global,
+                            local_time_s: (rest_global - start_s).max(0.0),
+                            priority: 4,
+                        });
+                    }
                 }
             }
             for (from_scene, edge) in &comp.edges {
@@ -143,8 +166,8 @@ pub fn extract_semantic_beats(target: &BuildTarget, max_beats: Option<usize>) ->
         && cap >= 2
         && raw.len() > cap
     {
-        let last = raw.len() - 1;
-        raw = (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
+        let prioritize_rest = matches!(target, BuildTarget::MultiScene(_));
+        raw = cap_beats(raw, cap, prioritize_rest);
     }
 
     let mut beats: Vec<SemanticBeat> = raw
@@ -364,4 +387,118 @@ pub fn write_beats_json(beats: &[SemanticBeat], path: &Path) -> Result<(), Strin
     std::fs::write(path, format!("{json}\n"))
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(())
+}
+
+fn cap_beats(raw: Vec<RawBeat>, cap: usize, prioritize_rest: bool) -> Vec<RawBeat> {
+    if raw.len() <= cap {
+        return raw;
+    }
+    if !prioritize_rest {
+        let last = raw.len() - 1;
+        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
+    }
+
+    // For multi-scene compositions, keep per-scene resting frames first so
+    // `--max-frames N` (e.g. N == chapter count) shows every chapter's hero
+    // frame instead of blank `@start` fade-ins or dissolve overlaps.
+    let rest_indices: Vec<usize> = raw
+        .iter()
+        .enumerate()
+        .filter_map(|(i, b)| (b.kind == "rest").then_some(i))
+        .collect();
+    if rest_indices.is_empty() {
+        let last = raw.len() - 1;
+        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
+    }
+
+    let mut chosen = Vec::with_capacity(cap);
+    if rest_indices.len() >= cap {
+        let last = rest_indices.len() - 1;
+        for i in 0..cap {
+            chosen.push(rest_indices[(i * last).div_ceil(cap - 1).min(last)]);
+        }
+    } else {
+        chosen.extend_from_slice(&rest_indices);
+        let remaining = cap - chosen.len();
+        let other_indices: Vec<usize> = (0..raw.len()).filter(|i| raw[*i].kind != "rest").collect();
+        if remaining >= other_indices.len() {
+            chosen.extend_from_slice(&other_indices);
+        } else if remaining == 1 {
+            chosen.push(other_indices[0]);
+        } else {
+            let last = other_indices.len() - 1;
+            for i in 0..remaining {
+                chosen.push(other_indices[(i * last).div_ceil(remaining - 1).min(last)]);
+            }
+        }
+        chosen.sort_unstable();
+    }
+
+    chosen.into_iter().map(|i| raw[i].clone()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn build(source: &str) -> BuildTarget {
+        let ast = animatix_syntax::parser::parse_source(source).0.unwrap();
+        BuildTarget::build_with_options(&ast, &Default::default(), None, Default::default()).output
+    }
+
+    #[test]
+    fn multi_scene_capped_beats_prioritize_per_chapter_rest_frames() {
+        let source = r#"
+# CameraRays
+config { duration: 6.0 }
+#0s
+a: Rect
+play BVHTree [fade, 600ms]
+
+# BVHTree
+config { duration: 6.0 }
+#0s
+b: Rect
+play PathBounces [fade, 600ms]
+
+# PathBounces
+config { duration: 6.0 }
+#0s
+c: Rect
+play ComplexityPlot [fade, 600ms]
+
+# ComplexityPlot
+config { duration: 6.0 }
+#0s
+d: Rect
+"#;
+        let target = build(source);
+
+        // Requesting 4 frames on a 4-chapter film should return all 4 chapter `@rest` frames
+        // cleanly before each outgoing transition, rather than blank `@start` frames.
+        let four = extract_semantic_beats(&target, Some(4));
+        assert_eq!(four.len(), 4);
+        assert_eq!(
+            four.iter().map(|b| (b.scene.as_str(), b.label.as_str())).collect::<Vec<_>>(),
+            vec![
+                ("CameraRays", "rest"),
+                ("BVHTree", "rest"),
+                ("PathBounces", "rest"),
+                ("ComplexityPlot", "rest"),
+            ]
+        );
+        assert!(four[0].global_time_s < 5.4, "CameraRays rest must precede BVHTree fade start");
+        assert!(four[1].global_time_s < 10.8, "BVHTree rest must precede PathBounces fade start");
+        assert!(
+            four[2].global_time_s < 16.2,
+            "PathBounces rest must precede ComplexityPlot fade start"
+        );
+
+        // Larger caps keep all 4 chapter `@rest` frames and fill remaining slots with other beats.
+        let six = extract_semantic_beats(&target, Some(6));
+        assert_eq!(six.len(), 6);
+        let rest_scenes: Vec<&str> =
+            six.iter().filter(|b| b.kind == "rest").map(|b| b.scene.as_str()).collect();
+        assert_eq!(rest_scenes, vec!["CameraRays", "BVHTree", "PathBounces", "ComplexityPlot"]);
+    }
 }

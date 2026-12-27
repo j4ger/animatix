@@ -37,7 +37,7 @@ Do not idle-run `animatix doctor`, `animatix --help`, create throwaway probe `.a
 3. **Visual QA:** Call `inspect_visual(path: "<scene.amx>", mode: "storyboard")` to check multi-beat progression, then `inspect_visual(path: "<scene.amx>", mode: "frame", time_sec: <key_t>, max_width: 1920)` on the climax/resting beat (and `t_mid` for transitions).
 
 ### CLI-only fallback (no MCP, or when `--run-dir` rollback snapshots / `crops/` are needed)
-Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Space3D`; pass `--run-dir <dir>` only when `storyboard.png`, `crops/`, or `best_round.source_snapshot` rollback snapshots are needed). Never open `receipt.json` or full `--format json` output. Inspect full resolution via `animatix render <scene.amx> --at <key_t> -o <check.png>`.
+Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Space3D`; pass `--run-dir <dir>` only when `storyboard.png`, `crops/`, or `best_round.source_snapshot` rollback snapshots are needed). Never open `receipt.json` or full `--format json` output. For multi-chapter scenes (`3+` chapters), start visual QA with **1** chapter storyboard (`animatix storyboard <scene.amx> --max-frames <chapters> --cols 2 -o qa_storyboard.png`) rather than rendering per-chapter PNGs one by one; only render `--at <key_t>` full-resolution frames for chapters with visible defects, cap polish at **at most 2 edit rounds** after `check`/`audit` are 0-error/0-warning, and always run the requested final media export before extra micro-tweaks.
 
 ### 6-point visual & aesthetic QA self-check
 1. **Clearance:** Zero clipped, truncated, or overlapping text; clean connector padding.
