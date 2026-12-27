@@ -670,6 +670,7 @@ fn carry_bag_serde_round_trip() {
 
 #[cfg(feature = "serde")]
 #[test]
+#[allow(clippy::approx_constant)]
 fn value_serde_round_trip() {
     use crate::timeline::env::Value;
 
@@ -766,7 +767,7 @@ fn carry_bag_roundtrips_tagged_property_plan() {
 #[test]
 fn legacy_carry_bag_without_property_plan_key_deserializes() {
     let mut source = Timeline::new();
-    source.world.spawn("card", "Rect");
+    source.world_mut().spawn("card", "Rect");
     source.set_persistence_flag("card", true);
     let bag = source.compute_carry_bag(0, true);
 

@@ -601,23 +601,71 @@ fn emit_masked_subscene(
                     flush_run(&mut run, out_scene);
                 }
                 let mut bd = (**bd).clone();
-                if let Some(mask_bounds) = mask_spec.bounds {
-                    let clip_rect = kurbo::Rect::from_origin_size(
-                        (f64::from(bd.backdrop.clip.origin[0]), f64::from(bd.backdrop.clip.origin[1])),
-                        (
-                            f64::from(bd.backdrop.clip.size.width),
-                            f64::from(bd.backdrop.clip.size.height),
-                        ),
-                    );
-                    let intersected = clip_rect.intersect(mask_bounds);
-                    if intersected.width() <= 0.0 || intersected.height() <= 0.0 {
-                        continue;
-                    }
-                    if let Some(new_clip) =
-                        Timeline::region_from_rect(intersected, 0.0, scene_dimensions)
+                let mut backdrop_clipped_out = false;
+                let intersect_backdrop_clip =
+                    |clip: &mut crate::timeline::effects::EffectRegion, bounds: kurbo::Rect| -> bool {
+                        let clip_rect = kurbo::Rect::from_origin_size(
+                            (f64::from(clip.origin[0]), f64::from(clip.origin[1])),
+                            (f64::from(clip.size.width), f64::from(clip.size.height)),
+                        );
+                        let intersected = clip_rect.intersect(bounds);
+                        if intersected.width() <= 0.0 || intersected.height() <= 0.0 {
+                            return false;
+                        }
+                        if let Some(new_clip) =
+                            Timeline::region_from_rect(intersected, 0.0, scene_dimensions)
+                        {
+                            *clip = new_clip;
+                        }
+                        true
+                    };
+                for push in &open_pushes {
+                    if let Draw::Push {
+                        clip,
+                        fill,
+                        transform,
+                        alpha,
+                        ..
+                    } = push
                     {
-                        bd.backdrop.clip = new_clip;
+                        let clamped_alpha = alpha.clamp(0.0, 1.0);
+                        if clamped_alpha <= 0.0 {
+                            backdrop_clipped_out = true;
+                            break;
+                        }
+                        let push_bounds = (*transform * (**clip).clone()).bounding_box();
+                        if !intersect_backdrop_clip(&mut bd.backdrop.clip, push_bounds) {
+                            backdrop_clipped_out = true;
+                            break;
+                        }
+                        let mut push_matte = Scene::new();
+                        push_matte.fill(
+                            *fill,
+                            *transform,
+                            peniko::Color::WHITE.with_alpha(clamped_alpha),
+                            None,
+                            clip.as_ref(),
+                        );
+                        bd.backdrop.masks.push(MaskSpec {
+                            matte: push_matte,
+                            mode: if (clamped_alpha - 1.0).abs() < 1e-6 {
+                                MaskMode::Clip
+                            } else {
+                                MaskMode::Alpha
+                            },
+                            feather: 0.0,
+                            invert: false,
+                            bounds: Some(push_bounds),
+                        });
                     }
+                }
+                if backdrop_clipped_out {
+                    continue;
+                }
+                if let Some(mask_bounds) = mask_spec.bounds
+                    && !intersect_backdrop_clip(&mut bd.backdrop.clip, mask_bounds)
+                {
+                    continue;
                 }
                 bd.backdrop.masks.push(mask_spec.clone());
                 if is_soft_or_matte && clip_inverted_to_explicit_box {
@@ -638,6 +686,19 @@ fn emit_masked_subscene(
                     });
                 }
                 if !bd.children.draws().is_empty() {
+                    let inner_children = if open_pushes.is_empty() {
+                        bd.children
+                    } else {
+                        let mut pushed = Scene::new();
+                        for p in &open_pushes {
+                            pushed.push_draw(p.clone());
+                        }
+                        pushed.append(&bd.children, None);
+                        for _ in 0..open_pushes.len() {
+                            pushed.pop_layer();
+                        }
+                        pushed
+                    };
                     let mut wrapped_children = Scene::new();
                     if is_soft_or_matte {
                         if clip_inverted_to_explicit_box {
@@ -649,7 +710,7 @@ fn emit_masked_subscene(
                                 global_transform,
                                 explicit_box_path,
                             );
-                            boxed.append(&bd.children, None);
+                            boxed.append(&inner_children, None);
                             boxed.pop_layer();
                             wrapped_children.push_mask(MaskDraw {
                                 content: boxed,
@@ -657,7 +718,7 @@ fn emit_masked_subscene(
                             });
                         } else {
                             wrapped_children.push_mask(MaskDraw {
-                                content: bd.children,
+                                content: inner_children,
                                 mask: mask_spec.clone(),
                             });
                         }
@@ -669,7 +730,7 @@ fn emit_masked_subscene(
                             global_transform,
                             hard_clip_path,
                         );
-                        wrapped_children.append(&bd.children, None);
+                        wrapped_children.append(&inner_children, None);
                         wrapped_children.pop_layer();
                     }
                     bd.children = wrapped_children;

@@ -1098,8 +1098,8 @@ fn raster_bounds(region: EffectRegion, raster: Affine) -> Rect {
 }
 
 fn raster_scale(raster: Affine) -> f32 {
-    let [a, b, ..] = raster.as_coeffs();
-    a.hypot(b) as f32
+    let [a, b, c, d, ..] = raster.as_coeffs();
+    a.hypot(b).max(c.hypot(d)) as f32
 }
 
 fn scaled_extent(extent: u32, scale: f32) -> u32 {

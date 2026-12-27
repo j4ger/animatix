@@ -392,16 +392,22 @@ fn show_optional_bottom_tab(tree: &mut Tree<WorkspaceTab>, tab: WorkspaceTab) {
     let Some(timeline) = tree.tiles.find_pane(&WorkspaceTab::Timeline) else {
         return;
     };
-    let Some(parent) = tree.tiles.parent_of(timeline) else {
-        return;
-    };
     let pane = tree.tiles.insert_pane(tab);
-    if let Some(Tile::Container(egui_tiles::Container::Tabs(tabs))) = tree.tiles.get_mut(parent) {
-        tabs.add_child(pane);
-        tabs.set_active(pane);
-    } else {
+    if let Some(parent) = tree.tiles.parent_of(timeline) {
+        if let Some(Tile::Container(egui_tiles::Container::Tabs(tabs))) = tree.tiles.get_mut(parent)
+        {
+            tabs.add_child(pane);
+            tabs.set_active(pane);
+        } else {
+            let group = tree.tiles.insert_tab_tile(vec![timeline, pane]);
+            replace_region(tree, parent, timeline, group);
+        }
+    } else if tree.root == Some(timeline) {
         let group = tree.tiles.insert_tab_tile(vec![timeline, pane]);
-        replace_region(tree, parent, timeline, group);
+        tree.root = Some(group);
+    } else {
+        tree.tiles.remove(pane);
+        return;
     }
     show_pane(tree, tab);
 }

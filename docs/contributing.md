@@ -49,6 +49,7 @@ sidecar `ffmpeg` binary (`animatix doctor` checks availability).
 | `code` | A synchronized code and state-diagram walkthrough (`main.amx`) |
 | `derivation` | A step-by-step formula derivation on warm paper with term highlighting (`main.amx`) |
 | `metrics` | An animated quarterly bar chart with single-accent peak callout (`main.amx`) |
+| `launch` | A kinetic 16:9 product-launch reveal with staggered feature pills and CTA card (`main.amx`) |
 | `mechanism-3d` | An exploded 3D drive assembly with orbit camera, Z-axis lift, and 2D callout (`main.amx`) |
 | `shorts` | A 9:16 portrait explainer with platform safe-area insets and kinetic bar comparison (`main.amx`) |
 | `square` | A 1:1 square feed card (`1080×1080`) with typed work inputs and content budgets (`main.amx`) — see [`motion-corpus.md`](motion-corpus.md) |

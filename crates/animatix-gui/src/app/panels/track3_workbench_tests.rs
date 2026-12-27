@@ -278,6 +278,39 @@ fn video_clip_inspector_and_media_import_source_patch_support_undo() {
         initial_source,
         "Undo must restore exact original buffer"
     );
+
+    // 3. Multi-scene CRLF buffer: minimal SourcePatch range, CRLF preserved, and absent imported
+    //    scene rejected cleanly instead of mutating the wrong scene.
+    let multi_crlf = "#intro\r\n#0s\r\n  a: Text(\"A\")\r\n\r\n#outro\r\n#0s\r\n  b: Text(\"B\")\r\n";
+    let crlf_file = project_dir.join("multi.amx");
+    std::fs::write(&crlf_file, multi_crlf).expect("write multi.amx");
+    let mut crlf_shell = GuiShell::load(crlf_file, false);
+    assert!(
+        plan_insert_at_end_of_scene(
+            &crlf_shell.document_store.source.editor,
+            crlf_shell.document_store.source.epoch(),
+            Some("imported_external_scene"),
+            &draft.snippet,
+        )
+        .is_none(),
+        "must not insert into wrong file when active_scene is absent from multi-scene buffer"
+    );
+    let intro_patch = plan_insert_at_end_of_scene(
+        &crlf_shell.document_store.source.editor,
+        crlf_shell.document_store.source.epoch(),
+        Some("intro"),
+        &draft.snippet,
+    )
+    .expect("plan insert into #intro");
+    assert!(
+        intro_patch.range().start > 0 && intro_patch.range().end < multi_crlf.len(),
+        "expected minimal interior byte-range patch, got {:?}",
+        intro_patch.range()
+    );
+    crlf_shell.handle_action(Command::ApplySourcePatch(intro_patch).into());
+    let updated_crlf = crlf_shell.document_store.source.text().to_string();
+    assert!(updated_crlf.contains(&format!("  {}\r\n\r\n#outro", draft.snippet)));
+    assert!(!updated_crlf.replace("\r\n", "").contains('\n'), "CRLF endings must be preserved");
 }
 
 #[test]

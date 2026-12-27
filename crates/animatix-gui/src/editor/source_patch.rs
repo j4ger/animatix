@@ -41,6 +41,24 @@ impl SourcePatch {
         })
     }
 
+    /// Build a minimal-span atomic patch comparing `editor.text()` against `after`.
+    pub(crate) fn from_editor_diff(
+        editor: &EditorBuffer,
+        epoch: SourceEpoch,
+        after: &str,
+        label: impl Into<Cow<'static, str>>,
+    ) -> Option<Self> {
+        Self::from_snapshot(
+            epoch,
+            editor.document_path().to_owned(),
+            editor.instance_id,
+            editor.source_revision,
+            editor.text(),
+            after,
+            label,
+        )
+    }
+
     /// Build a minimal-span atomic patch from an off-thread snapshot of the
     /// document text and its optimistic-lock identity. Returns `None` when
     /// `before == after`.
@@ -72,6 +90,11 @@ impl SourcePatch {
 
     pub(crate) fn label(&self) -> &str {
         self.label.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn range(&self) -> &Range<usize> {
+        &self.range
     }
 
     pub(crate) fn apply(&self, source: &SourceStore) -> Option<String> {

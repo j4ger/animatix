@@ -6,7 +6,7 @@ use animatix::timeline::{ActorProvenance, EntityId, Timeline};
 
 use super::InspectorContext;
 use crate::app::commands::Command;
-use crate::app::i18n::{current_language, text, with_arg};
+use crate::app::i18n::{current_language, with_arg};
 
 /// Render component and `for`-loop provenance rows inside `source_card`.
 /// Returns `true` when at least one provenance origin was rendered.
@@ -219,7 +219,3 @@ fn paths_equivalent(a: &Path, b: &Path) -> bool {
     }
 }
 
-#[allow(dead_code)]
-fn _keep_text_import() {
-    let _ = text;
-}

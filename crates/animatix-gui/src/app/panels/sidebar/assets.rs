@@ -216,74 +216,106 @@ pub(crate) fn plan_insert_at_end_of_scene(
     snippet: &str,
 ) -> Option<SourcePatch> {
     let before = editor.text();
-    let after = build_inserted_source(before, active_scene, snippet);
-    SourcePatch::new(
-        editor,
-        epoch,
-        0..before.len(),
-        after,
-        "Insert imported media",
-    )
+    let after = build_inserted_source(before, active_scene, snippet)?;
+    SourcePatch::from_editor_diff(editor, epoch, &after, "Insert imported media")
 }
 
-fn build_inserted_source(before: &str, active_scene: Option<&str>, snippet: &str) -> String {
-    if let Some(target_scene) = active_scene
-        && let Some((scene_start_byte, scene_end_byte)) = find_scene_byte_range(before, target_scene)
-    {
+fn build_inserted_source(
+    before: &str,
+    active_scene: Option<&str>,
+    snippet: &str,
+) -> Option<String> {
+    let nl = if before.contains("\r\n") { "\r\n" } else { "\n" };
+    let scenes = collect_scene_byte_ranges(before);
+    if !scenes.is_empty() {
+        let (scene_start_byte, scene_end_byte) = match active_scene {
+            Some(target) => scenes
+                .iter()
+                .find(|(name, _, _)| *name == target)
+                .map(|&(_, s, e)| (s, e))?,
+            None => scenes.last().map(|&(_, s, e)| (s, e))?,
+        };
         let scene_slice = &before[scene_start_byte..scene_end_byte];
         let has_keyframe = scene_slice.lines().skip(1).any(is_keyframe_header_line);
         let mut updated_scene = scene_slice.trim_end_matches([' ', '\t', '\r', '\n']).to_string();
         if !updated_scene.is_empty() {
-            updated_scene.push('\n');
+            updated_scene.push_str(nl);
         }
         if has_keyframe {
-            updated_scene.push_str(&format!("  {snippet}\n"));
+            updated_scene.push_str(&format!("  {snippet}{nl}"));
         } else {
-            updated_scene.push_str(&format!("#0s\n  {snippet}\n"));
+            updated_scene.push_str(&format!("#0s{nl}  {snippet}{nl}"));
         }
         if scene_end_byte < before.len() {
-            updated_scene.push('\n');
+            updated_scene.push_str(nl);
         }
         let mut out = String::with_capacity(before.len() + snippet.len() + 16);
         out.push_str(&before[..scene_start_byte]);
         out.push_str(&updated_scene);
         out.push_str(&before[scene_end_byte..]);
-        return out;
+        return Some(out);
     }
 
     let has_keyframe = before.lines().any(is_keyframe_header_line);
     let mut out = before.trim_end_matches([' ', '\t', '\r', '\n']).to_string();
     if !out.is_empty() {
-        out.push('\n');
+        out.push_str(nl);
     }
     if has_keyframe {
-        out.push_str(&format!("  {snippet}\n"));
+        out.push_str(&format!("  {snippet}{nl}"));
     } else {
-        out.push_str(&format!("#0s\n  {snippet}\n"));
+        out.push_str(&format!("#0s{nl}  {snippet}{nl}"));
     }
-    out
+    Some(out)
 }
 
-fn find_scene_byte_range(source: &str, target_scene: &str) -> Option<(usize, usize)> {
+fn collect_scene_byte_ranges(source: &str) -> Vec<(&str, usize, usize)> {
     let mut offset = 0usize;
-    let mut active_start: Option<usize> = None;
+    let mut block_comment_depth = 0usize;
+    let mut starts: Vec<(&str, usize)> = Vec::new();
     for chunk in source.split_inclusive('\n') {
-        let trimmed = chunk.trim();
-        if let Some(scene_name) = parse_scene_header_name(trimmed) {
-            if active_start.is_some() {
-                return active_start.map(|start| (start, offset));
+        if block_comment_depth == 0 {
+            let trimmed_start = chunk.trim_start_matches([' ', '\t']);
+            if chunk.len() == trimmed_start.len()
+                && let Some(scene_name) = parse_scene_header_name(trimmed_start.trim_end())
+            {
+                starts.push((scene_name, offset));
             }
-            if scene_name == target_scene {
-                active_start = Some(offset);
+        }
+        let bytes = chunk.as_bytes();
+        let mut idx = 0usize;
+        while idx + 1 < bytes.len() {
+            if bytes[idx] == b'/' && bytes[idx + 1] == b'/' && block_comment_depth == 0 {
+                break;
             }
+            if bytes[idx] == b'/' && bytes[idx + 1] == b'*' {
+                block_comment_depth += 1;
+                idx += 2;
+                continue;
+            }
+            if bytes[idx] == b'*' && bytes[idx + 1] == b'/' && block_comment_depth > 0 {
+                block_comment_depth -= 1;
+                idx += 2;
+                continue;
+            }
+            idx += 1;
         }
         offset += chunk.len();
     }
-    active_start.map(|start| (start, source.len()))
+    let mut ranges = Vec::with_capacity(starts.len());
+    for (i, &(name, start)) in starts.iter().enumerate() {
+        let end = starts.get(i + 1).map_or(source.len(), |&(_, next)| next);
+        ranges.push((name, start, end));
+    }
+    ranges
 }
 
 fn parse_scene_header_name(trimmed_line: &str) -> Option<&str> {
-    let rest = trimmed_line.strip_prefix('#')?.trim();
+    let without_comment = trimmed_line
+        .split_once("//")
+        .map_or(trimmed_line, |(head, _)| head)
+        .trim();
+    let rest = without_comment.strip_prefix('#')?.trim();
     if rest.is_empty()
         || rest.starts_with('+')
         || rest.starts_with('>')
@@ -293,12 +325,12 @@ fn parse_scene_header_name(trimmed_line: &str) -> Option<&str> {
     {
         return None;
     }
-    let ident = rest.split_whitespace().next()?;
-    ident
+    let valid_ident = rest
         .chars()
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        .then_some(ident)
+        && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    valid_ident.then_some(rest)
 }
 
 fn is_keyframe_header_line(line: &str) -> bool {
@@ -329,6 +361,8 @@ fn sanitize_actor_label(stem: &str) -> String {
             trimmed,
             "for" | "in" | "let" | "pub" | "fn" | "if" | "else" | "match" | "always"
                 | "config" | "play" | "camera" | "true" | "false" | "evolve" | "state"
+                | "scene" | "import" | "component" | "return" | "while" | "export"
+                | "as" | "from" | "theme" | "type" | "str" | "num" | "int" | "bool" | "color"
         )
     {
         format!("clip_{trimmed}")

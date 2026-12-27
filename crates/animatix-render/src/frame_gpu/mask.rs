@@ -1,5 +1,5 @@
 //! Offscreen soft-feather and alpha/luminance matte evaluation for [`MaskDraw`]
-//! and masked [`PendingBackdrop`] scopes.
+//! and masked `PendingBackdrop` scopes.
 
 use animatix::scene::{MaskDraw, MaskMode, MaskSpec};
 use animatix::timeline::effects::{
@@ -8,7 +8,7 @@ use animatix::timeline::effects::{
 use kurbo::{Affine, Rect};
 
 use super::{
-    FORMAT, FrameCommands, FrameGpu, PaintTarget, Parameters, PixelRect, dimensions, encode_copy,
+    FORMAT, FrameCommands, FrameGpu, PaintTarget, Parameters, PixelRect, encode_copy,
     raster_scale,
 };
 
@@ -261,7 +261,6 @@ impl FrameGpu {
                 settings,
             );
             self.used = checkpoint;
-            let _ = dimensions(&combined);
             combined = next_out;
         }
         Ok(combined)

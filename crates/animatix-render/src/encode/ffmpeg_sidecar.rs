@@ -525,7 +525,7 @@ pub fn probe_media_info(path: &Path) -> Result<ProbedMediaInfo, String> {
             "-v",
             "error",
             "-show_entries",
-            "stream=codec_name,codec_type,width,height,r_frame_rate,nb_frames,duration:stream_tags=rotate:stream_side_data=rotation:format=duration",
+            "stream=index,codec_name,codec_type,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation:format=duration",
             "-of",
             "default=noprint_wrappers=1",
         ])
@@ -559,56 +559,155 @@ pub fn probe_media_info(path: &Path) -> Result<ProbedMediaInfo, String> {
     Ok(info)
 }
 
+#[derive(Default)]
+struct FfprobeStreamRecord {
+    has_index: bool,
+    codec_name: Option<String>,
+    codec_type: Option<String>,
+    attached_pic: bool,
+    width: Option<u32>,
+    height: Option<u32>,
+    fps: Option<f64>,
+    nb_frames: Option<u32>,
+    rotation_deg: Option<i32>,
+    duration_s: Option<f64>,
+}
+
+impl FfprobeStreamRecord {
+    fn is_empty(&self) -> bool {
+        !self.has_index && self.codec_name.is_none() && self.codec_type.is_none()
+    }
+
+    fn commit(
+        self,
+        info: &mut ProbedMediaInfo,
+        video_duration_s: &mut Option<f64>,
+        any_duration_s: &mut Option<f64>,
+    ) {
+        match self.codec_type.as_deref() {
+            Some("video") if !self.attached_pic => {
+                if info.video_codec.is_none() {
+                    info.video_codec = self.codec_name;
+                }
+                if info.width.is_none() {
+                    info.width = self.width;
+                }
+                if info.height.is_none() {
+                    info.height = self.height;
+                }
+                if info.fps.is_none() {
+                    info.fps = self.fps;
+                }
+                if info.nb_frames.is_none() {
+                    info.nb_frames = self.nb_frames;
+                }
+                if info.rotation_deg.is_none() {
+                    info.rotation_deg = self.rotation_deg;
+                }
+                if video_duration_s.is_none() {
+                    *video_duration_s = self.duration_s;
+                }
+                if any_duration_s.is_none() {
+                    *any_duration_s = self.duration_s;
+                }
+            },
+            Some("audio") => {
+                info.has_audio = true;
+                if info.audio_codec.is_none() {
+                    info.audio_codec = self.codec_name;
+                }
+                if any_duration_s.is_none() {
+                    *any_duration_s = self.duration_s;
+                }
+            },
+            _ => {
+                if !self.attached_pic && any_duration_s.is_none() {
+                    *any_duration_s = self.duration_s;
+                }
+            },
+        }
+    }
+}
+
 /// Parse `ffprobe -of default=noprint_wrappers=1` key=value output.
 pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
     let mut info = ProbedMediaInfo::default();
-    let mut in_video_stream = false;
-    let mut pending_codec_name: Option<String> = None;
+    let mut cur = FfprobeStreamRecord::default();
+    let mut in_format_section = false;
     let mut video_duration_s: Option<f64> = None;
     let mut any_duration_s: Option<f64> = None;
-    for line in stdout.lines() {
-        let Some((k, v)) = line.split_once('=') else {
+    for raw_line in stdout.lines() {
+        let trimmed = raw_line.trim();
+        if matches!(trimmed, "[STREAM]" | "[/STREAM]") {
+            if !cur.is_empty() {
+                std::mem::take(&mut cur).commit(&mut info, &mut video_duration_s, &mut any_duration_s);
+            }
+            in_format_section = false;
+            continue;
+        }
+        if trimmed == "[FORMAT]" {
+            if !cur.is_empty() {
+                std::mem::take(&mut cur).commit(&mut info, &mut video_duration_s, &mut any_duration_s);
+            }
+            in_format_section = true;
+            continue;
+        }
+        if trimmed == "[/FORMAT]" {
+            in_format_section = false;
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once('=') else {
             continue;
         };
         let key = k.trim();
         let val = v.trim();
-        match key {
-            "codec_name" if !val.is_empty() && val != "unknown" => {
-                // ffprobe emits codec_name before codec_type within each stream block.
-                pending_codec_name = Some(val.to_string());
-            },
-            "codec_type" => {
-                in_video_stream = val == "video";
-                let in_audio_stream = val == "audio";
-                let codec = pending_codec_name.take();
-                if in_video_stream && info.video_codec.is_none() {
-                    info.video_codec = codec;
-                } else if in_audio_stream {
-                    info.has_audio = true;
-                    if info.audio_codec.is_none() {
-                        info.audio_codec = codec;
-                    }
-                }
-            },
-            "width" if in_video_stream && info.width.is_none() => {
-                info.width = val.parse::<u32>().ok().filter(|&w| w > 0);
-            },
-            "height" if in_video_stream && info.height.is_none() => {
-                info.height = val.parse::<u32>().ok().filter(|&h| h > 0);
-            },
-            "r_frame_rate" if in_video_stream && info.fps.is_none() => {
-                info.fps = parse_ratio(val);
-            },
-            "nb_frames" if in_video_stream && info.nb_frames.is_none() => {
-                info.nb_frames = val.parse().ok();
-            },
-            "TAG:rotate" | "rotate" | "rotation"
-                if in_video_stream && info.rotation_deg.is_none() =>
+        if in_format_section {
+            if key == "duration"
+                && any_duration_s.is_none()
+                && let Ok(sec) = val.parse::<f64>()
+                && sec.is_finite()
+                && sec > 0.0
             {
+                any_duration_s = Some(sec);
+            }
+            continue;
+        }
+        let starts_new_stream = (key == "index" && !cur.is_empty())
+            || (key == "codec_name" && cur.codec_name.is_some())
+            || (key == "codec_type" && cur.codec_type.is_some());
+        if starts_new_stream {
+            std::mem::take(&mut cur).commit(&mut info, &mut video_duration_s, &mut any_duration_s);
+        }
+        match key {
+            "index" => {
+                cur.has_index = true;
+            },
+            "codec_name" if !val.is_empty() && val != "unknown" => {
+                cur.codec_name = Some(val.to_string());
+            },
+            "codec_type" if !val.is_empty() => {
+                cur.codec_type = Some(val.to_string());
+            },
+            "DISPOSITION:attached_pic" | "attached_pic" => {
+                cur.attached_pic = val == "1" || val.eq_ignore_ascii_case("true");
+            },
+            "width" if cur.width.is_none() => {
+                cur.width = val.parse::<u32>().ok().filter(|&w| w > 0);
+            },
+            "height" if cur.height.is_none() => {
+                cur.height = val.parse::<u32>().ok().filter(|&h| h > 0);
+            },
+            "r_frame_rate" if cur.fps.is_none() => {
+                cur.fps = parse_ratio(val);
+            },
+            "nb_frames" if cur.nb_frames.is_none() => {
+                cur.nb_frames = val.parse().ok();
+            },
+            "TAG:rotate" | "rotate" | "rotation" if cur.rotation_deg.is_none() => {
                 if let Ok(deg) = val.parse::<f64>()
                     && deg.is_finite()
                 {
-                    info.rotation_deg = Some(deg.round() as i32);
+                    cur.rotation_deg = Some(deg.round() as i32);
                 }
             },
             "duration" => {
@@ -616,16 +715,18 @@ pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
                     && sec.is_finite()
                     && sec > 0.0
                 {
-                    if in_video_stream && video_duration_s.is_none() {
-                        video_duration_s = Some(sec);
-                    }
-                    if any_duration_s.is_none() {
+                    if cur.duration_s.is_none() {
+                        cur.duration_s = Some(sec);
+                    } else if any_duration_s.is_none() {
                         any_duration_s = Some(sec);
                     }
                 }
             },
             _ => {},
         }
+    }
+    if !cur.is_empty() {
+        cur.commit(&mut info, &mut video_duration_s, &mut any_duration_s);
     }
     info.duration_s = video_duration_s.or(any_duration_s);
     info
@@ -1000,5 +1101,27 @@ duration=6.0
         assert_eq!(parse_hms_duration("00:-1:90"), None);
         assert_eq!(parse_hms_duration("00:01:02:03"), None);
         assert_eq!(parse_hms_duration("00:00:00.00"), None);
+    }
+
+    #[test]
+    fn parse_ffprobe_kv_handles_reversed_field_order_and_skips_attached_pic() {
+        let stdout = "index=0
+codec_type=audio
+codec_name=opus
+duration=12.0
+index=1
+codec_type=video
+codec_name=mjpeg
+width=600
+height=600
+DISPOSITION:attached_pic=1
+";
+        let info = parse_ffprobe_kv_output(stdout);
+        assert!(info.has_audio);
+        assert_eq!(info.audio_codec.as_deref(), Some("opus"));
+        assert_eq!(info.video_codec, None);
+        assert_eq!(info.width, None);
+        assert_eq!(info.height, None);
+        assert_eq!(info.duration_s, Some(12.0));
     }
 }
