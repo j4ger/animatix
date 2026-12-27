@@ -531,9 +531,7 @@ d: Rect
         let four = extract_semantic_beats(&target, Some(4));
         assert_eq!(four.len(), 4);
         assert_eq!(
-            four.iter()
-                .map(|b| (b.scene.as_str(), b.label.as_str()))
-                .collect::<Vec<_>>(),
+            four.iter().map(|b| (b.scene.as_str(), b.label.as_str())).collect::<Vec<_>>(),
             vec![
                 ("CameraRays", "rest"),
                 ("BVHTree", "rest"),
@@ -547,15 +545,9 @@ d: Rect
 
         let six = extract_semantic_beats(&target, Some(6));
         assert_eq!(six.len(), 6);
-        let rest_scenes: Vec<&str> = six
-            .iter()
-            .filter(|b| b.kind == "rest")
-            .map(|b| b.scene.as_str())
-            .collect();
-        assert_eq!(
-            rest_scenes,
-            vec!["CameraRays", "BVHTree", "PathBounces", "ComplexityPlot"]
-        );
+        let rest_scenes: Vec<&str> =
+            six.iter().filter(|b| b.kind == "rest").map(|b| b.scene.as_str()).collect();
+        assert_eq!(rest_scenes, vec!["CameraRays", "BVHTree", "PathBounces", "ComplexityPlot"]);
     }
 }
 
@@ -565,9 +557,7 @@ fn cap_beats(raw: Vec<RawBeat>, cap: usize, prioritize_rest: bool) -> Vec<RawBea
     }
     if !prioritize_rest {
         let last = raw.len() - 1;
-        return (0..cap)
-            .map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone())
-            .collect();
+        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
     }
 
     let rest_indices: Vec<usize> = raw
@@ -577,9 +567,7 @@ fn cap_beats(raw: Vec<RawBeat>, cap: usize, prioritize_rest: bool) -> Vec<RawBea
         .collect();
     if rest_indices.is_empty() {
         let last = raw.len() - 1;
-        return (0..cap)
-            .map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone())
-            .collect();
+        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
     }
 
     let mut chosen = Vec::with_capacity(cap);
