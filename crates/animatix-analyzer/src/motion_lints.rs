@@ -333,6 +333,7 @@ fn stmt_span(stmt: &Stmt) -> Option<Span> {
         | Stmt::LetDecl { span, .. }
         | Stmt::StateDecl { span, .. }
         | Stmt::Evolve { span, .. }
+        | Stmt::Integrate { span, .. }
         | Stmt::TypeAlias { span, .. }
         | Stmt::Import { span, .. }
         | Stmt::Keyframe { span, .. }

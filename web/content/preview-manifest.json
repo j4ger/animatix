@@ -273,7 +273,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "eeeb6e24f1ecb8e9289643d754062c0c4a8cc8d173d2f18a8b821ba074802c80",
+      "source_sha256": "89bbc44500dfa4f8ee41788f19f1bbcc9aedb93ed1d64ecbd16b7cab6967b448",
       "poster_sha256": "41f8b74f2397ca169967dede9754c4c1b0d5d396e77680370e2952c18c741fb3"
     },
     {
@@ -426,7 +426,7 @@
     {
       "id": "double-pendulum",
       "source": "scenes/double-pendulum.amx",
-      "source_sha256": "3cd24dd63eca2f8996c1a87948b46fd8a8abd21750848f6630815e44adcfbd7c",
+      "source_sha256": "632d66dcc134ed85a49ce73914181f7fd7c862ed5a91f976e24cf6550432e9d3",
       "poster": "posters/double-pendulum.webp",
       "poster_sha256": "0f99d1f934b6ba1bd60756f174d17e84da889c5c8a373a782878bf0df9edd59a",
       "width": 1280,
