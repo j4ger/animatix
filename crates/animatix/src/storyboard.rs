@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::composition::BuildTarget;
 use crate::timeline::Timeline;
+use crate::timeline::property_track::TrackAccessor;
 
 /// Threshold (in seconds) below which a non-terminal beat dwell is flagged as too short.
 pub const SHORT_DWELL_THRESHOLD_S: f64 = 0.6;
@@ -121,19 +122,23 @@ pub fn extract_semantic_beats(target: &BuildTarget, max_beats: Option<usize>) ->
                         .get(idx + 1)
                         .and_then(|next| comp.scene_start_times.get(next).copied());
                     let pre_cut_margin = (scene.duration_s * 0.1).clamp(0.01, 0.05);
-                    let rest_global = next_start
+                    let default_rest_global = next_start
                         .map(|next_s| {
                             crate::time::add_seconds(next_s, -pre_cut_margin).max(start_s)
                         })
                         .unwrap_or(scene_end)
                         .min(scene_end);
+                    let default_rest_local = (default_rest_global - start_s).max(0.0);
+                    let rest_local = pick_chapter_rest_local(&scene.timeline, default_rest_local);
+                    let rest_global =
+                        crate::time::add_seconds(start_s, rest_local).min(default_rest_global);
                     if rest_global > start_s + 0.02 {
                         raw.push(RawBeat {
                             scene: scene_name.clone(),
                             label: "rest".to_string(),
                             kind: "rest",
                             global_time_s: rest_global,
-                            local_time_s: (rest_global - start_s).max(0.0),
+                            local_time_s: rest_local,
                             priority: 4,
                         });
                     }
@@ -501,6 +506,65 @@ fn cap_beats(raw: Vec<RawBeat>, cap: usize, prioritize_rest: bool) -> Vec<RawBea
     chosen.into_iter().map(|i| raw[i].clone()).collect()
 }
 
+fn visible_actor_count(timeline: &Timeline, local_s: f64) -> usize {
+    let time_ms = crate::time::sample_tick_millis(local_s);
+    let world = timeline.world();
+    timeline
+        .actor_labels()
+        .filter(|label| {
+            let Some(id) = world.get_id(label) else {
+                return false;
+            };
+            if !world.meta(id).visible {
+                return false;
+            }
+            let mut effective = world.style(id).opacity.get(time_ms, 1.0);
+            let mut cursor = world.hierarchy(id).parent;
+            while let Some(parent_id) = cursor {
+                if !world.meta(parent_id).visible {
+                    return false;
+                }
+                effective *= world.style(parent_id).opacity.get(time_ms, 1.0);
+                cursor = world.hierarchy(parent_id).parent;
+            }
+            effective > 0.15
+        })
+        .count()
+}
+
+/// Prefer `default_rest_local` unless the chapter intentionally faded most of
+/// its actors out before the cut, in which case step back to the latest
+/// high-visibility keyframe before the exit fade begins.
+fn pick_chapter_rest_local(timeline: &Timeline, default_rest_local: f64) -> f64 {
+    if default_rest_local <= 0.02 {
+        return default_rest_local;
+    }
+    let default_vis = visible_actor_count(timeline, default_rest_local);
+    let mut candidates: Vec<f64> = timeline
+        .keyframe_times_s()
+        .into_iter()
+        .filter(|&t| t.is_finite() && t > 0.02 && t <= default_rest_local + 1e-6)
+        .collect();
+    candidates.push(default_rest_local);
+    candidates.sort_by(|a, b| a.total_cmp(b));
+    candidates.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+
+    let mut max_vis = default_vis;
+    for &t in &candidates {
+        max_vis = max_vis.max(visible_actor_count(timeline, t));
+    }
+    if max_vis == 0 || default_vis * 2 >= max_vis {
+        return default_rest_local;
+    }
+
+    let threshold = (max_vis * 3).div_ceil(4);
+    candidates
+        .into_iter()
+        .rev()
+        .find(|&t| visible_actor_count(timeline, t) >= threshold)
+        .unwrap_or(default_rest_local)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,5 +657,46 @@ d: Rect
         let rest_scenes: Vec<&str> =
             six.iter().filter(|b| b.kind == "rest").map(|b| b.scene.as_str()).collect();
         assert_eq!(rest_scenes, vec!["CameraRays", "BVHTree", "PathBounces", "ComplexityPlot"]);
+    }
+
+    #[test]
+    fn multi_scene_rest_steps_back_before_trailing_fade_out() {
+        let source = r#"
+# ChapterOne
+config { duration: 6.0 }
+#0s
+bg: Rect, size: (100, 100), opacity: 0.2
+title: Text("One"), opacity: 1
+card: Rect, size: (40, 40), opacity: 1
+badge: Circle(10), opacity: 1
+#5.0s
+fade_out({title, card, badge}) [400ms]
+play ChapterTwo [fade, 500ms]
+
+# ChapterTwo
+config { duration: 4.0 }
+#0s
+title2: Text("Two"), opacity: 1
+"#;
+        let (ast, errs) = animatix_syntax::parser::parse_source(source);
+        assert!(errs.is_empty(), "{errs:?}");
+        let target = BuildTarget::build_with_options(
+            &ast.unwrap(),
+            &Default::default(),
+            None,
+            BuildOptions::default(),
+        )
+        .output;
+        let two = extract_semantic_beats(&target, Some(2));
+        assert_eq!(two.len(), 2);
+        assert_eq!(two[0].scene, "ChapterOne");
+        assert_eq!(two[0].label, "rest");
+        assert!(
+            (two[0].local_time_s - 5.0).abs() < 0.05,
+            "ChapterOne rest should step back to 5.0s before the exit fade completes, got {}s",
+            two[0].local_time_s
+        );
+        assert_eq!(two[1].scene, "ChapterTwo");
+        assert_eq!(two[1].label, "rest");
     }
 }

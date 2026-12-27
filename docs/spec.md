@@ -3810,7 +3810,7 @@ play Diagram [fade, 300ms]
 graph: Rect, size: (400, 400)
 ```
 
-**Supported transitions (13):** `cut`, `fade`, `wipe_left`, `wipe_right`, `wipe_up`, `wipe_down`, `push_left`, `push_right`, `push_up`, `push_down`, `iris`, `clock_wipe`, `zoom_through`. Transition blending uses a dual offscreen render path with the `TransitionCompositor` WGSL shader. `shared_id` is a cross-scene shared-element (FLIP) overlay, not a `play` transition id.
+**Supported transitions (14):** `cut`, `fade`, `dip`, `wipe_left`, `wipe_right`, `wipe_up`, `wipe_down`, `push_left`, `push_right`, `push_up`, `push_down`, `iris`, `clock_wipe`, `zoom_through`. Transition blending uses a dual offscreen render path with the `TransitionCompositor` WGSL shader. `shared_id` is a cross-scene shared-element (FLIP) overlay, not a `play` transition id.
 
 ### Per-Scene Configuration
 

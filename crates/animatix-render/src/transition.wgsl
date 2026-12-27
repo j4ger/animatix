@@ -133,6 +133,19 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             let crossfade = smoothstep(uniforms.visibility_boundary, 1.0, p);
             return mix(from_color, to_color, crossfade);
         }
+        case 13u: {
+            let p = uniforms.progress;
+            let b = uniforms.visibility_boundary;
+            if (p < b) {
+                let from_color = textureSampleLevel(from_texture, texture_sampler, in.uv, 0.0);
+                let w = 1.0 - smoothstep(0.0, b, p);
+                return vec4<f32>(from_color.rgb * w, from_color.a);
+            } else {
+                let to_color = textureSampleLevel(to_texture, texture_sampler, in.uv, 0.0);
+                let w = smoothstep(b, 1.0, p);
+                return vec4<f32>(to_color.rgb * w, to_color.a);
+            }
+        }
         default: {
             alpha = uniforms.progress;
         }
