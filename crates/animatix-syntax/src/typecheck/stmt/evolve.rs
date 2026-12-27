@@ -65,6 +65,8 @@ impl<'a> TypeEnv<'a> {
         // Built-in simulation step inputs available inside `evolve`.
         self.typed.bind("dt", TypedType::Num);
         self.typed.bind("t", TypedType::Num);
+        self.typed.bind("elapsed", TypedType::Num);
+        self.typed.bind("step", TypedType::Num);
 
         let mut declared_states: HashSet<String> = HashSet::new();
         let mut exported_states: Vec<(String, TypedType)> = Vec::new();
@@ -305,6 +307,14 @@ impl<'a> TypeEnv<'a> {
                     )
                     .with_ast_span(*span),
                 );
+            },
+            Stmt::Integrate {
+                kind,
+                pairs,
+                body,
+                span,
+            } => {
+                self.check_evolve_integrate(*kind, pairs, body, *span, diagnostics);
             },
             Stmt::LetDecl {
                 name, value, span, ..
@@ -597,6 +607,7 @@ fn stmt_span(stmt: &Stmt) -> Option<Span> {
         | Stmt::LetDecl { span, .. }
         | Stmt::StateDecl { span, .. }
         | Stmt::Evolve { span, .. }
+        | Stmt::Integrate { span, .. }
         | Stmt::TypeAlias { span, .. }
         | Stmt::Import { span, .. }
         | Stmt::Keyframe { span, .. }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ast::{LoopPattern, Modifier, Span, Time};
+use crate::ast::{IntegrateStmt, LoopPattern, Modifier, Span, Time};
 use crate::visit::{AstFolder, AstVisitor, walk_expr, walk_fold_expr, walk_inline_item, walk_stmt};
 
 /// Cheap read-only scan for expressions that actually contain an embedded plan.
@@ -551,6 +551,17 @@ impl<'a> StmtExpander<'a> {
                 body: expand_embedded_plans_in_stmts(body, self.components, self.ctx),
                 span: *span,
             }),
+            Stmt::Integrate {
+                kind,
+                pairs,
+                body,
+                span,
+            } => self.output.push(Stmt::Integrate {
+                kind: *kind,
+                pairs: pairs.clone(),
+                body: expand_integrate_stmts(body, self.components, self.ctx),
+                span: *span,
+            }),
             Stmt::Assignment {
                 target,
                 property,
@@ -783,4 +794,43 @@ pub(super) fn merge_registry(target: &mut InstanceFnRegistry, source: InstanceFn
     for (label, actions) in source {
         target.insert(label, actions);
     }
+}
+
+fn expand_integrate_stmts(
+    stmts: &[IntegrateStmt],
+    components: &HashMap<String, ComponentEntry>,
+    ctx: &mut ExpansionCtx,
+) -> Vec<IntegrateStmt> {
+    stmts
+        .iter()
+        .map(|stmt| match stmt {
+            IntegrateStmt::LetDecl { name, value, span } => IntegrateStmt::LetDecl {
+                name: name.clone(),
+                value: expand_expr(value, components, ctx),
+                span: *span,
+            },
+            IntegrateStmt::DerivAssign {
+                target,
+                value,
+                span,
+            } => IntegrateStmt::DerivAssign {
+                target: target.clone(),
+                value: expand_expr(value, components, ctx),
+                span: *span,
+            },
+            IntegrateStmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                span,
+            } => IntegrateStmt::Conditional {
+                condition: expand_expr(condition, components, ctx),
+                then_branch: expand_integrate_stmts(then_branch, components, ctx),
+                else_branch: else_branch
+                    .as_ref()
+                    .map(|eb| expand_integrate_stmts(eb, components, ctx)),
+                span: *span,
+            },
+        })
+        .collect()
 }

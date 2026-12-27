@@ -5,12 +5,34 @@
 use std::path::{Path, PathBuf};
 
 use crate::common::{comment_texts, parse};
-use animatix_syntax::ast::{Expr, InlineItem, Property, Stmt};
+use animatix_syntax::ast::{Expr, InlineItem, IntegrateStmt, Property, Stmt};
 use animatix_syntax::formatter::Formatter;
 use animatix_syntax::visit::{AstFolder, walk_fold_expr, walk_fold_inline_item, walk_fold_stmt};
 
 /// Scrub spans and AST-carried comments so two parsed ASTs can be compared for
 /// structural equivalence across formatting passes.
+fn scrub_integrate_stmts(body: &mut [IntegrateStmt]) {
+    for stmt in body {
+        match stmt {
+            IntegrateStmt::LetDecl { span, .. } | IntegrateStmt::DerivAssign { span, .. } => {
+                *span = None;
+            },
+            IntegrateStmt::Conditional {
+                then_branch,
+                else_branch,
+                span,
+                ..
+            } => {
+                *span = None;
+                scrub_integrate_stmts(then_branch);
+                if let Some(branch) = else_branch {
+                    scrub_integrate_stmts(branch);
+                }
+            },
+        }
+    }
+}
+
 struct AstEquivalenceScrubber;
 
 impl AstFolder for AstEquivalenceScrubber {
@@ -41,6 +63,15 @@ impl AstFolder for AstEquivalenceScrubber {
             | Stmt::RelativeKeyframe { span, .. }
             | Stmt::RelativeEndKeyframe { span, .. }
             | Stmt::ComponentDef(_, span) => *span = None,
+            Stmt::Integrate {
+                pairs, body, span, ..
+            } => {
+                *span = None;
+                for pair in pairs {
+                    pair.span = None;
+                }
+                scrub_integrate_stmts(body);
+            },
             Stmt::ActorDecl {
                 positional_args,
                 span,

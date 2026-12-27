@@ -20,7 +20,6 @@ closed work lives in git history — do not re-add it here.
 ### P2 — Video footage & workbench acceptance
 - **Video acceptance:** Validate the [Video actor](video.md) in distributed desktop packages (real-time playback, audible seeking, decode/cache memory) and measure mobile/long-clip seek and transfer costs on web. 
 - **Workbench acceptance:** Verify audible preview/seeking and narration sync on a real audio device; reproduce and pin relative-path media opens; run Windows/macOS acceptance and screen-reader verification.
-- **Higher-order `evolve` integrators (`rk4` / Velocity Verlet):** Add built-in Runge–Kutta 4 and Velocity Verlet integrators for [`evolve`](spec.md#stateful-simulation-evolve) blocks; requires designing declarative ODE / acceleration DSL syntax (beyond imperative single-step updates) before implementation.
 
 
 ## Known Engine Bugs & Design Gaps

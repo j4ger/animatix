@@ -1,8 +1,8 @@
 // Stateful physics showcase:
 // Side-by-side pure-state `evolve` simulations integrated at fixed dt = 1/240s
 // and projected onto scene actors via `always`.
-//   Left:  Chaotic double pendulum (Symplectic Euler)
-//   Right: Bouncing ball with gravity, restitution, squash/stretch, and impact flash
+//   Left:  Chaotic double pendulum (RK4)
+//   Right: Bouncing ball with Velocity Verlet gravity, restitution, squash/stretch, and impact flash
 
 config {
   theme: "studio",
@@ -11,49 +11,49 @@ config {
   duration: 6
 }
 
-// Left simulation: chaotic double pendulum (Symplectic Euler, L1 = L2 = 1, m1 = m2 = 1)
-evolve [duration: 6s, dt: 1/240] {
+// Left simulation: chaotic double pendulum (RK4, L1 = L2 = 1, m1 = m2 = 1)
+evolve [dt: 1/240] {
   pub state theta1 = 2.25
   pub state theta2 = 2.65
   state omega1 = 0.0
   state omega2 = 0.0
 
-  let g = 9.81
-  let m1 = 1.0
-  let m2 = 1.0
-  let l1 = 1.0
-  let l2 = 1.0
-  let delta = theta1 - theta2
-  let denom = 2.0 * m1 + m2 - m2 * cos(2.0 * delta)
+  rk4 {
+    let g = 9.81
+    let m1 = 1.0
+    let m2 = 1.0
+    let l1 = 1.0
+    let l2 = 1.0
+    let delta = theta1 - theta2
+    let denom = 2.0 * m1 + m2 - m2 * cos(2.0 * delta)
 
-  let num1 = -g * (2.0 * m1 + m2) * sin(theta1)
-    - m2 * g * sin(theta1 - 2.0 * theta2)
-    - 2.0 * sin(delta) * m2 * (omega2 * omega2 * l2 + omega1 * omega1 * l1 * cos(delta))
-  let num2 = 2.0 * sin(delta) * (
-    omega1 * omega1 * l1 * (m1 + m2)
-    + g * (m1 + m2) * cos(theta1)
-    + omega2 * omega2 * l2 * m2 * cos(delta)
-  )
+    let num1 = -g * (2.0 * m1 + m2) * sin(theta1)
+      - m2 * g * sin(theta1 - 2.0 * theta2)
+      - 2.0 * sin(delta) * m2 * (omega2 * omega2 * l2 + omega1 * omega1 * l1 * cos(delta))
+    let num2 = 2.0 * sin(delta) * (
+      omega1 * omega1 * l1 * (m1 + m2)
+      + g * (m1 + m2) * cos(theta1)
+      + omega2 * omega2 * l2 * m2 * cos(delta)
+    )
 
-  let alpha1 = num1 / (l1 * denom)
-  let alpha2 = num2 / (l2 * denom)
-
-  omega1 += alpha1 * dt
-  omega2 += alpha2 * dt
-  theta1 += omega1 * dt
-  theta2 += omega2 * dt
+    d(theta1) = omega1
+    d(theta2) = omega2
+    d(omega1) = num1 / (l1 * denom)
+    d(omega2) = num2 / (l2 * denom)
+  }
 }
 
-// Right simulation: bouncing ball with floor restitution and impact flash
-evolve [duration: 6s, dt: 1/240] {
+// Right simulation: bouncing ball with Velocity Verlet gravity, floor restitution, and impact flash
+evolve [dt: 1/240] {
   pub state ball_y = 240.0
   pub state ball_vy = 0.0
   pub state flash = 0.0
   pub state squash = 0.0
   pub state bounces = 0.0
 
-  ball_vy += -980.0 * dt
-  ball_y += ball_vy * dt
+  verlet (ball_y: ball_vy) {
+    d(ball_vy) = -980.0
+  }
   flash = max(0.0, flash - 3.2 * dt)
   squash = max(0.0, squash - 6.5 * dt)
 
@@ -88,7 +88,7 @@ let ball_r = 24.0
     color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
   pendulum_title: Text("Chaotic Double Pendulum"), at: (340, 148),
     font_size: 16, color: theme.color.ink
-  pendulum_sub: Text("Symplectic Euler · pub state theta1, theta2"), at: (340, 172),
+  pendulum_sub: Text("RK4 · pub state theta1, theta2"), at: (340, 172),
     font_size: 12, color: theme.color.accent
 
   rod1: Line(pivot, (340, 435)), stroke: theme.color.ink_muted, stroke_width: 3.0
@@ -116,7 +116,7 @@ let ball_r = 24.0
     color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
   bounce_title: Text("Bouncing Ball & Restitution"), at: (940, 148),
     font_size: 16, color: theme.color.ink
-  bounce_sub: Text("Gravity + floor impact branch · pub state ball_y, flash"), at: (940, 172),
+  bounce_sub: Text("Velocity Verlet + floor impact branch · pub state ball_y, flash"), at: (940, 172),
     font_size: 12, color: theme.color.accent_2
 
   floor_glow: Ellipse, size: (260, 36), at: (floor_x, floor_y),

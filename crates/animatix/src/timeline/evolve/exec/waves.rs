@@ -188,6 +188,42 @@ fn collect_idents_in_stmt(stmt: &Stmt, out: &mut HashSet<String>) {
         Stmt::Return { value: Some(v), .. } | Stmt::Expr { expr: v, .. } => {
             collect_idents_in_expr(v, out);
         },
+        Stmt::Integrate { pairs, body, .. } => {
+            for p in pairs {
+                out.insert(p.position.clone());
+                out.insert(p.velocity.clone());
+            }
+            collect_idents_in_integrate_stmts(body, out);
+        },
         _ => {},
+    }
+}
+
+fn collect_idents_in_integrate_stmts(
+    stmts: &[crate::ast::IntegrateStmt],
+    out: &mut HashSet<String>,
+) {
+    for stmt in stmts {
+        match stmt {
+            crate::ast::IntegrateStmt::LetDecl { value, .. } => {
+                collect_idents_in_expr(value, out);
+            },
+            crate::ast::IntegrateStmt::DerivAssign { target, value, .. } => {
+                out.insert(target.clone());
+                collect_idents_in_expr(value, out);
+            },
+            crate::ast::IntegrateStmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                collect_idents_in_expr(condition, out);
+                collect_idents_in_integrate_stmts(then_branch, out);
+                if let Some(eb) = else_branch {
+                    collect_idents_in_integrate_stmts(eb, out);
+                }
+            },
+        }
     }
 }

@@ -57,16 +57,18 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 
 ## Tracks, shorthands, `evolve` & broadcasts
 - **Variable tracks & compound assignments:** declare `let phase = 0`, then under `#0.5s` write `phase += pi [6s, in_out]` or `dot.at += (80, 0) [0.6s]`. Never use `+=`/`-=`/`*=` inside `always` — write a pure expression of `t`.
-- **Stateful simulation (`evolve`):** for path-dependent physics, ODEs, or event-driven state machines that cannot be written as closed-form expressions of `t`, use a pre-baked fixed-timestep `evolve` block:
+- **Stateful simulation (`evolve`):** for path-dependent physics, ODEs, or event-driven state machines that cannot be written as closed-form expressions of `t`, use a pre-baked fixed-timestep `evolve` block (omitting `duration`/`to` inherits `config { duration }`):
   ```animatix
-  evolve [dt: 1/240, from: 0s, to: 6s, sample_rate: 60] {
-    state x = 1.0
-    pub state pos = 1.0
-    x += -x * dt
-    pos = x
+  evolve [dt: 1/240] {
+    pub state theta = 1.4
+    state omega = 0.0
+    rk4 {
+      d(theta) = omega
+      d(omega) = -9.81 * sin(theta)
+    }
   }
   ```
-  `state`/`pub state` declarations must appear at the top; read-only `dt`, `t`, and `elapsed` are available inside. Actor properties cannot be written directly inside `evolve` — bind them via `always` or `:=`.
+  `state`/`pub state` declarations must appear at the top; read-only `dt`, `t`, and `elapsed` are available inside. Use `rk4 { d(s) = expr }` for 4th-order ODEs (supports local `let`, piecewise `if/else`, and substep `t`), `verlet (q: v, ...) { d(v) = expr }` for symplectic kick-drift-kick integration, or imperative updates/collisions after the block. Actor properties cannot be written directly inside `evolve` — bind them via `always` or `:=`.
 - **Round-trip (`yoyo`):** `[0.4s, out, yoyo]` or `[0.5s, out, hold: 0.1s, yoyo]` (`dur` is the full round trip; continuously interpolatable properties and variable tracks only).
 - **Indexed actors & broadcasts:** declare indexed actors in a `for` loop (`for i in range(0, 3) { dot[i]: Rect, at: (40 + 40 * i, 90), size: (20, 20) }`), then target them with `dot[*].opacity = 1 [0.4s]` or `dot[0..=2].opacity = 0.25` (inclusive `..=`).
 - **Multi-target calls:** pass an actor list (`fade_in({a, b}) [0.5s]`); user timeline functions whose first parameter is `Actor` auto-lift the same way.

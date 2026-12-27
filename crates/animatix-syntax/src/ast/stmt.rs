@@ -292,6 +292,65 @@ impl std::fmt::Display for AssignOp {
 /// [`AstFolder`](crate::visit::AstFolder) for rewrites instead of matching every
 /// variant by hand. [`crate::walk::recurse_stmt_bodies`] enumerates the
 /// body-bearing variants for non-visitor callers.
+/// Integrator scheme for a scoped `rk4 { ... }` or `verlet (q: v, ...) { ... }`
+/// block inside `evolve`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum IntegratorKind {
+    /// Classical 4th-order Runge-Kutta (`rk4 { ... }`).
+    Rk4,
+    /// Symplectic Velocity Verlet (`verlet (q: v, ...) { ... }`).
+    Verlet,
+}
+
+/// Position/velocity state pair bound in a `verlet (q: v, ...)` header.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct VerletPair {
+    /// Position state variable name (`q`).
+    pub position: String,
+    /// Velocity state variable name (`v`).
+    pub velocity: String,
+    /// Source span covering `q: v`.
+    pub span: Option<Span>,
+}
+
+/// Statement allowed inside a scoped `rk4 { ... }` or `verlet (...) { ... }` block.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum IntegrateStmt {
+    /// Stage-local immutable binding: `let delta = a1 - a2`
+    LetDecl {
+        /// Variable name.
+        name: String,
+        /// Initializer expression.
+        value: Expr,
+        /// Source span for this declaration.
+        span: Option<Span>,
+    },
+    /// Derivative assignment: `d(x) = expr`
+    DerivAssign {
+        /// Target state variable name.
+        target: String,
+        /// Derivative / acceleration expression.
+        value: Expr,
+        /// Source span for this derivative assignment.
+        span: Option<Span>,
+    },
+    /// Piecewise conditional inside an integrator stage: `if cond { ... } else { ... }`
+    Conditional {
+        /// Branch condition expression.
+        condition: Expr,
+        /// Statements executed when condition is true.
+        then_branch: Vec<IntegrateStmt>,
+        /// Optional else branch.
+        else_branch: Option<Vec<IntegrateStmt>>,
+        /// Source span for this conditional.
+        span: Option<Span>,
+    },
+}
+
+/// Top-level or nested statement in the Animatix DSL.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Stmt {
@@ -328,6 +387,20 @@ pub enum Stmt {
         /// Body statements (leading `StateDecl`s followed by per-step updates).
         body: Vec<Stmt>,
         /// Source span for this evolve block.
+        span: Option<Span>,
+    },
+
+    /// Scoped higher-order integration block inside `evolve`:
+    /// `rk4 { d(x) = v; ... }` or `verlet (q: v) { d(v) = -k * q }`
+    Integrate {
+        /// Integration scheme (`rk4` or `verlet`).
+        kind: IntegratorKind,
+        /// Explicit `(position: velocity)` pairs for `verlet` (empty for `rk4`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        pairs: Vec<VerletPair>,
+        /// Scoped integrator body statements (`let`, `d(x) = expr`, `if/else`).
+        body: Vec<IntegrateStmt>,
+        /// Source span for this integrator block.
         span: Option<Span>,
     },
 

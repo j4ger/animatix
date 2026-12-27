@@ -14,7 +14,6 @@ use std::sync::Mutex;
 use animatix_syntax::ast_hash::{self, CanonicalHasher, Fnv1a128};
 
 use crate::ast::{Expr, Stmt, TargetSegment};
-use crate::timeline::Timeline;
 use crate::timeline::env::{Environment, Value};
 
 use super::series::BakedSeries;
@@ -174,7 +173,7 @@ impl EvolveBakeCache {
 /// block references opaque/uncacheable values or an uncacheable upstream block.
 pub(crate) fn compute_block_hash(
     block: &PendingEvolveBlock,
-    timeline: &Timeline,
+    fallback_end_s: f64,
     config: &EvolveBakeConfig,
     coupled_names: &HashSet<String>,
     upstream_hashes: &HashMap<String, Option<u128>>,
@@ -199,10 +198,10 @@ pub(crate) fn compute_block_hash(
     let has_explicit_end = block
         .modifiers
         .iter()
-        .any(|m| matches!(m.name.as_deref(), Some("to") | Some("duration") | None));
+        .any(|m| matches!(m.name.as_deref(), Some("to") | Some("duration")));
     h.bool(has_explicit_end);
     if !has_explicit_end {
-        h.f64(timeline.playback_duration_seconds());
+        h.f64(fallback_end_s);
     }
 
     // 3. Coupled outputs required at step-rate for downstream blocks.
@@ -376,7 +375,41 @@ fn collect_stmt_refs(stmt: &Stmt, bound: &HashSet<String>, out: &mut BTreeSet<St
                 collect_stmt_refs(s, bound, out);
             }
         },
+        Stmt::Integrate { body, .. } => {
+            collect_integrate_refs(body, bound, out);
+        },
         _ => {},
+    }
+}
+
+fn collect_integrate_refs(
+    stmts: &[crate::ast::IntegrateStmt],
+    bound: &HashSet<String>,
+    out: &mut BTreeSet<String>,
+) {
+    let mut local_bound = bound.clone();
+    for stmt in stmts {
+        match stmt {
+            crate::ast::IntegrateStmt::LetDecl { name, value, .. } => {
+                collect_expr_refs(value, &local_bound, out);
+                local_bound.insert(name.clone());
+            },
+            crate::ast::IntegrateStmt::DerivAssign { value, .. } => {
+                collect_expr_refs(value, &local_bound, out);
+            },
+            crate::ast::IntegrateStmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                collect_expr_refs(condition, &local_bound, out);
+                collect_integrate_refs(then_branch, &local_bound, out);
+                if let Some(eb) = else_branch {
+                    collect_integrate_refs(eb, &local_bound, out);
+                }
+            },
+        }
     }
 }
 

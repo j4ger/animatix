@@ -573,3 +573,98 @@ always {{
         );
     }
 }
+
+#[test]
+fn parses_and_formats_rk4_and_verlet_blocks_roundtrip() {
+    let src = r#"
+evolve [dt: 1/240] {
+  pub state a1 = 1.8
+  pub state a2 = 2.1
+  state w1 = 0.0
+  state w2 = 0.0
+  rk4 {
+    let delta = a1 - a2
+    if delta > 0.0 {
+      d(a1) = w1
+    } else {
+      d(a1) = w1
+    }
+    d(a2) = w2
+    d(w1) = -9.81 * sin(a1)
+    d(w2) = -9.81 * sin(a2)
+  }
+}
+
+evolve [dt: 1/240] {
+  pub state r1 = (-0.5, 0.0)
+  pub state r2 = (0.5, 0.0)
+  state v1 = (0.0, -0.7)
+  state v2 = (0.0, 0.7)
+  verlet (r1: v1, r2: v2) {
+    let diff = r2 - r1
+    d(v1) = diff * 0.5
+    d(v2) = diff * -0.5
+  }
+}
+"#;
+    let ast1 = parse(src);
+    let diags = typecheck(src);
+    assert!(diags.is_empty(), "expected zero diagnostics, got {diags:?}");
+
+    let formatted = Formatter::default().format_source(src, &ast1);
+    assert!(
+        formatted.contains("rk4 {"),
+        "formatted:
+{formatted}"
+    );
+    assert!(
+        formatted.contains("verlet (r1: v1, r2: v2) {"),
+        "formatted:
+{formatted}"
+    );
+    assert!(
+        formatted.contains("d(v1) = "),
+        "formatted:
+{formatted}"
+    );
+    let ast2 = parse(&formatted);
+    assert_eq!(ast1.len(), ast2.len());
+}
+
+#[test]
+fn typecheck_rejects_invalid_integrate_usage_and_warns_verlet_velocity_dep() {
+    let src = r#"
+evolve [dt: 1/240] {
+  state x = 1.0
+  state v = 0.0
+  state flag = false
+  rk4 {
+    let t = 2.0
+    d(flag) = true
+    d(unknown_var) = 1.0
+    d(x) = (1.0, 2.0)
+  }
+  verlet (x: v) {
+    let drag = -0.2 * v
+    d(v) = -4.0 * x + drag
+    d(x) = v
+  }
+}
+"#;
+    let diags = typecheck(src);
+    let invalid_count = diags
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::EvolveInvalidIntegrate)
+        .count();
+    let type_mismatch = diags.iter().filter(|d| d.code == DiagnosticCode::TypeMismatch).count();
+    let vel_warnings = diags
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::EvolveVerletVelocityDep)
+        .count();
+    assert!(
+        invalid_count >= 4,
+        "expected >= 4 EvolveInvalidIntegrate diagnostics (t shadow, Bool target, unknown target, d(x) in verlet), got {diags:?}"
+    );
+    assert!(type_mismatch >= 1, "expected TypeMismatch for d(x) = (1, 2), got {diags:?}");
+    assert_eq!(vel_warnings, 1, "expected 1 EvolveVerletVelocityDep warning, got {diags:?}");
+}

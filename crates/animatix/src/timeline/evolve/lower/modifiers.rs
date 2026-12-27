@@ -4,7 +4,6 @@ use std::collections::HashMap;
 
 use crate::ast::{Modifier, Span, Stmt};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
-use crate::timeline::Timeline;
 use crate::timeline::env::{Environment, Value};
 use crate::timeline::evolve::{EvolveBakeConfig, PendingEvolveBlock};
 use crate::timeline::utils;
@@ -21,7 +20,7 @@ fn eval_modifier_seconds(modifier: &Modifier, env: &Environment) -> Option<f64> 
 
 pub(super) fn parse_evolve_modifiers(
     block: &PendingEvolveBlock,
-    timeline: &Timeline,
+    fallback_end_s: f64,
     config: &EvolveBakeConfig,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<EvolveTiming> {
@@ -88,16 +87,13 @@ pub(super) fn parse_evolve_modifiers(
                     return None;
                 },
             },
-            None => match eval_modifier_seconds(modifier, &block.initial_env) {
-                Some(v) if v >= 0.0 => duration_s = Some(v),
-                _ => {
-                    push_modifier_error(
-                        diagnostics,
-                        block.span,
-                        "Positional `evolve` modifier must be a finite non-negative duration.",
-                    );
-                    return None;
-                },
+            None => {
+                push_modifier_error(
+                    diagnostics,
+                    block.span,
+                    "Positional `evolve` modifiers are not supported; use named modifiers such as `duration: 5s`.",
+                );
+                return None;
             },
             Some(other) => {
                 diagnostics.push(
@@ -121,15 +117,28 @@ pub(super) fn parse_evolve_modifiers(
         return None;
     }
 
+    let inferred_end = to_s.is_none() && duration_s.is_none();
     let mut end_s = if let Some(to) = to_s {
         to
     } else if let Some(dur) = duration_s {
         from_s + dur
     } else {
-        timeline.playback_duration_seconds()
+        fallback_end_s
     };
 
-    if !end_s.is_finite() || end_s < from_s {
+    if inferred_end && (!end_s.is_finite() || end_s <= from_s) {
+        diagnostics.push(
+            Diagnostic::warning(
+                DiagnosticCode::EvolveInvalidModifier,
+                DiagnosticPhase::Build,
+                format!(
+                    "`evolve` omitted `duration`/`to` and inferred scene end ({end_s:.3}s) is not after start time ({from_s:.3}s); add `duration:`, `to:`, or `config {{ duration: ... }}` to run simulation steps."
+                ),
+            )
+            .with_ast_span(block.span),
+        );
+        end_s = from_s;
+    } else if !end_s.is_finite() || end_s < from_s {
         diagnostics.push(
             Diagnostic::warning(
                 DiagnosticCode::EvolveInvalidModifier,

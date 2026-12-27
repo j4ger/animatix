@@ -40,6 +40,7 @@ fn variant_of(stmt: &Stmt) -> &'static str {
         Stmt::LetDecl { .. } => "LetDecl",
         Stmt::StateDecl { .. } => "StateDecl",
         Stmt::Evolve { .. } => "Evolve",
+        Stmt::Integrate { .. } => "Integrate",
         Stmt::ActorDecl { .. } => "ActorDecl",
         Stmt::TypeAlias { .. } => "TypeAlias",
         Stmt::Import { .. } => "Import",
@@ -141,6 +142,15 @@ fn scrub_in_place(stmts: &mut [Stmt]) {
             | Stmt::FnDecl { body, span, .. } => {
                 *span = None;
                 scrub_in_place(body);
+            },
+            Stmt::Integrate {
+                pairs, body, span, ..
+            } => {
+                *span = None;
+                for p in pairs {
+                    p.span = None;
+                }
+                scrub_integrate_in_place(body);
             },
             Stmt::Assignment {
                 value_span, span, ..
@@ -272,7 +282,8 @@ fn collect_variants(stmts: &[Stmt], out: &mut Vec<&'static str>) {
             | Stmt::Play { .. }
             | Stmt::Comment(..)
             | Stmt::Step { .. }
-            | Stmt::ActorDecl { .. } => {},
+            | Stmt::ActorDecl { .. }
+            | Stmt::Integrate { .. } => {},
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
             | Stmt::RelativeEndKeyframe { body, .. }
@@ -350,6 +361,23 @@ evolve {
   pub state pos = (0.0, 1.0)
   state vel = (1.0, 0.0)
   pos += vel * dt
+}
+",
+    },
+    Probe {
+        variant: "Integrate",
+        source: "\
+evolve [dt: 1/240] {
+  pub state x = 1.0
+  state v = 0.0
+  rk4 {
+    let k = 4.0
+    d(x) = v
+    d(v) = -k * x
+  }
+  verlet (x: v) {
+    d(v) = -4.0 * x
+  }
 }
 ",
     },
@@ -556,6 +584,7 @@ const ALL_VARIANTS: &[&str] = &[
     "LetDecl",
     "StateDecl",
     "Evolve",
+    "Integrate",
     "ActorDecl",
     "TypeAlias",
     "Import",
@@ -1263,5 +1292,26 @@ fn format_source_preserves_ast_on_real_scenes() {
             scrubbed(&reparsed),
             "format_source changed the parse tree of {relative}\nformatted:\n{formatted}"
         );
+    }
+}
+
+fn scrub_integrate_in_place(stmts: &mut [animatix_syntax::ast::IntegrateStmt]) {
+    for stmt in stmts {
+        match stmt {
+            animatix_syntax::ast::IntegrateStmt::LetDecl { span, .. }
+            | animatix_syntax::ast::IntegrateStmt::DerivAssign { span, .. } => *span = None,
+            animatix_syntax::ast::IntegrateStmt::Conditional {
+                then_branch,
+                else_branch,
+                span,
+                ..
+            } => {
+                *span = None;
+                scrub_integrate_in_place(then_branch);
+                if let Some(eb) = else_branch {
+                    scrub_integrate_in_place(eb);
+                }
+            },
+        }
     }
 }

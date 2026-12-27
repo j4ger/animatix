@@ -186,6 +186,9 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
                 visitor.visit_stmt(s);
             }
         },
+        Stmt::Integrate { body, .. } => {
+            walk_integrate_stmts(visitor, body);
+        },
         Stmt::ReactiveBinding { target, value, .. } => {
             for seg in target {
                 visitor.visit_target_segment(seg);
@@ -502,5 +505,30 @@ fn walk_inline_item_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, item: &'ast In
         },
         InlineItem::ComponentBody(body) => body.iter().for_each(|stmt| visitor.visit_stmt(stmt)),
         InlineItem::SlotMarker => {},
+    }
+}
+
+fn walk_integrate_stmts<'a, V: AstVisitor<'a> + ?Sized>(
+    visitor: &mut V,
+    stmts: &'a [IntegrateStmt],
+) {
+    for stmt in stmts {
+        match stmt {
+            IntegrateStmt::LetDecl { value, .. } | IntegrateStmt::DerivAssign { value, .. } => {
+                visitor.visit_expr(value);
+            },
+            IntegrateStmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                visitor.visit_expr(condition);
+                walk_integrate_stmts(visitor, then_branch);
+                if let Some(eb) = else_branch {
+                    walk_integrate_stmts(visitor, eb);
+                }
+            },
+        }
     }
 }

@@ -63,6 +63,9 @@ pub(crate) fn bake_evolve_blocks(
         return outcome;
     }
 
+    // Snapshot inferred scene playback duration once before any wave commits
+    // baked tracks so Wave 1 does not feedback-shift Wave 2's inferred end time.
+    let fallback_end_s = timeline.playback_duration_seconds();
     let coupled_names = collect_coupled_pub_states(blocks);
     let waves = partition_dependency_waves(blocks);
     let mut transient_series: HashMap<String, BakedSeries> = HashMap::new();
@@ -77,7 +80,7 @@ pub(crate) fn bake_evolve_blocks(
         for block_idx in wave {
             let block = &blocks[block_idx];
             let block_hash = cache.and_then(|_| {
-                compute_block_hash(block, timeline, config, &coupled_names, &upstream_hashes)
+                compute_block_hash(block, fallback_end_s, config, &coupled_names, &upstream_hashes)
             });
 
             if let (Some(bake_cache), Some(hash)) = (cache, block_hash)
@@ -97,9 +100,14 @@ pub(crate) fn bake_evolve_blocks(
             }
 
             let diag_count_before = diagnostics.len();
-            let Some(program) =
-                lower_evolve_block(block, timeline, config, &transient_series, diagnostics)
-            else {
+            let Some(program) = lower_evolve_block(
+                block,
+                timeline,
+                fallback_end_s,
+                config,
+                &transient_series,
+                diagnostics,
+            ) else {
                 record_upstream_hashes(block, &[], None, &mut upstream_hashes);
                 continue;
             };

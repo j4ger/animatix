@@ -140,6 +140,7 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
             | Stmt::Import { .. }
             | Stmt::Play { .. }
             | Stmt::Step { .. }
+            | Stmt::Integrate { .. }
             | Stmt::Comment(..) => {},
         }
     }

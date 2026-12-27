@@ -2,6 +2,7 @@
 //! step kernels (with hardened AST fallback for dynamic list/host statements).
 
 mod context;
+mod integrate;
 mod modifiers;
 mod preprocess;
 
@@ -18,6 +19,7 @@ use super::series::{BakedData, BakedSeries, BakedTrackState};
 use super::{EvolveBakeConfig, PendingEvolveBlock};
 
 use context::build_compile_context;
+use integrate::desugar_integrate_blocks;
 use modifiers::{extract_states, parse_evolve_modifiers};
 use preprocess::{check_outer_var_mutations, collect_stmt_idents, preprocess_stmt};
 
@@ -173,11 +175,12 @@ pub(crate) struct LoweredEvolveProgram {
 pub(crate) fn lower_evolve_block(
     block: &PendingEvolveBlock,
     timeline: &Timeline,
+    fallback_end_s: f64,
     config: &EvolveBakeConfig,
     transient_series: &HashMap<String, BakedSeries>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<LoweredEvolveProgram> {
-    let timing = parse_evolve_modifiers(block, timeline, config, diagnostics)?;
+    let timing = parse_evolve_modifiers(block, fallback_end_s, config, diagnostics)?;
 
     let mut init_env = block.initial_env.clone();
     init_env.set("t", Value::Num(timing.from_s));
@@ -198,9 +201,10 @@ pub(crate) fn lower_evolve_block(
 
     let raw_step_stmts = &block.body[step_start_idx..];
     check_outer_var_mutations(raw_step_stmts, &state_index, diagnostics);
+    let expanded_step_stmts = desugar_integrate_blocks(raw_step_stmts, &states, &state_index);
 
     let mut prev_refs: BTreeSet<String> = BTreeSet::new();
-    let preprocessed: Vec<Stmt> = raw_step_stmts
+    let preprocessed: Vec<Stmt> = expanded_step_stmts
         .iter()
         .map(|s| preprocess_stmt(s, &states, &state_index, &mut prev_refs))
         .collect();

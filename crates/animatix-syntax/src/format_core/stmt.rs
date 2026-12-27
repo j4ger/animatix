@@ -264,6 +264,9 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             let header = format!("evolve{}", format_modifiers(modifiers, None, indent_size));
             format_body_block(&header, body, depth, indent_size)
         },
+        Stmt::Integrate {
+            kind, pairs, body, ..
+        } => format_integrate(*kind, pairs, body, depth, indent_size),
         Stmt::ReactiveBinding {
             target,
             property,
@@ -720,4 +723,83 @@ fn format_play(scene_name: &str, transition: Option<&Transition>) -> String {
         s.push_str(&format!(" [{}]", format_transition(t)));
     }
     s
+}
+
+fn format_integrate(
+    kind: IntegratorKind,
+    pairs: &[VerletPair],
+    body: &[IntegrateStmt],
+    depth: usize,
+    indent_size: usize,
+) -> String {
+    let header = match kind {
+        IntegratorKind::Rk4 => "rk4".to_string(),
+        IntegratorKind::Verlet => {
+            let pair_str = pairs
+                .iter()
+                .map(|p| format!("{}: {}", p.position, p.velocity))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("verlet ({pair_str})")
+        },
+    };
+    if body.is_empty() {
+        return format!("{header} {{}}");
+    }
+    let inner_indent = " ".repeat((depth + 1) * indent_size);
+    let close_indent = " ".repeat(depth * indent_size);
+    let mut out = format!("{header} {{\n");
+    for stmt in body {
+        out.push_str(&inner_indent);
+        out.push_str(&format_integrate_stmt(stmt, depth + 1, indent_size));
+        out.push('\n');
+    }
+    out.push_str(&close_indent);
+    out.push('}');
+    out
+}
+
+fn format_integrate_stmt(stmt: &IntegrateStmt, depth: usize, indent_size: usize) -> String {
+    match stmt {
+        IntegrateStmt::LetDecl { name, value, .. } => {
+            format!("let {name} = {}", format_expr(value))
+        },
+        IntegrateStmt::DerivAssign { target, value, .. } => {
+            format!("d({target}) = {}", format_expr(value))
+        },
+        IntegrateStmt::Conditional {
+            condition,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            let cond = format_expr(condition);
+            let inner_indent = " ".repeat((depth + 1) * indent_size);
+            let close_indent = " ".repeat(depth * indent_size);
+            let mut out = format!("if {cond} {{\n");
+            for s in then_branch {
+                out.push_str(&inner_indent);
+                out.push_str(&format_integrate_stmt(s, depth + 1, indent_size));
+                out.push('\n');
+            }
+            out.push_str(&close_indent);
+            out.push('}');
+            if let Some(eb) = else_branch {
+                if eb.len() == 1 && matches!(eb[0], IntegrateStmt::Conditional { .. }) {
+                    out.push_str(" else ");
+                    out.push_str(&format_integrate_stmt(&eb[0], depth, indent_size));
+                } else {
+                    out.push_str(" else {\n");
+                    for s in eb {
+                        out.push_str(&inner_indent);
+                        out.push_str(&format_integrate_stmt(s, depth + 1, indent_size));
+                        out.push('\n');
+                    }
+                    out.push_str(&close_indent);
+                    out.push('}');
+                }
+            }
+            out
+        },
+    }
 }
