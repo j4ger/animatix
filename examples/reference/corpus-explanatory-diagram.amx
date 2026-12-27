@@ -1,0 +1,64 @@
+// Motion-coverage corpus (4/4): Explanatory diagram — elbow connectors, draw_in & causal spotlighting.
+import "std/layout"
+
+import "std/diagram"
+
+config {
+  theme: "studio",
+  canvas: (1280, 720),
+  duration: 5,
+  inputs: {
+    headline(type: str, default: "Causal handoff with elbow fallback", description: "Title (<= 38 chars)"),
+    hit_label(type: str, default: "FAST PATH · HIT", description: "Active path badge (<= 24 chars)")
+  }
+}
+
+let nw = 216 * unit()
+let nh = 84 * unit()
+
+#0s
+  page: Frame, eyebrow: "MOTION CORPUS · EXPLANATORY DIAGRAM", title: headline {
+    @main {
+      ingress: Node, label: "1. Parse", sublabel: "Tokens + AST", width: nw, height: nh, at: (-350 * unit(), -48 * unit()), border: theme.color.accent
+      lower: Node, label: "2. Lower", sublabel: "ECS Tracks", width: nw, height: nh, at: (0, -48 * unit()), opacity: 0.35
+      render: Node, label: "3. Vello GPU", sublabel: "60 fps Frame", width: nw, height: nh, at: (350 * unit(), -48 * unit()), opacity: 0.35
+      diag_sink: Node, label: "Diagnostics", sublabel: "Span + Fix Hint", width: nw, height: 74 * unit(), at: (0, 122 * unit()), opacity: 0.3
+      c_fast_1: Connector, from: ingress.right, to: lower.left, routing: straight, arrow: true, stroke: theme.color.accent, stroke_width: 2.5 * unit(), opacity: 0
+      c_fast_2: Connector, from: lower.right, to: render.left, routing: straight, arrow: true, stroke: theme.color.ok, stroke_width: 2.5 * unit(), opacity: 0
+      c_err: Connector, from: ingress.bottom, to: diag_sink.left, routing: elbow, arrow: true, stroke: theme.color.warn, stroke_width: 2 * unit(), dash_pattern: {7 * unit(), 5 * unit()}, opacity: 0
+      status: Badge, label: "STAGE 1 · PARSE", tint: theme.color.accent, at: (-350 * unit(), -138 * unit())
+    }
+    @footer {
+      foot: Text("Native: std/diagram Node/Badge + Connector(routing: elbow) + draw_in + progressive spotlighting"), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(), fit_min_size: 14 * unit(), fit_max_lines: 1
+    }
+  }
+
+#0.4s
+  draw_in(c_fast_1) [0.45s, ease: expo_out]
+
+#0.8s
+  lower.opacity = 1 [0.35s, ease: expo_out]
+  lower.border = theme.color.accent [0.35s, ease: expo_out]
+  ingress.opacity = 0.55 [0.35s, ease: ease_in_out]
+  status.label = "STAGE 2 · LOWERING"
+
+#1.65s
+  draw_in(c_fast_2) [0.45s, ease: expo_out]
+
+#2.05s
+  render.opacity = 1 [0.35s, ease: spring(10, 10)]
+  render.border = theme.color.ok [0.35s, ease: spring(10, 10)]
+  render.face = with_alpha(theme.color.ok, 0.14) [0.35s, ease: spring(10, 10)]
+  lower.opacity = 0.55 [0.35s, ease: ease_in_out]
+  status.label = hit_label
+  status.tint = theme.color.ok [0.35s, ease: expo_out]
+  pulse(target: render, intensity: 0.05) [0.35s]
+
+#3s
+  draw_in(c_err) [0.5s, ease: ease_out]
+  diag_sink.opacity = 0.85 [0.4s, ease: ease_out]
+  diag_sink.border = theme.color.warn [0.4s, ease: ease_out]
+
+#3.8s
+  ingress.opacity = 1 [0.4s, ease: ease_out]
+  lower.opacity = 1 [0.4s, ease: ease_out]

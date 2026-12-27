@@ -1,0 +1,76 @@
+// Motion-coverage corpus (1/4): Data reduction — raw samples collapsing into summary metrics.
+import "std/layout"
+
+import "std/diagram"
+
+config {
+  theme: "studio",
+  canvas: (1280, 720),
+  duration: 4.8,
+  inputs: {
+    headline(type: str, default: "Collapsing raw samples into p50 / mean", description: "Title (<= 38 chars)"),
+    reduce_gain(type: num, default: 1, min: 0, max: 1, description: "Target reduction blend (0 = raw, 1 = reduced)")
+  }
+}
+
+let raw_samples = {24, 78, 36, 64, 52, 84, 42, 60}
+let sample_mean = stats::mean(raw_samples)
+let ratio = 0.6
+let chart_w = primary_width(ratio)
+let chart_h = min(330 * unit(), primary_height(ratio))
+let note_w = secondary_width(ratio)
+let collapse = 0
+
+#0s
+  page: Frame, eyebrow: "MOTION CORPUS · DATA REDUCTION", title: headline {
+    @main {
+      body: Split, ratio: ratio {
+        @primary {
+          plot: Graph, size: (chart_w, chart_h), x_domain: (0, 9), y_domain: (0, 100), y_ticks: {0, 25, 50, 75, 100}, tick_labels: y, padding: 44 * unit() {
+            mean_line: PlotCurve, role: reference, func: (x) => sample_mean, opacity: 0
+          }
+        }
+        @secondary {
+          aside: Col, gap: theme.gap * 0.65, align: start {
+            phase_badge: Badge, label: "8 RAW SAMPLES", tint: theme.color.accent
+            readout_row: Row, gap: 10 * unit(), align: center {
+              mean_lbl: Text("MEAN:"), role: roles::eyebrow, color: theme.color.ink_muted
+              mean_val: Counter, value: 0, decimals: 1, suffix: " ms", role: roles::title, color: theme.color.ok
+            }
+            summary: CalloutCard, title: "REDUCTION STEP", body: "Samples converge onto stats::mean while variance collapses.", width: min(350 * unit(), note_w), tint: theme.color.ok, opacity: 0
+          }
+        }
+      }
+    }
+    @footer {
+      foot: Text("Native: stats::mean + Counter + Graph.map · Composed: sample-to-mean convergence"), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(), fit_min_size: 14 * unit(), fit_max_lines: 1
+    }
+  }
+  for val, i in raw_samples {
+    dot[i]: Circle(7 * unit()), color: theme.color.accent
+    always {
+      let u = collapse * reduce_gain
+      let x = lerp(i + 1, 4.5, u * 0.72)
+      let y = lerp(val, sample_mean, u)
+      dot[i].at = plot.map(x, y, space: "scene")
+      dot[i].opacity = lerp(0.95, 0.45, u)
+    }
+  }
+  center_mark: Circle(11 * unit()), color: theme.color.ok, opacity: 0
+  always {
+    center_mark.at = plot.map(4.5, sample_mean, space: "scene")
+  }
+
+#0.4s
+  mean_val.value = sample_mean [0.9s, ease: expo_out]
+  mean_line.opacity = 0.85 [0.5s, ease: ease_out]
+
+#1.25s
+  collapse = 1 [1.35s, ease: ease_in_out]
+  phase_badge.label = "REDUCED · MEAN 55.0 MS"
+  phase_badge.tint = theme.color.ok [0.4s, ease: expo_out]
+
+#2.35s
+  center_mark.opacity = 1 [0.35s, ease: spring(10, 10)]
+  pulse(target: center_mark, intensity: 0.14) [0.4s]
+  summary.opacity = 1 [0.4s, ease: expo_out]

@@ -2,45 +2,34 @@
 // https://github.com/remotion-dev/template-tiktok
 config { theme: "studio", appearance: dark, canvas: (540, 960), duration: 6.4 }
 
-let pill_fill = #39E508
+let pill_fill = #39e508
 
 #0s
   bg_glow: Rect((540, 960)), at: center,
     fill_gradient: radial((0.5, 0.44), 0.72, {#182236, #0b101b, #070a10})
-
-  badge: Rect((244, 34)), at: (270, 86), corner_radius: 17,
-    color: #131c2e, stroke: #293652, stroke_width: 1.2
-  badge_txt: Text("REMOTION  ·  9:16 CAPTIONS"), at: (270, 86),
-    font_size: 12, font_weight: 600, letter_spacing: 1.5, color: #94a3b8
-
   for b in range(0, 15) {
     let bx = 130 + b * 20
     wave[b]: Rect((6, 18)), at: (bx, 280), corner_radius: 3, color: #38bdf8, opacity: 0.75
     always {
-      let env = 0.35 + 0.65 * abs(sin(t * 7.5 + b * 0.62)) * (0.55 + 0.45 * cos(b * 0.4 - t * 3.1))
+      let env = 0.35 + (0.65 * abs(sin(t * 7.5 + b * 0.62))) * (0.55 + 0.45 * cos(b * 0.4 - t * 3.1))
       wave[b].size = (6, 12 + 52 * env)
     }
   }
-
   captions: Captions, at: (270, 460),
     caption_mode: pop, pop_scale: 1.08,
     font_size: 38, font_weight: 800, line_height: 1.48, word_spacing: 11, text_max_width: 440,
     color: #f8fafc, active_color: #090d14, inactive_color: #94a3b8,
     backdrop: false,
     word_backdrop_color: pill_fill, word_backdrop_padding: (10, 6),
-    word_backdrop_radius: 14, word_backdrop_transition: 120ms,
-    caption_enter: 120ms, caption_exit: 120ms {
+    word_backdrop_radius: 14, word_backdrop_transition: 0.12s,
+    caption_enter: 0.12s, caption_exit: 0.12s {
     c1: Cue, text: "WRITE MOTION AS CLEAN CODE", start: 0.25s, end: 3.18s,
-      word_timings: {0.35s, 0.85s, 1.40s, 1.80s, 2.30s}
-    c2: Cue, text: "RENDER EVERY FRAME AT 60FPS", start: 3.35s, end: 6.30s,
-      word_timings: {3.45s, 3.95s, 4.45s, 4.95s, 5.30s}
+      word_timings: {0.35s, 0.85s, 1.4s, 1.8s, 2.3s}
+    c2: Cue, text: "RENDER EVERY FRAME AT 60FPS", start: 3.35s, end: 6.3s,
+      word_timings: {3.45s, 3.95s, 4.45s, 4.95s, 5.3s}
   }
-
   progress_bg: Rect((360, 6)), at: (270, 856), corner_radius: 3, color: #1e293b
   progress_fill: Rect((10, 6)), at: (95, 856), corner_radius: 3, color: pill_fill
-  footer: Text("Native Captions + word_backdrop_transition · zero sibling reflow"), at: (270, 892),
-    font_size: 13, color: #64748b
-
   always {
     let pw = max(6, 360 * clamp(t / 6.4, 0, 1))
     progress_fill.size = (pw, 6)

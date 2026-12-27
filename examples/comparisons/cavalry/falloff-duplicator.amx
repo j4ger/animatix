@@ -1,50 +1,36 @@
-// Adapted from Cavalry Duplicator + Radial Falloff procedural grid.
-// https://cavalry.studio/docs/nodes/shapes/duplicator/
+// Cavalry Duplicator + radial Falloff field
+// https://docs.cavalry.scenegroup.co/nodes/behaviours/falloff/
 config { theme: "studio", appearance: dark, canvas: (960, 540), duration: 6.4 }
 
 let cols = 18
 let rows = 10
-let pitch_x = 44
+let pitch_x = 46
 let pitch_y = 38
-let origin_x = 480 - (cols - 1) * pitch_x * 0.5
-let origin_y = 278 - (rows - 1) * pitch_y * 0.5
+let origin_x = 480 - ((cols - 1) * pitch_x) * 0.5
+let origin_y = 270 - ((rows - 1) * pitch_y) * 0.5
 let field_radius = 152
 
-let smooth = (u) => u^2 * (3 - 2 * u)
-
 #0s
-  eyebrow: Text("CAVALRY  ·  DUPLICATOR + FALLOFF"), at: (44, 34), text_anchor: left,
-    font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
-  telemetry: Text("180 INSTANCES  ·  RADIAL FIELD"), at: (916, 34), text_anchor: right,
-    font_size: 13, font_weight: 600, letter_spacing: 1.4, color: theme.color.accent
-
   for idx in range(0, 180) {
     let gx = origin_x + (idx % cols) * pitch_x
     let gy = origin_y + floor(idx / cols) * pitch_y
-    cell[idx]: Rect((28, 12)), at: (gx, gy), corner_radius: 6,
-      color: #38bdf8, opacity: 0.38
+    cell[idx]: Rect((28, 12)), at: (gx, gy), corner_radius: 6, color: #38bdf8, opacity: 0.38
     always {
-      let angle = t * tau / 6.4
+      let angle = (t * tau) / 6.4
       let dx = gx - (480 + 250 * cos(angle))
-      let dy = gy - (278 + 60 * sin(angle * 2))
-      let w = smooth(clamp(1 - sqrt(dx^2 + dy^2) / field_radius, 0, 1))
+      let dy = gy - (270 + 60 * sin(angle * 2))
+      let w = smoothstep(field_radius, 0, hypot(dx, dy))
       cell[idx].scale = 0.44 + 1.04 * w
       cell[idx].rotation = atan2(dy, dx) * w + 0.35 * (1 - w)
       cell[idx].opacity = 0.38 + 0.62 * w
       cell[idx].color = if w > 0.62 { #fb923c } else if w > 0.25 { #38bdf8 } else { #475569 }
     }
   }
-
-  falloff_ring: Circle(field_radius), at: (480, 278), fill_opacity: 0,
-    stroke: #fb923c, stroke_width: 1.5, dash_pattern: {6, 6}, opacity: 0.5
-  falloff_core: Circle(5), at: (480, 278), color: #fb923c, opacity: 0.85
-
-  caption: Text("One moving distance field drives scale, rotation, and color across 180 instances."),
-    at: (480, 514), font_size: 14, color: theme.color.ink_muted
-
+  falloff: Group, at: (480, 270) {
+    ring: Circle(field_radius), fill_opacity: 0, stroke: #fb923c, stroke_width: 1.5, dash_pattern: {6, 6}, opacity: 0.5
+    core: Circle(5), color: #fb923c, opacity: 0.85
+  }
   always {
-    let angle = t * tau / 6.4
-    let pos = (480 + 250 * cos(angle), 278 + 60 * sin(angle * 2))
-    falloff_ring.at = pos
-    falloff_core.at = pos
+    let angle = (t * tau) / 6.4
+    falloff.at = (480 + 250 * cos(angle), 270 + 60 * sin(angle * 2))
   }

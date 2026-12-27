@@ -2,7 +2,7 @@
 name: animatix-scene
 description: Write, revise, or verify Animatix AMX scenes from a settled brief or approved storyboard. Use for scene composition, cue timing, component integration, motion choreography, and visual QA of a scene.
 metadata:
-  version: "0.16.0"
+  version: "0.17.0"
 ---
 
 # Animatix scene
@@ -13,12 +13,18 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 
 | Scene type | Start from / route |
 | --- | --- |
-| 2D process or flow | `assets/templates/flow-2d.amx` |
-| Math derivation | `assets/templates/math-derivation.amx` |
-| 3D mechanism | `assets/templates/mechanism-3d.amx` |
-| Data chart | `assets/templates/data-chart.amx` |
+| Algorithm trace / pointer walkthrough | `assets/templates/algorithm.amx` (`animatix init --template algorithm`) |
+| System architecture / 2D pipeline flow | `assets/templates/architecture.amx` (`animatix init --template architecture`) |
+| Code walkthrough + state sync | `assets/templates/code.amx` (`animatix init --template code`) |
+| Step-by-step math derivation | `assets/templates/derivation.amx` (`animatix init --template derivation`) |
+| Math & science explainer (graph + formula) | `assets/templates/explainer.amx` (`animatix init --template explainer`) |
+| Metrics / benchmark comparison | `assets/templates/metrics.amx` (`animatix init --template metrics`) |
+| 3D mechanism / exploded parts | `assets/templates/mechanism-3d.amx` (`animatix init --template mechanism-3d`) |
+| 9:16 portrait short-form explainer | `assets/templates/shorts.amx` (`animatix init --template shorts`) |
+| 1:1 square feed / card explainer | `assets/templates/square.amx` (`animatix init --template square`) |
+| Minimal / article companion | `animatix init --template minimal` or `animatix init --template article` |
 | Multi-scene / transitions | `references/transition-overlap.md` |
-| Narrated / launch video | `animatix init --template narrated` or `--from <SCRIPT.md>` (Mode C in `../animatix-explainer/SKILL.md`) |
+| Narrated / launch video | `animatix init --template narrated`, `animatix init --template launch`, or `--from <SCRIPT.md>` (Mode C in `../animatix-explainer/SKILL.md`) |
 
 Prefer the built-in standard library (`import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`; customize locally with `animatix eject std/<module>`). Hand off to `animatix-component` when an object will be reused across scenes or needs its own public property contract.
 

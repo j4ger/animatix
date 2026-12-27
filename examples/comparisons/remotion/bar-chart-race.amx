@@ -2,8 +2,8 @@
 // https://github.com/hylarucoder/remotion-bar-race-chart
 config { theme: "studio", appearance: dark, canvas: (960, 540), duration: 8 }
 
-let smooth = (u) => u^2 * (3 - 2 * u)
-let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 2.0))
+let smooth = (u) => u ^ 2 * (3 - 2 * u)
+let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 2))
 
 let names = {"Python", "TypeScript", "Rust", "Go", "C++", "Swift", "Zig"}
 let bar_colors = {#38bdf8, #818cf8, #fb923c, #34d399, #f472b6, #fbbf24, #a78bfa}
@@ -19,11 +19,7 @@ let tracks = {
 
 fn sample5(u: Num, k) -> Num {
   let s = clamp(u, 0, 1) * 4
-  k[0]
-    + (k[1] - k[0]) * smooth(clamp(s, 0, 1))
-    + (k[2] - k[1]) * smooth(clamp(s - 1, 0, 1))
-    + (k[3] - k[2]) * smooth(clamp(s - 2, 0, 1))
-    + (k[4] - k[3]) * smooth(clamp(s - 3, 0, 1))
+  return (((k[0] + (k[1] - k[0]) * smooth(clamp(s, 0, 1))) + (k[2] - k[1]) * smooth(clamp(s - 1, 0, 1))) + (k[3] - k[2]) * smooth(clamp(s - 2, 0, 1))) + (k[4] - k[3]) * smooth(clamp(s - 3, 0, 1))
 }
 
 let all_vals = (u) => list_map(tracks, (k) => sample5(u, k))
@@ -37,11 +33,8 @@ let row_pitch = 52
 let bar_h = 34
 
 #0s
-  eyebrow: Text("REMOTION  ·  BAR CHART RACE"), at: (44, 34), text_anchor: left,
-    font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
-  title: Text("Ecosystem momentum & rank overtaking"), at: (44, 62), text_anchor: left,
+  title: Text("Ecosystem momentum & rank overtaking"), at: (44, 52), text_anchor: left,
     font_size: 26, font_weight: 700, color: theme.color.ink
-
   for g in range(0, 5) {
     let gx = plot_left + g * (plot_width / 4)
     grid[g]: Line((gx, 104), (gx, 484)), stroke: theme.color.line, stroke_width: 1, opacity: 0.45
@@ -49,10 +42,9 @@ let bar_h = 34
     always {
       let u = clamp((t - 0.4) / 6.8, 0, 1)
       let tv = round(((max_of(all_vals(u)) * g) / 4) / 5) * 5
-      tick[g] = "{tv:.0}"
+      tick[g] = format("{:.0}", tv)
     }
   }
-
   for i in range(0, 7) {
     let y0 = row_top + i * row_pitch
     label[i]: Text(names[i]), at: (plot_left - 16, y0), text_anchor: right,
@@ -70,15 +62,14 @@ let bar_h = 34
       label[i].at = (plot_left - 16, y)
       bar[i].size = (w, bar_h)
       bar[i].at = (plot_left + w * 0.5, y)
-      readout[i].at = (plot_left + w + 12, y)
-      readout[i] = "{v:.0}"
+      readout[i].at = ((plot_left + w) + 12, y)
+      readout[i] = format("{:.0}", v)
     }
   }
-
   year_label: Text("YEAR"), at: (860, 404),
-    font_size: 12, font_weight: 600, letter_spacing: 2.0, color: theme.color.ink_muted
+    font_size: 12, font_weight: 600, letter_spacing: 2, color: theme.color.ink_muted
   year: Counter, value: 2018, decimals: 0, roll: true, at: (860, 444),
     font_size: 48, font_weight: 700, color: theme.color.ink
 
 #0.4s
-  year.value = 2026 [6.8s, linear]
+  year.value = 2026 [6.8s, ease: linear]

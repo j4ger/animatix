@@ -38,10 +38,7 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
 <Page {title} description={lead}>
   <div class="compare-page" data-player-module={url('runtime/amx-player.js')}>
     <header class="compare-head">
-      <div class="compare-head-meta">
-        <span class="compare-kicker">{choose(language, 'SIDE-BY-SIDE COMPARISONS', '代码与效果对比')}</span>
-        <span class="compare-total">{comparisons.length} {choose(language, 'scenes · 4 ecosystems', '个场景 · 4 大生态')}</span>
-      </div>
+
       <h1>{title}</h1>
       <p>{lead}</p>
       <nav class="compare-nav" aria-label={choose(language, 'Competitor ecosystems', '竞品生态分类')}>
@@ -86,19 +83,8 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
                 />
               </div>
               <div class="compare-card-body">
-                <div class="compare-card-top">
-                  <span class="compare-badge">{item.competitor}</span>
-                  <span class="compare-card-top-right">
-                    <span class="compare-tag">{item.tag}</span>
-                    <span class="compare-arrow" aria-hidden="true">→</span>
-                  </span>
-                </div>
                 <h3>{item.title}</h3>
                 <p>{item.summary}</p>
-                <div class="compare-card-foot">
-                  <span>{item.upstreamName}</span>
-                  <span>{item.duration} · {choose(language, 'Code diff', '含代码对比')}</span>
-                </div>
               </div>
             </a>
           ))}

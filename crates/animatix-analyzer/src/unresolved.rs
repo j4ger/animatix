@@ -146,7 +146,7 @@ pub(crate) fn collect_unresolved_variables_with_line_starts(
         // immediately before `:` is a keyword-argument name (`[intensity:
         // 1.05]`) — modifier/enum vocabulary, not variable reads.
         if token_idx.is_some_and(|index| {
-            is_keyword_argument_token(tokens, index)
+            is_keyword_argument_token(tokens, index, name)
                 || crate::unresolved_enums::is_typed_enum_literal(
                     tokens,
                     index,
@@ -256,10 +256,13 @@ fn collect_plot_param_names(stmts: &[Stmt]) -> HashSet<String> {
 /// True when the occurrence's identifier sits in a keyword-argument position:
 /// immediately preceded by `identifier:` (the value, `ease: ease_in_out`) or
 /// immediately followed by `:` (the name, `[intensity: 1.05]`).
-fn is_keyword_argument_token(tokens: &[Token], index: usize) -> bool {
+fn is_keyword_argument_token(tokens: &[Token], index: usize, occurrence_name: &str) -> bool {
     let preceded_by_name_colon = index >= 2
         && matches!(tokens[index - 1].kind, TokenKind::Colon)
-        && matches!(tokens[index - 2].kind, TokenKind::Ident(_));
+        && (matches!(tokens[index - 2].kind, TokenKind::Ident(_))
+            || (matches!(&tokens[index - 2].kind, TokenKind::Keyword(kw) if kw == "type")
+                && animatix_syntax::work_inputs::WorkInputType::from_name(occurrence_name)
+                    .is_some()));
     let followed_by_colon =
         tokens.get(index + 1).is_some_and(|next| matches!(next.kind, TokenKind::Colon));
     preceded_by_name_colon || followed_by_colon
@@ -1024,5 +1027,23 @@ let chosen = pick_backdrop(true, cross_grid)
             diags.is_empty(),
             "typed enum literals in positional, aliased, default, and conditional positions must not flag: {diags:?}"
         );
+    }
+
+    #[test]
+    fn config_work_inputs_bare_type_keywords_do_not_flag() {
+        let source = r#"config {
+  inputs: {
+    headline(type: str, default: "Hello"),
+    gain(type: num, default: 1.0, min: 0.0, max: 2.0),
+    count(type: int, default: 4, min: 1, max: 10),
+    flag(type: bool, default: true),
+    tint(type: color, default: #38bdf8)
+  }
+}
+#0s
+  title: Text(headline)
+"#;
+        let diags = unresolved(source);
+        assert!(diags.is_empty(), "WorkInputType bare keywords must not flag: {diags:?}");
     }
 }

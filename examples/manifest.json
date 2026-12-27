@@ -1004,6 +1004,42 @@
       "entry": "reference/spring-presets.amx",
       "locales": [],
       "params": {}
+    },
+    {
+      "id": "corpus-data-reduction",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/corpus-data-reduction.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "corpus-rank-overtaking",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/corpus-rank-overtaking.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "corpus-kinetic-text",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/corpus-kinetic-text.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "corpus-explanatory-diagram",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/corpus-explanatory-diagram.amx",
+      "locales": [],
+      "params": {}
     }
   ]
 }

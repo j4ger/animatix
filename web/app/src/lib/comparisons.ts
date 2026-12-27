@@ -31,7 +31,7 @@ export interface ComparisonEntry {
     readonly zh: string;
   };
   readonly upstreamLang: ComparisonCodeLang;
-  readonly upstreamCodeLabel: string;
+  readonly upstreamCodeLabel: BilingualText;
   readonly upstreamCode: string;
 }
 
@@ -84,7 +84,7 @@ export const comparisons: readonly ComparisonEntry[] = [
       zh: '把 intensity 调到 1.1 或将 dash_pattern 改为 {60, 90}，观察流线光脉冲的拖尾变化。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class ContinuousMotion(Scene):
@@ -131,12 +131,12 @@ class ContinuousMotion(Scene):
       },
     ],
     tryEdit: {
-      code: "eq.text = format('{}^2 = {}^2 - {}^2', ca, cc, cb) [0.85s, ease: ease_in_out]",
+      code: 'eq.text = format("{}^2 = {}^2 - {}^2", ca, cc, cb) [0.85s, ease: ease_in_out]',
       en: 'Change 0.85s to 1.6s to watch each matched term glide across the equals sign in slow motion.',
       zh: '把 0.85s 改成 1.6s，慢放观察每个匹配词项跨过等号滑入新位置的过程。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class MatchingEquationParts(Scene):
@@ -195,7 +195,7 @@ class MatchingEquationParts(Scene):
       zh: '调整线宽或角速度，观察水平连接线如何始终锁定在正弦曲线端点。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class SineCurveUnitCircle(Scene):
@@ -278,7 +278,7 @@ class SineCurveUnitCircle(Scene):
       zh: '把 complex_exp 换成 (p.x^2 - p.y^2, 2 * p.x * p.y)，立刻切换为 z ↦ z² 复映射。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class WarpSquare(Scene):
@@ -333,7 +333,7 @@ class WarpSquare(Scene):
       zh: '把 magnification 从 2 调到 3.2，测试高倍率镜头放大下的矢量锐度。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class MovingCameraOnGraph(MovingCameraScene):
@@ -393,7 +393,7 @@ class MovingCameraOnGraph(MovingCameraScene):
       zh: '调整相机方位角或俯仰角，从不同视角观察半透明面的深度排序表现。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class RotatingDifferentAxis(ThreeDScene):
@@ -451,7 +451,7 @@ class RotatingDifferentAxis(ThreeDScene):
       zh: '把 2 * phase(...) 改成 6 * phase(...)，观察曲线进一步趋近 L8 超椭圆方形。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'ManimGL (3b1b) · Python',
+    upstreamCodeLabel: {en: 'ManimGL (3b1b) · Python', zh: 'ManimGL (3b1b) · Python'},
     upstreamCode: `from manimlib import *
 
 class TexAndNumbersExample(Scene):
@@ -522,12 +522,12 @@ class TexAndNumbersExample(Scene):
       },
     ],
     tryEdit: {
-      code: 'let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 2.0))',
+      code: 'let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 2))',
       en: 'Change 2.0 to 0.6 for gentler cross-faded overtakes, or 4.0 for instant rank swaps.',
       zh: '把 2.0 改成 0.6 可获得更柔和的超车过渡，改成 4.0 则让换位更干脆利落。',
     },
     upstreamLang: 'tsx',
-    upstreamCodeLabel: 'Remotion · TSX',
+    upstreamCodeLabel: {en: 'Remotion · TSX', zh: 'Remotion · TSX'},
     upstreamCode: `import React from "react";
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import * as d3 from "d3";
@@ -611,12 +611,12 @@ export const BarChartKeyFrames: React.FC<{
       },
     ],
     tryEdit: {
-      code: 'let pill_fill = #39E508',
+      code: 'let pill_fill = #39e508',
       en: 'Swap #39E508 for #fbbf24 or #38bdf8 to re-theme both the active word pill and the bottom progress bar.',
       zh: '把 #39E508 换成 #fbbf24 或 #38bdf8，同步更换高亮药丸与进度条配色。',
     },
     upstreamLang: 'tsx',
-    upstreamCodeLabel: 'Remotion · TSX',
+    upstreamCodeLabel: {en: 'Remotion · TSX', zh: 'Remotion · TSX'},
     upstreamCode: `import React, { useMemo } from "react";
 import { Caption, TikTokPage, createTikTokStyleCaptions } from "@remotion/captions";
 import { fitText } from "@remotion/layout-utils";
@@ -705,7 +705,7 @@ export const CaptionedVideo: React.FC<{ subtitles: Caption[] }> = ({ subtitles }
       zh: '把 field_radius 调大到 320，或把 atan2(dy, dx) 改成 atan2(dx, -dy)，立刻把放射场变成漩涡场。',
     },
     upstreamLang: 'js',
-    upstreamCodeLabel: 'Cavalry JavaScript API',
+    upstreamCodeLabel: {en: 'Cavalry JavaScript API', zh: 'Cavalry JavaScript API'},
     upstreamCode: `// Cavalry JavaScript Editor script (Window > JavaScript Editor)
 // 1. Create the base shape and Duplicator
 var ellipseId = api.primitive("ellipse", "Cell Ellipse");
@@ -766,12 +766,12 @@ api.connect(valueId, "id", duplicatorId, "shapeScale.y");`,
       },
     ],
     tryEdit: {
-      code: 'stage.rgb.offset = 10 [70ms, linear]',
+      code: 'stage.rgb.offset = 10 [0.07s, ease: linear]',
       en: 'Bump offset to 18 or duplicate the burst block at #4.0s to intensify the chromatic split.',
       zh: '把 offset 调大到 18，或在 #4.0s 再复制一段脉冲，强化色差分离冲击感。',
     },
     upstreamLang: 'css',
-    upstreamCodeLabel: 'CSS Equivalent (Jitter mask + glitch)',
+    upstreamCodeLabel: {en: 'CSS Equivalent (Jitter mask + glitch)', zh: '等价 CSS 实现（Jitter 遮罩与故障字效）'},
     upstreamCode: `/* Equivalent of Jitter GUI layer stack:
    - Masked group (last layer = clipping mask)
    - Staggered text lines sliding up 1 line height
