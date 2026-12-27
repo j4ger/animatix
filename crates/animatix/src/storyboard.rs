@@ -456,6 +456,51 @@ pub fn write_beats_json(beats: &[SemanticBeat], path: &Path) -> Result<(), Strin
     Ok(())
 }
 
+fn cap_beats(raw: Vec<RawBeat>, cap: usize, prioritize_rest: bool) -> Vec<RawBeat> {
+    if raw.len() <= cap {
+        return raw;
+    }
+    if !prioritize_rest {
+        let last = raw.len() - 1;
+        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
+    }
+
+    let rest_indices: Vec<usize> = raw
+        .iter()
+        .enumerate()
+        .filter_map(|(i, b)| (b.kind == "rest").then_some(i))
+        .collect();
+    if rest_indices.is_empty() {
+        let last = raw.len() - 1;
+        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
+    }
+
+    let mut chosen = Vec::with_capacity(cap);
+    if rest_indices.len() >= cap {
+        let last = rest_indices.len() - 1;
+        for i in 0..cap {
+            chosen.push(rest_indices[(i * last).div_ceil(cap - 1).min(last)]);
+        }
+    } else {
+        chosen.extend_from_slice(&rest_indices);
+        let remaining = cap - chosen.len();
+        let other_indices: Vec<usize> = (0..raw.len()).filter(|i| raw[*i].kind != "rest").collect();
+        if remaining >= other_indices.len() {
+            chosen.extend_from_slice(&other_indices);
+        } else if remaining == 1 {
+            chosen.push(other_indices[0]);
+        } else {
+            let last = other_indices.len() - 1;
+            for i in 0..remaining {
+                chosen.push(other_indices[(i * last).div_ceil(remaining - 1).min(last)]);
+            }
+        }
+        chosen.sort_unstable();
+    }
+
+    chosen.into_iter().map(|i| raw[i].clone()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,49 +594,4 @@ d: Rect
             six.iter().filter(|b| b.kind == "rest").map(|b| b.scene.as_str()).collect();
         assert_eq!(rest_scenes, vec!["CameraRays", "BVHTree", "PathBounces", "ComplexityPlot"]);
     }
-}
-
-fn cap_beats(raw: Vec<RawBeat>, cap: usize, prioritize_rest: bool) -> Vec<RawBeat> {
-    if raw.len() <= cap {
-        return raw;
-    }
-    if !prioritize_rest {
-        let last = raw.len() - 1;
-        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
-    }
-
-    let rest_indices: Vec<usize> = raw
-        .iter()
-        .enumerate()
-        .filter_map(|(i, b)| (b.kind == "rest").then_some(i))
-        .collect();
-    if rest_indices.is_empty() {
-        let last = raw.len() - 1;
-        return (0..cap).map(|i| raw[(i * last).div_ceil(cap - 1).min(last)].clone()).collect();
-    }
-
-    let mut chosen = Vec::with_capacity(cap);
-    if rest_indices.len() >= cap {
-        let last = rest_indices.len() - 1;
-        for i in 0..cap {
-            chosen.push(rest_indices[(i * last).div_ceil(cap - 1).min(last)]);
-        }
-    } else {
-        chosen.extend_from_slice(&rest_indices);
-        let remaining = cap - chosen.len();
-        let other_indices: Vec<usize> = (0..raw.len()).filter(|i| raw[*i].kind != "rest").collect();
-        if remaining >= other_indices.len() {
-            chosen.extend_from_slice(&other_indices);
-        } else if remaining == 1 {
-            chosen.push(other_indices[0]);
-        } else {
-            let last = other_indices.len() - 1;
-            for i in 0..remaining {
-                chosen.push(other_indices[(i * last).div_ceil(remaining - 1).min(last)]);
-            }
-        }
-        chosen.sort_unstable();
-    }
-
-    chosen.into_iter().map(|i| raw[i].clone()).collect()
 }
