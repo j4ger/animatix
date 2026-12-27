@@ -622,8 +622,8 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("pop_scale", f32 1.15),
     b!("position", V::Vec2, Position, val!(vec2 0.0, 0.0)),
     tagged!("prefix", str ""),
-    tagged!("progress", f32 0.0),
     b!("prewarm", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
+    tagged!("progress", f32 0.0),
     b!("radius", V::F32, NoStorage, val!(f32 1.), ReadSource::None_),
     b!(
         "radius_x",

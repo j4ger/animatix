@@ -3,9 +3,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use animatix::scene::{Draw, Scene};
+use animatix::scene::Draw;
+#[cfg(feature = "svg")]
+use animatix::scene::Scene;
 use animatix::timeline::assets::AssetCache;
-use animatix::timeline::{BuildOptions, SceneDimensions, Timeline, parse_svg_node};
+#[cfg(feature = "svg")]
+use animatix::timeline::parse_svg_node;
+use animatix::timeline::{BuildOptions, SceneDimensions, Timeline};
 use animatix_syntax::parser::parse_source;
 
 fn build_with_cache(source: &str, cache: AssetCache) -> Timeline {
@@ -22,6 +26,7 @@ fn build_with_cache(source: &str, cache: AssetCache) -> Timeline {
     report.output
 }
 
+#[cfg(feature = "svg")]
 fn first_fill_translation_x(scene: &Scene) -> f64 {
     scene
         .draws()
@@ -33,6 +38,7 @@ fn first_fill_translation_x(scene: &Scene) -> f64 {
         .expect("at least one Fill draw present")
 }
 
+#[cfg(feature = "svg")]
 #[test]
 fn svg_node_two_level_pivot_extraction_and_assembly() {
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
