@@ -27,6 +27,7 @@ impl GuiShell {
             },
             ViewAction::ShowCode => ui::handle_show_code(&mut self.ui_store),
             ViewAction::ShowCurves => ui::handle_show_curves(&mut self.ui_store),
+            ViewAction::ShowStoryboard => ui::handle_show_storyboard(&mut self.ui_store),
             ViewAction::ShowTimeline => ui::handle_show_timeline(&mut self.ui_store),
             ViewAction::FocusTab(tab) => {
                 if matches!(

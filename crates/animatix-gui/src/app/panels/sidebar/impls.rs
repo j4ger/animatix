@@ -175,7 +175,7 @@ fn project_ui(ctx: &mut SidebarContext<'_>, ui: &mut egui::Ui) {
                             .small()
                             .strong(),
                     );
-                    assets_content_ui(ctx.document, ui);
+                    assets_content_ui(ctx.document, ctx.source_editor, ctx.commands, ui);
                     ui.add_space(sp.base.space_2);
                     ui.label(
                         egui::RichText::new(crate::app::i18n::text(ui, "gui-project-components"))

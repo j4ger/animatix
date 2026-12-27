@@ -354,7 +354,8 @@ pub(super) fn migrate_workspace(saved: &mut WorkspacePersistence) {
         && top_split(tree).is_some()
         && tree.tiles.find_pane(&WorkspaceTab::Timeline).is_some()
     {
-        close_curve_comparison(tree);
+        close_optional_bottom_tab(tree, WorkspaceTab::Curves);
+        close_optional_bottom_tab(tree, WorkspaceTab::Storyboard);
         return;
     }
 
@@ -368,8 +369,24 @@ pub(super) fn migrate_workspace(saved: &mut WorkspacePersistence) {
 }
 
 pub(crate) fn show_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
-    if tree.tiles.find_pane(&WorkspaceTab::Curves).is_some() {
-        show_pane(tree, WorkspaceTab::Curves);
+    show_optional_bottom_tab(tree, WorkspaceTab::Curves);
+}
+
+pub(crate) fn toggle_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
+    toggle_optional_bottom_tab(tree, WorkspaceTab::Curves);
+}
+
+pub(crate) fn show_storyboard_comparison(tree: &mut Tree<WorkspaceTab>) {
+    show_optional_bottom_tab(tree, WorkspaceTab::Storyboard);
+}
+
+pub(crate) fn toggle_storyboard_comparison(tree: &mut Tree<WorkspaceTab>) {
+    toggle_optional_bottom_tab(tree, WorkspaceTab::Storyboard);
+}
+
+fn show_optional_bottom_tab(tree: &mut Tree<WorkspaceTab>, tab: WorkspaceTab) {
+    if tree.tiles.find_pane(&tab).is_some() {
+        show_pane(tree, tab);
         return;
     }
     let Some(timeline) = tree.tiles.find_pane(&WorkspaceTab::Timeline) else {
@@ -378,32 +395,44 @@ pub(crate) fn show_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
     let Some(parent) = tree.tiles.parent_of(timeline) else {
         return;
     };
-    let curves = tree.tiles.insert_pane(WorkspaceTab::Curves);
-    let group = tree.tiles.insert_tab_tile(vec![timeline, curves]);
-    replace_region(tree, parent, timeline, group);
-    show_pane(tree, WorkspaceTab::Curves);
+    let pane = tree.tiles.insert_pane(tab);
+    if let Some(Tile::Container(egui_tiles::Container::Tabs(tabs))) = tree.tiles.get_mut(parent) {
+        tabs.add_child(pane);
+        tabs.set_active(pane);
+    } else {
+        let group = tree.tiles.insert_tab_tile(vec![timeline, pane]);
+        replace_region(tree, parent, timeline, group);
+    }
+    show_pane(tree, tab);
 }
 
-pub(crate) fn toggle_curve_comparison(tree: &mut Tree<WorkspaceTab>) {
-    if close_curve_comparison(tree) {
+fn toggle_optional_bottom_tab(tree: &mut Tree<WorkspaceTab>, tab: WorkspaceTab) {
+    if close_optional_bottom_tab(tree, tab) {
         return;
     }
-    show_curve_comparison(tree);
+    show_optional_bottom_tab(tree, tab);
 }
 
-fn close_curve_comparison(tree: &mut Tree<WorkspaceTab>) -> bool {
-    let Some(curves) = tree.tiles.find_pane(&WorkspaceTab::Curves) else {
+fn close_optional_bottom_tab(tree: &mut Tree<WorkspaceTab>, tab: WorkspaceTab) -> bool {
+    let Some(pane) = tree.tiles.find_pane(&tab) else {
         return false;
     };
-    if let Some(group) = tree.tiles.parent_of(curves)
+    let group_opt = tree.tiles.parent_of(pane);
+    tree.remove_recursively(pane);
+    if let Some(group) = group_opt
         && let Some(timeline) = tree.tiles.find_pane(&WorkspaceTab::Timeline)
         && tree.tiles.parent_of(timeline) == Some(group)
-        && let Some(parent) = tree.tiles.parent_of(group)
     {
-        replace_region(tree, parent, group, timeline);
-        tree.tiles.remove(group);
+        let should_unwrap = matches!(
+            tree.tiles.get(group),
+            Some(Tile::Container(egui_tiles::Container::Tabs(tabs)))
+                if tabs.children.len() == 1 && tabs.children[0] == timeline
+        );
+        if should_unwrap && let Some(parent) = tree.tiles.parent_of(group) {
+            replace_region(tree, parent, group, timeline);
+            tree.tiles.remove(group);
+        }
     }
-    tree.remove_recursively(curves);
     true
 }
 

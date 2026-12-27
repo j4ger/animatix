@@ -10,7 +10,9 @@ use std::path::Path;
 
 mod property_groups;
 mod property_groups_legend;
+mod provenance;
 mod read_only;
+mod video_clip;
 pub(crate) mod source;
 #[cfg(test)]
 mod tests;
