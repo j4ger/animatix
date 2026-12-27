@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::composition::BuildTarget;
 use crate::timeline::Timeline;
+use crate::timeline::property_track::TrackAccessor;
 
 /// Threshold (in seconds) below which a non-terminal beat dwell is flagged as too short.
 pub const SHORT_DWELL_THRESHOLD_S: f64 = 0.6;
