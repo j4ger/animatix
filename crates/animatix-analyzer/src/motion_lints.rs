@@ -357,6 +357,8 @@ fn stmt_span(stmt: &Stmt) -> Option<Span> {
         | Stmt::Scene { span, .. }
         | Stmt::Play { span, .. }
         | Stmt::Step { span, .. }
+        | Stmt::PoseDecl { span, .. }
+        | Stmt::OnEvent { span, .. }
         | Stmt::Comment(_, span) => *span,
     }
 }

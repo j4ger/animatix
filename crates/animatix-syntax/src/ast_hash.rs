@@ -167,7 +167,9 @@ pub fn hash_stmt<H: CanonicalHasher + ?Sized>(h: &mut H, stmt: &Stmt) {
         | Stmt::Match { .. }
         | Stmt::ForLoop { .. }
         | Stmt::Evolve { .. }
-        | Stmt::Integrate { .. } => hash_eval_stmt(h, stmt),
+        | Stmt::Integrate { .. }
+        | Stmt::PoseDecl { .. }
+        | Stmt::OnEvent { .. } => hash_eval_stmt(h, stmt),
         Stmt::ActorDecl { .. }
         | Stmt::TypeAlias { .. }
         | Stmt::Import { .. }
@@ -298,6 +300,32 @@ fn hash_eval_stmt<H: CanonicalHasher + ?Sized>(h: &mut H, stmt: &Stmt) {
         } => {
             h.tag(0x19);
             hash_modifiers(h, modifiers);
+            hash_stmts(h, body);
+        },
+        Stmt::PoseDecl {
+            name,
+            initial,
+            variants,
+            span: _,
+        } => {
+            h.tag(0x1b);
+            h.str(name);
+            h.str(initial);
+            h.usize(variants.len());
+            for v in variants {
+                h.str(&v.name);
+                hash_stmts(h, &v.body);
+            }
+        },
+        Stmt::OnEvent {
+            event,
+            target,
+            body,
+            span: _,
+        } => {
+            h.tag(0x1c);
+            h.str(event.as_str());
+            hash_target_segments(h, target);
             hash_stmts(h, body);
         },
         Stmt::Integrate {

@@ -219,7 +219,10 @@ impl Timeline {
         if self.modifiers_write_solo {
             bits |= SceneCapabilities::SOLO_SCAN_NEEDED;
         }
-        if !self.modifiers.is_empty() || !self.modifier_programs.is_empty() {
+        if !self.modifiers.is_empty()
+            || !self.modifier_programs.is_empty()
+            || !self.pose_defs.is_empty()
+        {
             bits |= SceneCapabilities::NEEDS_FRAME_ENV;
         }
         let mut can_cull_plot =
@@ -511,9 +514,11 @@ impl Timeline {
         is_static
     }
 
-    /// Returns `true` if `label` is targeted by any modifier assignment (`Assign` or `AssignIndexed`).
+    /// Returns `true` if `label` is targeted by any modifier assignment (`Assign` or `AssignIndexed`)
+    /// or any `pose` variant override (including hierarchical dotted/`__` prefixes and leaf labels).
     pub(crate) fn is_targeted_by_modifier(&self, label: &str) -> bool {
         Self::label_matches_modifier_set(&self.modifier_written_targets, label)
+            || self.is_targeted_by_pose(label)
     }
 
     /// Returns `true` if `label` has a layout-affecting property written by a modifier.

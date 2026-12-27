@@ -393,7 +393,24 @@ export const playbackMethods = {
 
   /// Called by the shared loop each frame. Returns whether it played.
   advance(dt) {
-    if (!this._playing || !this._visible || this._backendSuspended) return false;
+    if (!this._visible || this._backendSuspended) return false;
+    if (!this._playing) {
+      if (this._player?.has_active_pose_transitions?.(this._time)) {
+        const progressed = this._player.advance_tau?.(this._time, dt * 1000);
+        if (progressed) {
+          this._wantRender = true;
+        }
+        if (!this._player.has_active_pose_transitions(this._time) && this._player.is_idle_when_paused?.(this._time)) {
+          instances.delete(this);
+        }
+        return true;
+      }
+      if (this._player?.is_idle_when_paused?.(this._time)) {
+        instances.delete(this);
+      }
+      return false;
+    }
+    this._player?.advance_tau?.(this._time, dt * 1000);
     // Scrub seeks draw directly and must not race the playback clock.
     if (this._scrubbing) return false;
     const looping = this._looping();

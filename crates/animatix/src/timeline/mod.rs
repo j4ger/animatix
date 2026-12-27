@@ -75,6 +75,7 @@ pub use runtime_inputs::{RuntimeInputError, RuntimeInputs};
 /// Image loading utilities.
 pub mod image;
 pub mod inline_keyframes;
+pub mod interaction;
 pub mod kurbo_shapes;
 pub(crate) mod layout;
 mod media;
@@ -340,6 +341,12 @@ pub struct Timeline {
     pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
     /// Actor labels whose layout-affecting sizing/text/counter properties are written by `always`.
     pub(crate) modifier_layout_targets: std::sync::Arc<std::collections::HashSet<String>>,
+    /// Contextual `pose` state machine definitions declared in this timeline.
+    pub(crate) pose_defs: Vec<interaction::PoseDef>,
+    /// Actor labels targeted by any `pose` variant override.
+    pub(crate) pose_targets: std::collections::HashSet<String>,
+    /// Contextual `on <event>(target) { ... }` handlers declared in this timeline.
+    pub(crate) on_events: Vec<interaction::OnEventDef>,
     colorscheme: ResolvedColorscheme,
     style_preset: build::StylePreset,
     pub(crate) theme_catalog: Option<Arc<ThemeCatalog>>,
@@ -589,6 +596,8 @@ pub(crate) struct EvalCaches {
     scene_buffer: std::cell::RefCell<Option<crate::scene::Scene>>,
     /// Per-frame hit regions by entity id; [`Timeline::hit_regions`] materializes the label view.
     hit_regions: std::cell::RefCell<Vec<HitRegion<EntityId>>>,
+    /// Dual-clock interaction state (`tau_ms`, pointer, active pose transitions).
+    pub(crate) interaction: std::cell::RefCell<interaction::InteractionState>,
     /// Precise world-space bounds for the current frame, indexed directly by
     /// `EntityId.index()` (flat `Vec` stores, no string keys).
     precise_bounds: std::cell::RefCell<BoundsTable>,

@@ -920,6 +920,8 @@ fn exec_block_scoped(
             | Stmt::Always { .. }
             | Stmt::Evolve { .. }
             | Stmt::Integrate { .. }
+            | Stmt::PoseDecl { .. }
+            | Stmt::OnEvent { .. }
             | Stmt::StateDecl { .. }
             | Stmt::Keyframe { .. }
             | Stmt::RelativeKeyframe { .. }

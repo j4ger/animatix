@@ -24,13 +24,14 @@ pub(super) fn collect_labels(body: &[Stmt]) -> HashSet<String> {
 
 pub(super) fn collect_pub_state_names(body: &[Stmt]) -> Vec<String> {
     let mut names = Vec::new();
-    crate::walk::walk_stmts(body, &mut |stmt| {
-        if let Stmt::StateDecl {
+    crate::walk::walk_stmts(body, &mut |stmt| match stmt {
+        Stmt::StateDecl {
             is_pub: true, name, ..
-        } = stmt
-        {
-            names.push(name.clone());
         }
+        | Stmt::PoseDecl { name, .. } => {
+            names.push(name.clone());
+        },
+        _ => {},
     });
     names
 }

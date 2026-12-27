@@ -41,6 +41,8 @@ fn variant_of(stmt: &Stmt) -> &'static str {
         Stmt::StateDecl { .. } => "StateDecl",
         Stmt::Evolve { .. } => "Evolve",
         Stmt::Integrate { .. } => "Integrate",
+        Stmt::PoseDecl { .. } => "PoseDecl",
+        Stmt::OnEvent { .. } => "OnEvent",
         Stmt::ActorDecl { .. } => "ActorDecl",
         Stmt::TypeAlias { .. } => "TypeAlias",
         Stmt::Import { .. } => "Import",
@@ -151,6 +153,17 @@ fn scrub_in_place(stmts: &mut [Stmt]) {
                     p.span = None;
                 }
                 scrub_integrate_in_place(body);
+            },
+            Stmt::PoseDecl { variants, span, .. } => {
+                *span = None;
+                for v in variants {
+                    v.span = None;
+                    scrub_in_place(&mut v.body);
+                }
+            },
+            Stmt::OnEvent { body, span, .. } => {
+                *span = None;
+                scrub_in_place(body);
             },
             Stmt::Assignment {
                 value_span, span, ..
@@ -292,8 +305,14 @@ fn collect_variants(stmts: &[Stmt], out: &mut Vec<&'static str>) {
             | Stmt::Always { body, .. }
             | Stmt::Evolve { body, .. }
             | Stmt::ForLoop { body, .. }
+            | Stmt::OnEvent { body, .. }
             | Stmt::Block { body, .. }
             | Stmt::FnDecl { body, .. } => collect_variants(body, out),
+            Stmt::PoseDecl { variants, .. } => {
+                for v in variants {
+                    collect_variants(&v.body, out);
+                }
+            },
             Stmt::Conditional {
                 then_branch,
                 else_branch,
@@ -363,6 +382,14 @@ evolve {
   pos += vel * dt
 }
 ",
+    },
+    Probe {
+        variant: "PoseDecl",
+        source: "pose mode = idle {\n    idle {\n        card.color = blue\n    }\n    active {\n        card.color = red\n    }\n}",
+    },
+    Probe {
+        variant: "OnEvent",
+        source: "on click(card) {\n    mode = active\n}",
     },
     Probe {
         variant: "Integrate",

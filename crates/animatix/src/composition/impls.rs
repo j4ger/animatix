@@ -406,6 +406,71 @@ impl BuildTarget {
         super::presentation::previous_pause(self.pause_points_s(), seconds)
     }
 
+    /// Return the active scene name at `global_time_s`, or `None` for single-scene documents.
+    pub fn active_scene_name_at(&self, global_time_s: f64) -> Option<String> {
+        match self {
+            BuildTarget::SingleScene(_) => None,
+            BuildTarget::MultiScene(composition) => {
+                let (name, _, _) = composition.evaluate(global_time_s);
+                (!name.is_empty()).then_some(name)
+            },
+        }
+    }
+
+    fn active_timeline_at(&self, global_time_s: f64) -> Option<&Timeline> {
+        match self {
+            BuildTarget::SingleScene(timeline) => Some(timeline),
+            BuildTarget::MultiScene(composition) => {
+                let (name, _, _) = composition.evaluate(global_time_s);
+                composition.scenes.get(&name).map(|entry| &entry.timeline)
+            },
+        }
+    }
+
+    /// Update pointer position/button state on the active scene's `Timeline`.
+    pub fn update_pointer_at(&self, global_time_s: f64, x: f64, y: f64, down: bool) {
+        if let Some(tl) = self.active_timeline_at(global_time_s) {
+            tl.update_pointer(x, y, down);
+        }
+    }
+
+    /// Dispatch a pointer event (`click`, `pointer_enter`, `pointer_leave`, `pointermove`)
+    /// to the active scene's `Timeline`.
+    pub fn dispatch_pointer_event_at(
+        &self,
+        global_time_s: f64,
+        event: &str,
+        x: f64,
+        y: f64,
+        down: bool,
+    ) -> bool {
+        self.active_timeline_at(global_time_s)
+            .is_some_and(|tl| tl.dispatch_pointer_event(event, x, y, down))
+    }
+
+    /// Advance the independent `τ` interaction clock on the active scene's `Timeline`.
+    pub fn advance_tau_at(&self, global_time_s: f64, dt_ms: f64) -> bool {
+        self.active_timeline_at(global_time_s).is_some_and(|tl| tl.advance_tau(dt_ms))
+    }
+
+    /// Return the compile-time `FrameDeps` bitmask for the active scene at `global_time_s`.
+    pub fn frame_deps_at(&self, global_time_s: f64) -> crate::timeline::interaction::FrameDeps {
+        self.active_timeline_at(global_time_s)
+            .map(Timeline::frame_deps)
+            .unwrap_or_default()
+    }
+
+    /// Whether the active scene has any in-flight pose transitions on the `τ` clock.
+    pub fn has_active_pose_transitions_at(&self, global_time_s: f64) -> bool {
+        self.active_timeline_at(global_time_s)
+            .is_some_and(Timeline::has_active_pose_transitions)
+    }
+
+    /// Whether the active scene declares any `on` event handlers (enables opt-in hit testing).
+    pub fn has_on_events_at(&self, global_time_s: f64) -> bool {
+        self.active_timeline_at(global_time_s).is_some_and(Timeline::has_on_events)
+    }
+
     fn set_asset_source_base(&mut self, source_path: &std::path::Path) {
         let document_dir = source_path.parent();
         match self {

@@ -493,6 +493,12 @@ impl Timeline {
         }
         env.set_frame_time_seconds(time_ms as f64 / 1000.0);
         env.set("t", Value::Num(time_ms as f64 / 1000.0));
+        if self.get_entity_id("pointer").is_none() {
+            let ptr = self.eval_caches.interaction.borrow().pointer;
+            env.set("pointer.x", Value::Num(ptr.x));
+            env.set("pointer.y", Value::Num(ptr.y));
+            env.set("pointer.down", Value::Bool(ptr.down));
+        }
         env.set("scene_width", Value::Num(scene_dimensions.width as f64));
         env.set("scene_height", Value::Num(scene_dimensions.height as f64));
         env.set_canvas_defaults(scene_dimensions.width, scene_dimensions.height);

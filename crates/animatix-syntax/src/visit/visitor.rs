@@ -189,6 +189,21 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
         Stmt::Integrate { body, .. } => {
             walk_integrate_stmts(visitor, body);
         },
+        Stmt::PoseDecl { variants, .. } => {
+            for variant in variants {
+                for s in &variant.body {
+                    visitor.visit_stmt(s);
+                }
+            }
+        },
+        Stmt::OnEvent { target, body, .. } => {
+            for seg in target {
+                visitor.visit_target_segment(seg);
+            }
+            for s in body {
+                visitor.visit_stmt(s);
+            }
+        },
         Stmt::ReactiveBinding { target, value, .. } => {
             for seg in target {
                 visitor.visit_target_segment(seg);

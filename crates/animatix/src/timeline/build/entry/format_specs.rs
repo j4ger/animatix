@@ -75,7 +75,13 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
                 visit_modifiers(modifiers, actor, diagnostics);
                 visit_stmts(body, actor, diagnostics);
             },
-            Stmt::Keyframe { body, .. }
+            Stmt::PoseDecl { variants, .. } => {
+                for v in variants {
+                    visit_stmts(&v.body, actor, diagnostics);
+                }
+            },
+            Stmt::OnEvent { body, .. }
+            | Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
             | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Sequence { body, .. }

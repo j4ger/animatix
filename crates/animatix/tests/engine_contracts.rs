@@ -24,5 +24,6 @@ mod sorting_contract;
 mod svg_import_tests;
 mod track_a_tests;
 mod track_b_tests;
+mod track_c_tests;
 mod work_inputs_contract;
 mod z_index;

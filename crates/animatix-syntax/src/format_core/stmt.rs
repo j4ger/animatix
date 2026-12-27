@@ -267,6 +267,34 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
         Stmt::Integrate {
             kind, pairs, body, ..
         } => format_integrate(*kind, pairs, body, depth, indent_size),
+        Stmt::PoseDecl {
+            name,
+            initial,
+            variants,
+            ..
+        } => {
+            let indent = " ".repeat(depth * indent_size);
+            let inner = " ".repeat((depth + 1) * indent_size);
+            let mut out = format!("pose {name} = {initial} {{\n");
+            for v in variants {
+                out.push_str(&inner);
+                out.push_str(&format_body_block(&v.name, &v.body, depth + 1, indent_size));
+                out.push('\n');
+            }
+            out.push_str(&indent);
+            out.push('}');
+            out
+        },
+        Stmt::OnEvent {
+            event,
+            target,
+            body,
+            ..
+        } => {
+            let target_str = target.iter().map(|seg| seg.to_string()).collect::<Vec<_>>().join(".");
+            let header = format!("on {}({target_str})", event.as_str());
+            format_body_block(&header, body, depth, indent_size)
+        },
         Stmt::ReactiveBinding {
             target,
             property,
