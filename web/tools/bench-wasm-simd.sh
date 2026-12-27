@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Build and compare `animatix-web` (`wasm32-unknown-unknown`) across baseline,
 # `+simd128` (`-Oz`), and `+simd128` (`-O2`) configurations, measuring raw and
-# gzipped `.wasm` sizes against the 3.5 MiB shipping gzip budget.
+# gzipped `.wasm` sizes against the 3.5 MB (3,500,000 B) shipping gzip budget.
 #
 # Optional tools:
 #   - `wasm-opt` (binaryen): if present, runs the shipping `-Oz`/`-O2` strip pass
-#     and enforces the 3.5 MiB gzip budget on the default shipping variant.
+#     and enforces the 3.5 MB (3,500,000 B) gzip budget on the default shipping variant.
 #   - `wasmtime`: if present, validates `+simd128` compilation via `wasmtime compile -W simd=y`.
 #
 # Usage:
@@ -74,13 +74,14 @@ if command -v wasmtime >/dev/null 2>&1; then
   has_wasmtime=1
 fi
 
-budget_bytes=$(python3 -c "import sys; print(int(float(sys.argv[1]) * 1024 * 1024))" "$budget_mb")
+budget_bytes=$(python3 -c "import sys; print(int(round(float(sys.argv[1]) * 1_000_000)))" "$budget_mb")
+raw_budget_bytes=9000000
 
 echo "================================================================================"
 echo "Animatix WASM simd128 / opt-level build & size benchmark"
 echo "  rustc:      $(rustc --version)"
 echo "  variants:   $variants_csv"
-echo "  gzip limit: ${budget_mb} MiB (${budget_bytes} bytes, post-wasm-opt shipping budget)"
+echo "  gzip limit: ${budget_mb} MB (${budget_bytes} bytes, post-wasm-opt decimal shipping budget; raw <= ${raw_budget_bytes} B)"
 echo "  wasm-opt:   $([ "$has_wasm_opt" -eq 1 ] && wasm-opt --version || echo "not installed (skipping post-link wasm-opt pass)")"
 echo "  wasmtime:   $([ "$has_wasmtime" -eq 1 ] && wasmtime --version || echo "not installed (skipping host wasmtime simd128 check)")"
 echo "================================================================================"
@@ -178,10 +179,10 @@ for variant in "${variants[@]}"; do
     opt_raw_bytes=$(wc -c < "$opt_wasm" | tr -d ' ')
     opt_gzip_bytes=$(wc -c < "${opt_wasm}.gz" | tr -d ' ')
 
-    # Enforce the 3.5 MiB shipping gzip budget on the default shipping profile
+    # Enforce the 3.5 MB (3,500,000 B) shipping gzip budget & 9.0 MB raw budget on the default shipping profile
     # (simd128-oz) and baseline-oz once wasm-opt has stripped custom sections.
     if [ "$variant" = "simd128-oz" ] || [ "$variant" = "baseline-oz" ]; then
-      if [ "$opt_gzip_bytes" -gt "$budget_bytes" ]; then
+      if [ "$opt_gzip_bytes" -gt "$budget_bytes" ] || [ "$opt_raw_bytes" -gt "$raw_budget_bytes" ]; then
         budget_failed=1
       fi
     fi
@@ -193,11 +194,12 @@ for variant in "${variants[@]}"; do
 done
 
 echo ""
-python3 - "$summary_tsv" "$budget_bytes" << 'EOF'
+python3 - "$summary_tsv" "$budget_bytes" "$raw_budget_bytes" << 'EOF'
 import csv, sys
 
 tsv_path = sys.argv[1]
 budget_bytes = int(sys.argv[2])
+raw_budget_bytes = int(sys.argv[3])
 
 rows = []
 with open(tsv_path, newline="") as f:
@@ -213,7 +215,7 @@ for r in rows:
 has_opt = any(r["opt_gzip_bytes"] != "-" for r in rows)
 
 def mb(n):
-    return f"{int(n) / (1024 * 1024):.2f} MiB"
+    return f"{int(n) / 1_000_000:.2f} MB"
 
 if has_opt:
     print(f"{'VARIANT':<14} {'OPT':>3} {'SIMD':>4} {'RAW':>10} {'GZIP':>10} {'WOPT-RAW':>10} {'WOPT-GZ':>10} {'DELTA':>9} {'BUDGET':>8} {'BUILD':>6}")
@@ -228,7 +230,8 @@ for r in rows:
         delta = f"{pct:+.2f}%"
     if has_opt:
         opt_gz = int(r["opt_gzip_bytes"])
-        status = "PASS" if opt_gz <= budget_bytes else "OVER"
+        opt_raw = int(r["opt_raw_bytes"])
+        status = "PASS" if (opt_gz <= budget_bytes and opt_raw <= raw_budget_bytes) else "OVER"
         print(
             f"{r['variant']:<14} {r['opt_level']:>3} {r['simd128']:>4} "
             f"{mb(r['raw_bytes']):>10} {mb(r['gzip_bytes']):>10} "
@@ -248,7 +251,7 @@ echo ""
 if [ "$has_wasm_opt" -eq 0 ]; then
   echo "Note: \`wasm-opt\` is not installed; reported sizes are pre-wasm-opt rustc cdylib outputs."
   echo "      Install binaryen (or enter \`nix develop .#web-build\`) to run the shipping wasm-opt pass"
-  echo "      and enforce the ${budget_mb} MiB post-wasm-opt gzip budget."
+  echo "      and enforce the ${budget_mb} MB (${budget_bytes} B) post-wasm-opt gzip budget."
 fi
 if [ "$has_wasmtime" -eq 0 ]; then
   echo "Note: \`wasmtime\` is not installed; skipped host \`wasmtime -W simd=y\` compilation/microbenchmark."
@@ -298,6 +301,6 @@ fi
 
 if [ "$budget_failed" -ne 0 ]; then
   echo ""
-  echo "error: post-wasm-opt gzipped size exceeded ${budget_mb} MiB budget." >&2
+  echo "error: post-wasm-opt size exceeded ${budget_mb} MB gzip (${budget_bytes} B) or 9.0 MB raw (${raw_budget_bytes} B) budget." >&2
   exit 1
 fi
