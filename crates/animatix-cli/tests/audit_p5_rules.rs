@@ -298,3 +298,71 @@ fn spatial_clearance_ignores_captions_over_a_hidden_space3d() {
         .expect("caption clearance finding after the Space3D becomes visible");
     assert_eq!(finding["severity"], "warning", "{finding}");
 }
+
+fn audit_candidates_json(name: &str, source: &str) -> serde_json::Value {
+    let (project, input) = temp_project(name, source);
+    let output = Command::new(env!("CARGO_BIN_EXE_animatix"))
+        .arg("audit")
+        .arg(&input)
+        .args([
+            "--tier",
+            "fast",
+            "--candidates",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+            "--run-dir",
+        ])
+        .arg(project.path().join("runs"))
+        .output()
+        .expect("run audit");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+        panic!("audit output is not JSON: {error}\n{}", String::from_utf8_lossy(&output.stdout))
+    })
+}
+
+#[test]
+fn delayed_fade_hold_keyframes_are_not_flagged_redundant() {
+    let source = concat!(
+        "config { canvas_size: (640, 360), duration: 4 }
+",
+        "card: Rect((120, 80)), at: (320, 180), color: #38bdf8
+",
+        "#1s
+",
+        "fade_in(card) [0.5s, out]
+",
+        "#3s
+",
+        "fade_out(card) [0.5s, out]
+",
+    );
+    let report = audit_candidates_json("p5-keyframe-hold-not-redundant", source);
+    assert!(findings(&report, "keyframe.redundant").is_empty(), "{report}");
+}
+
+#[test]
+fn trailing_no_op_keyframe_is_still_flagged_redundant() {
+    let source = concat!(
+        "config { canvas_size: (640, 360), duration: 3 }
+",
+        "#0s
+",
+        "card: Rect((120, 80)), at: (320, 180), color: #38bdf8, opacity: 1
+",
+        "#2s
+",
+        "card.opacity = 1
+",
+    );
+    let report = audit_candidates_json("p5-keyframe-trailing-noop", source);
+    let redundant = findings(&report, "keyframe.redundant");
+    assert!(
+        redundant
+            .iter()
+            .any(|f| f["actor"] == "card" && f["evidence"]["property"] == "opacity"),
+        "{report}"
+    );
+}

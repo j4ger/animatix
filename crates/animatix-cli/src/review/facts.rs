@@ -1050,8 +1050,8 @@ fn collect_redundant_from_timeline(
             else {
                 continue;
             };
-            for pair in times.windows(2) {
-                let (t0, t1) = (pair[0], pair[1]);
+            for idx in 1..times.len() {
+                let (t0, t1) = (times[idx - 1], times[idx]);
                 if t1 <= t0 {
                     continue;
                 }
@@ -1059,16 +1059,30 @@ fn collect_redundant_from_timeline(
                 let start = world.read_property_value_or_default(id, schema, t0);
                 let middle = world.read_property_value_or_default(id, schema, mid);
                 let end = world.read_property_value_or_default(id, schema, t1);
-                if start == middle && middle == end && !matches!(start, PropertyValue::PointList(_))
+                if start != middle || middle != end || matches!(start, PropertyValue::PointList(_))
                 {
-                    out.push(RedundantKeyframeFact {
-                        scene: scene.to_string(),
-                        label: label.to_string(),
-                        property: property.to_string(),
-                        previous_time_s: t0 as f64 / 1000.0,
-                        time_s: t1 as f64 / 1000.0,
-                    });
+                    continue;
                 }
+                // A flat segment ending at `t1` is a required hold anchor whenever the next
+                // segment `[t1, t2]` changes value (for example, a delayed `fade_in` starting at
+                // `t1`). Only flag `t1` when it is the final keyframe or inside a flat plateau.
+                if let Some(&t2) = times.get(idx + 1)
+                    && t2 > t1
+                {
+                    let next_mid = t1 + (t2 - t1) / 2;
+                    let after_mid = world.read_property_value_or_default(id, schema, next_mid);
+                    let after_end = world.read_property_value_or_default(id, schema, t2);
+                    if after_mid != end || after_end != end {
+                        continue;
+                    }
+                }
+                out.push(RedundantKeyframeFact {
+                    scene: scene.to_string(),
+                    label: label.to_string(),
+                    property: property.to_string(),
+                    previous_time_s: t0 as f64 / 1000.0,
+                    time_s: t1 as f64 / 1000.0,
+                });
             }
         }
     }
