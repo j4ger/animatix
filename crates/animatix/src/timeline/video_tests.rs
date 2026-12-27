@@ -11,6 +11,11 @@ impl VideoAsset for Fixture {
             display_size: [100, 50],
             duration_s: 4.0,
             audio_start_s: Some(0.3),
+            fps: Some(30.0),
+            nb_frames: Some(120),
+            video_codec: Some(Arc::from("h264")),
+            audio_codec: Some(Arc::from("aac")),
+            rotation_deg: Some(0),
         }
     }
 
@@ -136,4 +141,28 @@ fn clip_playback_rate_scales_timeline_span_source_clock_and_audio() {
     assert_eq!(audio.len(), 1);
     assert!((audio[0].playback_rate - 2.0).abs() < 1e-5);
     assert!((audio[0].duration_s.unwrap() - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn video_clip_info_exposes_probed_metadata_and_trim_range() {
+    let timeline = build(
+        r#"
+        config { duration: 3 }
+        #0.5s
+          clip: Video, source: "fixture.mp4", in_point: 1s, out_point: 3s,
+            fit: "cover", end_behavior: "hold", playback_rate: 2.0
+    "#,
+    );
+    let id = timeline.world.get_id("clip").expect("clip entity");
+    let info = timeline.video_clip_info(id).expect("video clip info");
+    assert_eq!(info.metadata.display_size, [100, 50]);
+    assert_eq!(info.metadata.fps, Some(30.0));
+    assert_eq!(info.metadata.video_codec.as_deref(), Some("h264"));
+    assert_eq!(info.metadata.audio_codec.as_deref(), Some("aac"));
+    assert!((info.start_s - 0.5).abs() < 1e-9);
+    assert!((info.end_s - 1.5).abs() < 1e-9);
+    assert!(info.cover);
+    assert!(info.hold);
+    assert!((info.playback_rate - 2.0).abs() < 1e-9);
+    assert_eq!(timeline.video_clips_iter().count(), 1);
 }

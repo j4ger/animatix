@@ -488,6 +488,9 @@ pub struct ProbedMediaInfo {
     pub duration_s: Option<f64>,
     pub nb_frames: Option<u32>,
     pub has_audio: bool,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub rotation_deg: Option<i32>,
 }
 
 /// Locate an optional `ffprobe` sibling next to the resolved `ffmpeg` binary.
@@ -522,7 +525,7 @@ pub fn probe_media_info(path: &Path) -> Result<ProbedMediaInfo, String> {
             "-v",
             "error",
             "-show_entries",
-            "stream=codec_type,width,height,r_frame_rate,nb_frames,duration:format=duration",
+            "stream=codec_name,codec_type,width,height,r_frame_rate,nb_frames,duration:stream_tags=rotate:stream_side_data=rotation:format=duration",
             "-of",
             "default=noprint_wrappers=1",
         ])
@@ -560,6 +563,7 @@ pub fn probe_media_info(path: &Path) -> Result<ProbedMediaInfo, String> {
 pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
     let mut info = ProbedMediaInfo::default();
     let mut in_video_stream = false;
+    let mut pending_codec_name: Option<String> = None;
     let mut video_duration_s: Option<f64> = None;
     let mut any_duration_s: Option<f64> = None;
     for line in stdout.lines() {
@@ -569,10 +573,21 @@ pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
         let key = k.trim();
         let val = v.trim();
         match key {
+            "codec_name" if !val.is_empty() && val != "unknown" => {
+                // ffprobe emits codec_name before codec_type within each stream block.
+                pending_codec_name = Some(val.to_string());
+            },
             "codec_type" => {
                 in_video_stream = val == "video";
-                if val == "audio" {
+                let in_audio_stream = val == "audio";
+                let codec = pending_codec_name.take();
+                if in_video_stream && info.video_codec.is_none() {
+                    info.video_codec = codec;
+                } else if in_audio_stream {
                     info.has_audio = true;
+                    if info.audio_codec.is_none() {
+                        info.audio_codec = codec;
+                    }
                 }
             },
             "width" if in_video_stream && info.width.is_none() => {
@@ -586,6 +601,15 @@ pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
             },
             "nb_frames" if in_video_stream && info.nb_frames.is_none() => {
                 info.nb_frames = val.parse().ok();
+            },
+            "TAG:rotate" | "rotate" | "rotation"
+                if in_video_stream && info.rotation_deg.is_none() =>
+            {
+                if let Ok(deg) = val.parse::<f64>()
+                    && deg.is_finite()
+                {
+                    info.rotation_deg = Some(deg.round() as i32);
+                }
             },
             "duration" => {
                 if let Ok(sec) = val.parse::<f64>()
@@ -618,13 +642,40 @@ pub fn parse_ffmpeg_probe_stderr(stderr: &str) -> ProbedMediaInfo {
             let token = rest.split(',').next().unwrap_or("").trim();
             info.duration_s = parse_hms_duration(token);
         }
+        if info.rotation_deg.is_none() {
+            if let Some(rest) = trimmed.strip_prefix("rotate")
+                && let Some((_, val)) = rest.split_once(':')
+                && let Ok(deg) = val.trim().parse::<f64>()
+                && deg.is_finite()
+            {
+                info.rotation_deg = Some(deg.round() as i32);
+            } else if let Some((_, rest)) = trimmed.split_once("rotation of ")
+                && let Some((deg_str, _)) = rest.split_once(" degrees")
+                && let Ok(deg) = deg_str.trim().parse::<f64>()
+                && deg.is_finite()
+            {
+                info.rotation_deg = Some(deg.round() as i32);
+            }
+        }
         if trimmed.starts_with("Stream #") && trimmed.contains("Audio:") {
             info.has_audio = true;
+            if info.audio_codec.is_none()
+                && let Some((_, after)) = trimmed.split_once("Audio:")
+                && let Some(codec) = parse_codec_token(after)
+            {
+                info.audio_codec = Some(codec);
+            }
         }
         if trimmed.starts_with("Stream #")
             && trimmed.contains("Video:")
             && !trimmed.contains("(attached pic)")
         {
+            if info.video_codec.is_none()
+                && let Some((_, after)) = trimmed.split_once("Video:")
+                && let Some(codec) = parse_codec_token(after)
+            {
+                info.video_codec = Some(codec);
+            }
             if info.width.is_none() || info.height.is_none() {
                 for segment in trimmed.split(',') {
                     if let Some((w, h)) = parse_resolution_token(segment) {
@@ -663,6 +714,15 @@ pub fn parse_ffmpeg_probe_stderr(stderr: &str) -> ProbedMediaInfo {
         }
     }
     info
+}
+
+fn parse_codec_token(after_label: &str) -> Option<String> {
+    let token = after_label
+        .trim_start()
+        .split(|c: char| c.is_whitespace() || c == ',' || c == '(')
+        .next()?
+        .trim();
+    (!token.is_empty() && token != "none").then(|| token.to_string())
 }
 
 fn parse_ratio(raw: &str) -> Option<f64> {
@@ -859,6 +919,8 @@ At least one output file must be specified
         assert!((info.duration_s.unwrap() - 62.5).abs() < 1e-6);
         assert!((info.fps.unwrap() - 29.97).abs() < 1e-6);
         assert!(info.has_audio);
+        assert_eq!(info.video_codec.as_deref(), Some("h264"));
+        assert_eq!(info.audio_codec.as_deref(), Some("aac"));
     }
 
     #[test]
@@ -877,12 +939,15 @@ At least one output file must be specified
 
     #[test]
     fn parse_ffprobe_kv_extracts_all_fields() {
-        let stdout = "codec_type=video
+        let stdout = "codec_name=h264
+codec_type=video
 width=1920
 height=1080
 r_frame_rate=30000/1001
 nb_frames=150
 duration=5.005
+TAG:rotate=90
+codec_name=aac
 codec_type=audio
 duration=5.005
 ";
@@ -893,6 +958,9 @@ duration=5.005
         assert!((info.fps.unwrap() - 30000.0 / 1001.0).abs() < 1e-6);
         assert!((info.duration_s.unwrap() - 5.005).abs() < 1e-6);
         assert!(info.has_audio);
+        assert_eq!(info.video_codec.as_deref(), Some("h264"));
+        assert_eq!(info.audio_codec.as_deref(), Some("aac"));
+        assert_eq!(info.rotation_deg, Some(90));
     }
 
     #[test]

@@ -33,24 +33,7 @@ pub(crate) fn target_duration_s(target: &BuildTarget) -> f64 {
 
 /// All keyframe beat times in global seconds.
 pub(crate) fn all_keyframe_times(target: &BuildTarget) -> Vec<f64> {
-    let mut times = match target {
-        BuildTarget::SingleScene(timeline) => timeline.keyframe_times_s(),
-        BuildTarget::MultiScene(composition) => {
-            let mut times = Vec::new();
-            for (name, scene) in &composition.scenes {
-                let start_s = composition.scene_start_times.get(name).copied().unwrap_or(0.0);
-                times.push(start_s);
-                for t in scene.timeline.keyframe_times_s() {
-                    if t <= scene.duration_s + 1e-6 {
-                        times.push(animatix::time::add_seconds(start_s, t));
-                    }
-                }
-            }
-            times
-        },
-    };
-    sort_and_dedup(&mut times, 1e-6);
-    times
+    animatix::storyboard::all_keyframe_times(target)
 }
 
 /// Resolve `[start_s, end_s]` for a named scene inside a multi-scene composition,

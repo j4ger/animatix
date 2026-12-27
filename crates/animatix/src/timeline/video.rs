@@ -13,7 +13,7 @@ use super::image::SceneImage;
 use super::{AudioSegment, Easing, Timeline, TrackAccessor, Value};
 
 /// Properties of one video asset on its common media clock.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct VideoMetadata {
     /// Width and height after applying display orientation and pixel aspect ratio.
     pub display_size: [u32; 2],
@@ -21,6 +21,41 @@ pub struct VideoMetadata {
     pub duration_s: f64,
     /// Start time of the selected audio stream on the same clock, if present.
     pub audio_start_s: Option<f64>,
+    /// Nominal video stream frame rate in frames per second, when known.
+    pub fps: Option<f64>,
+    /// Total video frame count reported by container or stream headers, when known.
+    pub nb_frames: Option<u32>,
+    /// Short video codec identifier (such as `"h264"` or `"vp9"`), when known.
+    pub video_codec: Option<Arc<str>>,
+    /// Short audio codec identifier (such as `"aac"` or `"opus"`), when known.
+    pub audio_codec: Option<Arc<str>>,
+    /// Display rotation metadata in degrees, when present on the video stream.
+    pub rotation_deg: Option<i32>,
+}
+
+/// Read-only inspection snapshot of a built `Video` clip actor on a [`Timeline`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct VideoClipInfo {
+    /// Resolved local media source path.
+    pub source: String,
+    /// Probed stream metadata for the underlying video asset.
+    pub metadata: VideoMetadata,
+    /// Scene timeline start time in seconds where the clip begins playing.
+    pub start_s: f64,
+    /// Scene timeline end time in seconds where the trimmed clip finishes.
+    pub end_s: f64,
+    /// Trimmed source in-point in seconds (`in_point`).
+    pub in_point_s: f64,
+    /// Trimmed source out-point in seconds (`out_point`).
+    pub out_point_s: f64,
+    /// Normalized source crop rectangle `[x, y, width, height]`.
+    pub crop: [f64; 4],
+    /// Fit mode (`true` for `"cover"`, `false` for `"contain"`).
+    pub cover: bool,
+    /// End behavior (`true` for `"hold"`, `false` for `"hide"`).
+    pub hold: bool,
+    /// Playback rate multiplier (`> 0.0`).
+    pub playback_rate: f64,
 }
 
 /// Renderer-neutral access to a prepared video asset.
@@ -59,11 +94,36 @@ impl Timeline {
                 .map(|source_time| (clip.source.as_str(), source_time, time_s >= clip.end_s()))
         })
     }
+
+    /// Inspect a `Video` actor's clip trim, fit, rate, and probed media metadata.
+    pub fn video_clip_info(&self, id: super::EntityId) -> Option<VideoClipInfo> {
+        self.world.video_clips.get(id).map(VideoClip::to_info)
+    }
+
+    /// Iterate over all built `Video` clip actors in this timeline.
+    pub fn video_clips_iter(&self) -> impl Iterator<Item = (super::EntityId, VideoClipInfo)> + '_ {
+        self.world.video_clips.iter().map(|(id, clip)| (id, clip.to_info()))
+    }
 }
 
 impl VideoClip {
     pub(crate) fn end_s(&self) -> f64 {
         self.start_s + (self.source_out - self.source_in) / self.playback_rate
+    }
+
+    fn to_info(&self) -> VideoClipInfo {
+        VideoClipInfo {
+            source: self.source.clone(),
+            metadata: self.asset.metadata(),
+            start_s: self.start_s,
+            end_s: self.end_s(),
+            in_point_s: self.source_in,
+            out_point_s: self.source_out,
+            crop: self.crop,
+            cover: self.cover,
+            hold: self.hold,
+            playback_rate: self.playback_rate,
+        }
     }
 
     fn source_time(&self, time_s: f64) -> Option<f64> {

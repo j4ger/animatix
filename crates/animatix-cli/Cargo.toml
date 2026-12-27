@@ -7,7 +7,7 @@ description = "Animatix command-line renderer and scene checker"
 autotests = false
 
 [dependencies]
-animatix = { path = "../animatix" }
+animatix = { path = "../animatix", features = ["serde"] }
 animatix-core = { path = "../animatix-core" }
 animatix-mcp = { path = "../animatix-mcp" }
 animatix-narration = { path = "../animatix-narration" }
