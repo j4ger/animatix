@@ -352,12 +352,6 @@ impl Timeline {
                 &mut items,
             );
         }
-        let legacy_lights = if settings.point_lights.is_some() {
-            root_sample.point_lights
-        } else {
-            derived.map_or(root_sample.point_lights, |(_, _, _, _, os)| os.point_lights)
-        };
-        super::lighting::merge_legacy_lights(&mut items.point_lights, legacy_lights, root_pose.o);
         let Some(bounds) = items.bounds else { return };
         let opacity = if items.opacity_scopes.is_empty() {
             opacity
@@ -800,7 +794,7 @@ impl Timeline {
                 }
                 return;
             },
-            Kind::PointLight if draws_self => {
+            Kind::Light if draws_self => {
                 let (color, _) = self.model_colors(id, t, false, 1.0, overrides);
                 let light = super::lighting::build_local_light(
                     pose,
@@ -815,7 +809,7 @@ impl Timeline {
                 super::lighting::push_local_light(&mut items.point_lights, light);
                 return;
             },
-            Kind::PointLight => return,
+            Kind::Light => return,
             Kind::Group
             | Kind::Anchor
             | Kind::Box

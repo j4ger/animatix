@@ -296,7 +296,7 @@ let vp_h  = 420
             func: (u) => (0, 91 * cos(tau * u), 91 * sin(tau * u)),
             t_domain: (0, 1), radius: 1.1, color: tungsten_hot, shade: flat
         }
-        tp_light: PointLight, xyz: (-176, 0, 0), color: glass_cyan, radius: 180, intensity: 0.0
+        tp_light: Light, xyz: (-176, 0, 0), color: glass_cyan, radius: 180, intensity: 0.0
 
         tour_pulse: Group, opacity: 0 {
           tp_streak: Line((-220, 0, 0), (-176, 0, 0)), stroke: glass_cyan, stroke_width: 3.4
@@ -333,7 +333,7 @@ let vp_h  = 420
           c7: Line(ray_pt(58, 40, a7), ray_pt(165, -20, a7)), stroke: tungsten_hot, stroke_width: 3.0
 
           focal_bead: Sphere, xyz: (114, 0, 0), radius: 4.8, color: tungsten_hot, emissive: 2.4
-          focal_light: PointLight, xyz: (114, 0, 0), color: tungsten_hot, radius: 190, intensity: 2.2
+          focal_light: Light, xyz: (114, 0, 0), color: tungsten_hot, radius: 190, intensity: 2.2
         }
     }
 

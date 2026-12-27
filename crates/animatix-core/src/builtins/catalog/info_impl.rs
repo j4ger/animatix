@@ -506,24 +506,15 @@ const LIGHT_CAPS: crate::caps::PrimitiveCapabilities = crate::caps::PrimitiveCap
     is_container: false,
     ..GROUP_CAPS
 };
-pub static POINT_LIGHT: PrimitiveInfo = PrimitiveInfo::new(
-    "PointLight",
-    "PointLight",
+pub static LIGHT: PrimitiveInfo = PrimitiveInfo::new(
+    "Light",
+    "Light",
     icon_glyphs::GRADIENT,
     ActorCategory::Shape,
     LIGHT_CAPS,
 )
-.with_doc("An unshadowed omnidirectional local point light inside Space3D.")
-.with_spatial(SpatialRole::PointLight);
-pub static SPOT_LIGHT: PrimitiveInfo = PrimitiveInfo::new(
-    "SpotLight",
-    "SpotLight",
-    icon_glyphs::GRADIENT,
-    ActorCategory::Shape,
-    LIGHT_CAPS,
-)
-.with_doc("An unshadowed directional cone spotlight inside Space3D.")
-.with_spatial(SpatialRole::SpotLight);
+.with_doc("An unshadowed local light inside Space3D (omnidirectional by default; set cone_deg > 0 for a directional spotlight).")
+.with_spatial(SpatialRole::Light);
 pub static PLANE: PrimitiveInfo =
     PrimitiveInfo::new("Plane", "Plane", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
         .with_doc("A flat drawing surface in model coordinates.")
@@ -838,8 +829,7 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &SNAPSHOT,
     &SPACE3D,
     &GROUP3D,
-    &POINT_LIGHT,
-    &SPOT_LIGHT,
+    &LIGHT,
     &PLANE,
     &BOX3D,
     &SPHERE,

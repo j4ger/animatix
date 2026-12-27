@@ -9,7 +9,7 @@ let amber_glow = #ffa448
 let violet_rim = #7b8cff
 
 #0s
-title: Text("lighting: none — Darkroom SpotLight + PointLight + Fog"),
+title: Text("lighting: none — Darkroom Light (Omni + Spot) + Fog"),
   at: (480, 40), font_size: 20, color: #dbe4f0
 
 stage: Space3D, at: (480, 295), size: (920, 470),
@@ -35,14 +35,14 @@ stage: Space3D, at: (480, 295), size: (920, 470),
   beacon_orb: Sphere, xyz: (-122, -48, 36), radius: 11,
     color: amber_glow, emissive: 2.6
 
-  beacon_light: PointLight, xyz: (-122, -48, 42),
+  beacon_light: Light, xyz: (-122, -48, 42),
     color: amber_glow, radius: 300, intensity: 3.8
 
-  rim_light: PointLight, xyz: (165, 95, 78),
+  rim_light: Light, xyz: (165, 95, 78),
     color: violet_rim, radius: 280, intensity: 2.4
 
   spot_rig: Group3D, xyz: (0, 0, 0), rotate_deg: (0, 0, -28) {
-    spot_lamp: SpotLight, xyz: (108, -96, 155),
+    spot_lamp: Light, xyz: (108, -96, 155),
       color: cyan_spot, radius: 440, intensity: 4.8,
       spot_dir: (-0.48, 0.44, -0.76), cone_deg: 42, penumbra: 0.50
   }

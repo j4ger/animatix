@@ -166,7 +166,7 @@ fn derived_space_rejects_invalid_configurations() {
         "expected hide-outside-source error, got {errs:?}"
     );
 
-    // 6. `source` pointing to 2D actor or PointLight
+    // 6. `source` pointing to 2D actor or Light
     let errs = build_errors(
         r#"#0s
         r: Rect, size:(20, 20)
@@ -233,7 +233,7 @@ fn derived_space_inherits_host_point_lights_and_respects_hide() {
     let tl = timeline(
         r#"#0s
         world: Space3D, at:(32, 32), size:(64, 64), view:"top", lighting: none {
-            lamp: PointLight, xyz:(0, 0, 28), color:hex_color("ff2200"), radius:80, intensity:4.0
+            lamp: Light, xyz:(0, 0, 28), color:hex_color("ff2200"), radius:80, intensity:4.0
             subject: Group3D {
                 block: Box3D, size:(36, 36, 12), xyz:(0, 0, 0), color:hex_color("ffffff")
             }
@@ -275,7 +275,7 @@ fn derived_space_inherits_host_point_lights_and_respects_hide() {
     assert_eq!(
         active_lights(spatial_layers[1]),
         1,
-        "derived subtree Space3D should inherit host-world PointLight by default"
+        "derived subtree Space3D should inherit host-world Light by default"
     );
     assert_eq!(
         active_lights(spatial_layers[2]),

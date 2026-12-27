@@ -559,24 +559,21 @@ fn find_spatial_layer(scene: &crate::scene::Scene) -> crate::scene::SpatialLayer
 }
 
 #[test]
-fn declarative_point_and_spot_lights_inherit_group3d_and_coexist_with_legacy() {
+fn declarative_lights_inherit_group3d_and_support_omni_and_spot_modes() {
     let source = r#"
         config { duration: 1s }
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
-            look_at: (10, 0, 0),
-            point_light_1_pos: (30, 0, 0),
-            point_light_1_color: #ffaa00,
-            point_light_1_radius: 100,
-            point_light_1_intensity: 0.8 {
+            look_at: (10, 0, 0) {
             floor: Box3D, size: (120, 120, 8), color: #888888
             rig: Group3D, xyz: (20, 0, 10), rotate_deg: (0, 0, 90), scale: 2.0 {
-                head: SpotLight, xyz: (5, 0, 0), radius: 50, intensity: 1.5,
+                head: Light, xyz: (5, 0, 0), radius: 50, intensity: 1.5,
                     spot_dir: (1, 0, 0), cone_deg: 30, penumbra: 0.5, color: #00ffff
-                bulb: PointLight, xyz: (0, 10, 0), radius: 40, intensity: 0.6, color: #ff00ff
+                bulb: Light, xyz: (0, 10, 0), radius: 40, intensity: 0.6, color: #ff00ff
             }
+            fill: Light, xyz: (30, 0, 0), color: #ffaa00, radius: 100, intensity: 0.8
             hidden_rig: Group3D, xyz: (0, 0, 0), opacity: 0.0 {
-                off: PointLight, xyz: (0, 0, 5), radius: 80, intensity: 2.0, color: #ffffff
+                off: Light, xyz: (0, 0, 5), radius: 80, intensity: 2.0, color: #ffffff
             }
         }
     "#;
@@ -597,7 +594,7 @@ fn declarative_point_and_spot_lights_inherit_group3d_and_coexist_with_legacy() {
         &mut None,
     );
     let layer = find_spatial_layer(&scene);
-    // Slot 0: declarative SpotLight (rotated +90 deg around Z: (1,0,0) -> (0,1,0),
+    // Slot 0: spotlight Light (rotated +90 deg around Z: (1,0,0) -> (0,1,0),
     // local (5,0,0) scaled by 2 -> (0,10,0), plus rig (20,0,10) minus look_at (10,0,0) = (10,10,10))
     let spot = layer.point_lights[0];
     assert!(spot.is_active(), "spot should be active: {spot:?}");
@@ -613,17 +610,17 @@ fn declarative_point_and_spot_lights_inherit_group3d_and_coexist_with_legacy() {
     assert!((spot.cos_outer - 30.0_f32.to_radians().cos()).abs() < 1e-3);
     assert!((spot.cos_inner - 15.0_f32.to_radians().cos()).abs() < 1e-3);
 
-    // Slot 1: declarative PointLight (omni, cos_outer < -1.0)
+    // Slot 1: omnidirectional Light (cone_deg defaults to 0 -> cos_outer < -1.0)
     let bulb = layer.point_lights[1];
     assert!(bulb.is_active());
-    assert!(bulb.cos_outer < -1.0, "PointLight should be omni: {}", bulb.cos_outer);
+    assert!(bulb.cos_outer < -1.0, "default Light should be omni: {}", bulb.cos_outer);
     assert!((bulb.radius - 80.0).abs() < 1e-2, "bulb radius={}", bulb.radius);
 
-    // Slot 2: legacy point_light_1 shifted by root_pose.o = -look_at = (-10,0,0) -> (20,0,0)
-    let legacy = layer.point_lights[2];
-    assert!(legacy.is_active(), "legacy light should coexist in slot 2");
-    assert!((legacy.position[0] - 20.0).abs() < 1e-2, "legacy pos={:?}", legacy.position);
-    assert!((legacy.intensity - 0.8).abs() < 1e-3);
+    // Slot 2: direct child Light shifted by root_pose.o = -look_at = (-10,0,0) -> (20,0,0)
+    let fill = layer.point_lights[2];
+    assert!(fill.is_active(), "fill light should occupy slot 2");
+    assert!((fill.position[0] - 20.0).abs() < 1e-2, "fill pos={:?}", fill.position);
+    assert!((fill.intensity - 0.8).abs() < 1e-3);
 
     // Slot 3: empty (hidden_rig opacity 0.0 skipped)
     assert!(!layer.point_lights[3].is_active(), "hidden light must not occupy slot 3");
@@ -820,7 +817,7 @@ fn lighting_none_darkroom_skips_directional_shadows_and_accepts_aliases() {
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso, lighting: none {
             floor: Box3D, size: (120, 120, 8), color: #cc8844
-            lamp: SpotLight, xyz: (0, 0, 60), radius: 140, intensity: 2.0,
+            lamp: Light, xyz: (0, 0, 60), radius: 140, intensity: 2.0,
                 spot_dir: (0, 0, -1), cone_deg: 35, penumbra: 0.4, color: #ffd080
         }
     "#;
@@ -1035,4 +1032,59 @@ fn tube_polyline_uvs_are_arc_length_parameterized() {
         "middle ring UV should reflect 10/100 arc-length (0.1), got {u1}"
     );
     assert!((u2 - 1.0).abs() < 1e-5, "u2={u2}");
+}
+
+#[test]
+fn auto_duration_includes_dof_and_model_path_keyframes() {
+    let source = r#"
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso, dof_blur: 2, dof_focus: 0 {
+            beam: Line, from: (0, 0, 0), to: (10, 0, 0), stroke: #ffffff
+        }
+        #2s
+        stage.dof_focus = 80 [1.5s]
+        beam.to = (40, 0, 0) [2s]
+    "#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    assert!(
+        (report.output.duration_seconds() - 4.0).abs() < 1e-3,
+        "expected auto duration 4.0s (beam.to finishes at 4s), got {}",
+        report.output.duration_seconds()
+    );
+
+    let dof_only = r#"
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso, dof_blur: 2, dof_focus: 0 {
+            orb: Sphere(20)
+        }
+        #1s
+        stage.dof_focus = 60 [2.5s]
+    "#;
+    let dof_report = build(dof_only);
+    let dof_errors: Vec<_> = dof_report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(dof_errors.is_empty(), "unexpected errors: {dof_errors:?}");
+    assert!(
+        (dof_report.output.duration_seconds() - 3.5).abs() < 1e-3,
+        "expected auto duration 3.5s (dof_focus finishes at 3.5s), got {}",
+        dof_report.output.duration_seconds()
+    );
+
+    let surface_only = r#"
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+            sheet: SurfacePlot, func: (x, y) => 0, resolution: 5
+        }
+        #1s
+        sheet.func = (x, y) => x * y [2s]
+    "#;
+    let surf_report = build(surface_only);
+    let surf_errors: Vec<_> = surf_report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(surf_errors.is_empty(), "unexpected errors: {surf_errors:?}");
+    assert!(
+        (surf_report.output.duration_seconds() - 3.0).abs() < 1e-3,
+        "expected auto duration 3.0s (surface.func finishes at 3.0s), got {}",
+        surf_report.output.duration_seconds()
+    );
 }

@@ -812,8 +812,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Group` | Canvas, Model, Surface | Default → inherits placement |
 | `Space3D` | Canvas | Default → Model |
 | `Group3D` | Model | — |
-| `PointLight` | Model | No child slots |
-| `SpotLight` | Model | No child slots |
+| `Light` | Model | No child slots |
 | `Plane` | Model | Default → Surface |
 | `Box3D` | Model | `@front`, `@back`, `@left`, `@right`, `@top`, `@bottom` → Surface |
 | `Sphere` | Model | No child slots in Model |

@@ -1,5 +1,5 @@
 //! Declarative local point/spot lights and Space3D atmospheric fog tracks and evaluation.
-use super::math::{Pose, V3};
+use super::math::Pose;
 use super::{PropertyTrack, track};
 use crate::scene::{SpatialDof, SpatialFog, SpatialPointLight};
 
@@ -48,6 +48,18 @@ impl FogTracks {
             || self.near.keyframes.len() > 1
             || self.far.keyframes.len() > 1
     }
+
+    pub(super) fn latest(&self) -> Option<u64> {
+        [
+            self.color.last_keyframe_time(),
+            self.density.last_keyframe_time(),
+            self.near.last_keyframe_time(),
+            self.far.last_keyframe_time(),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -89,6 +101,17 @@ impl DofTracks {
             || self.focus.keyframes.len() > 1
             || self.range.keyframes.len() > 1
     }
+
+    pub(super) fn latest(&self) -> Option<u64> {
+        [
+            self.blur.last_keyframe_time(),
+            self.focus.last_keyframe_time(),
+            self.range.last_keyframe_time(),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -101,11 +124,11 @@ pub(super) struct LocalLightTracks {
 }
 
 impl LocalLightTracks {
-    pub(super) fn new(is_spot: bool) -> Self {
+    pub(super) fn new() -> Self {
         Self {
             direction: track([0.0, 0.0, -1.0]),
-            cone_deg: track(if is_spot { 45.0 } else { 0.0 }),
-            penumbra: track(if is_spot { 0.3 } else { 0.0 }),
+            cone_deg: track(0.0),
+            penumbra: track(0.3),
             intensity: track(1.0),
         }
     }
@@ -126,6 +149,18 @@ impl LocalLightTracks {
             || self.cone_deg.keyframes.len() > 1
             || self.penumbra.keyframes.len() > 1
             || self.intensity.keyframes.len() > 1
+    }
+
+    pub(super) fn latest(&self) -> Option<u64> {
+        [
+            self.direction.last_keyframe_time(),
+            self.cone_deg.last_keyframe_time(),
+            self.penumbra.last_keyframe_time(),
+            self.intensity.last_keyframe_time(),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
     }
 }
 
@@ -186,25 +221,5 @@ pub(super) fn push_local_light(slots: &mut [SpatialPointLight; 4], light: Spatia
     }
     if let Some(slot) = slots.iter_mut().find(|s| !s.is_active()) {
         *slot = light;
-    }
-}
-
-/// Merge legacy `Space3D.point_light_{1,2}_*` slots (shifted into `root_pose` world space)
-/// after any declarative light nodes collected in tree order, up to 4 lights total.
-pub(super) fn merge_legacy_lights(
-    slots: &mut [SpatialPointLight; 4],
-    legacy: [SpatialPointLight; 2],
-    root_offset: V3,
-) {
-    for mut light in legacy {
-        if !light.is_active() {
-            continue;
-        }
-        light.position = [
-            light.position[0] + root_offset[0] as f32,
-            light.position[1] + root_offset[1] as f32,
-            light.position[2] + root_offset[2] as f32,
-        ];
-        push_local_light(slots, light);
     }
 }

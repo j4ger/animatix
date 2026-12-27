@@ -3,13 +3,13 @@
 use smallvec::SmallVec;
 use std::sync::Arc;
 
-use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
+use super::sampler::{FuncTrack, SampleCacheKey, cache_key, leaves};
 use super::{Easing, Environment, Value};
 use crate::ast::Property;
 use crate::scene::SpatialMesh as SurfaceMesh;
 use crate::timeline::compiler::HirTy;
 use crate::timeline::plot::vm_compile::compile_plot_program_2_scalar_or_vec3;
-use crate::timeline::plot::{FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef};
+use crate::timeline::plot::{FuncSource, PlotFuncRef};
 use crate::timeline::utils::evaluate_expr;
 use crate::timeline::vm::CompiledProgram;
 use crate::timeline::world::SyncMemo;
@@ -45,8 +45,8 @@ fn try_compile_fast_surface_leaf(
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct SurfacePlot {
-    initial: FuncSource,
-    transitions: Vec<FuncTransition>,
+    #[cfg_attr(feature = "serde", serde(flatten))]
+    func: FuncTrack,
     x_domain: [f64; 2],
     y_domain: [f64; 2],
     resolution: usize,
@@ -74,8 +74,7 @@ impl SurfacePlot {
             plot.clone()
         } else {
             Self {
-                initial: source(func.clone().ok_or("SurfacePlot requires func")?)?,
-                transitions: Vec::new(),
+                func: FuncTrack::new(source(func.clone().ok_or("SurfacePlot requires func")?)?),
                 x_domain: DEFAULT_DOMAIN,
                 y_domain: DEFAULT_DOMAIN,
                 resolution: DEFAULT_RESOLUTION,
@@ -128,16 +127,7 @@ impl SurfacePlot {
             return Err(format!("SurfacePlot {name} is fixed at declaration"));
         }
         let to = source(value)?;
-        let from = function_at(&self.initial, &self.transitions, start).1.to_func_source();
-        self.transitions.retain(|transition| transition.start_ms < start);
-        self.transitions.push(FuncTransition::new(
-            start,
-            end,
-            easing,
-            from,
-            to,
-            FuncBlendMode::Output,
-        ));
+        self.func.assign(to, start, end, easing);
         self.cached_mesh.take();
         Ok(())
     }
@@ -147,13 +137,16 @@ impl SurfacePlot {
     }
 
     pub(super) fn animated(&self) -> bool {
-        !self.transitions.is_empty() || !local_source(&self.initial, None)
+        self.func.animated()
     }
 
     pub(super) fn freeze(&mut self, t: u64) {
-        self.initial = function_at(&self.initial, &self.transitions, t).1.to_func_source();
-        self.transitions.clear();
+        self.func.freeze(t);
         self.cached_mesh.take();
+    }
+
+    pub(super) fn latest(&self) -> Option<u64> {
+        self.func.latest()
     }
 
     pub(super) fn mesh(
@@ -163,10 +156,9 @@ impl SurfacePlot {
         func_override: Option<&Value>,
     ) -> Result<Arc<SurfaceMesh>, String> {
         let override_source = func_override.cloned().map(source).transpose()?;
-        let (key, function) = override_source.as_ref().map_or_else(
-            || function_at(&self.initial, &self.transitions, t),
-            |source| (None, PlotFuncRef::Single(source)),
-        );
+        let (key, function) = override_source
+            .as_ref()
+            .map_or_else(|| self.func.at(t), |source| (None, PlotFuncRef::Single(source)));
         let key = cache_key(key, &function, env);
         if let Some(key) = &key
             && let Some((cached_key, mesh)) = &*self.cached_mesh.lock()
@@ -628,7 +620,7 @@ mod tests {
     #[test]
     fn model_mesh_cache_reuses_time_independent_samples() {
         let mut plot = declared(Expr::Num(0.0), 2);
-        plot.initial = FuncSource::Compiled(
+        plot.func.initial = FuncSource::Compiled(
             vec!["x".into(), "y".into()],
             Arc::new(Expr::call("sin", vec![Expr::Ident("x".into())])),
             CapturedEnv::default(),
@@ -647,7 +639,7 @@ mod tests {
     #[test]
     fn model_mesh_reuses_helper_samples_and_tracks_callable_rebinding() {
         let mut plot = declared(Expr::Num(0.0), 2);
-        plot.initial = FuncSource::Compiled(
+        plot.func.initial = FuncSource::Compiled(
             vec!["x".into(), "y".into()],
             Arc::new(Expr::call("height", vec![Expr::Ident("x".into())])),
             CapturedEnv::default(),

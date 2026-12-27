@@ -94,10 +94,7 @@ e: Ellipse((80, 50)), at: (400, 200)
 stage: Space3D,
   fog_color: rgba(0.1, 0.2, 0.3, 1.0),
   section_normal: (0, 0, -1),
-  section_cap_color: rgba(0.8, 0.4, 0.2, 1.0),
-  point_light_1_color: rgba(0.5, 0.6, 0.7, 1.0),
-  point_light_1_radius: 150,
-  point_light_1_intensity: 1.5 {
+  section_cap_color: rgba(0.8, 0.4, 0.2, 1.0) {
   orb: Sphere(25)
 }
 "#,
@@ -107,7 +104,6 @@ stage: Space3D,
     for (prop, expected) in [
         ("fog_color", [0.1f32, 0.2, 0.3, 1.0]),
         ("section_cap_color", [0.8, 0.4, 0.2, 1.0]),
-        ("point_light_1_color", [0.5, 0.6, 0.7, 1.0]),
     ] {
         let schema = lookup_property(prop).unwrap();
         match world.read_property_value_or_default(stage_id, schema, 0) {
@@ -237,19 +233,17 @@ fn warns_on_box3d_face_slots_with_bevel_or_pattern_and_space3d_over_4_lights() {
     let (_, diagnostics) = build_report(
         r#"
 #0s
-stage: Space3D,
-  point_light_1_pos: (0, 0, 80),
-  point_light_1_radius: 200,
-  point_light_1_intensity: 1.0 {
+stage: Space3D {
   b: Box3D((80, 80, 80)), bevel: 6, surface_pattern: brushed {
     @top {
       lbl: Text("TOP")
     }
   }
-  l1: PointLight, radius: 120, intensity: 1.0
-  l2: PointLight, radius: 120, intensity: 1.0
-  l3: SpotLight, radius: 150, intensity: 1.0
-  l4: SpotLight, radius: 150, intensity: 1.0
+  l1: Light, radius: 120, intensity: 1.0
+  l2: Light, radius: 120, intensity: 1.0
+  l3: Light, radius: 150, intensity: 1.0, cone_deg: 35
+  l4: Light, radius: 150, intensity: 1.0, cone_deg: 45
+  l5: Light, radius: 200, intensity: 1.0
 }
 "#,
     );
@@ -263,7 +257,7 @@ stage: Space3D,
     assert!(
         diagnostics.iter().any(|d| {
             d.code == DiagnosticCode::InapplicableProperty
-                && d.message.contains("Space3D `stage` activates 5 local lights")
+                && d.message.contains("Space3D `stage` activates 5 Light actors")
         }),
         "expected Space3D >4 local lights warning, got: {diagnostics:?}"
     );

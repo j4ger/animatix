@@ -45,10 +45,6 @@ pub(super) enum ProjectionProp<'a> {
     Shadows(bool),
     Visible(bool),
     ShadowBias(f32),
-    PointLightPos(usize, [f32; 3]),
-    PointLightColor(usize, [f32; 3]),
-    PointLightRadius(usize, f32),
-    PointLightIntensity(usize, f32),
     FogColor([f32; 4]),
     FogDensity(f32),
     FogNear(f32),
@@ -326,57 +322,6 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "point_light_1_pos" | "point_light_2_pos" => {
-                let idx = usize::from(key == "point_light_2_pos");
-                match value {
-                    Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
-                        Ok(Self::PointLightPos(idx, a.map(|v| v as f32)))
-                    },
-                    _ if kind == Kind::Space => {
-                        Err(PropError::Both("point light position must be a finite Vec3"))
-                    },
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "point_light_1_color" | "point_light_2_color" => {
-                let idx = usize::from(key == "point_light_2_color");
-                match value {
-                    Value::Color(c) if kind == Kind::Space && c.iter().all(|v| v.is_finite()) => {
-                        Ok(Self::PointLightColor(idx, [c[0] as f32, c[1] as f32, c[2] as f32]))
-                    },
-                    Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
-                        Ok(Self::PointLightColor(idx, a.map(|v| v as f32)))
-                    },
-                    _ if kind == Kind::Space => {
-                        Err(PropError::Both("point light color must be a valid Color"))
-                    },
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "point_light_1_radius" | "point_light_2_radius" => {
-                let idx = usize::from(key == "point_light_2_radius");
-                match value {
-                    Value::Num(r) if kind == Kind::Space && finite_f32(*r) && *r >= 0. => {
-                        Ok(Self::PointLightRadius(idx, *r as f32))
-                    },
-                    _ if kind == Kind::Space => Err(PropError::Both(
-                        "point light radius must be a finite non-negative number",
-                    )),
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
-            "point_light_1_intensity" | "point_light_2_intensity" => {
-                let idx = usize::from(key == "point_light_2_intensity");
-                match value {
-                    Value::Num(i) if kind == Kind::Space && finite_f32(*i) && *i >= 0. => {
-                        Ok(Self::PointLightIntensity(idx, *i as f32))
-                    },
-                    _ if kind == Kind::Space => Err(PropError::Both(
-                        "point light intensity must be a finite non-negative number",
-                    )),
-                    _ => Err(PropError::IgnoreApply),
-                }
-            },
             "fog_color" => match value {
                 Value::Color(c) if kind == Kind::Space && c.iter().all(|v| v.is_finite()) => {
                     Ok(Self::FogColor(c.map(|v| v as f32)))
@@ -426,37 +371,35 @@ impl<'a> ProjectionProp<'a> {
                 _ => Err(PropError::IgnoreApply),
             },
             "spot_dir" => match value {
-                Value::Vec3(a) if kind == Kind::PointLight && a.iter().all(|v| finite_f32(*v)) => {
+                Value::Vec3(a) if kind == Kind::Light && a.iter().all(|v| finite_f32(*v)) => {
                     Ok(Self::SpotDir(a.map(|v| v as f32)))
                 },
-                _ if kind == Kind::PointLight => {
-                    Err(PropError::Both("spot_dir must be a finite Vec3"))
-                },
+                _ if kind == Kind::Light => Err(PropError::Both("spot_dir must be a finite Vec3")),
                 _ => Err(PropError::IgnoreApply),
             },
             "cone_deg" => match value {
-                Value::Num(v) if kind == Kind::PointLight && finite_f32(*v) && *v >= 0. => {
+                Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
                     Ok(Self::ConeDeg((*v as f32).clamp(0.0, 179.0)))
                 },
-                _ if kind == Kind::PointLight => {
+                _ if kind == Kind::Light => {
                     Err(PropError::Both("cone_deg must be a finite non-negative number"))
                 },
                 _ => Err(PropError::IgnoreApply),
             },
             "penumbra" => match value {
-                Value::Num(v) if kind == Kind::PointLight && finite_f32(*v) && *v >= 0. => {
+                Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
                     Ok(Self::Penumbra((*v as f32).clamp(0.0, 1.0)))
                 },
-                _ if kind == Kind::PointLight => {
+                _ if kind == Kind::Light => {
                     Err(PropError::Both("penumbra must be a finite number in 0..=1"))
                 },
                 _ => Err(PropError::IgnoreApply),
             },
             "intensity" => match value {
-                Value::Num(v) if kind == Kind::PointLight && finite_f32(*v) && *v >= 0. => {
+                Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
                     Ok(Self::Intensity(*v as f32))
                 },
-                _ if kind == Kind::PointLight => {
+                _ if kind == Kind::Light => {
                     Err(PropError::Both("intensity must be a finite non-negative number"))
                 },
                 _ => Err(PropError::IgnoreApply),

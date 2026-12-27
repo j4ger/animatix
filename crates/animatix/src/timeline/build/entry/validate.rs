@@ -1055,16 +1055,14 @@ fn validate_spatial_degradations(
                 }
             }
         } else if actor_type == "Space3D" {
-            let decl_lights = count_active_declarative_lights(world, id);
-            let legacy_lights = proj.active_legacy_light_count();
-            let total = decl_lights + legacy_lights;
+            let total = count_active_declarative_lights(world, id);
             if total > 4 {
                 diagnostics.push(
                     Diagnostic::warning(
                         DiagnosticCode::InapplicableProperty,
                         DiagnosticPhase::Build,
                         format!(
-                            "Space3D `{label}` activates {total} local lights ({decl_lights} PointLight/SpotLight actors + {legacy_lights} legacy point_light slots), exceeding the 4-light limit; extra lights are ignored."
+                            "Space3D `{label}` activates {total} Light actors, exceeding the 4-light limit; extra lights are ignored."
                         ),
                     )
                     .with_subject(label),

@@ -1,9 +1,58 @@
 //! Shared closure tracks for model-space plots.
 
-use super::{Environment, Value};
+use super::{Easing, Environment, Value};
 use crate::ast::{CallArgument, Expr, UnaryOp};
 use crate::timeline::env::{CapturedEnv, FRAME_TIME_IDENT};
-use crate::timeline::plot::{FuncSource, FuncTransition, PlotFuncRef, flatten_blend};
+use crate::timeline::plot::{
+    FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef, flatten_blend,
+};
+
+/// Shared animated closure track for model-space curves and surfaces.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) struct FuncTrack {
+    pub(super) initial: FuncSource,
+    transitions: Vec<FuncTransition>,
+}
+
+impl FuncTrack {
+    pub(super) fn new(initial: FuncSource) -> Self {
+        Self {
+            initial,
+            transitions: Vec::new(),
+        }
+    }
+
+    pub(super) fn assign(&mut self, to: FuncSource, start: u64, end: u64, easing: Easing) {
+        let from = self.at(start).1.to_func_source();
+        self.transitions.retain(|tr| tr.start_ms < start);
+        self.transitions.push(FuncTransition::new(
+            start,
+            end,
+            easing,
+            from,
+            to,
+            FuncBlendMode::Output,
+        ));
+    }
+
+    pub(super) fn at(&self, time: u64) -> (Option<usize>, PlotFuncRef<'_>) {
+        function_at(&self.initial, &self.transitions, time)
+    }
+
+    pub(super) fn animated(&self) -> bool {
+        !self.transitions.is_empty() || !local_source(&self.initial, None)
+    }
+
+    pub(super) fn freeze(&mut self, time: u64) {
+        self.initial = self.at(time).1.to_func_source();
+        self.transitions.clear();
+    }
+
+    pub(super) fn latest(&self) -> Option<u64> {
+        self.transitions.iter().map(|tr| tr.end_ms).max()
+    }
+}
 
 pub(super) fn function_at<'a>(
     initial: &'a FuncSource,

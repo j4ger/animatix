@@ -11,21 +11,7 @@ struct Vertex {
 @group(0) @binding(0) var face: texture_2d<f32>;
 @group(0) @binding(1) var face_sampler: sampler;
 
-struct Crop {
-    x: vec4f,
-    y: vec4f,
-}
 @group(0) @binding(2) var<uniform> crop: Crop;
-
-struct CocParams {
-    // [clip_near, inv_scale, clip_bias, inverse_distance]
-    depth_decode: vec4f,
-    // [ref_z, focus_depth, dof_range, inv_falloff]
-    focus_params: vec4f,
-    // [near_z, inv_near_minus_far, 0, 0]
-    depth_norm: vec4f,
-}
-@group(1) @binding(0) var<uniform> coc: CocParams;
 
 @vertex fn vs(
     @builtin(vertex_index) vertex: u32,
@@ -59,19 +45,10 @@ struct Fragment {
 }
 
 @fragment fn fs(v: Vertex) -> Fragment {
-    if crop.x.w != 0.0 {
-        let pixel = vec3f(v.position.xy, 1.0);
-        let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
-        if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
-    }
+    if spatial_crop_discard(v.position.xy, crop) { discard; }
     if any(v.section_distance < vec4f(-1e-5)) { discard; }
     var depth = v.position.z;
-    if v.params.x > 0.0 {
-        let xy = v.uv * 2.0 - 1.0;
-        let zz = 1.0 - dot(xy, xy);
-        if zz < 0.0 { discard; }
-        depth -= v.params.x * sqrt(zz);
-    } else if v.params.y >= 0.0 {
+    if v.params.y >= 0.0 {
         let span = v.params.y;
         let screen_uv = v.screen_uv_w * v.position.w;
         let x = screen_uv.x * (span + 2.0) - 1.0;
@@ -102,13 +79,5 @@ struct Fragment {
     } else if v.color.a <= 0.015 {
         discard;
     }
-    let z_cam = coc.depth_decode.x
-        - (depth - coc.depth_decode.z) * coc.depth_decode.y / max(v.position.w, 1e-6);
-    let signed_cam_depth = coc.focus_params.x - z_cam;
-    let delta = signed_cam_depth - coc.focus_params.y;
-    let out_dist = max(0.0, abs(delta) - coc.focus_params.z);
-    let signed_coc = clamp(sign(delta) * out_dist * coc.focus_params.w, -1.0, 1.0);
-    let d_norm = clamp((coc.depth_norm.x - z_cam) * coc.depth_norm.y, 0.0, 1.0);
-    // Rgba16Float: r = signed_coc [-1, 1], g = d_norm [0, 1], b = coverage 1.0.
-    return Fragment(vec4f(signed_coc, d_norm, 1.0, 1.0), depth);
+    return Fragment(spatial_coc_from_depth(depth, v.position.w), depth);
 }

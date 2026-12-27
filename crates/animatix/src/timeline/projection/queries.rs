@@ -268,7 +268,7 @@ impl Timeline {
             | Kind::Line
             | Kind::Arrow
             | Kind::Curve
-            | Kind::PointLight => {
+            | Kind::Light => {
                 return None;
             },
         };

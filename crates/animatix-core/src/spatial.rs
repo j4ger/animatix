@@ -60,10 +60,8 @@ pub enum SpatialRole {
     Extrude,
     Lathe,
     Boolean,
-    /// An unshadowed omnidirectional local light node inside Space3D.
-    PointLight,
-    /// An unshadowed cone spotlight node inside Space3D.
-    SpotLight,
+    /// An unshadowed local light node (omnidirectional point light by default, cone spotlight when `cone_deg > 0`) inside Space3D.
+    Light,
 }
 
 pub fn role_for_type(actor_type: &str) -> SpatialRole {
@@ -88,7 +86,7 @@ impl SpatialRole {
     }
     /// Whether this actor is only a positional marker and cannot own children.
     pub const fn no_children(self) -> bool {
-        matches!(self, Self::Anchor | Self::PointLight | Self::SpotLight)
+        matches!(self, Self::Anchor | Self::Light)
     }
     /// Whether this 3D/spatial role enforces declaration-only spatial properties (`shade`, `mount`, `double_sided`, `clip_viewport`).
     pub const fn has_decl_only_spatial_props(self) -> bool {
@@ -121,23 +119,15 @@ impl SpatialRole {
                 | Self::Torus
                 | Self::Extrude
                 | Self::Lathe
-                | Self::PointLight
-                | Self::SpotLight
+                | Self::Light
         )
     }
     pub const fn model_stroke(self) -> bool {
         matches!(self, Self::Line | Self::Arrow | Self::Curve)
     }
     pub const fn leaf_in_model(self) -> bool {
-        matches!(
-            self,
-            Self::Sphere
-                | Self::HeightField
-                | Self::Tube
-                | Self::Torus
-                | Self::PointLight
-                | Self::SpotLight
-        ) || self.model_stroke()
+        matches!(self, Self::Sphere | Self::HeightField | Self::Tube | Self::Torus | Self::Light)
+            || self.model_stroke()
     }
 }
 
@@ -159,8 +149,7 @@ impl Domain {
             },
             (Self::Model, _) => None,
             (_, SpatialRole::Group3D) => Some("Group3D requires a Space3D parent"),
-            (_, SpatialRole::PointLight) => Some("PointLight requires a Space3D parent"),
-            (_, SpatialRole::SpotLight) => Some("SpotLight requires a Space3D parent"),
+            (_, SpatialRole::Light) => Some("Light requires a Space3D parent"),
             (_, role) if role.model_only() => Some("This actor requires a Space3D parent"),
             _ => None,
         }

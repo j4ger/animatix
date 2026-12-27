@@ -569,14 +569,13 @@ fn collect_actors_from_timeline(
         let source_line = world.decl_span(id).map(|span| span.start_line);
         let shared_id = read_shared_id(world, id);
         let generated_by = infer_generated_by(label, source_line, &ancestor_types);
-        // PointLight / SpotLight declare `has_visual_content` so drawable properties
-        // (`color`, `opacity`) remain valid on them, but they emit no geometry or ink
-        // of their own and must not trigger visual-ink rules like
-        // `actor.opacity-never-positive` when hosted under a transient pulse group.
+        // Light declares `has_visual_content` so drawable properties (`color`,
+        // `opacity`) remain valid on it, but it emits no geometry or ink of its own
+        // and must not trigger visual-ink rules like `actor.opacity-never-positive`
+        // when hosted under a transient pulse group.
         let is_spatial_light = matches!(
             animatix_core::spatial::role_for_type(world.actor_type(id)),
-            animatix_core::spatial::SpatialRole::PointLight
-                | animatix_core::spatial::SpatialRole::SpotLight
+            animatix_core::spatial::SpatialRole::Light
         );
         out.push(ActorFact {
             scene: scene.to_string(),

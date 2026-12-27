@@ -53,7 +53,7 @@ enum Kind {
     Extrude,
     Lathe,
     Boolean,
-    PointLight,
+    Light,
 }
 
 impl Kind {
@@ -149,8 +149,6 @@ pub(crate) struct ProjectedGeometry {
     #[cfg_attr(feature = "serde", serde(default))]
     shadow_bias: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(default))]
-    point_lights: Option<Box<[PointLightTracks; 2]>>,
-    #[cfg_attr(feature = "serde", serde(default))]
     fog: Option<Box<lighting::FogTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
     dof: Option<Box<lighting::DofTracks>>,
@@ -177,62 +175,6 @@ pub(crate) struct SpaceSource {
     pub(crate) source_target: Option<EntityId>,
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) hide_ids: Vec<EntityId>,
-}
-
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-struct PointLightTracks {
-    position: PropertyTrack<[f32; 3]>,
-    color: PropertyTrack<[f32; 3]>,
-    radius: PropertyTrack<f32>,
-    intensity: PropertyTrack<f32>,
-}
-
-impl PointLightTracks {
-    fn new() -> Self {
-        Self {
-            position: track([0.0; 3]),
-            color: track([1.0; 3]),
-            radius: track(0.0),
-            intensity: track(0.0),
-        }
-    }
-
-    fn evaluate(&self, t: u64) -> crate::scene::SpatialPointLight {
-        crate::scene::SpatialPointLight {
-            position: self.position.evaluate(t),
-            color: self.color.evaluate(t),
-            radius: self.radius.evaluate(t).max(0.0),
-            intensity: self.intensity.evaluate(t).max(0.0),
-            ..Default::default()
-        }
-    }
-
-    fn animated(&self) -> bool {
-        self.position.keyframes.len() > 1
-            || self.color.keyframes.len() > 1
-            || self.radius.keyframes.len() > 1
-            || self.intensity.keyframes.len() > 1
-    }
-
-    fn freeze(&mut self, t: u64) {
-        self.position = track(self.position.evaluate(t));
-        self.color = track(self.color.evaluate(t));
-        self.radius = track(self.radius.evaluate(t));
-        self.intensity = track(self.intensity.evaluate(t));
-    }
-
-    fn latest(&self) -> Option<u64> {
-        [
-            self.position.last_keyframe_time(),
-            self.color.last_keyframe_time(),
-            self.radius.last_keyframe_time(),
-            self.intensity.last_keyframe_time(),
-        ]
-        .into_iter()
-        .flatten()
-        .max()
-    }
 }
 
 const DEFAULT_SHADOW_BIAS: f32 = 0.0015;
@@ -427,14 +369,6 @@ fn spatial_key(n: &str) -> bool {
             | "shadows"
             | "visible"
             | "shadow_bias"
-            | "point_light_1_pos"
-            | "point_light_1_color"
-            | "point_light_1_radius"
-            | "point_light_1_intensity"
-            | "point_light_2_pos"
-            | "point_light_2_color"
-            | "point_light_2_radius"
-            | "point_light_2_intensity"
             | "look_at"
             | "clip_viewport"
             | "radius"
@@ -507,10 +441,8 @@ fn finite_f32(v: f64) -> bool {
 }
 
 fn valid_radius(kind: Kind, radius: f64) -> bool {
-    matches!(
-        kind,
-        Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::PointLight
-    ) && positive_length(radius)
+    matches!(kind, Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::Light)
+        && positive_length(radius)
         && (kind != Kind::Cylinder || positive_length(2. * radius))
 }
 
@@ -592,10 +524,6 @@ impl ProjectedGeometry {
             || self.shadows.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.visible.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.shadow_bias.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self
-                .point_lights
-                .as_ref()
-                .is_some_and(|lights| lights[0].animated() || lights[1].animated())
             || self.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
             || self.dof.as_ref().is_some_and(|dof| dof.has_keyframes())
             || self.local_light.as_ref().is_some_and(|ll| ll.has_keyframes())
@@ -668,10 +596,6 @@ impl ProjectedGeometry {
         if let Some(shadow_bias) = &mut self.shadow_bias {
             **shadow_bias = track(shadow_bias.evaluate(t));
         }
-        if let Some(point_lights) = &mut self.point_lights {
-            point_lights[0].freeze(t);
-            point_lights[1].freeze(t);
-        }
         if let Some(fog) = &mut self.fog {
             fog.freeze(t);
         }
@@ -692,7 +616,7 @@ impl ProjectedGeometry {
         }
     }
     pub(crate) fn is_light(&self) -> bool {
-        self.kind == Kind::PointLight
+        self.kind == Kind::Light
     }
 
     pub(crate) fn is_visible_at(&self, t: u64) -> bool {
@@ -744,30 +668,6 @@ impl ProjectedGeometry {
             "shadow_bias" if self.kind == Kind::Space => {
                 self.shadow_bias.as_deref().map(ModelTrack::Scalar)
             },
-            "point_light_1_pos" if self.kind == Kind::Space => {
-                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[0].position))
-            },
-            "point_light_1_color" if self.kind == Kind::Space => {
-                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[0].color))
-            },
-            "point_light_1_radius" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[0].radius))
-            },
-            "point_light_1_intensity" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[0].intensity))
-            },
-            "point_light_2_pos" if self.kind == Kind::Space => {
-                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[1].position))
-            },
-            "point_light_2_color" if self.kind == Kind::Space => {
-                Some(ModelTrack::Vec3(&self.point_lights.as_ref()?[1].color))
-            },
-            "point_light_2_radius" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[1].radius))
-            },
-            "point_light_2_intensity" if self.kind == Kind::Space => {
-                Some(ModelTrack::Scalar(&self.point_lights.as_ref()?[1].intensity))
-            },
             "fog_density" if self.kind == Kind::Space => {
                 Some(ModelTrack::Scalar(&self.fog.as_ref()?.density))
             },
@@ -786,16 +686,16 @@ impl ProjectedGeometry {
             "dof_range" if self.kind == Kind::Space => {
                 Some(ModelTrack::Scalar(&self.dof.as_ref()?.range))
             },
-            "spot_dir" if self.kind == Kind::PointLight => {
+            "spot_dir" if self.kind == Kind::Light => {
                 Some(ModelTrack::Vec3(&self.local_light.as_ref()?.direction))
             },
-            "cone_deg" if self.kind == Kind::PointLight => {
+            "cone_deg" if self.kind == Kind::Light => {
                 Some(ModelTrack::Scalar(&self.local_light.as_ref()?.cone_deg))
             },
-            "penumbra" if self.kind == Kind::PointLight => {
+            "penumbra" if self.kind == Kind::Light => {
                 Some(ModelTrack::Scalar(&self.local_light.as_ref()?.penumbra))
             },
-            "intensity" if self.kind == Kind::PointLight => {
+            "intensity" if self.kind == Kind::Light => {
                 Some(ModelTrack::Scalar(&self.local_light.as_ref()?.intensity))
             },
             "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
@@ -810,7 +710,7 @@ impl ProjectedGeometry {
             "radius"
                 if matches!(
                     self.kind,
-                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::PointLight
+                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus | Kind::Light
                 ) =>
             {
                 Some(ModelTrack::Scalar(&self.radius))
@@ -865,34 +765,13 @@ impl ProjectedGeometry {
             .is_some_and(|m| m.pattern != 0 || m.pattern_keys.iter().any(|(_, p)| *p != 0))
     }
 
-    pub(crate) fn active_legacy_light_count(&self) -> usize {
-        self.point_lights.as_ref().map_or(0, |pls| {
-            pls.iter()
-                .filter(|pl| track_ever_positive(&pl.radius) && track_ever_positive(&pl.intensity))
-                .count()
-        })
-    }
-
     pub(crate) fn is_active_local_light_node(&self) -> bool {
-        self.kind == Kind::PointLight
+        self.kind == Kind::Light
             && track_ever_positive(&self.radius)
             && self.local_light.as_ref().is_none_or(|ll| track_ever_positive(&ll.intensity))
     }
 
     pub(super) fn read(&self, n: &str, t: u64) -> Option<Value> {
-        if self.kind == Kind::Space && matches!(n, "point_light_1_color" | "point_light_2_color") {
-            let idx = usize::from(n == "point_light_2_color");
-            let rgb = self
-                .point_lights
-                .as_ref()
-                .map_or([1.0, 1.0, 1.0], |pls| pls[idx].color.evaluate(t));
-            return Some(Value::Color([
-                f64::from(rgb[0]),
-                f64::from(rgb[1]),
-                f64::from(rgb[2]),
-                1.0,
-            ]));
-        }
         if let Some(track) = self.track(n) {
             return Some(track.read(t));
         }
@@ -904,21 +783,8 @@ impl ProjectedGeometry {
             ("shadows", Kind::Space) => Value::Bool(true),
             ("visible", Kind::Space) => Value::Bool(true),
             ("shadow_bias", Kind::Space) => Value::Num(f64::from(DEFAULT_SHADOW_BIAS)),
-            ("point_light_1_pos" | "point_light_2_pos", Kind::Space) => Value::Vec3([0.0; 3]),
-            ("point_light_1_color" | "point_light_2_color", Kind::Space) => {
-                Value::Color([1.0, 1.0, 1.0, 1.0])
-            },
             (
-                "point_light_1_radius"
-                | "point_light_2_radius"
-                | "point_light_1_intensity"
-                | "point_light_2_intensity"
-                | "fog_density"
-                | "fog_near"
-                | "fog_far"
-                | "dof_blur"
-                | "dof_focus"
-                | "dof_range",
+                "fog_density" | "fog_near" | "fog_far" | "dof_blur" | "dof_focus" | "dof_range",
                 Kind::Space,
             ) => Value::Num(0.0),
             ("fog_color", Kind::Space) => Value::Color(
@@ -930,9 +796,10 @@ impl ProjectedGeometry {
                     .map_or([0.0; 4], |s| s.cap_color.evaluate(t).map(f64::from)),
             ),
             ("section_hatch", Kind::Space | Kind::Group) => Value::Bool(false),
-            ("spot_dir", Kind::PointLight) => Value::Vec3([0.0, 0.0, -1.0]),
-            ("cone_deg" | "penumbra", Kind::PointLight) => Value::Num(0.0),
-            ("intensity", Kind::PointLight) => Value::Num(1.0),
+            ("spot_dir", Kind::Light) => Value::Vec3([0.0, 0.0, -1.0]),
+            ("cone_deg", Kind::Light) => Value::Num(0.0),
+            ("penumbra", Kind::Light) => Value::Num(0.3),
+            ("intensity", Kind::Light) => Value::Num(1.0),
             ("shade", k) if is_shaded_solid(k) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
@@ -979,30 +846,12 @@ impl ProjectedGeometry {
             self.shadows.as_ref().and_then(|t| t.last_keyframe_time()),
             self.visible.as_ref().and_then(|t| t.last_keyframe_time()),
             self.shadow_bias.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.point_lights.as_ref().and_then(|l| l[0].latest()),
-            self.point_lights.as_ref().and_then(|l| l[1].latest()),
-            self.fog.as_ref().and_then(|f| {
-                [
-                    f.color.last_keyframe_time(),
-                    f.density.last_keyframe_time(),
-                    f.near.last_keyframe_time(),
-                    f.far.last_keyframe_time(),
-                ]
-                .into_iter()
-                .flatten()
-                .max()
-            }),
-            self.local_light.as_ref().and_then(|ll| {
-                [
-                    ll.direction.last_keyframe_time(),
-                    ll.cone_deg.last_keyframe_time(),
-                    ll.penumbra.last_keyframe_time(),
-                    ll.intensity.last_keyframe_time(),
-                ]
-                .into_iter()
-                .flatten()
-                .max()
-            }),
+            self.fog.as_ref().and_then(|f| f.latest()),
+            self.dof.as_ref().and_then(|d| d.latest()),
+            self.local_light.as_ref().and_then(|ll| ll.latest()),
+            self.path.as_ref().and_then(|p| p.latest()),
+            self.surface.as_ref().and_then(|s| s.latest()),
+            self.tube.as_ref().and_then(|t| t.latest()),
             self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.cap_color.last_keyframe_time()),
