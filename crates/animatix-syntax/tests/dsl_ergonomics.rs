@@ -77,6 +77,23 @@ fn anonymous_actor_emits_no_unused_label_hint() {
 }
 
 #[test]
+fn underscore_prefixed_labels_emit_no_unused_label_diagnostic() {
+    let src = r#"let _helper = 42
+#0s
+  _bg: Rect((100, 100))
+  _atmo: Circle(20), at: (100, 100)
+"#;
+    let stmts = parse(src);
+    let tokens = tokenize(src);
+    let symbols = SymbolTable::build(&stmts);
+    let diags = collect_semantic_diagnostics(&stmts, &symbols, &tokens, src);
+    assert!(
+        diags.iter().all(|d| d.code != DiagnosticCode::UnusedLabel),
+        "underscore-prefixed labels must not emit unused-label diagnostics, got: {diags:?}"
+    );
+}
+
+#[test]
 fn anonymous_actor_rejects_array_index_and_pub() {
     let (_, errors_idx) = parse_source("#0s\n  _[0]: Circle(10)\n");
     assert!(!errors_idx.is_empty(), "expected `_[0]:` to be rejected");
