@@ -84,13 +84,7 @@ impl Timeline {
                 return None;
             },
         };
-        let mut g = old.cloned().unwrap_or_else(|| {
-            let mut g = ProjectedGeometry::new(kind);
-            if kind == Kind::Light {
-                g.local_light = Some(Box::new(lighting::LocalLightTracks::new()));
-            }
-            g
-        });
+        let mut g = old.cloned().unwrap_or_else(|| ProjectedGeometry::new(kind));
         let env = self.build_eval_env(t as u64);
         let ordered_props = props
             .iter()
@@ -104,7 +98,7 @@ impl Timeline {
                 diag.push(error(label, message).with_byte_span(p.value_span));
                 continue;
             }
-            if spatial_key(&p.name) || owns_dimension(kind, &p.name) {
+            if spatial_key(&p.name) || kind.owns_dimension(&p.name) {
                 if old.is_some()
                     && t > 0.
                     && animatix_core::spatial::is_decl_only_spatial_prop(&p.name)
@@ -127,20 +121,20 @@ impl Timeline {
             }
         }
         if role.model_stroke() {
-            match plot::ModelPath::declare(g.path.as_ref(), role, props, &env, t as u64) {
-                Ok(path) => g.path = Some(path),
+            match plot::ModelPath::declare(g.path(), role, props, &env, t as u64) {
+                Ok(path) => g.set_path(path),
                 Err(message) => diag.push(error(label, message)),
             }
         }
         if role == SpatialRole::Tube {
-            match tube::Tube::declare(g.tube.as_deref(), props, &env, t as u64) {
-                Ok(tube) => g.tube = Some(Box::new(tube)),
+            match tube::Tube::declare(g.tube(), props, &env, t as u64) {
+                Ok(tube) => g.set_tube(tube),
                 Err(message) => diag.push(error(label, message)),
             }
         }
         if kind == Kind::HeightField {
-            match surface::SurfacePlot::declare(g.surface.as_deref(), props, &env, t as u64) {
-                Ok(surface) => g.surface = Some(Box::new(surface)),
+            match surface::SurfacePlot::declare(g.surface(), props, &env, t as u64) {
+                Ok(surface) => g.set_surface(surface),
                 Err(message) => diag.push(error(label, message)),
             }
         }
@@ -184,7 +178,7 @@ impl Timeline {
         space_lighting: crate::scene::SpatialLightingPreset,
     ) -> Option<ModelSample> {
         let g = self.world.geometry(id).projection.as_ref()?;
-        let lighting = if g.kind == Kind::Space {
+        let lighting = if g.kind() == Kind::Space {
             g.lighting_preset()
         } else {
             space_lighting
@@ -202,7 +196,7 @@ impl Timeline {
             }
         };
         let mat_default =
-            (g.kind != Kind::Space).then(|| lighting.default_child_material()).flatten();
+            (g.kind() != Kind::Space).then(|| lighting.default_child_material()).flatten();
         let material = match g.material.as_ref() {
             Some(m) => crate::scene::SpatialMaterial {
                 metallic: if m.authored & AUTH_METALLIC != 0 {
@@ -238,55 +232,111 @@ impl Timeline {
         let mut s = ModelSample {
             xyz: g.xyz.evaluate(t).map(f64::from),
             angles: g.angles.evaluate(t).map(f64::from),
-            dimensions: g.dimensions.evaluate(t),
-            view: [g.azimuth_deg.evaluate(t), g.pitch_deg.evaluate(t)],
-            inverse_distance: g.inverse_distance.as_ref().map_or(0., |track| track.evaluate(t)),
-            look_at: g.look_at.as_ref().map_or([0.; 3], |track| track.evaluate(t).map(f64::from)),
-            viewport_size: g.viewport_size.as_ref().map(|track| track.evaluate(t).map(f64::from)),
-            radius: g.radius.evaluate(t),
-            height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
-            top_radius: g.top_radius.as_ref().map(|tr| tr.evaluate(t)),
-            tube_radius: g.tube_radius.as_ref().map_or(18., |tr| tr.evaluate(t)),
-            segments: g.segments.as_ref().map_or(48., |s| s.evaluate(t)),
-            depth: g.depth.as_ref().map_or(40., |d| d.evaluate(t)),
-            bevel: g.bevel.as_ref().map_or(0., |b| b.evaluate(t)),
-            sweep_deg: g.sweep_deg.as_ref().map_or(360., |s| s.evaluate(t)),
-            scale: g.scale.as_ref().map_or(1., |s| s.evaluate(t)),
-            light_dir: g
-                .light
-                .as_ref()
-                .map_or(default_light, |track| normalize_dir(track.evaluate(t), default_light)),
+            dimensions: [1.; 3],
+            view: super::view::ISO,
+            inverse_distance: 0.,
+            look_at: [0.; 3],
+            viewport_size: None,
+            radius: 1.,
+            height: 1.,
+            top_radius: None,
+            tube_radius: 18.,
+            segments: 48.,
+            depth: 40.,
+            bevel: 0.,
+            sweep_deg: 360.,
+            scale: 1.,
+            light_dir: default_light,
             lighting,
-            shadows: g.shadows.as_ref().is_none_or(|track| track.evaluate(t)),
-            shadow_bias: g
-                .shadow_bias
-                .as_ref()
-                .map_or(DEFAULT_SHADOW_BIAS, |track| track.evaluate(t).clamp(0.0, 0.05)),
-            fog: g.fog.as_deref().map_or_else(Default::default, |fog| fog.evaluate(t)),
-            dof: g.dof.as_deref().map_or_else(Default::default, |dof| dof.evaluate(t)),
-            spot_dir: g
-                .local_light
-                .as_deref()
-                .map_or([0.0, 0.0, -1.0], |ll| ll.direction.evaluate(t)),
-            cone_deg: g.local_light.as_deref().map_or(0.0, |ll| ll.cone_deg.evaluate(t)),
-            penumbra: g.local_light.as_deref().map_or(0.3, |ll| ll.penumbra.evaluate(t)),
-            intensity: g.local_light.as_deref().map_or(1.0, |ll| ll.intensity.evaluate(t)),
-            section_normal: g
-                .section
-                .as_ref()
-                .map(|section| normalize_dir(section.normal.evaluate(t), [0., 0., 1.])),
-            section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
-            section_cap_color: g
-                .section
-                .as_ref()
-                .map_or([0.0; 4], |section| section.cap_color.evaluate(t)),
-            section_hatch: g.section.as_ref().is_some_and(|section| section.hatch.evaluate(t)),
+            shadows: true,
+            shadow_bias: DEFAULT_SHADOW_BIAS,
+            fog: Default::default(),
+            dof: Default::default(),
+            spot_dir: [0.0, 0.0, -1.0],
+            cone_deg: 0.0,
+            penumbra: 0.3,
+            intensity: 1.0,
+            section_normal: None,
+            section_offset: None,
+            section_cap_color: [0.0; 4],
+            section_hatch: false,
             material,
         };
+        match &g.data {
+            KindData::Space(sp) => {
+                s.view = [sp.azimuth_deg.evaluate(t), sp.pitch_deg.evaluate(t)];
+                s.inverse_distance = sp.inverse_distance.as_ref().map_or(0., |tr| tr.evaluate(t));
+                s.look_at = sp.look_at.as_ref().map_or([0.; 3], |tr| tr.evaluate(t).map(f64::from));
+                s.viewport_size = sp.viewport_size.as_ref().map(|tr| tr.evaluate(t).map(f64::from));
+                s.light_dir = sp
+                    .light
+                    .as_ref()
+                    .map_or(default_light, |tr| normalize_dir(tr.evaluate(t), default_light));
+                s.shadows = sp.shadows.as_ref().is_none_or(|tr| tr.evaluate(t));
+                s.shadow_bias = sp
+                    .shadow_bias
+                    .as_ref()
+                    .map_or(DEFAULT_SHADOW_BIAS, |tr| tr.evaluate(t).clamp(0.0, 0.05));
+                s.fog = sp.fog.as_ref().map_or_else(Default::default, |f| f.evaluate(t));
+                s.dof = sp.dof.as_ref().map_or_else(Default::default, |d| d.evaluate(t));
+            },
+            KindData::Group(gr) => {
+                s.scale = gr.scale.evaluate(t);
+            },
+            KindData::Box(bx) => {
+                s.dimensions = bx.dimensions.evaluate(t);
+                s.bevel = bx.bevel.evaluate(t);
+            },
+            KindData::Sphere(r) => {
+                s.radius = r.evaluate(t);
+            },
+            KindData::Cylinder(c) => {
+                s.radius = c.radius.evaluate(t);
+                s.height = c.height.evaluate(t);
+                s.top_radius = c.top_radius.as_ref().map(|tr| tr.evaluate(t));
+            },
+            KindData::Tube(tb) => {
+                s.radius = tb.radius.evaluate(t);
+            },
+            KindData::Torus(tr) => {
+                s.radius = tr.radius.evaluate(t);
+                s.tube_radius = tr.tube_radius.evaluate(t);
+                s.segments = tr.segments.evaluate(t);
+            },
+            KindData::Extrude(ex) => {
+                s.depth = ex.depth.evaluate(t);
+                s.bevel = ex.bevel.evaluate(t);
+            },
+            KindData::Lathe(lt) => {
+                s.segments = lt.segments.evaluate(t);
+                s.sweep_deg = lt.sweep_deg.evaluate(t);
+            },
+            KindData::Light(l) => {
+                s.radius = l.radius.evaluate(t);
+                s.spot_dir = l.tracks.direction.evaluate(t);
+                s.cone_deg = l.tracks.cone_deg.evaluate(t);
+                s.penumbra = l.tracks.penumbra.evaluate(t);
+                s.intensity = l.tracks.intensity.evaluate(t);
+            },
+            KindData::Plane(_)
+            | KindData::Line(_)
+            | KindData::Arrow(_)
+            | KindData::Curve(_)
+            | KindData::HeightField(_)
+            | KindData::Anchor
+            | KindData::Mesh(_)
+            | KindData::Boolean => {},
+        }
+        if let Some(section) = g.section() {
+            s.section_normal = Some(normalize_dir(section.normal.evaluate(t), [0., 0., 1.]));
+            s.section_offset = Some(section.offset.evaluate(t));
+            s.section_cap_color = section.cap_color.evaluate(t);
+            s.section_hatch = section.hatch.evaluate(t);
+        }
         if let Some(map) = overrides.get_by_id(&self.world, id) {
             // Apply whole-view overrides before sub-field overrides so ordering is deterministic.
             let mut apply_pair = |key: &str, value: &Value| -> Result<(), ()> {
-                if let Err(message) = s.apply(g.kind, key, value) {
+                if let Err(message) = s.apply(g.kind(), key, value) {
                     let diagnostic = Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,
                         DiagnosticPhase::Render,
@@ -335,7 +385,7 @@ impl Timeline {
     ) -> Option<(Camera, Pose, Pose, f64)> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let s = self.model_sample(id, t, overrides)?;
-        if g.kind == Kind::Space {
+        if g.kind() == Kind::Space {
             return Some((s.camera(), s.root_pose(), Pose::ID, 1.0));
         }
         let parent = self.world.hierarchy(id).parent?;
@@ -345,14 +395,14 @@ impl Timeline {
             .geometry(parent)
             .projection
             .as_ref()
-            .filter(|g| g.kind.has_faces())
+            .filter(|g| g.kind().has_faces())
             .and_then(|g| {
                 self.model_sample(parent, t, overrides)?
                     .with_scale(parent_scale)
-                    .face_owner(g.kind)
+                    .face_owner(g.kind())
             });
         let pose = s.placed(g, par, owner, cam, parent_scale);
-        let accumulated_scale = if g.kind == Kind::Group {
+        let accumulated_scale = if g.kind() == Kind::Group {
             parent_scale * f64::from(s.scale)
         } else {
             parent_scale

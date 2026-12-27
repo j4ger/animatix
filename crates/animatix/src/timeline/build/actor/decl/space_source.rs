@@ -125,13 +125,13 @@ impl Timeline {
             .projection
             .as_deref_mut()
         {
-            proj.space_source = Some(Box::new(SpaceSource {
+            proj.set_space_source(SpaceSource {
                 source_label,
                 hide_labels,
                 owner_space: None,
                 source_target: None,
                 hide_ids: Vec::new(),
-            }));
+            });
         }
     }
 }
@@ -149,7 +149,7 @@ pub(in crate::timeline::build) fn bind_space_sources(
                 .geometry(id)
                 .projection
                 .as_deref()
-                .filter(|p| p.is_space() && p.space_source.is_some())
+                .filter(|p| p.is_space() && p.space_source().is_some())
                 .map(|_| id)
         })
         .collect();
@@ -172,7 +172,7 @@ pub(in crate::timeline::build) fn bind_space_sources(
                 .geometry(space_id)
                 .projection
                 .as_deref()
-                .and_then(|p| p.space_source.as_deref())
+                .and_then(|p| p.space_source())
                 .expect("collected derived spaces");
             (src.source_label.clone(), src.hide_labels.clone())
         };
@@ -254,7 +254,7 @@ pub(in crate::timeline::build) fn bind_space_sources(
             .geometry(owner_space)
             .projection
             .as_deref()
-            .is_some_and(|p| p.space_source.is_some())
+            .is_some_and(|p| p.space_source().is_some())
         {
             diagnostics.push(
                 Diagnostic::error(
@@ -315,7 +315,7 @@ pub(in crate::timeline::build) fn bind_space_sources(
             .geometry_mut(space_id)
             .projection
             .as_deref_mut()
-            .and_then(|p| p.space_source.as_deref_mut())
+            .and_then(|p| p.space_source_mut())
         {
             src.owner_space = Some(owner_space);
             src.source_target = Some(target_id);

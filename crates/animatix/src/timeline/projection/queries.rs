@@ -25,10 +25,10 @@ impl Timeline {
         let mut plane = None;
         loop {
             if let Some(g) = &self.world.geometry(id).projection {
-                if g.kind == Kind::Plane {
+                if g.kind() == Kind::Plane {
                     plane = Some(id);
                 }
-                if g.kind == Kind::Space {
+                if g.kind() == Kind::Space {
                     return Some((id, plane.unwrap_or(id)));
                 }
             }
@@ -87,7 +87,7 @@ impl Timeline {
             .geometry(space)
             .projection
             .as_ref()
-            .and_then(|geometry| geometry.inverse_distance.as_ref())
+            .and_then(|geometry| geometry.space().and_then(|s| s.inverse_distance.as_ref()))
             .is_some_and(|distance| distance.evaluate(t) > 0.)
     }
 
@@ -136,10 +136,10 @@ impl Timeline {
         if cam.is_perspective() {
             let [x, y] = cam.project(pose.o).unwrap_or([0.; 2]);
             let relative = world * Affine::translate((-x, -y));
-            return render::perspective_bounds(g.kind, s, pose, cam, relative);
+            return render::perspective_bounds(g.kind(), s, pose, cam, relative);
         }
         let [a, b, c, d, x, y] = world.as_coeffs();
-        let extent = |v: V3| match g.kind {
+        let extent = |v: V3| match g.kind() {
             Kind::Sphere => Some(f64::from(s.radius) * math::dot(v, v).sqrt()),
             Kind::Cylinder => {
                 let max_r = f64::from(s.radius).max(s.top_radius.map_or(0., f64::from));
@@ -170,7 +170,7 @@ impl Timeline {
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<Affine> {
         let g = self.world.geometry(id).projection.as_ref()?;
-        if g.kind == Kind::Space {
+        if g.kind() == Kind::Space {
             return None;
         }
         let (cam, mut pose, parent) = self.model_pose_at(id, t, overrides)?;
@@ -179,11 +179,11 @@ impl Timeline {
             .hierarchy(id)
             .parent
             .and_then(|p| self.world.geometry(p).projection.as_ref())
-            .is_some_and(|p| p.kind == Kind::Space);
+            .is_some_and(|p| p.kind() == Kind::Space);
         let parent_origin = if parent_is_space { [0.; 3] } else { parent.o };
         if cam.is_perspective() {
             let projected_parent = cam.project(parent_origin).unwrap_or([0.; 2]);
-            if g.kind == Kind::Plane {
+            if g.kind() == Kind::Plane {
                 return Some(
                     Affine::translate((-projected_parent[0], -projected_parent[1]))
                         * cam.affine(pose),
@@ -193,7 +193,7 @@ impl Timeline {
             return Some(Affine::translate((x - projected_parent[0], y - projected_parent[1])));
         }
         pose.o = sub(pose.o, parent_origin);
-        if g.kind == Kind::Plane {
+        if g.kind() == Kind::Plane {
             Some(cam.affine(pose))
         } else {
             let [x, y] = cam.project(pose.o)?;
@@ -235,7 +235,7 @@ impl Timeline {
                 .geometry(id)
                 .projection
                 .as_ref()
-                .is_some_and(|g| g.kind == Kind::Space)
+                .is_some_and(|g| g.kind() == Kind::Space)
             {
                 return true;
             }
@@ -254,7 +254,7 @@ impl Timeline {
     pub fn spatial_actor_box(&self, label: &str, time_ms: u64) -> Option<SpatialActorBox> {
         let id = self.world.get_id(label)?;
         let g = self.world.geometry(id).projection.as_ref()?;
-        let kind = match g.kind {
+        let kind = match g.kind() {
             Kind::Box => "box",
             Kind::Sphere => "sphere",
             Kind::Cylinder => "cylinder",
@@ -282,7 +282,7 @@ impl Timeline {
         let sample = self
             .model_sample(id, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)?
             .with_scale(scale);
-        let (model_min, model_max, depth_min, depth_max) = match g.kind {
+        let (model_min, model_max, depth_min, depth_max) = match g.kind() {
             Kind::Sphere => {
                 let radius = f64::from(sample.radius).abs();
                 let center = pose.o;
@@ -292,7 +292,7 @@ impl Timeline {
                 (min, max, depth - radius, depth + radius)
             },
             Kind::Box | Kind::Cylinder => {
-                let half = if g.kind == Kind::Box {
+                let half = if g.kind() == Kind::Box {
                     sample.dimensions.map(|value| f64::from(value) * 0.5)
                 } else {
                     let max_r = f64::from(sample.radius)
@@ -303,7 +303,7 @@ impl Timeline {
                 self.spatial_corners_box(box_corners(pose, half), camera)
             },
             Kind::Mesh => {
-                let mesh = g.mesh.as_deref()?;
+                let mesh = g.mesh()?;
                 let [lower, upper] = mesh.scaled_bounds();
                 self.spatial_local_bounds_box(
                     pose,
@@ -352,7 +352,7 @@ impl Timeline {
                 self.spatial_local_bounds_box(pose, lower, upper, camera)
             },
             Kind::Plane => {
-                let (half_w, half_h) = self.spatial_plane_half_size(id, &g.mount, time_ms);
+                let (half_w, half_h) = self.spatial_plane_half_size(id, g.mount(), time_ms);
                 let corners = [
                     [-half_w, -half_h, 0.0],
                     [half_w, -half_h, 0.0],
@@ -391,12 +391,12 @@ impl Timeline {
         let Some(parent_geometry) = self.world.geometry(parent).projection.as_ref() else {
             return (0.0, 0.0);
         };
-        if !parent_geometry.kind.has_faces() {
+        if !parent_geometry.kind().has_faces() {
             return (0.0, 0.0);
         }
         let Some(dimensions) = self
             .model_sample(parent, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)
-            .and_then(|sample| sample.face_owner(parent_geometry.kind))
+            .and_then(|sample| sample.face_owner(parent_geometry.kind()))
         else {
             return (0.0, 0.0);
         };
@@ -450,10 +450,8 @@ impl Timeline {
     pub fn spatial_render_path(&self, label: &str, time_ms: u64) -> Option<SpatialRenderPathInfo> {
         let root = self.world.get_id(label)?;
         let settings = self.world.geometry(root).projection.as_ref()?;
-        if settings.kind != Kind::Space {
-            return None;
-        }
-        let viewport_bounds = settings.viewport_size.as_ref().map(|track| {
+        let space = settings.space()?;
+        let viewport_bounds = space.viewport_size.as_ref().map(|track| {
             let [w, h] = track.evaluate(time_ms).map(f64::from);
             let local = kurbo::Rect::from_center_size(kurbo::Point::ORIGIN, (w, h));
             let empty = crate::timeline::modifiers::FrameOverridesRef::Empty;
@@ -462,10 +460,9 @@ impl Timeline {
             let rect = world.transform_rect_bbox(local);
             [rect.x0, rect.y0, rect.x1, rect.y1]
         });
-        let clip_viewport = settings.clip_viewport;
+        let clip_viewport = space.clip_viewport;
         let mut fallback: Option<String> = None;
-        let (inspect_root, hide_ids, owner_sections) = if let Some(src) =
-            settings.space_source.as_deref()
+        let (inspect_root, hide_ids, owner_sections) = if let Some(src) = settings.space_source()
             && let (Some(owner), Some(target)) = (src.owner_space, src.source_target)
         {
             let owner_sec = self
@@ -473,12 +470,12 @@ impl Timeline {
                 .geometry(owner)
                 .projection
                 .as_ref()
-                .map_or(0, |p| usize::from(p.section.is_some()));
+                .map_or(0, |p| usize::from(p.section().is_some()));
             (target, src.hide_ids.as_slice(), owner_sec)
         } else {
             (root, &[][..], 0)
         };
-        let root_sections = usize::from(settings.section.is_some()) + owner_sections;
+        let root_sections = usize::from(space.section.is_some()) + owner_sections;
         self.inspect_spatial_render_path(
             inspect_root,
             hide_ids,
@@ -532,7 +529,7 @@ impl Timeline {
             if opacity <= 0. {
                 continue;
             }
-            let sections = parent_sections + usize::from(g.section.is_some());
+            let sections = parent_sections + usize::from(g.section().is_some());
             if sections > 4 {
                 *fallback = Some("too_many_section_planes".into());
                 return;

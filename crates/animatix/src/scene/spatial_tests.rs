@@ -204,3 +204,12 @@ fn glass_edge_alpha_cut_backface_uses_flipped_shade_normal_parity() {
     assert!((unflipped_buggy - grazing_edge).abs() < 1e-6);
     assert!(unflipped_buggy > front_center + 0.4);
 }
+
+#[test]
+fn spatial_shape_enum_stays_compact() {
+    assert!(
+        std::mem::size_of::<SpatialShape>() <= 32,
+        "SpatialShape grew to {} bytes; heavy variants must stay boxed",
+        std::mem::size_of::<SpatialShape>()
+    );
+}

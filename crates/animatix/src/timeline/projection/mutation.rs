@@ -1,7 +1,7 @@
 //! Construction and property mutation for `ProjectedGeometry`.
+use super::kind_data::KindData;
 use super::lighting;
 use super::props::ProjectionProp;
-use super::view::ISO;
 use super::{
     AUTH_METALLIC, AUTH_RIM, AUTH_ROUGHNESS, AnchorZ, DEFAULT_SHADOW_BIAS, Kind, MaterialTracks,
     ProjectedGeometry, SectionTracks, track, write, write_stepped,
@@ -11,53 +11,15 @@ use crate::timeline::{Easing, Value};
 impl ProjectedGeometry {
     pub(super) fn new(kind: Kind) -> Self {
         Self {
-            kind,
-            path: None,
-            surface: None,
-            tube: None,
             xyz: track([0.; 3]),
             angles: track([0.; 3]),
-            dimensions: track([1.; 3]),
-            radius: track(if kind == Kind::Torus {
-                60.
-            } else if kind == Kind::Light {
-                200.
-            } else {
-                1.
-            }),
-            height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
-            top_radius: None,
-            tube_radius: (kind == Kind::Torus).then(|| Box::new(track(18.))),
-            segments: matches!(kind, Kind::Torus | Kind::Lathe).then(|| Box::new(track(48.))),
-            depth: (kind == Kind::Extrude).then(|| Box::new(track(40.))),
-            bevel: matches!(kind, Kind::Extrude | Kind::Box).then(|| Box::new(track(0.))),
-            sweep_deg: (kind == Kind::Lathe).then(|| Box::new(track(360.))),
-            mesh: None,
-            azimuth_deg: track(ISO[0]),
-            pitch_deg: track(ISO[1]),
-            inverse_distance: None,
-            look_at: None,
-            viewport_size: None,
-            clip_viewport: false,
-            shadows: None,
-            shadow_bias: None,
-            fog: None,
-            dof: None,
-            local_light: None,
-            mount: "top".into(),
-            double_sided: true,
-            flat: false,
-            anchor_z: AnchorZ::Center,
-            scale: (kind == Kind::Group).then(|| Box::new(track(1.))),
-            light: None,
-            lighting: 0,
-            section: None,
             material: None,
-            visible: None,
-            lighting_explicit: false,
-            space_source: None,
+            anchor_z: AnchorZ::Center,
+            flat: false,
+            data: KindData::new(kind),
         }
     }
+
     pub(super) fn set(
         &mut self,
         n: &str,
@@ -66,130 +28,174 @@ impl ProjectedGeometry {
         end: u64,
         e: Easing,
     ) -> Result<(), String> {
-        let prop = ProjectionProp::parse(self.kind, n, &v)
-            .map_err(|err| err.into_set_error(n, self.kind))?;
+        let kind = self.kind();
+        let prop = ProjectionProp::parse(kind, n, &v).map_err(|err| err.into_set_error(n, kind))?;
         match prop {
             ProjectionProp::Xyz(a) => write(&mut self.xyz, a.map(|v| v as f32), start, end, e),
             ProjectionProp::RotateDeg(a) => {
                 write(&mut self.angles, a.map(|v| v as f32), start, end, e);
             },
-            ProjectionProp::BoxSize(v) => write(&mut self.dimensions, v, start, end, e),
-            ProjectionProp::ViewportSize(a) => {
-                let v = a.map(|x| x as f32);
-                if let Some(size) = self.viewport_size.as_mut() {
-                    write(size, v, start, end, e);
-                } else {
-                    let mut size = track(v);
-                    if end > 0 {
-                        write(&mut size, v, start, end, e);
-                    }
-                    self.viewport_size = Some(Box::new(size));
+            ProjectionProp::BoxSize(v) => {
+                if let KindData::Box(b) = &mut self.data {
+                    write(&mut b.dimensions, v, start, end, e);
                 }
             },
-            ProjectionProp::Radius(r) => write(&mut self.radius, r, start, end, e),
+            ProjectionProp::ViewportSize(a) => {
+                if let Some(space) = self.space_mut() {
+                    let v = a.map(|x| x as f32);
+                    if let Some(size) = space.viewport_size.as_mut() {
+                        write(size, v, start, end, e);
+                    } else {
+                        let mut size = track(v);
+                        if end > 0 {
+                            write(&mut size, v, start, end, e);
+                        }
+                        space.viewport_size = Some(size);
+                    }
+                }
+            },
+            ProjectionProp::Radius(r) => {
+                if let Some(radius) = self.radius_track_mut() {
+                    write(radius, r, start, end, e);
+                }
+            },
             ProjectionProp::Height(h) => {
-                let height = self.height.get_or_insert_with(|| Box::new(track(1.)));
-                write(height.as_mut(), h, start, end, e);
+                if let KindData::Cylinder(c) = &mut self.data {
+                    write(&mut c.height, h, start, end, e);
+                }
             },
             ProjectionProp::TopRadius(r) => {
-                let top_radius = self
-                    .top_radius
-                    .get_or_insert_with(|| Box::new(track(self.radius.evaluate(start))));
-                write(top_radius.as_mut(), r, start, end, e);
+                if let KindData::Cylinder(c) = &mut self.data {
+                    let seed = c.radius.evaluate(start);
+                    let top_radius = c.top_radius.get_or_insert_with(|| track(seed));
+                    write(top_radius, r, start, end, e);
+                }
             },
             ProjectionProp::TubeRadius(r) => {
-                let tube_radius = self.tube_radius.get_or_insert_with(|| Box::new(track(18.)));
-                write(tube_radius.as_mut(), r, start, end, e);
+                if let KindData::Torus(t) = &mut self.data {
+                    write(&mut t.tube_radius, r, start, end, e);
+                }
             },
-            ProjectionProp::Segments(s) => {
-                let segments = self.segments.get_or_insert_with(|| Box::new(track(48.)));
-                write(segments.as_mut(), s, start, end, e);
+            ProjectionProp::Segments(s) => match &mut self.data {
+                KindData::Torus(t) => write(&mut t.segments, s, start, end, e),
+                KindData::Lathe(l) => write(&mut l.segments, s, start, end, e),
+                _ => {},
             },
             ProjectionProp::Depth(d) => {
-                let depth = self.depth.get_or_insert_with(|| Box::new(track(40.)));
-                write(depth.as_mut(), d, start, end, e);
+                if let KindData::Extrude(ex) = &mut self.data {
+                    write(&mut ex.depth, d, start, end, e);
+                }
             },
-            ProjectionProp::Bevel(b) => {
-                let bevel = self.bevel.get_or_insert_with(|| Box::new(track(0.)));
-                write(bevel.as_mut(), b, start, end, e);
+            ProjectionProp::Bevel(b) => match &mut self.data {
+                KindData::Box(bx) => write(&mut bx.bevel, b, start, end, e),
+                KindData::Extrude(ex) => write(&mut ex.bevel, b, start, end, e),
+                _ => {},
             },
             ProjectionProp::SweepDeg(deg) => {
-                let sweep_deg = self.sweep_deg.get_or_insert_with(|| Box::new(track(360.)));
-                write(sweep_deg.as_mut(), deg, start, end, e);
+                if let KindData::Lathe(l) = &mut self.data {
+                    write(&mut l.sweep_deg, deg, start, end, e);
+                }
             },
             ProjectionProp::View {
                 mut view,
                 inverse,
                 preset,
             } => {
-                if preset {
-                    let prev = self.azimuth_deg.evaluate(start);
-                    let d = (view[0] - prev).rem_euclid(360.);
-                    view[0] = prev + if d > 180. { d - 360. } else { d };
+                if let Some(space) = self.space_mut() {
+                    if preset {
+                        let prev = space.azimuth_deg.evaluate(start);
+                        let d = (view[0] - prev).rem_euclid(360.);
+                        view[0] = prev + if d > 180. { d - 360. } else { d };
+                    }
+                    write(&mut space.azimuth_deg, view[0], start, end, e);
+                    write(&mut space.pitch_deg, view[1], start, end, e);
+                    if inverse > 0. || space.inverse_distance.is_some() {
+                        let distance = space.inverse_distance.get_or_insert_with(|| track(0.));
+                        write(distance, inverse, start, end, e);
+                    }
                 }
-                write(&mut self.azimuth_deg, view[0], start, end, e);
-                write(&mut self.pitch_deg, view[1], start, end, e);
-                if inverse > 0. || self.inverse_distance.is_some() {
-                    let distance = self.inverse_distance.get_or_insert_with(|| Box::new(track(0.)));
+            },
+            ProjectionProp::ViewAzimuthDeg(a) => {
+                if let Some(space) = self.space_mut() {
+                    write(&mut space.azimuth_deg, a, start, end, e);
+                }
+            },
+            ProjectionProp::ViewPitchDeg(p) => {
+                if let Some(space) = self.space_mut() {
+                    write(&mut space.pitch_deg, p, start, end, e);
+                }
+            },
+            ProjectionProp::ViewDistance(inverse) => {
+                if let Some(space) = self.space_mut() {
+                    let distance = space.inverse_distance.get_or_insert_with(|| track(0.));
                     write(distance, inverse, start, end, e);
                 }
             },
-            ProjectionProp::ViewAzimuthDeg(a) => write(&mut self.azimuth_deg, a, start, end, e),
-            ProjectionProp::ViewPitchDeg(p) => write(&mut self.pitch_deg, p, start, end, e),
-            ProjectionProp::ViewDistance(inverse) => {
-                let distance = self.inverse_distance.get_or_insert_with(|| Box::new(track(0.)));
-                write(distance, inverse, start, end, e);
-            },
             ProjectionProp::LookAt(a) => {
-                let look_at = self.look_at.get_or_insert_with(|| Box::new(track([0.; 3])));
-                write(look_at, a.map(|x| x as f32), start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let look_at = space.look_at.get_or_insert_with(|| track([0.; 3]));
+                    write(look_at, a.map(|x| x as f32), start, end, e);
+                }
             },
             ProjectionProp::LightDir(dir) => {
                 let fallback = self.fallback_light_dir();
-                let light = self.light.get_or_insert_with(|| Box::new(track(fallback)));
-                write(light, dir.map(|v| v as f32), start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let light = space.light.get_or_insert_with(|| track(fallback));
+                    write(light, dir.map(|v| v as f32), start, end, e);
+                }
             },
             ProjectionProp::Lighting(preset) => {
-                self.lighting = preset as u8;
-                self.lighting_explicit = true;
+                if let Some(space) = self.space_mut() {
+                    space.lighting = preset as u8;
+                    space.lighting_explicit = true;
+                }
             },
             ProjectionProp::SectionNormal(normal) => {
-                let unit_normal = normal.map(|v| v as f32);
-                if let Some(section) = self.section.as_mut() {
-                    write(&mut section.normal, unit_normal, start, end, e);
-                } else {
-                    let mut normal = track(unit_normal);
-                    if end > 0 {
-                        write(&mut normal, unit_normal, start, end, e);
+                if let Some(slot) = self.section_slot_mut() {
+                    let unit_normal = normal.map(|v| v as f32);
+                    if let Some(section) = slot.as_mut() {
+                        write(&mut section.normal, unit_normal, start, end, e);
+                    } else {
+                        let mut normal = track(unit_normal);
+                        if end > 0 {
+                            write(&mut normal, unit_normal, start, end, e);
+                        }
+                        *slot = Some(SectionTracks {
+                            normal,
+                            offset: track(0.),
+                            cap_color: track([0.0; 4]),
+                            hatch: track(false),
+                        });
                     }
-                    self.section = Some(Box::new(SectionTracks {
-                        normal,
-                        offset: track(0.),
-                        cap_color: track([0.0; 4]),
-                        hatch: track(false),
-                    }));
                 }
             },
             ProjectionProp::SectionOffset(offset) => {
-                let section =
-                    self.section.as_mut().ok_or("section_offset requires section_normal")?;
+                let section = self
+                    .section_slot_mut()
+                    .and_then(Option::as_mut)
+                    .ok_or("section_offset requires section_normal")?;
                 write(&mut section.offset, offset, start, end, e);
             },
             ProjectionProp::SectionCapColor(color) => {
-                let section =
-                    self.section.as_mut().ok_or("section_cap_color requires section_normal")?;
+                let section = self
+                    .section_slot_mut()
+                    .and_then(Option::as_mut)
+                    .ok_or("section_cap_color requires section_normal")?;
                 write(&mut section.cap_color, color, start, end, e);
             },
             ProjectionProp::SectionHatch(hatch) => {
-                let section =
-                    self.section.as_mut().ok_or("section_hatch requires section_normal")?;
+                let section = self
+                    .section_slot_mut()
+                    .and_then(Option::as_mut)
+                    .ok_or("section_hatch requires section_normal")?;
                 write_stepped(&mut section.hatch, hatch, start, end);
             },
             ProjectionProp::FlatShade(f) => self.flat = f,
             ProjectionProp::AnchorZ(az) => self.anchor_z = az,
             ProjectionProp::Scale(s) => {
-                let scale = self.scale.get_or_insert_with(|| Box::new(track(1.)));
-                write(scale.as_mut(), s, start, end, e);
+                if let KindData::Group(g) = &mut self.data {
+                    write(&mut g.scale, s, start, end, e);
+                }
             },
             other => self.set_material_or_lighting(other, start, end, e),
         }
@@ -247,73 +253,100 @@ impl ProjectedGeometry {
                     mat.pattern_keys.sort_by_key(|(k, _)| *k);
                 }
             },
-            ProjectionProp::Mount(s) => self.mount = s.to_string(),
-            ProjectionProp::DoubleSided(b) => self.double_sided = b,
-            ProjectionProp::ClipViewport(b) => self.clip_viewport = b,
+            ProjectionProp::Mount(s) => {
+                if let KindData::Plane(p) = &mut self.data {
+                    p.mount = s.to_string();
+                }
+            },
+            ProjectionProp::DoubleSided(b) => {
+                if let KindData::Plane(p) = &mut self.data {
+                    p.double_sided = b;
+                }
+            },
+            ProjectionProp::ClipViewport(b) => {
+                if let Some(space) = self.space_mut() {
+                    space.clip_viewport = b;
+                }
+            },
             ProjectionProp::Shadows(b) => {
-                let shadows = self.shadows.get_or_insert_with(|| Box::new(track(true)));
-                write_stepped(shadows, b, start, end);
+                if let Some(space) = self.space_mut() {
+                    let shadows = space.shadows.get_or_insert_with(|| track(true));
+                    write_stepped(shadows, b, start, end);
+                }
             },
             ProjectionProp::Visible(b) => {
-                let visible = self.visible.get_or_insert_with(|| Box::new(track(true)));
-                write_stepped(visible, b, start, end);
+                if let Some(space) = self.space_mut() {
+                    let visible = space.visible.get_or_insert_with(|| track(true));
+                    write_stepped(visible, b, start, end);
+                }
             },
             ProjectionProp::ShadowBias(b) => {
-                let bias =
-                    self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
-                write(bias, b, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let bias = space.shadow_bias.get_or_insert_with(|| track(DEFAULT_SHADOW_BIAS));
+                    write(bias, b, start, end, e);
+                }
             },
             ProjectionProp::FogColor(c) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.color, c, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let fog = space.fog.get_or_insert_with(lighting::FogTracks::new);
+                    write(&mut fog.color, c, start, end, e);
+                }
             },
             ProjectionProp::FogDensity(d) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.density, d, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let fog = space.fog.get_or_insert_with(lighting::FogTracks::new);
+                    write(&mut fog.density, d, start, end, e);
+                }
             },
             ProjectionProp::FogNear(n) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.near, n, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let fog = space.fog.get_or_insert_with(lighting::FogTracks::new);
+                    write(&mut fog.near, n, start, end, e);
+                }
             },
             ProjectionProp::FogFar(f) => {
-                let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
-                write(&mut fog.far, f, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let fog = space.fog.get_or_insert_with(lighting::FogTracks::new);
+                    write(&mut fog.far, f, start, end, e);
+                }
             },
             ProjectionProp::DofBlur(b) => {
-                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
-                write(&mut dof.blur, b, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let dof = space.dof.get_or_insert_with(lighting::DofTracks::new);
+                    write(&mut dof.blur, b, start, end, e);
+                }
             },
             ProjectionProp::DofFocus(f) => {
-                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
-                write(&mut dof.focus, f, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let dof = space.dof.get_or_insert_with(lighting::DofTracks::new);
+                    write(&mut dof.focus, f, start, end, e);
+                }
             },
             ProjectionProp::DofRange(r) => {
-                let dof = self.dof.get_or_insert_with(|| Box::new(lighting::DofTracks::new()));
-                write(&mut dof.range, r, start, end, e);
+                if let Some(space) = self.space_mut() {
+                    let dof = space.dof.get_or_insert_with(lighting::DofTracks::new);
+                    write(&mut dof.range, r, start, end, e);
+                }
             },
             ProjectionProp::SpotDir(d) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
-                write(&mut ll.direction, d, start, end, e);
+                if let KindData::Light(l) = &mut self.data {
+                    write(&mut l.tracks.direction, d, start, end, e);
+                }
             },
             ProjectionProp::ConeDeg(c) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
-                write(&mut ll.cone_deg, c, start, end, e);
+                if let KindData::Light(l) = &mut self.data {
+                    write(&mut l.tracks.cone_deg, c, start, end, e);
+                }
             },
             ProjectionProp::Penumbra(p) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
-                write(&mut ll.penumbra, p, start, end, e);
+                if let KindData::Light(l) = &mut self.data {
+                    write(&mut l.tracks.penumbra, p, start, end, e);
+                }
             },
             ProjectionProp::Intensity(i) => {
-                let ll = self
-                    .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
-                write(&mut ll.intensity, i, start, end, e);
+                if let KindData::Light(l) = &mut self.data {
+                    write(&mut l.tracks.intensity, i, start, end, e);
+                }
             },
             _ => unreachable!("only material and lighting props routed here"),
         }

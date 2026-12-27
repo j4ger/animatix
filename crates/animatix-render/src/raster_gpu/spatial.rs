@@ -431,15 +431,10 @@ impl SpatialGpu {
             let mut near = f64::NEG_INFINITY;
             let mut far = f64::INFINITY;
             for patch in &layer.patches {
-                if let SpatialShape::Sphere {
-                    camera_center,
-                    radius,
-                    ..
-                } = patch.shape
-                {
-                    let r = f64::from(radius);
-                    near = near.max(camera_center[2] + r);
-                    far = far.min(camera_center[2] - r);
+                if let SpatialShape::Sphere(sphere) = &patch.shape {
+                    let r = f64::from(sphere.radius);
+                    near = near.max(sphere.camera_center[2] + r);
+                    far = far.min(sphere.camera_center[2] - r);
                 } else {
                     for p in patch.corners {
                         near = near.max(p[2]);

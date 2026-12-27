@@ -26,7 +26,7 @@ fn gpu_meshes(tl: &Timeline, time_s: f64) -> Vec<Arc<SpatialMesh>> {
         .patches
         .iter()
         .filter_map(|p| match &p.shape {
-            SpatialShape::Mesh { data, .. } => Some(Arc::clone(data)),
+            SpatialShape::Mesh(m) => Some(Arc::clone(&m.data)),
             _ => None,
         })
         .collect()
@@ -64,11 +64,7 @@ cyl.top_radius = 0 [1s]
     assert_eq!(layer0.patches.len(), 1);
     assert!(matches!(
         layer0.patches[0].shape,
-        SpatialShape::Cylinder {
-            radius,
-            half_height,
-            ..
-        } if (radius - 40.0).abs() < 1e-5 && (half_height - 30.0).abs() < 1e-5
+        SpatialShape::Cylinder(ref c) if (c.radius - 40.0).abs() < 1e-5 && (c.half_height - 30.0).abs() < 1e-5
     ));
 
     // At t=1.5s, top_radius is interpolated to ~20 -> Frustum via geom_kernel::mesh_cylinder
@@ -174,7 +170,7 @@ stage.view.azimuth_deg = 90 [1s]
         "Extrude children must be consumed as profile geometry and not drawn separately"
     );
     let mesh0 = match &layer.patches[0].shape {
-        SpatialShape::Mesh { data, .. } => Arc::clone(data),
+        SpatialShape::Mesh(m) => Arc::clone(&m.data),
         _ => panic!("expected SpatialShape::Mesh for Extrude"),
     };
     assert!(!mesh0.triangles.is_empty());
@@ -233,7 +229,7 @@ stage.view.azimuth_deg = 100 [1s]
         "Lathe children must be consumed as profile geometry and not drawn separately"
     );
     let mesh0 = match &layer.patches[0].shape {
-        SpatialShape::Mesh { data, .. } => Arc::clone(data),
+        SpatialShape::Mesh(m) => Arc::clone(&m.data),
         _ => panic!("expected SpatialShape::Mesh for Lathe"),
     };
     assert!(!mesh0.triangles.is_empty());

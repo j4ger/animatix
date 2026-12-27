@@ -1,6 +1,7 @@
 use super::materials::{attachment, mesh_sampler_descriptor};
 use super::*;
 use animatix::scene::SpatialPatch;
+use animatix::scene::SpatialSphereData;
 use animatix::scene::{SpatialTexture, SpatialTextureFilter};
 use kurbo::Affine;
 use kurbo::Rect;
@@ -270,7 +271,7 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
             [30., 30., 0.],
         ],
         color: [0.8, 0.3, 0.2, 1.0],
-        shape: SpatialShape::Sphere {
+        shape: SpatialShape::Sphere(Box::new(SpatialSphereData {
             canvas_rect: Rect::new(10., 10., 30., 30.),
             canvas_to_camera: Affine::IDENTITY,
             q_rows: [[1., 0., 0., 20.], [0., 1., 0., 20.], [0., 0., 1., 0.]],
@@ -282,7 +283,7 @@ fn shadow_cache_skips_redundant_passes_across_camera_orbit_and_auto_skips_lone_s
             camera_right: right,
             camera_down: down,
             camera_eye: [0., 0., 1.],
-        },
+        })),
         section_planes: Vec::new(),
         clip_positions: [[0.; 3]; 4],
         artwork: None,
@@ -443,7 +444,7 @@ fn shadow_pool_isolates_multiple_spaces_in_same_frame() {
                     [30., 30., 0.],
                 ],
                 color: [0.8, 0.3, 0.2, 1.0],
-                shape: SpatialShape::Sphere {
+                shape: SpatialShape::Sphere(Box::new(SpatialSphereData {
                     canvas_rect: Rect::new(10., 10., 30., 30.),
                     canvas_to_camera: Affine::IDENTITY,
                     q_rows: [[1., 0., 0., 20.], [0., 1., 0., 20.], [0., 0., 1., 0.]],
@@ -455,7 +456,7 @@ fn shadow_pool_isolates_multiple_spaces_in_same_frame() {
                     camera_right: [1., 0., 0.],
                     camera_down: [0., -1., 0.],
                     camera_eye: [0., 0., 1.],
-                },
+                })),
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
@@ -570,15 +571,15 @@ stage: Space3D, at: (120, 90), view: {view}, shadows: false {{
             })
             .expect("expected GPU SpatialLayer");
         assert!(
-            layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Sphere { .. })),
+            layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Sphere(_))),
             "expected analytic SpatialShape::Sphere in {view}"
         );
         assert!(
-            layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Cylinder { .. })),
+            layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Cylinder(_))),
             "expected analytic SpatialShape::Cylinder in {view}"
         );
         assert!(
-            !layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Mesh { .. })),
+            !layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Mesh(_))),
             "unsectioned smooth Sphere/Cylinder must not fall back to SpatialShape::Mesh in {view}"
         );
 

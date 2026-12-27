@@ -2,7 +2,7 @@
 //! orthographic & perspective analytic `Sphere` and `Cylinder` patches.
 use std::num::NonZeroU64;
 
-use animatix::scene::{SpatialPatch, SpatialShape};
+use animatix::scene::{SpatialCylinderData, SpatialPatch, SpatialShape, SpatialSphereData};
 use kurbo::{Affine, Point};
 use wgpu::{CompareFunction, Device, RenderPipeline};
 
@@ -165,19 +165,20 @@ pub(super) fn pack_analytic_uniform(
 ) -> Option<[f32; ANALYTIC_UNIFORM_WORDS]> {
     let mut u = [0.0f32; ANALYTIC_UNIFORM_WORDS];
     match &patch.shape {
-        SpatialShape::Sphere {
-            canvas_rect,
-            canvas_to_camera,
-            radius,
-            light,
-            material,
-            world_center,
-            camera_center,
-            camera_right,
-            camera_down,
-            camera_eye,
-            ..
-        } => {
+        SpatialShape::Sphere(sphere) => {
+            let SpatialSphereData {
+                canvas_rect,
+                canvas_to_camera,
+                radius,
+                light,
+                material,
+                world_center,
+                camera_center,
+                camera_right,
+                camera_down,
+                camera_eye,
+                ..
+            } = sphere.as_ref();
             if !write_quad_corners(&mut u, *canvas_rect, *canvas_to_camera, projection) {
                 return None;
             }
@@ -208,18 +209,19 @@ pub(super) fn pack_analytic_uniform(
             u[52..55].copy_from_slice(camera_eye);
             Some(u)
         },
-        SpatialShape::Cylinder {
-            canvas_rect,
-            canvas_to_camera,
-            radius,
-            half_height,
-            light,
-            material,
-            world_center,
-            pose_axes,
-            camera_in_local,
-            ..
-        } => {
+        SpatialShape::Cylinder(cyl) => {
+            let SpatialCylinderData {
+                canvas_rect,
+                canvas_to_camera,
+                radius,
+                half_height,
+                light,
+                material,
+                world_center,
+                pose_axes,
+                camera_in_local,
+                ..
+            } = cyl.as_ref();
             if !write_quad_corners(&mut u, *canvas_rect, *canvas_to_camera, projection) {
                 return None;
             }

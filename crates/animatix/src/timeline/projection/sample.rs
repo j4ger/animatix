@@ -54,7 +54,7 @@ impl ModelSample {
         if g.anchor_z == AnchorZ::Center {
             return 0.0;
         }
-        let bounds = match g.kind {
+        let bounds = match g.kind() {
             Kind::Box => {
                 let h = f64::from(self.dimensions[2]) * scale * 0.5;
                 Some((-h, h))
@@ -75,7 +75,7 @@ impl ModelSample {
                 let d = f64::from(self.depth) * scale * 0.5;
                 Some((-d, d))
             },
-            Kind::Mesh => g.mesh.as_deref().map(|m| {
+            Kind::Mesh => g.mesh().map(|m| {
                 let [lo, hi] = m.scaled_bounds();
                 (lo[2] * scale, hi[2] * scale)
             }),
@@ -127,7 +127,7 @@ impl ModelSample {
         } else {
             authored
         };
-        let mut pose = if let Some(mesh) = g.mesh.as_deref()
+        let mut pose = if let Some(mesh) = g.mesh()
             && let Some(node) = mesh.node_pose
         {
             Pose {
@@ -140,8 +140,8 @@ impl ModelSample {
         } else {
             authored
         };
-        if g.kind == Kind::Plane && g.mount != "camera" {
-            let face = Pose::face(&g.mount).expect("validated plane mount");
+        if g.kind() == Kind::Plane && g.mount() != "camera" {
+            let face = Pose::face(g.mount()).expect("validated plane mount");
             if let Some(dim) = owner {
                 pose.o = add(pose.o, std::array::from_fn(|i| face.n[i] * dim[i] as f64 * 0.5));
             }
@@ -159,7 +159,7 @@ impl ModelSample {
         parent_scale: f64,
     ) -> Pose {
         let mut pose = parent.compose(self.local_pose(g, owner, parent_scale));
-        if g.kind == Kind::Plane && g.mount == "camera" {
+        if g.kind() == Kind::Plane && g.mount() == "camera" {
             pose.u = camera.right;
             pose.v = camera.down;
             pose.n = camera.eye;

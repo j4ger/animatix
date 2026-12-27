@@ -77,7 +77,7 @@ fn sectioned_surface_plot_and_tube_stay_on_gpu_depth_path() {
     for draw in scene.draws() {
         if let Draw::Spatial { layer, .. } = draw {
             for patch in &layer.patches {
-                if matches!(patch.shape, SpatialShape::Mesh { .. }) {
+                if matches!(patch.shape, SpatialShape::Mesh(_)) {
                     assert!(
                         !patch.section_planes.is_empty(),
                         "sectioned SurfacePlot/Tube must carry GPU section_planes"
@@ -650,7 +650,7 @@ config { canvas: (800, 500), bg: #060911, duration: 1.0 }
         .expect("expected floor plane patch");
 
     for (idx, p) in layer.patches.iter().enumerate() {
-        if matches!(p.shape, crate::scene::SpatialShape::Mesh { .. })
+        if matches!(p.shape, crate::scene::SpatialShape::Mesh(_))
             && (p.translucent.is_some() || p.color[3] < 1.0)
         {
             assert!(

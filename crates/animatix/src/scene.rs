@@ -7,6 +7,7 @@
 mod draw;
 pub mod geom_kernel;
 mod spatial;
+mod spatial_shape;
 
 use std::sync::{Arc, LazyLock};
 
@@ -18,10 +19,11 @@ pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
 pub use spatial::{
-    FaceArtwork, LightingProfile, SPATIAL_NEAR_W, SpatialDof, SpatialFaceShadow, SpatialFog,
-    SpatialLayer, SpatialLightingPreset, SpatialMaterial, SpatialMesh, SpatialMeshPrefix,
-    SpatialPatch, SpatialPattern, SpatialPointLight, SpatialPointLightsUniform,
-    SpatialShadowConfig, SpatialShape, SpatialTexture, SpatialTextureFilter, SpatialWireframe,
+    FaceArtwork, LightingProfile, SPATIAL_NEAR_W, SpatialCylinderData, SpatialDof,
+    SpatialFaceShadow, SpatialFog, SpatialLayer, SpatialLightingPreset, SpatialMaterial,
+    SpatialMesh, SpatialMeshData, SpatialMeshPrefix, SpatialPatch, SpatialPattern,
+    SpatialPointLight, SpatialPointLightsUniform, SpatialShadowConfig, SpatialShape,
+    SpatialSphereData, SpatialTexture, SpatialTextureFilter, SpatialWireframe,
     next_spatial_mesh_id,
 };
 

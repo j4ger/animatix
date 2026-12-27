@@ -26,7 +26,7 @@ fn gpu_mesh_patches(tl: &Timeline, time_s: f64) -> Vec<([f32; 4], Arc<SpatialMes
         .patches
         .iter()
         .filter_map(|p| match &p.shape {
-            SpatialShape::Mesh { data, .. } => Some((p.color, Arc::clone(data))),
+            SpatialShape::Mesh(m) => Some((p.color, Arc::clone(&m.data))),
             _ => None,
         })
         .collect()
@@ -286,7 +286,7 @@ stage.view = ortho(azimuth_deg: 156, pitch_deg: 32) [3s, ease: in_out]
         .patches
         .iter()
         .filter_map(|p| match &p.shape {
-            SpatialShape::Mesh { data, .. } => Some((p.color, Arc::clone(data))),
+            SpatialShape::Mesh(m) => Some((p.color, Arc::clone(&m.data))),
             _ => None,
         })
         .collect();

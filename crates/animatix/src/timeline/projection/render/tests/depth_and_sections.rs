@@ -395,7 +395,7 @@ s.view = ortho(azimuth_deg:80,pitch_deg:30) [1s]"#,
             .patches
             .iter()
             .filter_map(|patch| match &patch.shape {
-                SpatialShape::Mesh { data, rows, .. } => Some((data.clone(), *rows)),
+                SpatialShape::Mesh(m) => Some((m.data.clone(), m.rows)),
                 _ => None,
             })
             .collect::<Vec<_>>()

@@ -130,7 +130,7 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
     assert_eq!(timeline.world.hierarchy(handle_id).parent, Some(assembly_id));
     assert_eq!(timeline.world.hierarchy(tip_id).parent, Some(handle_id));
     let selected = timeline.world.geometry(handle_id).projection.as_ref().unwrap();
-    let mesh = selected.mesh.as_deref().expect("selected node mesh");
+    let mesh = selected.mesh().expect("selected node mesh");
     assert_eq!(mesh.node.as_deref(), Some("Handle"));
     assert_eq!(mesh.draw_parts().count(), 1);
     assert!(mesh.replacement.is_some());
@@ -141,8 +141,7 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
             .projection
             .as_ref()
             .unwrap()
-            .mesh
-            .as_deref()
+            .mesh()
             .unwrap()
             .replacement
             .is_none(),
@@ -197,10 +196,7 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
         .filter(|patch| {
             matches!(
                 &patch.shape,
-                SpatialShape::Mesh {
-                    texture: Some(_),
-                    ..
-                }
+                SpatialShape::Mesh(m) if m.texture.is_some()
             )
         })
         .count();

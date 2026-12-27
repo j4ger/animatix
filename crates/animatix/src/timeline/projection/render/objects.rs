@@ -27,9 +27,9 @@ impl Timeline {
         let t = frame.time_ms;
         let tracks = self.world.style(id);
         let overrides = frame.overrides.get_by_id(&self.world, id);
-        let stroke = g.path.is_some();
+        let stroke = g.path().is_some();
         let (color, hidden_stroke) = self.model_colors(id, t, stroke, opacity, overrides);
-        if g.kind == Kind::Boolean {
+        if g.kind() == Kind::Boolean {
             self.collect_boolean_solid(
                 id, g, sample, color, world, cam, pose, opacity, frame, out, items, cuts,
             );
@@ -44,7 +44,7 @@ impl Timeline {
         let Some(cut) = classify_solid_cut(cut_planes, g, sample, pose, mesh.as_deref()) else {
             return;
         };
-        let has_face_children = g.kind == Kind::Box
+        let has_face_children = g.kind() == Kind::Box
             && self.world.hierarchy(id).children.iter().any(|&child| {
                 !self.world.hierarchy(child).children.is_empty()
                     && self
@@ -52,7 +52,7 @@ impl Timeline {
                         .geometry(child)
                         .projection
                         .as_ref()
-                        .is_some_and(|pg| pg.kind == Kind::Plane)
+                        .is_some_and(|pg| pg.kind() == Kind::Plane)
             });
         configure_gpu_solid_patches(
             items,
@@ -68,7 +68,7 @@ impl Timeline {
             mesh.is_some(),
             has_face_children,
         );
-        let surface_wireframe = g.surface.as_ref().and_then(|surface| {
+        let surface_wireframe = g.surface().and_then(|surface| {
             let style = sample_shape_style(tracks, self.world.caps(id), t, overrides);
             let width = style.stroke_width;
             if !(width.is_finite() && width > 0.0) {
@@ -156,10 +156,10 @@ impl Timeline {
                 ));
             }
         };
-        if let Some(path) = &g.path {
+        if let Some(path) = g.path() {
             self.collect_model_path(
                 id,
-                g.kind,
+                g.kind(),
                 path,
                 t,
                 env,
@@ -169,7 +169,7 @@ impl Timeline {
                 world,
                 &mut |piece| add_geometry(piece, None),
             );
-        } else if let Some(instance) = &g.mesh {
+        } else if let Some(instance) = g.mesh() {
             let sections = cuts.filter(|_| cut == Cut::Intersects).cloned();
             if gpu_mesh {
                 bounds = submit_imported_mesh(
@@ -237,7 +237,7 @@ impl Timeline {
                     );
                 }
             }
-        } else if let Some(piece) = analytic_geometry(g.kind, sample, pose, cam, world) {
+        } else if let Some(piece) = analytic_geometry(g.kind(), sample, pose, cam, world) {
             add_geometry(piece, None);
         }
         if let Some(bounds) = bounds {
@@ -539,12 +539,12 @@ fn classify_solid_cut(
             return None;
         }
         sections::classify_mesh(cut_planes, pose, mesh.bounds)
-    } else if let Some((instance, planes)) = g.mesh.as_deref().zip(cut_planes) {
+    } else if let Some((instance, planes)) = g.mesh().zip(cut_planes) {
         let s = f64::from(sample.scale);
         let bounds = instance.scaled_bounds().map(|p| p.map(|v| v * s));
         sections::classify_mesh(Some(planes), pose, bounds)
     } else {
-        classify_analytic(cut_planes, g.kind, sample, pose)
+        classify_analytic(cut_planes, g.kind(), sample, pose)
     };
     (cut != Cut::Drop).then_some(cut)
 }
@@ -620,17 +620,16 @@ fn configure_gpu_solid_patches(
     has_face_children: bool,
 ) {
     let sectioned_gpu_supported = cut != Cut::Intersects
-        || (matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
-            || geometry.mesh.is_some()
-            || geometry.surface.is_some()
-            || geometry.tube.is_some()
+        || (matches!(geometry.kind(), Kind::Box | Kind::Sphere | Kind::Cylinder)
+            || geometry.mesh().is_some()
+            || geometry.surface().is_some()
+            || geometry.tube().is_some()
             || has_mesh)
             && cuts.is_some_and(|planes| {
-                let scale = match geometry.kind {
+                let scale = match geometry.kind() {
                     Kind::Sphere => f64::from(sample.radius),
                     _ => geometry
-                        .mesh
-                        .as_ref()
+                        .mesh()
                         .map_or(1., |instance| instance.scale * f64::from(sample.scale)),
                 };
                 sections::gpu_clip_planes(Some(planes.as_ref()), pose, scale).is_some()
@@ -641,7 +640,7 @@ fn configure_gpu_solid_patches(
     if color[3] > 0.
         && !has_mesh
         && let Some(patches) = &mut items.patches
-        && matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
+        && matches!(geometry.kind(), Kind::Box | Kind::Sphere | Kind::Cylinder)
     {
         patches::collect(
             patches,
@@ -670,9 +669,9 @@ fn sample_mesh(
     tracks: &crate::timeline::StyleTracks,
     radius: f32,
 ) -> Option<Result<Arc<crate::scene::SpatialMesh>, String>> {
-    if let Some(surface) = &g.surface {
+    if let Some(surface) = g.surface() {
         Some(surface.mesh(time, env, overrides.and_then(|p| p.get("func"))))
-    } else if let Some(tube) = &g.tube {
+    } else if let Some(tube) = g.tube() {
         let progress = sample_stroke_progress(tracks, time, overrides);
         let taper = g.taper_at(time, overrides);
         Some(tube.mesh(time, env, overrides, f64::from(radius), progress, taper))
@@ -1100,7 +1099,8 @@ impl DeferredMesh {
             self.sections.as_deref(),
         );
         if let Some((_, wf)) = self.wireframe {
-            if let crate::scene::SpatialShape::Mesh { wireframe, .. } = &mut patch.ink.shape {
+            if let crate::scene::SpatialShape::Mesh(mesh) = &mut patch.ink.shape {
+                let wireframe = &mut mesh.wireframe;
                 *wireframe = Some(wf);
             }
             if self.color[3] <= 0.0 {

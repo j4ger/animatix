@@ -490,10 +490,8 @@ impl RasterGpu {
         let repeated = self.previous_layers.iter().any(|prior| prior == &key);
         let mut views = Vec::with_capacity(layer.patches.len());
         for patch in &layer.patches {
-            let view = if let SpatialShape::Mesh {
-                texture: Some(texture),
-                ..
-            } = &patch.shape
+            let view = if let SpatialShape::Mesh(mesh) = &patch.shape
+                && let Some(texture) = &mesh.texture
             {
                 Some(self.image_views.upload(&self.device, &self.queue, &texture.image, true)?)
             } else if let Some(art) = &patch.artwork {

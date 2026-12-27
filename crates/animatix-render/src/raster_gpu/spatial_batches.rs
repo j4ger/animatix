@@ -28,21 +28,17 @@ impl SpatialGpu {
         let mut mesh_count = 0usize;
         for patch in &layer.patches {
             match &patch.shape {
-                SpatialShape::Mesh { data, .. } if !data.triangles.is_empty() => {
+                SpatialShape::Mesh(mesh) if !mesh.data.triangles.is_empty() => {
                     mesh_count += 1;
                 },
-                SpatialShape::Sphere {
-                    camera_center,
-                    radius,
-                    ..
-                } => {
+                SpatialShape::Sphere(sphere) => {
                     analytic_count += 1;
-                    let r = f64::from(*radius);
-                    near = near.max(camera_center[2] + r);
-                    far = far.min(camera_center[2] - r);
+                    let r = f64::from(sphere.radius);
+                    near = near.max(sphere.camera_center[2] + r);
+                    far = far.min(sphere.camera_center[2] - r);
                     continue;
                 },
-                SpatialShape::Cylinder { .. } => {
+                SpatialShape::Cylinder(_) => {
                     analytic_count += 1;
                 },
                 _ => {},
@@ -114,7 +110,7 @@ impl SpatialGpu {
         self.quad_vertex_scratch.clear();
         self.batches_scratch.clear();
         for (patch, view) in layer.patches.iter().zip(faces) {
-            if matches!(patch.shape, SpatialShape::Sphere { .. } | SpatialShape::Cylinder { .. }) {
+            if matches!(patch.shape, SpatialShape::Sphere(_) | SpatialShape::Cylinder(_)) {
                 if let Some(words) = analytic::pack_analytic_uniform(patch, &depth, projection) {
                     let stride = self.analytic_uniform_stride as usize;
                     let dst_start = analytic_index * stride;
@@ -129,8 +125,8 @@ impl SpatialGpu {
                 }
                 continue;
             }
-            if let SpatialShape::Mesh { data, .. } = &patch.shape {
-                if !data.triangles.is_empty() {
+            if let SpatialShape::Mesh(mesh) = &patch.shape {
+                if !mesh.data.triangles.is_empty() {
                     self.push_mesh_batch(
                         device,
                         patch,
@@ -211,9 +207,7 @@ impl SpatialGpu {
         let mut shadow_data = [[0.0f32; 4]; 3];
         let mut kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
         match &patch.shape {
-            SpatialShape::Mesh { .. }
-            | SpatialShape::Sphere { .. }
-            | SpatialShape::Cylinder { .. } => return,
+            SpatialShape::Mesh(_) | SpatialShape::Sphere(_) | SpatialShape::Cylinder(_) => return,
             SpatialShape::Plane { include_equal, .. } => {
                 kind = 1 + usize::from(*include_equal);
                 params[2] = 1.;
@@ -319,7 +313,10 @@ impl SpatialGpu {
         mesh_base_slot: usize,
         mesh_index: usize,
     ) {
-        let SpatialShape::Mesh {
+        let SpatialShape::Mesh(mesh) = &patch.shape else {
+            return;
+        };
+        let animatix::scene::SpatialMeshData {
             data,
             rows,
             world_rows,
@@ -328,10 +325,7 @@ impl SpatialGpu {
             material: mat,
             texture,
             wireframe,
-        } = &patch.shape
-        else {
-            return;
-        };
+        } = mesh.as_ref();
         let prefix = data.prefix.as_ref().filter(|prefix| {
             prefix.triangle_count > 0
                 && prefix.triangle_count < data.triangles.len()
