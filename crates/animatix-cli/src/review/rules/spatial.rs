@@ -134,7 +134,8 @@ pub(crate) fn rule_spatial_clearance(facts: &ReviewFacts, out: &mut Vec<RuleIssu
             .filter_map(|frame_actor| visible_actor(facts, frame, frame_actor))
             .collect();
 
-        check_caption_silhouettes(&visible, &mut best);
+        let allow_cross_scene = super::transition::is_full_frame_blend_scene(facts, &frame.scene);
+        check_caption_silhouettes(&visible, allow_cross_scene, &mut best);
         check_spatial_pairs(&visible, &mut best);
         check_viewport_overflow(frame, &visible, &mut best);
     }
@@ -152,11 +153,15 @@ pub(crate) fn rule_spatial_clearance(facts: &ReviewFacts, out: &mut Vec<RuleIssu
 
 fn check_caption_silhouettes(
     visible: &[VisibleActor<'_>],
+    allow_cross_scene: bool,
     best: &mut BTreeMap<ConflictKey, Conflict>,
 ) {
     for text in visible.iter().filter(|item| item.fact.is_text && !item.fact.in_space3d) {
         for spatial in visible.iter().filter(|item| item.frame.spatial.is_some()) {
-            if text.fact.label == spatial.fact.label || ancestor_pair(text.fact, spatial.fact) {
+            if (!allow_cross_scene && text.frame.scene != spatial.frame.scene)
+                || text.fact.label == spatial.fact.label
+                || ancestor_pair(text.fact, spatial.fact)
+            {
                 continue;
             }
             let overlap = box_intersection_area(text.bounds, spatial.bounds);

@@ -95,13 +95,14 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                 let Some(occ_actor) = facts.actor(&occ_frame.scene, &occ_frame.label) else {
                     continue;
                 };
-                if !occ_actor.visual
+                let is_surface_container =
+                    occ_actor.is_group_like || occ_actor.category == ActorCategory::Container;
+                if (!occ_actor.visual && !is_surface_container)
                     || occ_actor.is_text
-                    || occ_actor.is_group_like
                     || occ_actor.is_effect_scope
                     || occ_actor.in_space3d
                     || occ_actor.is_connector
-                    || occ_actor.category != ActorCategory::Shape
+                    || (!is_surface_container && occ_actor.category != ActorCategory::Shape)
                 {
                     continue;
                 }
@@ -317,6 +318,52 @@ canopy.at = (240, 135) [0.4s]
         assert!(
             !issues.iter().any(|issue| issue.rule_id == "text.occluded"),
             "did not expect text.occluded when text is cleanly visible before transient occlusion: {issues:?}"
+        );
+    }
+
+    #[test]
+    fn text_occluded_fires_for_opaque_backdrop_group_container() {
+        let source = r#"
+config { canvas_size: (480, 270), duration: 2 }
+#0s
+scene.background_color = hex_color("101828")
+label: Text, at: (240, 135), text: "COVERED", font_size: 28, color: hex_color("ffffff")
+panel: Col, at: (240, 135), anchor: center, backdrop: true, backdrop_padding: (40, 30), backdrop_color: hex_color("1e293b") {
+    inner: Text, text: "FRONT CARD TEXT", font_size: 28, color: hex_color("f8fafc")
+}
+#2s
+"#;
+        let issues = eval_source(source, vec![0.0, 1.0, 2.0]);
+        let occluded = issues
+            .iter()
+            .find(|issue| {
+                issue.rule_id == "text.occluded" && issue.actor.as_deref() == Some("label")
+            })
+            .expect("expected text.occluded warning when opaque backdrop Col covers earlier Text");
+        assert_eq!(occluded.severity, Severity::Warning);
+        assert!(
+            occluded.message.contains("panel"),
+            "expected occluder `panel` in message: {}",
+            occluded.message
+        );
+    }
+
+    #[test]
+    fn text_occluded_ignores_transparent_group_without_backdrop() {
+        let source = r#"
+config { canvas_size: (480, 270), duration: 2 }
+#0s
+scene.background_color = hex_color("101828")
+label: Text, at: (240, 135), text: "VISIBLE", font_size: 28, color: hex_color("ffffff")
+overlay: Group, at: (240, 135) {
+    badge: Rect, at: (160, 0), size: (20, 20), color: hex_color("38bdf8")
+}
+#2s
+"#;
+        let issues = eval_source(source, vec![0.0, 1.0, 2.0]);
+        assert!(
+            !issues.iter().any(|issue| issue.rule_id == "text.occluded"),
+            "did not expect text.occluded for transparent Group without backdrop: {issues:?}"
         );
     }
 }

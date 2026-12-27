@@ -752,12 +752,26 @@ fn run_video(
             },
         };
     let effective_duration = export::export_duration_s(target.duration_s(), hold, duration);
+    let reported_duration = match (&target, scene) {
+        (BuildTarget::MultiScene(comp), Some(scene_name)) => {
+            export::video_chapter_frame_ranges(comp, fps, effective_duration)
+                .ok()
+                .and_then(|chapters| {
+                    chapters
+                        .into_iter()
+                        .find(|(name, _)| *name == scene_name)
+                        .map(|(_, range)| f64::from(range.len()) / f64::from(fps.max(1)))
+                })
+                .unwrap_or(effective_duration)
+        },
+        _ => effective_duration,
+    };
     info!(
-        "Exporting {}x{} at {} FPS with {:.2}s full duration to {}",
+        "Exporting {}x{} at {} FPS with {:.2}s duration to {}",
         width,
         height,
         fps,
-        effective_duration,
+        reported_duration,
         output_file.display()
     );
     let debug_options = export_debug_options(debug_bounds);
@@ -808,7 +822,7 @@ fn run_video(
         std::process::exit(1);
     }
     emit_summary(format!(
-        "Exported {} ({width}x{height}, {fps} fps, {effective_duration:.2}s)",
+        "Exported {} ({width}x{height}, {fps} fps, {reported_duration:.2}s)",
         output_file.display()
     ));
 }
