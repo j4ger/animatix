@@ -131,3 +131,71 @@ fn render_frames_exports_png_webp_manifest_and_supports_overwrite_and_resume() {
     assert!(out_webp.join("frame_000001.webp").is_file());
     assert!(!out_webp.join("frame_000002.webp").exists());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn headless_render_without_xdg_runtime_dir_emits_no_wayland_stderr_noise() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("headless.amx");
+    fs::write(
+        &scene,
+        "config { canvas_size: (64, 48) }\nc: Circle, radius: 14, color: #3b82f6\n",
+    )
+    .unwrap();
+
+    // 1. Unset XDG_RUNTIME_DIR.
+    let out_unset = dir.path().join("unset.png");
+    let output_unset = Command::new(animatix_bin())
+        .env_remove("XDG_RUNTIME_DIR")
+        .env_remove("WAYLAND_DISPLAY")
+        .args([
+            "render",
+            scene.to_str().unwrap(),
+            "--format",
+            "png",
+            "--at",
+            "0",
+            "-o",
+            out_unset.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    let stderr_unset = String::from_utf8_lossy(&output_unset.stderr);
+    assert!(
+        output_unset.status.success(),
+        "headless render failed without XDG_RUNTIME_DIR: {stderr_unset}"
+    );
+    assert!(out_unset.is_file(), "expected output PNG to exist");
+    assert!(
+        !stderr_unset.contains("XDG_RUNTIME_DIR"),
+        "unexpected XDG_RUNTIME_DIR stderr noise when unset: {stderr_unset}"
+    );
+
+    // 2. Nonexistent XDG_RUNTIME_DIR.
+    let out_invalid = dir.path().join("invalid.png");
+    let output_invalid = Command::new(animatix_bin())
+        .env("XDG_RUNTIME_DIR", dir.path().join("does-not-exist"))
+        .env_remove("WAYLAND_DISPLAY")
+        .args([
+            "render",
+            scene.to_str().unwrap(),
+            "--format",
+            "png",
+            "--at",
+            "0",
+            "-o",
+            out_invalid.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    let stderr_invalid = String::from_utf8_lossy(&output_invalid.stderr);
+    assert!(
+        output_invalid.status.success(),
+        "headless render failed with nonexistent XDG_RUNTIME_DIR: {stderr_invalid}"
+    );
+    assert!(out_invalid.is_file(), "expected output PNG to exist");
+    assert!(
+        !stderr_invalid.contains("XDG_RUNTIME_DIR"),
+        "unexpected XDG_RUNTIME_DIR stderr noise when invalid: {stderr_invalid}"
+    );
+}

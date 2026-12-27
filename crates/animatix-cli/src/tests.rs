@@ -656,3 +656,66 @@ fn typed_build_overrides_keep_canvas_and_structured_inputs_out_of_defines() {
         Some(animatix::timeline::Value::Object(_, _))
     ));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_xdg_runtime_fallback_pins_mcp_bridge_dir_and_respects_existing_dirs() {
+    use std::ffi::OsStr;
+
+    let existing_dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        crate::linux_xdg_runtime_fallback(
+            Some(existing_dir.path().as_os_str()),
+            None,
+            || PathBuf::from("/tmp/amx-1000"),
+            || PathBuf::from("/tmp"),
+        ),
+        None,
+        "valid existing absolute XDG_RUNTIME_DIR must not be modified"
+    );
+
+    assert_eq!(
+        crate::linux_xdg_runtime_fallback(
+            None,
+            None,
+            || PathBuf::from("/tmp/amx-1000"),
+            || PathBuf::from("/tmp"),
+        ),
+        Some((Some(PathBuf::from("/tmp/amx-1000")), PathBuf::from("/tmp"))),
+        "unset XDG_RUNTIME_DIR must pin ANIMATIX_MCP_BRIDGE_DIR before falling back"
+    );
+
+    assert_eq!(
+        crate::linux_xdg_runtime_fallback(
+            None,
+            Some(OsStr::new("/custom/bridge")),
+            || PathBuf::from("/tmp/amx-1000"),
+            || PathBuf::from("/tmp"),
+        ),
+        Some((None, PathBuf::from("/tmp"))),
+        "explicit ANIMATIX_MCP_BRIDGE_DIR must be preserved"
+    );
+
+    let missing_dir = existing_dir.path().join("nonexistent-xdg");
+    assert_eq!(
+        crate::linux_xdg_runtime_fallback(
+            Some(missing_dir.as_os_str()),
+            Some(OsStr::new("")),
+            || PathBuf::from("/tmp/amx-1000"),
+            || PathBuf::from("/tmp"),
+        ),
+        Some((Some(PathBuf::from("/tmp/amx-1000")), PathBuf::from("/tmp"))),
+        "missing XDG_RUNTIME_DIR must trigger fallback and pin bridge dir when override is empty"
+    );
+
+    assert_eq!(
+        crate::linux_xdg_runtime_fallback(
+            Some(OsStr::new("relative/xdg")),
+            None,
+            || PathBuf::from("/tmp/amx-1000"),
+            || PathBuf::from("/tmp"),
+        ),
+        Some((Some(PathBuf::from("/tmp/amx-1000")), PathBuf::from("/tmp"))),
+        "relative XDG_RUNTIME_DIR must trigger fallback"
+    );
+}

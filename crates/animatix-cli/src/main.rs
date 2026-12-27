@@ -115,8 +115,61 @@ enum Commands {
     Spec(commands::spec::SpecArgs),
 }
 
+/// Decide whether headless Linux needs a fallback `XDG_RUNTIME_DIR` and whether
+/// `ANIMATIX_MCP_BRIDGE_DIR` must be pinned first so `animatix_mcp::bridge_dir_path()`
+/// stays aligned with `animatix-gui`'s `/tmp/amx-<uid>` discovery directory.
+#[cfg(target_os = "linux")]
+fn linux_xdg_runtime_fallback(
+    xdg_runtime_dir: Option<&std::ffi::OsStr>,
+    bridge_dir_override: Option<&std::ffi::OsStr>,
+    default_bridge_dir: impl FnOnce() -> PathBuf,
+    temp_dir: impl FnOnce() -> PathBuf,
+) -> Option<(Option<PathBuf>, PathBuf)> {
+    let has_valid_xdg = xdg_runtime_dir.is_some_and(|val| {
+        let path = std::path::Path::new(val);
+        path.is_absolute() && path.is_dir()
+    });
+    if has_valid_xdg {
+        return None;
+    }
+
+    let pinned_bridge =
+        bridge_dir_override.is_none_or(|val| val.is_empty()).then(default_bridge_dir);
+    Some((pinned_bridge, temp_dir()))
+}
+
+/// Ensure `XDG_RUNTIME_DIR` points to an existing absolute directory on Linux
+/// before `wgpu` / Mesa Vulkan ICD probes Wayland (`wl_display_connect`), which
+/// otherwise prints `error: XDG_RUNTIME_DIR is invalid or not set in the
+/// environment.` twice to stderr in headless containers and CI runners.
+#[cfg(target_os = "linux")]
+fn ensure_linux_xdg_runtime_dir() {
+    let xdg_runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
+    let bridge_dir_override = std::env::var_os(animatix_mcp::BRIDGE_DIR_ENV);
+    let Some((pinned_bridge, fallback_xdg)) = linux_xdg_runtime_fallback(
+        xdg_runtime_dir.as_deref(),
+        bridge_dir_override.as_deref(),
+        animatix_mcp::bridge_dir_path,
+        std::env::temp_dir,
+    ) else {
+        return;
+    };
+
+    // SAFETY: Called once on the main thread during CLI startup before any
+    // worker threads, tracing subscribers, or GPU drivers are initialized.
+    unsafe {
+        if let Some(dir) = pinned_bridge {
+            std::env::set_var(animatix_mcp::BRIDGE_DIR_ENV, dir);
+        }
+        std::env::set_var("XDG_RUNTIME_DIR", fallback_xdg);
+    }
+}
+
 fn main() {
     let args = Args::parse();
+
+    #[cfg(target_os = "linux")]
+    ensure_linux_xdg_runtime_dir();
     let is_mcp_stdio = matches!(&args.command, Commands::Mcp(mcp) if !mcp.print_config);
 
     // Isolate fd 1 -> stderr BEFORE any logging or GPU driver initializes so
