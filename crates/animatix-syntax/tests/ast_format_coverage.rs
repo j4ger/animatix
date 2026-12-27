@@ -636,6 +636,8 @@ const ALL_VARIANTS: &[&str] = &[
     "Scene",
     "Play",
     "Step",
+    "PoseDecl",
+    "OnEvent",
     "Comment",
 ];
 

@@ -123,12 +123,11 @@ stage: Space3D, at: (200, 150), view: ortho(35, 25), silhouette_stroke: #112233,
         0x33 as f32 / 255.0,
         1.0,
     ];
-    for i in 0..4 {
+    for (i, &exp) in expected.iter().enumerate() {
         assert!(
-            (spatial.npr.stroke[i] - expected[i]).abs() < 0.02,
-            "stroke[{i}]: got {}, expected {}",
+            (spatial.npr.stroke[i] - exp).abs() < 0.02,
+            "stroke[{i}]: got {}, expected {exp}",
             spatial.npr.stroke[i],
-            expected[i]
         );
     }
     let alpha = spatial.patches.first().map(|p| p.color[3]).unwrap_or(-1.0);

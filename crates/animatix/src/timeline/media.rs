@@ -53,7 +53,7 @@ fn seed_svg_track(
                 Err("SVG assets require the 'svg' feature (disabled in this build)".to_string())
             }
         },
-        None => asset_cache.load_svg_for(url, subject_label).map(|p| (p, None)),
+        None => asset_cache.load_svg_for(url, subject_label).map(|p| (p, None::<[f32; 2]>)),
     };
 
     match loaded {
