@@ -13,6 +13,22 @@ use helpers::*;
 use std::num::NonZeroU64;
 use wgpu::{Device, Queue, RenderPipeline, TextureView, VertexBufferLayout};
 
+const COC_QUAD_WGSL: &str = concat!(
+    include_str!("spatial_coc_common.wgsl"),
+    "\n",
+    include_str!("spatial_coc_quad.wgsl"),
+);
+const COC_ANALYTIC_WGSL: &str = concat!(
+    include_str!("spatial_coc_common.wgsl"),
+    "\n",
+    include_str!("spatial_coc_analytic.wgsl"),
+);
+const COC_MESH_WGSL: &str = concat!(
+    include_str!("spatial_coc_common.wgsl"),
+    "\n",
+    include_str!("spatial_coc_mesh.wgsl"),
+);
+
 const COC_UNIFORM_BYTES: u64 = 48;
 const PASS_UNIFORM_BYTES: u64 = 32;
 const POST_UNIFORM_BYTES: u64 = 16;
@@ -131,11 +147,7 @@ impl DofGpu {
             device,
             quad_bgl,
             &coc_bgl,
-            concat!(
-                include_str!("spatial_coc_common.wgsl"),
-                "\n",
-                include_str!("spatial_coc_quad.wgsl")
-            ),
+            COC_QUAD_WGSL,
             Some(VertexBufferLayout {
                 array_stride: QUAD_BYTES,
                 step_mode: wgpu::VertexStepMode::Instance,
@@ -148,11 +160,7 @@ impl DofGpu {
             device,
             quad_bgl,
             &coc_bgl,
-            concat!(
-                include_str!("spatial_coc_common.wgsl"),
-                "\n",
-                include_str!("spatial_coc_quad.wgsl")
-            ),
+            COC_QUAD_WGSL,
             Some(VertexBufferLayout {
                 array_stride: QUAD_BYTES,
                 step_mode: wgpu::VertexStepMode::Instance,
@@ -165,11 +173,7 @@ impl DofGpu {
             device,
             analytic_bgl,
             &coc_bgl,
-            concat!(
-                include_str!("spatial_coc_common.wgsl"),
-                "\n",
-                include_str!("spatial_coc_analytic.wgsl")
-            ),
+            COC_ANALYTIC_WGSL,
             None,
             true,
             "Animatix spatial DoF CoC analytic",
@@ -178,11 +182,7 @@ impl DofGpu {
             device,
             analytic_bgl,
             &coc_bgl,
-            concat!(
-                include_str!("spatial_coc_common.wgsl"),
-                "\n",
-                include_str!("spatial_coc_analytic.wgsl")
-            ),
+            COC_ANALYTIC_WGSL,
             None,
             false,
             "Animatix spatial DoF CoC analytic translucent",
@@ -191,11 +191,7 @@ impl DofGpu {
             device,
             mesh_bgl,
             &coc_bgl,
-            concat!(
-                include_str!("spatial_coc_common.wgsl"),
-                "\n",
-                include_str!("spatial_coc_mesh.wgsl")
-            ),
+            COC_MESH_WGSL,
             Some(VertexBufferLayout {
                 array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
@@ -208,11 +204,7 @@ impl DofGpu {
             device,
             mesh_bgl,
             &coc_bgl,
-            concat!(
-                include_str!("spatial_coc_common.wgsl"),
-                "\n",
-                include_str!("spatial_coc_mesh.wgsl")
-            ),
+            COC_MESH_WGSL,
             Some(VertexBufferLayout {
                 array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
