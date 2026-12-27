@@ -17,6 +17,7 @@ const COMPACT_WIDTH_FRACTION: f64 = 0.35;
 struct Candidate {
     from_scene: String,
     to_scene: String,
+    transition_id: String,
     outgoing: String,
     incoming: String,
     outgoing_bounds: Box2,
@@ -53,6 +54,14 @@ fn visible_actor<'a>(
     Some((actor, bounds, area))
 }
 
+/// Returns true for transitions that composite both scenes across the full frame
+/// simultaneously (where overlapping actors visibly collide). Spatially partitioned
+/// wipes (`wipe_*`, `iris`, `clock_wipe`), displacements (`push_*`), and `cut` do
+/// not blend full-screen actor regions together.
+fn is_full_frame_blend_transition(transition_id: &str) -> bool {
+    matches!(transition_id, "fade" | "zoom_through")
+}
+
 fn compact(bounds: Box2, canvas_width: f64) -> bool {
     let width = (bounds.x1 - bounds.x0).max(0.0);
     let height = (bounds.y1 - bounds.y0).max(0.0);
@@ -68,6 +77,17 @@ pub(crate) fn rule_transition_overlap(facts: &ReviewFacts, out: &mut Vec<RuleIss
         let Some((from_scene, to_scene)) = frame.scene.split_once(" -> ") else {
             continue;
         };
+        let transition_id = facts
+            .target
+            .scenes
+            .iter()
+            .find(|scene| scene.name == from_scene)
+            .and_then(|scene| scene.transition.as_ref())
+            .map(|transition| transition.id.as_str())
+            .unwrap_or("fade");
+        if !is_full_frame_blend_transition(transition_id) {
+            continue;
+        }
         let visible: Vec<_> = frame
             .actors
             .iter()
@@ -116,6 +136,7 @@ pub(crate) fn rule_transition_overlap(facts: &ReviewFacts, out: &mut Vec<RuleIss
                         Candidate {
                             from_scene: from_scene.to_string(),
                             to_scene: to_scene.to_string(),
+                            transition_id: transition_id.to_string(),
                             outgoing: outgoing.label.clone(),
                             incoming: incoming.label.clone(),
                             outgoing_bounds: out_bounds,
@@ -210,6 +231,7 @@ fn push_transition_issue(facts: &ReviewFacts, candidate: &Candidate, out: &mut V
         evidence: serde_json::json!({
             "from_scene": candidate.from_scene,
             "to_scene": candidate.to_scene,
+            "transition": candidate.transition_id,
             "outgoing_actor": candidate.outgoing,
             "incoming_actor": candidate.incoming,
             "overlap_ratio": candidate.overlap_ratio,

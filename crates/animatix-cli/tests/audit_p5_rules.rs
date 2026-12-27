@@ -166,6 +166,28 @@ fn transition_overlap_stays_clean_with_separate_bands_or_an_early_fade() {
 }
 
 #[test]
+fn transition_overlap_ignores_spatial_wipes_and_pushes() {
+    for (name, transition) in [("wipe-left", "wipe_left"), ("push-left", "push_left")] {
+        let source = format!(
+            concat!(
+                "config {{ canvas_size: (640, 360) }}\n",
+                "# Intro\nconfig {{ duration: 2 }}\n#0s\n",
+                "outgoing: Text, text: \"Outgoing headline\", at: (320, 180), font_size: 48, color: #ffffff\n",
+                "play Next [{transition}, 1s]\n",
+                "# Next\nconfig {{ duration: 2 }}\n#0s\n",
+                "incoming: Text, text: \"Incoming headline\", at: (320, 180), font_size: 48, color: #ffffff\n",
+            ),
+            transition = transition
+        );
+        let report = audit_json(&format!("p5-transition-{name}"), &source);
+        assert!(
+            findings(&report, "transition.overlap").is_empty(),
+            "expected no transition.overlap for {transition}: {report}"
+        );
+    }
+}
+
+#[test]
 fn spatial_clearance_flags_captions_over_3d_silhouettes() {
     let source = concat!(
         "config { canvas_size: (640, 360) }\n#0s\n",

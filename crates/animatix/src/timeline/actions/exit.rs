@@ -99,4 +99,37 @@ mod tests {
         assert_eq!(style.opacity.get(1000, 1.0), 0.0);
         assert!(report.diagnostics.is_empty());
     }
+
+    #[test]
+    fn fade_out_targets_backdrop_container_without_ghosting_or_double_fade() {
+        let source = concat!(
+            "#0s\n",
+            "stage: Group {\n",
+            "  card: Col, backdrop: true {\n",
+            "    title: Text(\"Hello\")\n",
+            "  }\n",
+            "}\n",
+            "#0s\n",
+            "fade_out(stage) [1s, linear]\n",
+        );
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "parse errors: {errors:?}");
+        let timeline = Timeline::build(&ast.expect("ast"));
+        let card_id = timeline.world.get_id("card").expect("card");
+        let title_id = timeline.world.get_id("title").expect("title");
+
+        let card_mid = timeline.world.style(card_id).opacity.get(500, 1.0);
+        let card_end = timeline.world.style(card_id).opacity.get(1000, 1.0);
+        let title_mid = timeline.world.style(title_id).opacity.get(500, 1.0);
+
+        assert!(
+            (card_mid - 0.5).abs() < 1e-4,
+            "expected card opacity 0.5 at 500ms, got {card_mid}"
+        );
+        assert!(card_end.abs() < 1e-4, "expected card opacity 0.0 at 1000ms, got {card_end}");
+        assert!(
+            (title_mid - 1.0).abs() < 1e-4,
+            "expected child local opacity to remain 1.0 (avoiding double-fade), got {title_mid}"
+        );
+    }
 }

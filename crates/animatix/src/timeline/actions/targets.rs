@@ -63,7 +63,11 @@ pub(crate) fn expand_group_targets(
             // not replace the root actor in the action target list.
             let projected_actor = timeline.world.geometry(id).projection.is_some();
             let overall_model_fade = matches!(verb, "fade_in" | "fade_out") && projected_actor;
-            if is_space_root(timeline, id) || overall_model_fade {
+            // Layout containers with `backdrop: true` paint their own surface and shadow.
+            // Fading the container directly fades its backdrop and propagates `parent_opacity`
+            // linearly to all descendants without leaving ghost backdrops or double-fading.
+            let backdrop_fade_out = verb == "fade_out" && container_has_own_backdrop(timeline, id);
+            if is_space_root(timeline, id) || overall_model_fade || backdrop_fade_out {
                 result.push(resolved);
                 continue;
             }
@@ -90,6 +94,26 @@ pub(crate) fn expand_group_targets(
     }
 
     result
+}
+
+/// Returns true if the container enables its own `backdrop` surface at any point
+/// in its timeline (default value or any keyframe).
+fn container_has_own_backdrop(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
+    static ID: std::sync::OnceLock<animatix_core::property::PropertyId> =
+        std::sync::OnceLock::new();
+    let prop_id = *ID.get_or_init(|| {
+        crate::timeline::property_id("backdrop").expect("built-in backdrop property")
+    });
+    timeline
+        .world
+        .property_plan(id)
+        .get(prop_id)
+        .is_some_and(|slot| match &slot.track {
+            crate::timeline::plan::DynTrack::Bool(Some(track)) => {
+                track.default_value || track.keyframes.values().any(|kf| kf.0)
+            },
+            _ => false,
+        })
 }
 
 /// Returns true if the actor kind is a container whose children should be
