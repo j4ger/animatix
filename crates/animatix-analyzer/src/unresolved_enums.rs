@@ -587,6 +587,7 @@ fn method_accepts_enum(
         let body = symbols
             .component_defs
             .get(actor_ty)
+            .or_else(|| symbols.resolve_namespaced_component_def(actor_ty))
             .map(|d| d.body.as_slice())
             .or_else(|| {
                 symbols

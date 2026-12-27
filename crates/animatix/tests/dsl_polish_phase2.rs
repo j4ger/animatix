@@ -453,3 +453,75 @@ always {
         "linear data-space step 0->2 ({step_0_to_2}) must match 2->4 ({step_2_to_4})"
     );
 }
+
+#[test]
+fn plot_declarations_dispatch_all_applicable_tagged_properties_generically() {
+    use animatix::timeline::{ActorField, PropertyValue};
+
+    let source = r#"
+#0s
+leg: Legend
+g: Graph, at: (400, 300), size: (320, 220),
+  x_domain: (-2, 2), y_domain: (-2, 2),
+  child_coord: data, overflow: clip,
+  idle: float, elevation: 6 {
+    wave: PlotCurve,
+      func: (x) => value * sin(x),
+      value: 1.5,
+      stroke: #38bdf8,
+      render_style: sketch,
+      sketch_roughness: 1.25,
+      legend: "Scaled Sine"
+}
+"#;
+    let timeline = build_clean(source);
+    let g_id = timeline.get_entity_id("g").expect("graph entity");
+    let wave_id = timeline.get_entity_id("wave").expect("plot curve entity");
+    let leg_id = timeline.get_entity_id("leg").expect("legend entity");
+
+    assert_eq!(
+        timeline.world().read_property_value(g_id, ActorField::Tagged("child_coord"), 0),
+        Some(PropertyValue::Enum("data".to_string()))
+    );
+    assert_eq!(
+        timeline.world().read_property_value(g_id, ActorField::Tagged("overflow"), 0),
+        Some(PropertyValue::Enum("clip".to_string()))
+    );
+    assert_eq!(
+        timeline.world().read_property_value(g_id, ActorField::Tagged("idle"), 0),
+        Some(PropertyValue::Enum("float".to_string()))
+    );
+    assert_eq!(
+        timeline.world().read_property_value(g_id, ActorField::Tagged("elevation"), 0),
+        Some(PropertyValue::F32(6.0))
+    );
+    assert_eq!(
+        timeline
+            .world()
+            .read_property_value(wave_id, ActorField::Tagged("render_style"), 0),
+        Some(PropertyValue::Enum("sketch".to_string()))
+    );
+    assert_eq!(
+        timeline
+            .world()
+            .read_property_value(wave_id, ActorField::Tagged("sketch_roughness"), 0),
+        Some(PropertyValue::F32(1.25))
+    );
+    assert_eq!(
+        timeline.world().read_property_value(wave_id, ActorField::Tagged("legend"), 0),
+        Some(PropertyValue::Variant {
+            name: "label".to_string(),
+            value: Box::new(PropertyValue::String("Scaled Sine".to_string())),
+        })
+    );
+    // `value: 1.5` is a `func` closure parameter on `PlotCurve`, not Counter's tagged `value` track:
+    assert_eq!(
+        timeline.world().read_property_value(wave_id, ActorField::Tagged("value"), 0),
+        None
+    );
+    let legend_entries = timeline.world().legend(leg_id).expect("legend component").entries.clone();
+    assert!(
+        legend_entries.iter().any(|(label, _)| label == "Scaled Sine"),
+        "PlotCurve declaration `legend: \"Scaled Sine\"` should populate Legend entries: {legend_entries:?}"
+    );
+}

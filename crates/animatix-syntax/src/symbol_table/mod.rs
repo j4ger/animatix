@@ -225,4 +225,5 @@ mod table;
 mod tests;
 mod types;
 
+pub(crate) use env::namespace_type_from_symbols;
 pub(crate) use types::{component_signature, declared_actor_members, effect_param_type};

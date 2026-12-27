@@ -707,3 +707,130 @@ fn callable_enum_completions_and_strict_diagnostics() {
         "expected analyzer error suggesting `screen` for highlight blend string literal, got: {errors:?}"
     );
 }
+
+#[test]
+fn direct_and_aliased_imports_typecheck_components_functions_aliases_and_complete_methods() {
+    let ui_lib = r#"
+pub type Tone = Enum(warm, cool)
+pub let bad_size = "not_a_vec2"
+
+pub component Card(tone: Tone = warm, width: Num = 120) {
+  plate: Rect((width, 60))
+  pub fn pulse(amount: Num, mode: Tone = cool) {
+    return #{ self.plate.scale = amount [120ms] }
+  }
+}
+
+pub fn blink(target: Actor, times: Num = 1) {
+  return #{ fade_in(target: target, duration: 250ms) }
+}
+"#;
+
+    let bad_main = r#"import "ui.amx"
+import "std/fx"
+#0s
+bg: Backdrop(999)
+card: Card(tone: "invalid"), width: "bad"
+box_bad: Rect, color: bad_size
+#1s
+card.pulse(amount: "wrong")
+blink(42)
+"#;
+    let entry = std::path::Path::new("/virtual/main.amx");
+    let modules = vec![(std::path::PathBuf::from("/virtual/ui.amx"), ui_lib.to_string())];
+    let mut analyzer = Analyzer::new(bad_main);
+    analyzer.merge_source_imports(entry, &modules);
+
+    let errors: Vec<String> = analyzer
+        .diagnostics()
+        .into_iter()
+        .filter(|d| matches!(d.severity, DiagnosticSeverity::Error))
+        .map(|d| format!("{:?}: {}", d.code, d.message))
+        .collect();
+    assert!(
+        errors.iter().any(|m| m.contains("Backdrop") || m.contains("dot_grid")),
+        "direct-imported std/fx::Backdrop must reject invalid enum arg: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|m| m.contains("tone") || m.contains("warm")),
+        "direct-imported Card(tone: ...) using imported type alias must typecheck: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|m| m.contains("width")),
+        "direct-imported Card property width: Str must fail typecheck: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|m| m.contains("color") && m.contains("Color")),
+        "direct-imported pub let bad_size: Str must fail Rect.color typecheck: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|m| m.contains("pulse")),
+        "direct-imported component method call card.pulse(amount: Str) must fail typecheck: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|m| m.contains("blink")),
+        "direct-imported pub fn blink(42) must fail typecheck: {errors:?}"
+    );
+
+    // Valid usage + member/argument completions for both direct and aliased imports:
+    let base_prefix = "import \"ui.amx\"\nimport \"ui.amx\" as ui\npub let local_temp = 1\n#0s\nc: Card(warm)\nac: ui::Card(cool)\n#1s\n";
+    analyzer.update(&format!("{base_prefix}c.\n"));
+    analyzer.merge_source_imports(entry, &modules);
+
+    let c_methods: Vec<String> =
+        analyzer.completions_at(7, 2).into_iter().map(|i| i.label).collect();
+    assert!(
+        c_methods.iter().any(|l| l == "pulse"),
+        "expected `pulse` in direct-imported component receiver completions: {c_methods:?}"
+    );
+
+    analyzer.update(&format!("{base_prefix}ac.\n"));
+    let ac_methods: Vec<String> =
+        analyzer.completions_at(7, 3).into_iter().map(|i| i.label).collect();
+    assert!(
+        ac_methods.iter().any(|l| l == "pulse"),
+        "expected `pulse` in aliased-imported component receiver completions: {ac_methods:?}"
+    );
+
+    analyzer.update(&format!("{base_prefix}c.pulse(mode: )\n"));
+    let col_direct_arg = "c.pulse(mode: ".len();
+    let direct_arg_items: Vec<String> = analyzer
+        .completions_at(7, col_direct_arg)
+        .into_iter()
+        .map(|i| i.label)
+        .collect();
+    assert!(
+        direct_arg_items.iter().any(|l| l == "warm")
+            && direct_arg_items.iter().any(|l| l == "cool"),
+        "expected enum completions for direct-imported component method param: {direct_arg_items:?}"
+    );
+
+    analyzer.update(&format!("{base_prefix}ac.pulse(mode: )\n"));
+    let col_aliased_arg = "ac.pulse(mode: ".len();
+    let aliased_arg_items: Vec<String> = analyzer
+        .completions_at(7, col_aliased_arg)
+        .into_iter()
+        .map(|i| i.label)
+        .collect();
+    assert!(
+        aliased_arg_items.iter().any(|l| l == "warm")
+            && aliased_arg_items.iter().any(|l| l == "cool"),
+        "expected enum completions for aliased-imported component method param: {aliased_arg_items:?}"
+    );
+
+    // Removing a local symbol via `update()` must not resurrect it from cached `import_symbols`.
+    analyzer.update("import \"ui.amx\"\n#0s\nc: Card(warm)\n");
+    assert!(
+        !analyzer.symbols().labels.contains_key("local_temp"),
+        "deleted local symbol must not linger in cached import_symbols"
+    );
+    let clean_errors: Vec<_> = analyzer
+        .diagnostics()
+        .into_iter()
+        .filter(|d| matches!(d.severity, DiagnosticSeverity::Error))
+        .collect();
+    assert!(
+        clean_errors.is_empty(),
+        "valid direct-imported Card should have 0 errors: {clean_errors:?}"
+    );
+}

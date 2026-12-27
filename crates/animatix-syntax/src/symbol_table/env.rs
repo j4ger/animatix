@@ -13,6 +13,9 @@ impl SymbolTable {
 
     fn build_type_env(&self) -> typing::TypeEnv {
         let mut env = typing::TypeEnv::with_stdlib();
+        for (name, annotation) in &self.type_aliases {
+            env.register_alias(name, annotation);
+        }
         env.endpoint_types = self.endpoint_types.clone();
         env.declared_actor_paths = self.declared_actor_paths.clone();
         for (name, info) in &self.labels {
@@ -65,11 +68,15 @@ impl SymbolTable {
 
     /// Resolve a type annotation against the built-in type aliases.
     pub(super) fn typed_resolve_annotation(&self, annotation: &TypeAnnotation) -> typing::Type {
-        typing::TypeEnv::with_stdlib().resolve_annotation(annotation)
+        let mut env = typing::TypeEnv::with_stdlib();
+        for (name, alias) in &self.type_aliases {
+            env.register_alias(name, alias);
+        }
+        env.resolve_annotation(annotation)
     }
 }
 
-fn namespace_type_from_symbols(table: &SymbolTable) -> typing::NamespaceType {
+pub(crate) fn namespace_type_from_symbols(table: &SymbolTable) -> typing::NamespaceType {
     let mut values = HashMap::new();
     for (name, info) in &table.labels {
         let ty = match &info.inferred_type {

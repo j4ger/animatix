@@ -61,7 +61,20 @@ impl<'a> TypeEnv<'a> {
         components: &'a HashMap<String, crate::module::ComponentEntry>,
         module_fns: &'a HashMap<String, crate::module::FnTemplate>,
     ) -> Self {
+        Self::new_with_aliases(components, module_fns, &HashMap::new())
+    }
+
+    /// Create a new type environment pre-seeded with type aliases (e.g. from
+    /// direct imports) before resolving component parameter annotations.
+    pub fn new_with_aliases(
+        components: &'a HashMap<String, crate::module::ComponentEntry>,
+        module_fns: &'a HashMap<String, crate::module::FnTemplate>,
+        type_aliases: &HashMap<String, crate::ast::TypeAnnotation>,
+    ) -> Self {
         let mut typed = TypedEnv::with_stdlib();
+        for (name, annotation) in type_aliases {
+            typed.register_alias(name, annotation);
+        }
         for (name, entry) in components {
             let mut signature = crate::symbol_table::component_signature(
                 entry.definition.params.iter().map(|param| {
@@ -128,10 +141,26 @@ impl<'a> TypeEnv<'a> {
             .or_else(|| self.namespace_fns.get(name))
     }
 
-    /// Use the authored actor placement collected by the declaration pass.
+    /// Use the authored actor placement and imported bindings collected by the declaration pass.
     pub fn register_actor_placement(&mut self, symbols: &crate::symbol_table::SymbolTable) {
         self.typed.endpoint_types = symbols.endpoint_types.clone();
         self.typed.declared_actor_paths = symbols.declared_actor_paths.clone();
+        for (name, info) in &symbols.labels {
+            if info.is_pub
+                && info.line == 0
+                && info.col == 0
+                && matches!(info.kind, crate::symbol_table::LabelKind::Let)
+                && let Some(ty) = &info.inferred_type
+            {
+                self.typed.bind(name, ty.clone());
+            }
+        }
+        for (alias, namespace) in &symbols.namespaces {
+            self.typed.register_namespace(
+                alias,
+                crate::symbol_table::namespace_type_from_symbols(namespace),
+            );
+        }
         self.has_declared_actor_paths = true;
     }
 

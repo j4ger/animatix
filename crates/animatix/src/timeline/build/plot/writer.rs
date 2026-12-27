@@ -471,6 +471,7 @@ impl Timeline {
     /// Collect custom numeric properties as frame-time plot parameters.
     fn collect_plot_params(
         &self,
+        ty: &str,
         props: &[Property],
         time_ms: f64,
         has_func: bool,
@@ -478,7 +479,18 @@ impl Timeline {
         // Keyframeable params need a procedural plot even if `func` never reads `t`.
         let mut plot_params: Vec<(String, f64)> = Vec::new();
         if has_func {
+            let caps = animatix_core::builtins::caps_for_type(ty).unwrap_or_default();
+            let own_props = animatix_core::builtins::catalog_lookup(ty)
+                .map_or(&[][..], |info| info.own_properties);
             for prop in props {
+                if crate::timeline::property_registry::lookup_property(&prop.name).is_some_and(
+                    |schema| {
+                        schema.applicable.includes(&caps, ty)
+                            || own_props.contains(&prop.name.as_str())
+                    },
+                ) {
+                    continue;
+                }
                 match prop.name.as_str() {
                     "kind" | "func" | "x_domain" | "y_domain" | "domain" | "t_domain"
                     | "tolerance" | "max_depth" | "resolution" | "density" | "levels" | "grid"
@@ -599,7 +611,7 @@ impl Timeline {
         let mut bar_layout: Option<BarChartLayout> = None;
         let mut bar_data: Vec<(String, f32)> = Vec::new();
 
-        let plot_params = self.collect_plot_params(props, time_ms, parsed.func.is_some());
+        let plot_params = self.collect_plot_params(ty, props, time_ms, parsed.func.is_some());
 
         let is_vector_field = primitive.plot == Some(PlotKind::VectorField);
         let is_heatmap = primitive.plot == Some(PlotKind::Heatmap);

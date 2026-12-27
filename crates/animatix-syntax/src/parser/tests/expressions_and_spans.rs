@@ -471,3 +471,34 @@ fn parse_indexed_dotted_assignment_target() {
         assert_eq!(property, "x");
     }
 }
+
+#[test]
+fn fn_decl_and_component_def_capture_source_spans() {
+    let src = "let k = 1\npub fn scale_by(v: Num) -> Num {\n  v * 2\n}\npub component Rect() {\n  r: Ellipse(10)\n}\n";
+    let stmts = parse_ok(src);
+    let Stmt::FnDecl { span: fn_span, .. } = &stmts[1] else {
+        panic!("expected FnDecl at index 1");
+    };
+    let fn_span = fn_span.expect("Stmt::FnDecl should carry a source Span");
+    assert_eq!((fn_span.start_line, fn_span.start_col, fn_span.end_line), (2, 1, 4));
+
+    let Stmt::ComponentDef(_, comp_span) = &stmts[2] else {
+        panic!("expected ComponentDef at index 2");
+    };
+    let comp_span = comp_span.expect("Stmt::ComponentDef should carry a source Span");
+    assert_eq!((comp_span.start_line, comp_span.start_col, comp_span.end_line), (5, 1, 7));
+
+    let symbols = crate::symbol_table::SymbolTable::build(&stmts);
+    let tokens = crate::token::tokenize(src);
+    let diags =
+        crate::semantic_diagnostics::collect_semantic_diagnostics(&stmts, &symbols, &tokens, src);
+    let shadow = diags
+        .iter()
+        .find(|d| d.code == crate::diagnostics::DiagnosticCode::ComponentShadowsBuiltin)
+        .expect("expected ComponentShadowsBuiltin diagnostic");
+    assert_eq!(
+        shadow.location.line,
+        Some(5),
+        "ComponentShadowsBuiltin should report exact declaration line instead of None: {shadow:?}"
+    );
+}

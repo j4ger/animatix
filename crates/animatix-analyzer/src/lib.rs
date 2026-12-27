@@ -99,6 +99,9 @@ pub struct Analyzer {
     /// Public type and function signatures for the file's aliased imports.
     import_namespaces:
         Option<std::collections::HashMap<String, animatix_syntax::module::Namespace>>,
+    /// Public module function templates from direct imports, retaining bodies
+    /// for return-type inference during single-file typechecking.
+    import_fns: Option<std::collections::HashMap<String, animatix_syntax::module::FnTemplate>>,
     /// Lazily computed type-checker diagnostics for the current AST/manifest.
     type_diagnostics: std::sync::OnceLock<Vec<diagnostics::Diagnostic>>,
     lint_config: diagnostics::LintConfig,

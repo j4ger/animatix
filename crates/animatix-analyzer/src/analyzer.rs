@@ -44,6 +44,7 @@ impl Analyzer {
             symbols: SymbolTable::default(),
             import_symbols: None,
             import_namespaces: None,
+            import_fns: None,
             type_diagnostics: std::sync::OnceLock::new(),
             lint_config: diagnostics::LintConfig::default(),
             extension_manifest: manifest,
@@ -171,18 +172,11 @@ impl Analyzer {
                 // A broken draft can still tell us which modules it imports.
                 // Resolve those declarations without letting an unrelated
                 // syntax error erase their symbols from later diagnostics.
-                let imports = self
-                    .ast
-                    .as_deref()
-                    .unwrap_or_default()
-                    .iter()
-                    .filter(|stmt| matches!(stmt, Stmt::Import { .. }))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                if imports.is_empty() {
+                let imports_src = imports_source_fallback(self.ast.as_deref(), &self.tokens);
+                if imports_src.is_empty() {
                     return;
                 }
-                graph.upsert_source(entry.to_path_buf(), imports_to_source(&imports));
+                graph.upsert_source(entry.to_path_buf(), imports_src);
                 let Ok(program) = graph.load_program(entry) else {
                     return;
                 };
@@ -190,7 +184,7 @@ impl Analyzer {
             },
             Err(_) => return,
         };
-        let mut imported = graph.resolve_symbols(entry);
+        let mut imported = graph.resolve_import_symbols(entry);
         let visible = program
             .components
             .into_iter()
@@ -212,8 +206,14 @@ impl Analyzer {
                         .collect(),
                 }));
         }
+        let import_fns = program
+            .module_fns
+            .into_iter()
+            .filter(|(_, template)| template.is_pub && template.definition_path != entry)
+            .collect::<std::collections::HashMap<_, _>>();
         self.import_symbols = Some(imported);
         self.import_namespaces = Some(program.namespaces);
+        self.import_fns = Some(import_fns);
         self.rebuild_symbols();
     }
 
@@ -222,6 +222,7 @@ impl Analyzer {
     pub fn clear_import_symbols(&mut self) {
         self.import_symbols = None;
         self.import_namespaces = None;
+        self.import_fns = None;
         self.rebuild_symbols();
     }
 
@@ -422,6 +423,9 @@ impl Analyzer {
         };
         if let Some(resolved) = &self.import_symbols {
             table.merge(resolved);
+            for (alias, ns) in &resolved.namespaces {
+                table.namespaces.entry(alias.clone()).or_insert_with(|| ns.clone());
+            }
         }
 
         self.lint_config = diagnostics::LintConfig::from_tokens(&self.tokens, source);
@@ -447,12 +451,15 @@ impl Analyzer {
         let source = &self.source;
         let line_index = LineStartsRef::new(source, &self.line_starts);
         let components = Self::build_component_registry(&self.symbols);
-        let module_fns = if !self.symbols.has_local_functions() {
-            std::collections::HashMap::new()
-        } else {
-            animatix_syntax::module::ModuleGraph::collect_module_fns(stmts)
-        };
-        let mut env = animatix_syntax::typecheck::TypeEnv::new(&components, &module_fns);
+        let mut module_fns = self.import_fns.clone().unwrap_or_default();
+        if self.symbols.has_local_functions() {
+            module_fns.extend(animatix_syntax::module::ModuleGraph::collect_module_fns(stmts));
+        }
+        let mut env = animatix_syntax::typecheck::TypeEnv::new_with_aliases(
+            &components,
+            &module_fns,
+            &self.symbols.type_aliases,
+        );
         env.register_actor_placement(&self.symbols);
         if let Some(namespaces) = &self.import_namespaces {
             env.register_module_aliases(namespaces);
@@ -495,6 +502,28 @@ impl Analyzer {
 
         use animatix_syntax::module::ComponentEntry;
 
+        fn insert_namespace_components(
+            prefix: &str,
+            ns: &SymbolTable,
+            registry: &mut HashMap<String, ComponentEntry>,
+        ) {
+            for (name, def) in &ns.component_defs {
+                let qualified = format!("{prefix}::{name}");
+                let methods = animatix_syntax::module::discovery::collect_component_functions(
+                    def,
+                    std::path::Path::new(""),
+                );
+                registry.entry(qualified).or_insert_with(|| ComponentEntry {
+                    definition: def.clone(),
+                    source_path: std::path::PathBuf::new(),
+                    methods,
+                });
+            }
+            for (alias, nested) in &ns.namespaces {
+                insert_namespace_components(&format!("{prefix}::{alias}"), nested, registry);
+            }
+        }
+
         let mut registry = HashMap::new();
         for (name, def) in &table.component_defs {
             let methods = animatix_syntax::module::discovery::collect_component_functions(
@@ -509,6 +538,9 @@ impl Analyzer {
                     methods,
                 },
             );
+        }
+        for (alias, ns) in &table.namespaces {
+            insert_namespace_components(alias, ns, &mut registry);
         }
         registry
     }
@@ -544,18 +576,50 @@ impl Analyzer {
     }
 }
 
-fn imports_to_source(imports: &[Stmt]) -> String {
-    imports
-        .iter()
-        .filter_map(|stmt| match stmt {
-            Stmt::Import { path, alias, .. } => Some(match alias {
-                Some(alias) => format!(r#"import "{path}" as {alias}"#),
-                None => format!(r#"import "{path}""#),
-            }),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+fn imports_source_fallback(ast: Option<&[Stmt]>, tokens: &[Token]) -> String {
+    if let Some(stmts) = ast {
+        return stmts
+            .iter()
+            .filter_map(|stmt| match stmt {
+                Stmt::Import { path, alias, .. } => Some(match alias {
+                    Some(alias) => format!(r#"import "{path}" as {alias}"#),
+                    None => format!(r#"import "{path}""#),
+                }),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+    let sig: Vec<&Token> =
+        tokens.iter().filter(|tok| !matches!(tok.kind, TokenKind::Comment(_))).collect();
+    let mut lines = Vec::new();
+    let mut i = 0usize;
+    while i < sig.len() {
+        let is_import = matches!(&sig[i].kind, TokenKind::Keyword(s) | TokenKind::Ident(s) if s == "import")
+            && (i == 0
+                || !matches!(
+                    sig[i - 1].kind,
+                    TokenKind::Dot | TokenKind::Colon | TokenKind::ColonColon
+                ));
+        if is_import
+            && let Some(path_tok) = sig.get(i + 1)
+            && let TokenKind::Str(path) | TokenKind::RawStr(path) = &path_tok.kind
+        {
+            if let (Some(as_tok), Some(alias_tok)) = (sig.get(i + 2), sig.get(i + 3))
+                && matches!(&as_tok.kind, TokenKind::Keyword(s) | TokenKind::Ident(s) if s == "as")
+                && let TokenKind::Ident(alias) = &alias_tok.kind
+            {
+                lines.push(format!(r#"import "{path}" as {alias}"#));
+                i += 4;
+                continue;
+            }
+            lines.push(format!(r#"import "{path}""#));
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+    lines.join("\n")
 }
 
 // Per-import metadata, evaluated once when refreshing the module graph.

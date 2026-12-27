@@ -19,6 +19,11 @@ impl SymbolTable {
                 self.components.insert(name.clone(), info.clone());
             }
         }
+        for (name, def) in &other.component_defs {
+            if def.is_pub && !self.component_defs.contains_key(name) {
+                self.component_defs.insert(name.clone(), def.clone());
+            }
+        }
         for (name, info) in &other.scenes {
             if !self.scenes.contains_key(name) {
                 self.scenes.insert(name.clone(), info.clone());
@@ -85,6 +90,12 @@ impl SymbolTable {
                 .filter(|(_, info)| info.is_pub)
                 .map(|(name, info)| (name.clone(), info.clone()))
                 .collect(),
+            component_defs: self
+                .component_defs
+                .iter()
+                .filter(|(_, def)| def.is_pub)
+                .map(|(name, def)| (name.clone(), def.clone()))
+                .collect(),
             type_aliases: self.type_aliases.clone(),
             extra_functions: self.pub_functions.clone(),
             pub_functions: self.pub_functions.clone(),
@@ -120,6 +131,14 @@ impl SymbolTable {
         resolve_namespaced(self, qualified_name, |table| &table.components)
     }
 
+    /// Look up a component AST definition by namespace-qualified name (e.g., `lib::inner::MyComponent`).
+    pub fn resolve_namespaced_component_def(
+        &self,
+        qualified_name: &str,
+    ) -> Option<&crate::ast::ComponentDef> {
+        resolve_namespaced(self, qualified_name, |table| &table.component_defs)
+    }
+
     /// Get all labels in a specific namespace (for completions).
     pub fn namespace_labels(&self, namespace: &str) -> Vec<&str> {
         self.namespace_table(namespace)
@@ -137,6 +156,11 @@ impl SymbolTable {
     /// Resolve a public function by `module::name` through nested namespaces.
     pub fn resolve_namespaced_function(&self, qualified_name: &str) -> Option<&FunctionInfo> {
         resolve_namespaced(self, qualified_name, |table| &table.function_defs)
+    }
+
+    /// Resolve a type alias by `module::Name` through nested namespaces.
+    pub fn resolve_namespaced_type_alias(&self, qualified_name: &str) -> Option<&TypeAnnotation> {
+        resolve_namespaced(self, qualified_name, |table| &table.type_aliases)
     }
 }
 

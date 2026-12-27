@@ -265,16 +265,21 @@ impl<'s> Placement<'s> {
             if let Some(imports) = imports {
                 components.clone_from(&imports.visible);
             }
-            components.extend(symbols.component_defs.iter().map(|(n, def)| {
-                (
+            for (n, def) in &symbols.component_defs {
+                let is_imported = imports.is_some()
+                    && symbols.components.get(n).is_some_and(|info| info.line == 0);
+                if is_imported && components.contains_key(n) {
+                    continue;
+                }
+                components.insert(
                     n.clone(),
                     ComponentEntry {
                         definition: def.clone(),
                         source_path: Default::default(),
                         methods: Default::default(),
                     },
-                )
-            }));
+                );
+            }
         }
         let mut v = Self {
             imports,
