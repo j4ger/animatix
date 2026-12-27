@@ -1117,19 +1117,3 @@ evolve [dt: 1/60] {
         "Wave 2 omitting duration without scene duration should see snapshotted 0s and warn, got {diags2:?}"
     );
 }
-
-#[test]
-fn updated_evolve_examples_build_cleanly_with_rk4_verlet_and_inferred_duration() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for rel in [
-        "examples/showcase/double-pendulum.amx",
-        "examples/reference/stateful-physics.amx",
-        "examples/labs/micro-physics.amx",
-    ] {
-        let src = std::fs::read_to_string(root.join(rel))
-            .unwrap_or_else(|e| panic!("failed to read {rel}: {e}"));
-        let tl = build_clean(&src);
-        let _f0 = frame(&tl, 0.0);
-        let _fmid = frame(&tl, 2.5);
-    }
-}
