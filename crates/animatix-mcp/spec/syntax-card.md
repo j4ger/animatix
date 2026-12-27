@@ -48,7 +48,7 @@ fade_in(target: t2, duration: 400ms)
 - **Bare-ident enums**: `appearance: dark | light | auto`, `ease: linear | in | out | in_out | spring_snappy | spring_smooth | spring_gentle | spring_bouncy`, `render_style: none | sketch | risograph | blueprint | ink | chalk`.
 - **Layouts**: `Row`, `Col`, `Grid`, `Stack`, `Group` (flat scene namespace — use unique child labels or `component`).
 - **Concise composition**: wrap cards/chapters in `Group` / `Row` / `Col` or a `component` so you can `fade_out(stage) [0.25s, out]` instead of listing dozens of flat actors; use `for i in range(0, n) { ... }` or `for label, i in {"A", "B"} { ... }` for grids/token rows instead of unrolling manual copies.
-- **Anonymous decor & clean `#0s`**: prefix static backdrops/dividers with `_:` (`_: Backdrop("dot_grid"), opacity: 0.2`) to avoid `unused-label` hints, and omit empty `#0s` blocks when the first animation starts later (start directly at `#0.4s` to avoid `keyframe.redundant`).
+- **Anonymous decor & clean `#0s`**: prefix static backdrops/dividers with `_:` or `_name:` (`_: Backdrop("dot_grid"), opacity: 0.2`) to avoid `unused-label` hints, and omit empty `#0s` blocks when the first animation starts later.
 - **Themes**: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`.
 - **Narration safety**: `///` lines drive voice takes and `#narration@__narration_v2_*` anchors. Never delete or edit `///` prose unless explicitly asked.
 

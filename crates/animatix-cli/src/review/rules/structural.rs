@@ -569,6 +569,9 @@ pub(crate) fn rule_overlap_candidates(facts: &ReviewFacts, out: &mut Vec<RuleIss
             }
         }
 
+        // Background and non-content decoration layers overlap foreground actors by design;
+        // omit them from `overlap.explained` so candidate reports stay focused on real layout pairs.
+        explained.retain(|p| p.candidate.relation != "decoration_layer");
         if explained.len() > 24 {
             sort_by_area(&mut explained);
             explained.truncate(24);

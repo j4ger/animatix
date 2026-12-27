@@ -29,7 +29,7 @@ Prefer the built-in standard library (`import "std/layout"`, `"std/diagram"`, `"
 
 ## Stage 0–2 — zero-probe draft, audit & visual QA
 
-Do not idle-run `animatix doctor`, `animatix --help`, or read engine source (run `doctor` only on render adapter failure).
+Do not idle-run `animatix doctor`, `animatix --help`, create throwaway probe `.amx` files, or read engine source (iterate directly on the target scene; run `doctor` only on render adapter failure).
 
 ### MCP path (default when connected)
 1. **Sync & draft:** If `get_studio_state` reports `is_dirty: true`, call `check_scene(include_source: true)` before patching. Always create/edit `.amx` files with `replace_scene` or `apply_patch` (never generic host write/edit tools)—both enforce compile-before-commit, return compact `audit.brief` + `source_sha256` automatically (no redundant shell `animatix audit`), and protect narration anchors.

@@ -112,6 +112,25 @@ fn overlap_rule_skips_ancestor_and_same_stack_pairs() {
 }
 
 #[test]
+fn overlap_rule_omits_decoration_layer_from_explained() {
+    let mut facts = base_facts();
+    let mut bg = actor("atmo_orb");
+    bg.is_background = true;
+    let content = actor("headline");
+    facts.actors = vec![bg, content];
+    facts.frames = vec![frame(
+        0.0,
+        vec![
+            actor_frame("atmo_orb", 1.0, Some(Box2::new(0.0, 0.0, 640.0, 360.0))),
+            actor_frame("headline", 1.0, Some(Box2::new(100.0, 100.0, 300.0, 140.0))),
+        ],
+    )];
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
+    assert!(!run.issues.iter().any(|issue| issue.rule_id == "overlap.undeclared"));
+    assert!(!run.issues.iter().any(|issue| issue.rule_id == "overlap.explained"));
+}
+
+#[test]
 fn overlap_rule_flags_independent_content() {
     let mut facts = base_facts();
     facts.actors = vec![actor("a"), actor("b")];
