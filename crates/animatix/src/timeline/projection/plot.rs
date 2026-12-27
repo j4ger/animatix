@@ -1,12 +1,10 @@
 //! Model-space sampling. Samples retain model coordinates until projection.
-use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
+use super::sampler::{FuncTrack, SampleCacheKey, cache_key, leaves};
 use super::{Easing, Environment, PropertyTrack, V3, Value, math::*, write};
 use crate::ast::Property;
 use crate::timeline::compiler::HirTy;
 use crate::timeline::plot::vm_compile::compile_plot_program_1;
-use crate::timeline::plot::{
-    DEFAULT_PARAMETER_DOMAIN, FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef,
-};
+use crate::timeline::plot::{DEFAULT_PARAMETER_DOMAIN, FuncSource, PlotFuncRef};
 use crate::timeline::utils::evaluate_expr;
 use crate::timeline::vm::CompiledProgram;
 use crate::timeline::world::SyncMemo;
@@ -50,8 +48,8 @@ pub(super) struct Segment {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Curve {
-    initial: FuncSource,
-    transitions: Vec<FuncTransition>,
+    #[cfg_attr(feature = "serde", serde(flatten))]
+    func: FuncTrack,
     domain: [f64; 2],
     tolerance: f64,
     max_depth: usize,
@@ -161,8 +159,9 @@ impl ModelPath {
             c.clone()
         } else {
             Box::new(Curve {
-                initial: source(property("func")?.ok_or("A model PlotCurve requires func")?)?,
-                transitions: vec![],
+                func: FuncTrack::new(source(
+                    property("func")?.ok_or("A model PlotCurve requires func")?,
+                )?),
                 domain: DEFAULT_PARAMETER_DOMAIN,
                 tolerance: if role == SpatialRole::Tube {
                     0.015
@@ -246,16 +245,7 @@ impl ModelPath {
             },
             (Self::Curve(c), "func") => {
                 let to = source(value)?;
-                let from = function_at(&c.initial, &c.transitions, start).1.to_func_source();
-                c.transitions.retain(|tr| tr.start_ms < start);
-                c.transitions.push(FuncTransition::new(
-                    start,
-                    end,
-                    ease,
-                    from,
-                    to,
-                    FuncBlendMode::Output,
-                ));
+                c.func.assign(to, start, end, ease);
                 c.samples.take();
             },
             (Self::Curve(_), _) => {
@@ -273,7 +263,7 @@ impl ModelPath {
             Self::Segment(segment) => {
                 segment.from.keyframes.len() > 1 || segment.to.keyframes.len() > 1
             },
-            Self::Curve(c) => !c.transitions.is_empty() || !local_source(&c.initial, None),
+            Self::Curve(c) => c.func.animated(),
             Self::Polyline(_) => false,
         }
     }
@@ -284,11 +274,21 @@ impl ModelPath {
                 segment.to = PropertyTrack::new(segment.to.evaluate(t));
             },
             Self::Curve(c) => {
-                c.initial = function_at(&c.initial, &c.transitions, t).1.to_func_source();
-                c.transitions.clear();
+                c.func.freeze(t);
                 c.samples.take();
             },
             Self::Polyline(_) => {},
+        }
+    }
+
+    pub(super) fn latest(&self) -> Option<u64> {
+        match self {
+            Self::Segment(s) => [s.from.last_keyframe_time(), s.to.last_keyframe_time()]
+                .into_iter()
+                .flatten()
+                .max(),
+            Self::Curve(c) => c.func.latest(),
+            Self::Polyline(_) => None,
         }
     }
     pub(super) fn segments(
@@ -326,10 +326,9 @@ impl Curve {
         override_func: Option<&Value>,
     ) -> Result<Segments, String> {
         let override_source = override_func.cloned().map(source).transpose()?;
-        let (key, function) = override_source.as_ref().map_or_else(
-            || function_at(&self.initial, &self.transitions, t),
-            |source| (None, PlotFuncRef::Single(source)),
-        );
+        let (key, function) = override_source
+            .as_ref()
+            .map_or_else(|| self.func.at(t), |source| (None, PlotFuncRef::Single(source)));
         let key = cache_key(key, &function, env);
         if let Some(key) = &key
             && let Some((cached, segments)) = &*self.samples.lock()

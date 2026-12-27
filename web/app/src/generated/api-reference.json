@@ -751,27 +751,11 @@
       "advanced": false
     },
     {
-      "type_name": "PointLight",
-      "display_name": "PointLight",
+      "type_name": "Light",
+      "display_name": "Light",
       "category": "shape",
       "category_label": "Shapes",
-      "doc": "An unshadowed omnidirectional local point light inside Space3D.",
-      "default_stub": null,
-      "positional_keys": [],
-      "value_prop": null,
-      "placement": [
-        "Model"
-      ],
-      "children": "No child slots",
-      "own_properties": [],
-      "advanced": false
-    },
-    {
-      "type_name": "SpotLight",
-      "display_name": "SpotLight",
-      "category": "shape",
-      "category_label": "Shapes",
-      "doc": "An unshadowed directional cone spotlight inside Space3D.",
+      "doc": "An unshadowed local light inside Space3D (omnidirectional by default; set cone_deg > 0 for a directional spotlight).",
       "default_stub": null,
       "positional_keys": [],
       "value_prop": null,
@@ -8733,8 +8717,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -9255,8 +9238,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Sphere",
             "SurfacePlot",
@@ -9569,8 +9551,7 @@
             "PlotCurve",
             "Group",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -9638,8 +9619,7 @@
           "assignable": true,
           "actors": [
             "Ellipse",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Sphere",
             "Cylinder",
             "Tube",
@@ -10042,8 +10022,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10104,8 +10083,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10166,8 +10144,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10228,8 +10205,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10351,8 +10327,7 @@
             "Video",
             "Emitter",
             "Snapshot",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Box3D",
             "Sphere",
             "SurfacePlot",
@@ -10429,8 +10404,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10491,8 +10465,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10825,8 +10798,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -10923,8 +10895,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -11082,8 +11053,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -12654,6 +12624,70 @@
           "animated": false,
           "assignable": false,
           "actors": []
+        },
+        {
+          "name": "point_light_1_pos",
+          "authored_type": "Vec3",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
+        {
+          "name": "point_light_1_color",
+          "authored_type": "Color",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
+        {
+          "name": "point_light_1_radius",
+          "authored_type": "Num",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
+        {
+          "name": "point_light_1_intensity",
+          "authored_type": "Num",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
+        {
+          "name": "point_light_2_pos",
+          "authored_type": "Vec3",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
+        {
+          "name": "point_light_2_color",
+          "authored_type": "Color",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
+        {
+          "name": "point_light_2_radius",
+          "authored_type": "Num",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
+        {
+          "name": "point_light_2_intensity",
+          "authored_type": "Num",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
         }
       ]
     },
@@ -13877,94 +13911,13 @@
           ]
         },
         {
-          "name": "point_light_1_pos",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_1_color",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_1_radius",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_1_intensity",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_pos",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_color",
-          "authored_type": "Color",
-          "runtime_kind": "Color",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_radius",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
-          "name": "point_light_2_intensity",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Space3D"
-          ]
-        },
-        {
           "name": "intensity",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
           "actors": [
-            "PointLight",
-            "SpotLight"
+            "Light"
           ]
         },
         {
@@ -13974,8 +13927,7 @@
           "animated": true,
           "assignable": true,
           "actors": [
-            "PointLight",
-            "SpotLight"
+            "Light"
           ]
         },
         {
@@ -13985,8 +13937,7 @@
           "animated": true,
           "assignable": true,
           "actors": [
-            "PointLight",
-            "SpotLight"
+            "Light"
           ]
         },
         {
@@ -13996,8 +13947,7 @@
           "animated": true,
           "assignable": true,
           "actors": [
-            "PointLight",
-            "SpotLight"
+            "Light"
           ]
         },
         {
@@ -14101,8 +14051,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -14163,8 +14112,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",
@@ -14225,8 +14173,7 @@
             "Snapshot",
             "Space3D",
             "Group3D",
-            "PointLight",
-            "SpotLight",
+            "Light",
             "Plane",
             "Box3D",
             "Sphere",

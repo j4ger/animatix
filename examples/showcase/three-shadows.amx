@@ -167,7 +167,7 @@ component RoofSolid {
     }
 
     // Warm gallery spotlight sculpting the bronze solid
-    gallery_spot: SpotLight, xyz: (115, 95, 195), color: #ffdca8, radius: 420, intensity: 2.2,
+    gallery_spot: Light, xyz: (115, 95, 195), color: #ffdca8, radius: 420, intensity: 2.2,
       spot_dir: (-0.42, -0.35, -0.84), cone_deg: 48, penumbra: 0.55
 
     // Starter cylinder (appears before the two angled cuts)

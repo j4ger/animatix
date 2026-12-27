@@ -550,8 +550,8 @@ mod tests {
     ///
     /// Mesh3D stores its model settings at declaration. Snapshot resolves its reference to an entity.
     /// Retired descriptors (`typst_modules`, `equation_transition`, `fragment_order`,
-    /// `fragment_color`, `equation_source`, `max_width`) are `Applicable::Never` and kept for
-    /// `PropertyId` stability.
+    /// `fragment_color`, `equation_source`, `max_width`, and legacy `point_light_{1,2}_*`)
+    /// are `Applicable::Never` and kept for `PropertyId` stability.
     const UNBOUND_DESCRIPTORS: &[&str] = &[
         "equation_source",
         "equation_transition",
@@ -559,6 +559,14 @@ mod tests {
         "fragment_order",
         "max_width",
         "node",
+        "point_light_1_color",
+        "point_light_1_intensity",
+        "point_light_1_pos",
+        "point_light_1_radius",
+        "point_light_2_color",
+        "point_light_2_intensity",
+        "point_light_2_pos",
+        "point_light_2_radius",
         "relative_to",
         "texture",
         "typst_modules",

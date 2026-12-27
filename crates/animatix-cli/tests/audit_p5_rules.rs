@@ -92,7 +92,7 @@ fn spatial_lights_do_not_trigger_opacity_never_positive() {
             "#0s\n",
             "stage: Space3D, at: (160, 90), lighting: none {\n",
             "  pulse: Group, opacity: 0 {\n",
-            "    lamp: PointLight, xyz: (0, 0, 0), color: #ffffff, radius: 120, intensity: 1.5\n",
+            "    lamp: Light, xyz: (0, 0, 0), color: #ffffff, radius: 120, intensity: 1.5\n",
             "  }\n",
             "}\n",
         ),
@@ -100,7 +100,7 @@ fn spatial_lights_do_not_trigger_opacity_never_positive() {
     let opacity = findings(&report, "actor.opacity-never-positive");
     assert!(
         !opacity.iter().any(|finding| finding["actor"] == "lamp"),
-        "PointLight should not be flagged by actor.opacity-never-positive: {report}"
+        "Light should not be flagged by actor.opacity-never-positive: {report}"
     );
 }
 

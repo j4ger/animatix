@@ -574,34 +574,16 @@ impl Timeline {
                         frame,
                     );
                     for batch in nested {
-                        let op_id = styles.len();
-                        styles.push(batch.style);
-                        operands.push(CsgOperand {
-                            mesh: batch.mesh,
-                            transform: child_affine,
-                            operand_id: op_id,
-                        });
+                        push_csg_operand(operands, styles, batch.mesh, child_affine, batch.style);
                     }
                 },
                 Kind::Box => {
                     let mesh = cached_box_mesh(child_sample.dimensions);
-                    let op_id = styles.len();
-                    styles.push(child_style);
-                    operands.push(CsgOperand {
-                        mesh,
-                        transform: child_affine,
-                        operand_id: op_id,
-                    });
+                    push_csg_operand(operands, styles, mesh, child_affine, child_style);
                 },
                 Kind::Sphere => {
                     let mesh = cached_sphere_mesh(child_sample.radius);
-                    let op_id = styles.len();
-                    styles.push(child_style);
-                    operands.push(CsgOperand {
-                        mesh,
-                        transform: child_affine,
-                        operand_id: op_id,
-                    });
+                    push_csg_operand(operands, styles, mesh, child_affine, child_style);
                 },
                 Kind::Cylinder => {
                     let top_r = child_sample.top_radius.unwrap_or(child_sample.radius);
@@ -610,13 +592,7 @@ impl Timeline {
                         f64::from(top_r),
                         f64::from(child_sample.height),
                     );
-                    let op_id = styles.len();
-                    styles.push(child_style);
-                    operands.push(CsgOperand {
-                        mesh,
-                        transform: child_affine,
-                        operand_id: op_id,
-                    });
+                    push_csg_operand(operands, styles, mesh, child_affine, child_style);
                 },
                 Kind::Torus | Kind::Extrude | Kind::Lathe => {
                     if let Some(mesh) = self.procedural_mesh_for(
@@ -628,13 +604,7 @@ impl Timeline {
                         frame.overrides,
                     ) && !mesh.triangles.is_empty()
                     {
-                        let op_id = styles.len();
-                        styles.push(child_style);
-                        operands.push(CsgOperand {
-                            mesh,
-                            transform: child_affine,
-                            operand_id: op_id,
-                        });
+                        push_csg_operand(operands, styles, mesh, child_affine, child_style);
                     }
                 },
                 Kind::Mesh => {
@@ -643,13 +613,13 @@ impl Timeline {
                             child_affine.then_after(&Affine3::from_scale([instance.scale; 3]));
                         for (_part, mesh) in instance.draw_parts() {
                             if !mesh.triangles.is_empty() {
-                                let op_id = styles.len();
-                                styles.push(child_style);
-                                operands.push(CsgOperand {
-                                    mesh: Arc::clone(mesh),
-                                    transform: scaled_affine,
-                                    operand_id: op_id,
-                                });
+                                push_csg_operand(
+                                    operands,
+                                    styles,
+                                    Arc::clone(mesh),
+                                    scaled_affine,
+                                    child_style,
+                                );
                             }
                         }
                     }
@@ -658,4 +628,20 @@ impl Timeline {
             }
         }
     }
+}
+
+fn push_csg_operand(
+    operands: &mut Vec<CsgOperand>,
+    styles: &mut Vec<BooleanOperandStyle>,
+    mesh: Arc<SpatialMesh>,
+    transform: Affine3,
+    style: BooleanOperandStyle,
+) {
+    let operand_id = styles.len();
+    styles.push(style);
+    operands.push(CsgOperand {
+        mesh,
+        transform,
+        operand_id,
+    });
 }

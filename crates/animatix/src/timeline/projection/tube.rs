@@ -86,6 +86,10 @@ impl Tube {
         self.basis.take();
     }
 
+    pub(super) fn latest(&self) -> Option<u64> {
+        self.path.latest()
+    }
+
     pub(super) fn mesh(
         &self,
         time: u64,

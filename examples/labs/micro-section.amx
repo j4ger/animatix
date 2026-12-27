@@ -26,7 +26,7 @@ let orb_gold = #fbbf24
     collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, color: collar_cyan, metallic: 0.55, roughness: 0.28
     core: Cylinder, xyz: (0, 0, 4), radius: 22, height: 52, color: core_bronze, metallic: 0.72, roughness: 0.26
     orb: Sphere, xyz: (0, 0, 30), radius: 17, color: orb_gold, emissive: 1.6
-    orb_light: PointLight, xyz: (0, 0, 34), color: orb_gold, radius: 150, intensity: 2.4
+    orb_light: Light, xyz: (0, 0, 34), color: orb_gold, radius: 150, intensity: 2.4
   }
 #0.2s
   rig.section_offset = cut [1.8s]

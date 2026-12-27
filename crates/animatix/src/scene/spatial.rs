@@ -205,7 +205,7 @@ pub enum SpatialLightingPreset {
     CyberRim = 2,
     /// Flat, low-specular drafting lighting with strong ambient bounce.
     MatteDraft = 3,
-    /// Zero base directional/ambient light; illuminates solely via local PointLight/SpotLight and emissive.
+    /// Zero base directional/ambient light; illuminates solely via local Light actors and emissive.
     None = 4,
 }
 

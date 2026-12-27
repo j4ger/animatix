@@ -197,7 +197,7 @@ let view_badge_text = if view_mode == 1 {
       // Glowing phase bead & 3D Anchor
       tip_halo: Sphere, xyz: helix1(0.14), radius: 8.5, color: #ffad0855, shade: flat
       tip_bead: Sphere, xyz: helix1(0.14), radius: 4.8, color: amber_bright, emissive: 2.2
-      tip_light: PointLight, xyz: helix1(0.14), color: amber_bright, radius: 130, intensity: 1.6
+      tip_light: Light, xyz: helix1(0.14), color: amber_bright, radius: 130, intensity: 1.6
       tip_anchor: Anchor, xyz: helix1(0.14)
     }
   }

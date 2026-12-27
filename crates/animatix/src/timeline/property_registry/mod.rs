@@ -600,38 +600,6 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "right")
     ),
     b!("playback_rate", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
-    b!(
-        "point_light_1_color",
-        V::Color,
-        NoStorage,
-        val!(color 1.0, 1.0, 1.0, 1.0),
-        ReadSource::None_
-    ),
-    b!("point_light_1_intensity", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!(
-        "point_light_1_pos",
-        V::Vec3,
-        NoStorage,
-        val!(vec3 0.0, 0.0, 0.0),
-        ReadSource::None_
-    ),
-    b!("point_light_1_radius", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!(
-        "point_light_2_color",
-        V::Color,
-        NoStorage,
-        val!(color 1.0, 1.0, 1.0, 1.0),
-        ReadSource::None_
-    ),
-    b!("point_light_2_intensity", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!(
-        "point_light_2_pos",
-        V::Vec3,
-        NoStorage,
-        val!(vec3 0.0, 0.0, 0.0),
-        ReadSource::None_
-    ),
-    b!("point_light_2_radius", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("point_radius", f32 4.0),
     b!(
         "point_shape",

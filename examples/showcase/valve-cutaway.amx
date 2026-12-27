@@ -60,9 +60,9 @@ let valve_angle = 0
     lighting: studio_pbr, light_dir: (-0.52, 0.48, 0.92) {
 
     // Three-point local lighting: cool cutaway inspection key, back-left rim, and warm bronze bore fill
-    bore_light: PointLight, xyz: (8, 72, 18), color: #7dd3fc, radius: 240, intensity: 3.0
-    rim_light: PointLight, xyz: (-95, -75, 68), color: #bae6fd, radius: 280, intensity: 1.9
-    ball_fill: PointLight, xyz: (68, 52, -10), color: #fde68a, radius: 180, intensity: 1.1
+    bore_light: Light, xyz: (8, 72, 18), color: #7dd3fc, radius: 240, intensity: 3.0
+    rim_light: Light, xyz: (-95, -75, 68), color: #bae6fd, radius: 280, intensity: 1.9
+    ball_fill: Light, xyz: (68, 52, -10), color: #fde68a, radius: 180, intensity: 1.1
 
     // Sectioned outer housing only — internals stay intact and unclipped
     housing: Group, xyz: (0, 0, 0), section_normal: (0, -1, 0), section_offset: -115,

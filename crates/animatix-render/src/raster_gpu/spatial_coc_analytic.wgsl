@@ -22,18 +22,7 @@ struct AnalyticParams {
 }
 @group(0) @binding(0) var<uniform> params: AnalyticParams;
 
-struct Crop {
-    x: vec4f,
-    y: vec4f,
-}
 @group(0) @binding(1) var<uniform> crop: Crop;
-
-struct CocParams {
-    depth_decode: vec4f,
-    focus_params: vec4f,
-    depth_norm: vec4f,
-}
-@group(1) @binding(0) var<uniform> coc: CocParams;
 
 struct Vertex {
     @builtin(position) position: vec4f,
@@ -63,11 +52,7 @@ struct CocFragment {
 }
 
 @fragment fn fs(v: Vertex) -> CocFragment {
-    if crop.x.w != 0.0 {
-        let pixel = vec3f(v.position.xy, 1.0);
-        let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
-        if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
-    }
+    if spatial_crop_discard(v.position.xy, crop) { discard; }
     if params.color.a <= 0.015 { discard; }
 
     let clip_near = params.depth_proj.x;
@@ -151,10 +136,5 @@ struct CocFragment {
     if w_hit < (1.0 / 1024.0) { discard; }
     let depth = clamp(((clip_near - z_hit) * clip_scale) / w_hit + clip_bias, 0.0, 1.0);
 
-    let signed_cam_depth = coc.focus_params.x - z_hit;
-    let delta = signed_cam_depth - coc.focus_params.y;
-    let out_dist = max(0.0, abs(delta) - coc.focus_params.z);
-    let signed_coc = clamp(sign(delta) * out_dist * coc.focus_params.w, -1.0, 1.0);
-    let d_norm = clamp((coc.depth_norm.x - z_hit) * coc.depth_norm.y, 0.0, 1.0);
-    return CocFragment(vec4f(signed_coc, d_norm, 1.0, 1.0), depth);
+    return CocFragment(spatial_coc_from_z_cam(z_hit), depth);
 }

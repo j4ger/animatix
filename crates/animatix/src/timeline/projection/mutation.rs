@@ -4,7 +4,7 @@ use super::props::ProjectionProp;
 use super::view::ISO;
 use super::{
     AUTH_METALLIC, AUTH_RIM, AUTH_ROUGHNESS, AnchorZ, DEFAULT_SHADOW_BIAS, Kind, MaterialTracks,
-    PointLightTracks, ProjectedGeometry, SectionTracks, track, write, write_stepped,
+    ProjectedGeometry, SectionTracks, track, write, write_stepped,
 };
 use crate::timeline::{Easing, Value};
 
@@ -20,7 +20,7 @@ impl ProjectedGeometry {
             dimensions: track([1.; 3]),
             radius: track(if kind == Kind::Torus {
                 60.
-            } else if kind == Kind::PointLight {
+            } else if kind == Kind::Light {
                 200.
             } else {
                 1.
@@ -41,7 +41,6 @@ impl ProjectedGeometry {
             clip_viewport: false,
             shadows: None,
             shadow_bias: None,
-            point_lights: None,
             fog: None,
             dof: None,
             local_light: None,
@@ -264,30 +263,6 @@ impl ProjectedGeometry {
                     self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
                 write(bias, b, start, end, e);
             },
-            ProjectionProp::PointLightPos(idx, p) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].position, p, start, end, e);
-            },
-            ProjectionProp::PointLightColor(idx, c) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].color, c, start, end, e);
-            },
-            ProjectionProp::PointLightRadius(idx, r) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].radius, r, start, end, e);
-            },
-            ProjectionProp::PointLightIntensity(idx, i) => {
-                let lights = self.point_lights.get_or_insert_with(|| {
-                    Box::new([PointLightTracks::new(), PointLightTracks::new()])
-                });
-                write(&mut lights[idx].intensity, i, start, end, e);
-            },
             ProjectionProp::FogColor(c) => {
                 let fog = self.fog.get_or_insert_with(|| Box::new(lighting::FogTracks::new()));
                 write(&mut fog.color, c, start, end, e);
@@ -319,25 +294,25 @@ impl ProjectedGeometry {
             ProjectionProp::SpotDir(d) => {
                 let ll = self
                     .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
                 write(&mut ll.direction, d, start, end, e);
             },
             ProjectionProp::ConeDeg(c) => {
                 let ll = self
                     .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
                 write(&mut ll.cone_deg, c, start, end, e);
             },
             ProjectionProp::Penumbra(p) => {
                 let ll = self
                     .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
                 write(&mut ll.penumbra, p, start, end, e);
             },
             ProjectionProp::Intensity(i) => {
                 let ll = self
                     .local_light
-                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new(false)));
+                    .get_or_insert_with(|| Box::new(lighting::LocalLightTracks::new()));
                 write(&mut ll.intensity, i, start, end, e);
             },
             _ => unreachable!("only material and lighting props routed here"),

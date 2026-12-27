@@ -26,7 +26,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `position`: `Vec2` [AS] — all 2D actors except Anchor
 - `rotation`: `Num` [AS] — all 2D actors except Anchor
 - `scale`: `Num` [AS] — all 2D actors except Anchor
-- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Group3D, PointLight, SpotLight, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Group3D, Light, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
 - `size`: `Vec3` [AS] — Box3D
 - `transform`: `Vec2 | Vec4 | (Num, Num, Num, Num, Num, Num)` [AS] — all 2D actors except Anchor
 - `width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
@@ -35,11 +35,11 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `rotate_y`: `Num` [AS] — all 2D actors except Anchor
 - `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
-- `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Group3D, PointLight, SpotLight, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Group3D, Light, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `rotate_deg`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Group3D, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `view`: `Enum(iso, front, back, left, right, top, bottom) | Vec2 | Vec3` [AS] — Space3D
 - `mount`: `Enum(front, back, left, right, top, bottom, camera)` [I] — Plane
-- `radius`: `Num` [AS] — Ellipse, PointLight, SpotLight, Sphere, Cylinder, Tube, Torus
+- `radius`: `Num` [AS] — Ellipse, Light, Sphere, Cylinder, Tube, Torus
 - `top_radius`: `Num` [AS] — Cylinder
 - `tube_radius`: `Num` [AS] — Torus
 - `segments`: `Num` [AS] — Torus, Lathe
@@ -71,7 +71,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 ## Style & Appearance
 
-- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, PointLight, SpotLight, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Light, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
 - `fill_opacity`: `Num` [AS] — Rect, Ellipse, Arrow, Polygon, Path, PlotCurve, ScatterPlot, Boolean
 - `opacity`: `Num` [AS] — all except Anchor
 - `solo`: `Bool` [S] — all except Anchor
@@ -348,18 +348,10 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `shadows`: `Bool` [AS] — Space3D
 - `shadow_bias`: `Num` [AS] — Space3D
 - `lighting`: `Enum(default, studio_pbr, cyber_rim, matte_draft, none)` [I] — Space3D
-- `point_light_1_pos`: `Vec3` [AS] — Space3D
-- `point_light_1_color`: `Color` [AS] — Space3D
-- `point_light_1_radius`: `Num` [AS] — Space3D
-- `point_light_1_intensity`: `Num` [AS] — Space3D
-- `point_light_2_pos`: `Vec3` [AS] — Space3D
-- `point_light_2_color`: `Color` [AS] — Space3D
-- `point_light_2_radius`: `Num` [AS] — Space3D
-- `point_light_2_intensity`: `Num` [AS] — Space3D
-- `intensity`: `Num` [AS] — PointLight, SpotLight
-- `spot_dir`: `Vec3` [AS] — PointLight, SpotLight
-- `cone_deg`: `Num` [AS] — PointLight, SpotLight
-- `penumbra`: `Num` [AS] — PointLight, SpotLight
+- `intensity`: `Num` [AS] — Light
+- `spot_dir`: `Vec3` [AS] — Light
+- `cone_deg`: `Num` [AS] — Light
+- `penumbra`: `Num` [AS] — Light
 - `fog_color`: `Color` [AS] — Space3D
 - `fog_density`: `Num` [AS] — Space3D
 - `fog_near`: `Num` [AS] — Space3D

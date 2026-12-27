@@ -69,7 +69,7 @@ impl Timeline {
             (Domain::Model, SpatialRole::Extrude) => Kind::Extrude,
             (Domain::Model, SpatialRole::Lathe) => Kind::Lathe,
             (Domain::Model, SpatialRole::Boolean) => Kind::Boolean,
-            (Domain::Model, SpatialRole::PointLight | SpatialRole::SpotLight) => Kind::PointLight,
+            (Domain::Model, SpatialRole::Light) => Kind::Light,
             _ => {
                 for p in props.iter().filter(|p| {
                     spatial_key(&p.name)
@@ -86,9 +86,8 @@ impl Timeline {
         };
         let mut g = old.cloned().unwrap_or_else(|| {
             let mut g = ProjectedGeometry::new(kind);
-            if kind == Kind::PointLight {
-                g.local_light =
-                    Some(Box::new(lighting::LocalLightTracks::new(role == SpatialRole::SpotLight)));
+            if kind == Kind::Light {
+                g.local_light = Some(Box::new(lighting::LocalLightTracks::new()));
             }
             g
         });
@@ -263,9 +262,6 @@ impl Timeline {
                 .shadow_bias
                 .as_ref()
                 .map_or(DEFAULT_SHADOW_BIAS, |track| track.evaluate(t).clamp(0.0, 0.05)),
-            point_lights: g.point_lights.as_deref().map_or_else(Default::default, |lights| {
-                std::array::from_fn(|i| lights[i].evaluate(t))
-            }),
             fog: g.fog.as_deref().map_or_else(Default::default, |fog| fog.evaluate(t)),
             dof: g.dof.as_deref().map_or_else(Default::default, |dof| dof.evaluate(t)),
             spot_dir: g
@@ -273,7 +269,7 @@ impl Timeline {
                 .as_deref()
                 .map_or([0.0, 0.0, -1.0], |ll| ll.direction.evaluate(t)),
             cone_deg: g.local_light.as_deref().map_or(0.0, |ll| ll.cone_deg.evaluate(t)),
-            penumbra: g.local_light.as_deref().map_or(0.0, |ll| ll.penumbra.evaluate(t)),
+            penumbra: g.local_light.as_deref().map_or(0.3, |ll| ll.penumbra.evaluate(t)),
             intensity: g.local_light.as_deref().map_or(1.0, |ll| ll.intensity.evaluate(t)),
             section_normal: g
                 .section
