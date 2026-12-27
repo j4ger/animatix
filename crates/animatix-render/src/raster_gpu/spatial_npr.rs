@@ -827,7 +827,7 @@ stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
         // translucent glass pixels composited over the opaque cube.
         let mut has_red_glass = false;
         let mut has_green_contour = false;
-        for px in frame.rgba.chunks_exact(4) {
+        for px in frame.rgba.as_chunks::<4>().0 {
             let [r, g, b, a] = [px[0], px[1], px[2], px[3]];
             if a > 200 && r > 120 && r > g + 30 && r > b + 30 {
                 has_red_glass = true;

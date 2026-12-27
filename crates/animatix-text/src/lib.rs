@@ -90,6 +90,29 @@ impl TextPath {
         self.glyph_center[1] += offset.y as f32;
     }
 
+    /// Apply an arbitrary affine transform to glyph geometry and cached spatial metadata.
+    pub fn transform(&mut self, affine: kurbo::Affine) {
+        if affine == kurbo::Affine::IDENTITY || self.path.is_empty() {
+            return;
+        }
+        use kurbo::Shape as _;
+        let path_mut = std::sync::Arc::make_mut(&mut self.path);
+        path_mut.apply_affine(affine);
+        for clip in &mut self.clips {
+            clip.apply_affine(affine);
+        }
+        self.bounds = path_mut.bounding_box();
+        let center = affine
+            * kurbo::Point::new(f64::from(self.glyph_center[0]), f64::from(self.glyph_center[1]));
+        self.glyph_center = [center.x as f32, center.y as f32];
+        let base_pt = affine * kurbo::Point::new(0.0, self.baseline_y);
+        self.baseline_y = base_pt.y;
+        if let Some((x, _)) = &mut self.caret {
+            let cp = affine * kurbo::Point::new(*x, self.baseline_y);
+            *x = cp.x;
+        }
+    }
+
     /// Intersect the glyph with a local-space clip and update its visible bounds.
     pub fn apply_clip(&mut self, clip: &BezPath, bounds: kurbo::Rect) {
         self.bounds = self.bounds.intersect(bounds);

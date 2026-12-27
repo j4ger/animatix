@@ -736,12 +736,12 @@ fn callout_dynamic_3d_anchor_center_and_behind_camera_suppression() {
         r#"
 config { canvas_size: (640, 360), duration: 1s }
 #0s
-rig: Space3D, at: (320, 180), size: (500, 300), view: { azimuth: 0, pitch: 0, distance: 300 } {
+rig: Space3D, at: (320, 180), size: (500, 300), view: perspective(0, 0, 300) {
     pin: Anchor, xyz: (0, -100, 0)
 }
 note: Callout, target: rig.pin, place: right, standoff: 40, label: "Pin"
 #1s
-rig.pin.xyz = (0, 600, 0) [1s]
+rig.pin.xyz = (0, 600, 0)
 "#,
     );
     let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
@@ -757,7 +757,7 @@ rig.pin.xyz = (0, 600, 0) [1s]
     assert!(front.is_some(), "in-front 3D Anchor must resolve at t=0");
     let scene_front = timeline.evaluate(0.0, dims);
     assert!(
-        !scene_front.items.is_empty(),
+        !scene_front.draws().is_empty(),
         "Callout targeting visible 3D Anchor must emit draw commands at t=0"
     );
 
@@ -769,8 +769,8 @@ rig.pin.xyz = (0, 600, 0) [1s]
         "3D Anchor behind camera near plane must return None from target_bounds, got {behind:?}"
     );
     let scene_behind = timeline.evaluate(1.0, dims);
-    let count_front = scene_front.items.len();
-    let count_behind = scene_behind.items.len();
+    let count_front = scene_front.draws().len();
+    let count_behind = scene_behind.draws().len();
     assert!(
         count_behind < count_front,
         "Callout must be suppressed when 3D Anchor is behind camera near plane (front={count_front}, behind={count_behind})"

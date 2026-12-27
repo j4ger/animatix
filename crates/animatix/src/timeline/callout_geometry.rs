@@ -150,9 +150,11 @@ impl TargetResolver for FrameTargetResolver<'_, '_> {
             };
             if let Some(id) = resolved.and_then(|n| self.timeline.get_entity_id(n))
                 && self.timeline.enclosing_model(id).is_some()
-                && let Some(pt) = self.timeline.projected_model_origin(id, self.frame, false)
             {
-                return Some(([pt.x as f32, pt.y as f32], [0.0, 0.0]));
+                return self
+                    .timeline
+                    .projected_model_origin(id, self.frame, false)
+                    .map(|pt| ([pt.x as f32, pt.y as f32], [0.0, 0.0]));
             }
         }
         self.timeline.target_bounds(name, time_ms, scene_dimensions)
@@ -372,9 +374,9 @@ impl TargetResolver for Timeline {
                 scene_dimensions,
                 crate::timeline::modifiers::FrameOverridesRef::Empty,
             );
-            if let Some(pt) = self.projected_model_origin(id, &frame, false) {
-                return Some(([pt.x as f32, pt.y as f32], [0.0, 0.0]));
-            }
+            return self
+                .projected_model_origin(id, &frame, false)
+                .map(|pt| ([pt.x as f32, pt.y as f32], [0.0, 0.0]));
         }
         let half_local = self
             .world

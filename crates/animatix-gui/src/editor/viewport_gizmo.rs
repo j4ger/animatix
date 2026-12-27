@@ -271,19 +271,18 @@ pub(crate) fn resolve_actor_gizmo_binding_in_scene(
     }
 
     // Tier 3: bare identifier resolving to `let name = <lit>` or canonical `config { inputs: ... default: <lit> }`.
-    if is_simple_ident(val_text) {
-        if let Some(span) = find_let_literal_span(source, &scene_range, val_text)
+    if is_simple_ident(val_text)
+        && let Some(span) = find_let_literal_span(source, &scene_range, val_text)
             .or_else(|| find_config_input_default_span(source, val_text))
-        {
-            return GizmoBinding {
-                label: label.to_string(),
-                property: property.to_string(),
-                tier: GizmoSafetyTier::Tier3IndirectLiteral,
-                edit_span: Some(span),
-                anchor_prefix: None,
-                read_only_badge: None,
-            };
-        }
+    {
+        return GizmoBinding {
+            label: label.to_string(),
+            property: property.to_string(),
+            tier: GizmoSafetyTier::Tier3IndirectLiteral,
+            edit_span: Some(span),
+            anchor_prefix: None,
+            read_only_badge: None,
+        };
     }
 
     GizmoBinding {
@@ -297,6 +296,7 @@ pub(crate) fn resolve_actor_gizmo_binding_in_scene(
 }
 
 /// Apply a replacement literal string into `source` using a resolved [`GizmoBinding`].
+#[allow(dead_code)]
 pub(crate) fn apply_gizmo_edit(
     source: &str,
     binding: &GizmoBinding,
@@ -496,7 +496,7 @@ fn find_config_input_default_span(source: &str, ident: &str) -> Option<Range<usi
             let after_def = &entry[def_idx + "default:".len()..];
             let ws = after_def.len() - after_def.trim_start().len();
             let val = after_def.trim_start();
-            let end_rel = val.find([',', ')']).map_or(val.len(), |i| i);
+            let end_rel = val.find([',', ')']).unwrap_or(val.len());
             let lit = val[..end_rel].trim();
             if is_direct_literal(lit) {
                 let start = abs + def_idx + "default:".len() + ws;

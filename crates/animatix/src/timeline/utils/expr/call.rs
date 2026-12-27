@@ -107,7 +107,7 @@ pub(crate) fn evaluate_call_arguments(
         }
         let target = match &args[0] {
             Value::Str(s) => s.as_str(),
-            Value::ActorRef(name) => name.as_str(),
+            Value::ActorRef(name) => name.label(),
             other => {
                 return Err(EvalError::TypeMismatch(format!(
                     "audio_band target must be an Audio actor ref or string, got {other:?}"

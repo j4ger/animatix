@@ -16,7 +16,9 @@ const HIGH_FREQS: [f64; 4] = [3000.0, 5000.0, 8000.0, 12000.0];
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AudioSpectrum {
+    /// Analysis sample rate in frames per second.
     pub fps: f64,
+    /// Per-frame normalized `[bass, mid, high]` energy triples.
     pub frames: Vec<[f32; 3]>,
 }
 
@@ -150,35 +152,40 @@ impl AudioSpectrum {
 
     /// Parse a precomputed `<stem>.spectrum.json` sidecar.
     pub fn from_spectrum_json(json: &str) -> Result<Self, String> {
-        #[derive(serde::Deserialize)]
-        struct RawSpectrum {
-            #[serde(default = "default_fps")]
-            fps: f64,
-            frames: Vec<[f32; 3]>,
-        }
-        fn default_fps() -> f64 {
-            SPECTRUM_FPS
-        }
-        let raw: RawSpectrum =
+        let root: serde_json::Value =
             serde_json::from_str(json).map_err(|e| format!("Invalid spectrum JSON: {e}"))?;
-        let mut frames = raw.frames;
-        for f in &mut frames {
-            for v in f.iter_mut() {
-                *v = if v.is_finite() {
-                    v.clamp(0.0, 1.0)
+        let obj = root
+            .as_object()
+            .ok_or_else(|| "Invalid spectrum JSON: expected object".to_string())?;
+        let fps = obj
+            .get("fps")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(SPECTRUM_FPS);
+        let raw_frames = obj
+            .get("frames")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| "Invalid spectrum JSON: missing frames array".to_string())?;
+        let mut frames = Vec::with_capacity(raw_frames.len());
+        for entry in raw_frames {
+            let arr = entry.as_array().ok_or_else(|| {
+                "Invalid spectrum JSON: expected 3-element frame array".to_string()
+            })?;
+            if arr.len() != 3 {
+                return Err("Invalid spectrum JSON: each frame must have 3 bands".to_string());
+            }
+            let mut triple = [0.0f32; 3];
+            for (slot, val) in triple.iter_mut().zip(arr.iter()) {
+                let n = val.as_f64().unwrap_or(0.0) as f32;
+                *slot = if n.is_finite() {
+                    n.clamp(0.0, 1.0)
                 } else {
                     0.0
                 };
             }
+            frames.push(triple);
         }
-        Ok(Self {
-            fps: if raw.fps.is_finite() && raw.fps > 0.0 {
-                raw.fps
-            } else {
-                SPECTRUM_FPS
-            },
-            frames,
-        })
+        Ok(Self { fps, frames })
     }
 
     /// Pure-Rust WAV parser (PCM 16/24/32-bit or IEEE float 32-bit) with Goertzel analysis.
@@ -281,8 +288,10 @@ impl AudioSpectrum {
         }
         let pcm: Vec<f32> = output
             .stdout
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&c| f32::from_le_bytes(c))
             .collect();
         Ok(Self::from_pcm_f32(&pcm, 22050))
     }

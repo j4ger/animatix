@@ -263,7 +263,7 @@ impl BuiltinAction for Highlight {
                     .world
                     .text(id)
                     .and_then(|t| t.text_content.as_ref())
-                    .map(|track| track.get(t_start_ms, String::new()))
+                    .map(|track| track.evaluate(t_start_ms))
                     .unwrap_or_default();
                 let (tagged, count) = animatix_text::math::tag_sub_matches(&src, sub, *nth, &tag);
                 if count > 0 {

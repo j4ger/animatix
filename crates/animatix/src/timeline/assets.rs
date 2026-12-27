@@ -55,6 +55,10 @@ pub struct AssetCache {
     document_dir: Option<PathBuf>,
     workspace_root: Option<PathBuf>,
     svg_paths: HashMap<String, Vec<VelloPath>>,
+    #[cfg(feature = "svg")]
+    svg_sources: HashMap<String, Arc<str>>,
+    #[cfg(feature = "svg")]
+    svg_nodes: HashMap<(String, String), crate::timeline::svg::ParsedSvgNode>,
     images: HashMap<String, SceneImage>,
     models: HashMap<String, Arc<ModelAsset>>,
     videos: HashMap<String, Arc<dyn super::video::VideoAsset>>,

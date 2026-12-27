@@ -199,7 +199,9 @@ fn walk_statements_inner(
             | Stmt::ForLoop { .. }
             | Stmt::Step { .. }
             | Stmt::Block { .. }
-            | Stmt::Evolve { .. } => {
+            | Stmt::Evolve { .. }
+            | Stmt::PoseDecl { .. }
+            | Stmt::OnEvent { .. } => {
                 let saved_opacity = timeline.default_opacity;
                 let prev_block_end = timeline.current_block_max_end_ms;
                 timeline.current_block_max_end_ms = state.current_build_time_ms;

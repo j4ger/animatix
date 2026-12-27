@@ -238,6 +238,7 @@ impl Timeline {
             look_at: [0.; 3],
             viewport_size: None,
             radius: 1.,
+            npr: Default::default(),
             height: 1.,
             top_radius: None,
             tube_radius: 18.,

@@ -30,7 +30,7 @@ pub fn apply_subunit_live_write(
     values: SubUnitFrameValues,
 ) {
     let _ = prop;
-    let tracks = world.text_subunits.ensure(entity_id);
+    let tracks = world.text_subunits.get_or_insert_with(entity_id, TextSubUnitTracks::default);
     tracks.set_live_override(kind, selector, values);
 }
 

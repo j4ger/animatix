@@ -361,7 +361,7 @@ fn first_move_to(path: &BezPath) -> Point {
     path.elements()
         .iter()
         .find_map(|el| match el {
-            PathEl::MoveTo(p) => Some(*p),
+            kurbo::PathEl::MoveTo(p) => Some(*p),
             _ => None, // Skip non-MoveTo segments when finding zero-length fallback.
         })
         .unwrap_or(Point::ZERO)

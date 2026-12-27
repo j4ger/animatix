@@ -15,8 +15,11 @@ pub const DEFAULT_POSE_TRANSITION_MS: f64 = 200.0;
 /// Live pointer state in scene coordinates (logical canvas units).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PointerState {
+    /// Horizontal pointer position in logical canvas units.
     pub x: f64,
+    /// Vertical pointer position in logical canvas units.
     pub y: f64,
+    /// Whether the primary pointer button is currently pressed.
     pub down: bool,
 }
 
@@ -26,41 +29,52 @@ pub struct PointerState {
 pub struct FrameDeps(u8);
 
 impl FrameDeps {
+    /// Scene reads live `pointer.*` state in modifiers or expressions.
     pub const READS_POINTER: u8 = 1 << 0;
+    /// Scene declares one or more `pose` state machines.
     pub const HAS_POSE: u8 = 1 << 1;
+    /// Scene evaluates time-dependent expressions in `always` blocks.
     pub const HAS_TIME_EXPR: u8 = 1 << 2;
+    /// Paused scene can settle to zero `requestAnimationFrame` ticks once transitions finish.
     pub const IS_IDLE_WHEN_PAUSED: u8 = 1 << 3;
 
+    /// Construct a `FrameDeps` bitmask from raw flag bits.
     #[inline]
     pub const fn from_bits(bits: u8) -> Self {
         Self(bits)
     }
 
+    /// Return the raw underlying flag bits.
     #[inline]
     pub const fn bits(self) -> u8 {
         self.0
     }
 
+    /// Return `true` if all bits in `flag` are set.
     #[inline]
     pub const fn contains(self, flag: u8) -> bool {
         (self.0 & flag) != 0
     }
 
+    /// Return `true` when the scene reads `pointer.*`.
     #[inline]
     pub const fn reads_pointer(self) -> bool {
         self.contains(Self::READS_POINTER)
     }
 
+    /// Return `true` when the scene declares at least one `pose`.
     #[inline]
     pub const fn has_pose(self) -> bool {
         self.contains(Self::HAS_POSE)
     }
 
+    /// Return `true` when the scene evaluates time-dependent `always` expressions.
     #[inline]
     pub const fn has_time_expr(self) -> bool {
         self.contains(Self::HAS_TIME_EXPR)
     }
 
+    /// Return `true` when the scene can idle at 0 rAF ticks while paused.
     #[inline]
     pub const fn is_idle_when_paused(self) -> bool {
         self.contains(Self::IS_IDLE_WHEN_PAUSED)
@@ -70,19 +84,25 @@ impl FrameDeps {
 /// Compiled pose variant definition.
 #[derive(Clone, Debug)]
 pub struct PoseVariantDef {
+    /// Variant identifier.
     pub name: String,
+    /// Override statements applied when this variant is active.
     pub body: Vec<Stmt>,
 }
 
 /// Compiled `pose` state machine definition.
 #[derive(Clone, Debug)]
 pub struct PoseDef {
+    /// Pose state machine identifier.
     pub name: String,
+    /// Initial active variant name.
     pub initial: String,
+    /// Declared variants belonging to this pose.
     pub variants: Vec<PoseVariantDef>,
 }
 
 impl PoseDef {
+    /// Build a compiled `PoseDef` from parsed AST variants.
     pub fn from_ast(name: String, initial: String, variants: &[PoseVariant]) -> Self {
         Self {
             name,
@@ -97,10 +117,12 @@ impl PoseDef {
         }
     }
 
+    /// Look up a variant definition by name.
     pub fn variant(&self, name: &str) -> Option<&PoseVariantDef> {
         self.variants.iter().find(|v| v.name == name)
     }
 
+    /// Collect all actor target labels referenced across this pose's variants.
     pub fn target_labels(&self) -> HashSet<String> {
         let mut out = HashSet::new();
         for variant in &self.variants {
@@ -138,12 +160,16 @@ fn collect_target_labels(stmts: &[Stmt], out: &mut HashSet<String>) {
 /// Compiled `on <event>(target) { ... }` handler definition.
 #[derive(Clone, Debug)]
 pub struct OnEventDef {
+    /// Trigger event kind (`click`, `pointer_enter`, `pointer_leave`).
     pub event: OnEventKind,
+    /// Dot-joined target actor label.
     pub target: String,
+    /// Statements executed when the event fires on `target`.
     pub body: Vec<Stmt>,
 }
 
 impl OnEventDef {
+    /// Build an `OnEventDef` from a parsed AST target path and handler body.
     pub fn from_ast(event: OnEventKind, target: &[TargetSegment], body: Vec<Stmt>) -> Self {
         let target_str = target.iter().map(|seg| seg.label_str()).collect::<Vec<_>>().join(".");
         Self {
@@ -161,13 +187,18 @@ impl OnEventDef {
 /// mid-transition retargeting (`A -> B -> C` or `A -> B -> A`).
 #[derive(Clone, Debug)]
 pub struct ActivePoseTransition {
+    /// Normalized variant weights captured when the transition started.
     pub from_weights: Vec<(String, f64)>,
+    /// Destination variant name.
     pub to: String,
+    /// Interaction clock (`τ`) timestamp in milliseconds when the transition began.
     pub start_tau_ms: f64,
+    /// Transition duration in milliseconds.
     pub duration_ms: f64,
 }
 
 impl ActivePoseTransition {
+    /// Compute clamped transition progress in `[0.0, 1.0]` at `tau_ms`.
     pub fn progress(&self, tau_ms: f64) -> f64 {
         if self.duration_ms <= 0.0 {
             return 1.0;
@@ -175,6 +206,7 @@ impl ActivePoseTransition {
         ((tau_ms - self.start_tau_ms) / self.duration_ms).clamp(0.0, 1.0)
     }
 
+    /// Return `true` once `tau_ms` has reached or passed the transition end time.
     pub fn is_complete(&self, tau_ms: f64) -> bool {
         tau_ms >= self.start_tau_ms + self.duration_ms
     }
@@ -183,10 +215,15 @@ impl ActivePoseTransition {
 /// Per-timeline runtime interaction state driven by the independent `τ` clock.
 #[derive(Clone, Debug, Default)]
 pub struct InteractionState {
+    /// Monotonic interaction clock in milliseconds (advances independently of playback `t`).
     pub tau_ms: f64,
+    /// Latest pointer coordinates and button state.
     pub pointer: PointerState,
+    /// Label of the currently hovered interactive target, if any.
     pub hovered_target: Option<String>,
+    /// Settled active variant per pose name.
     pub active_poses: HashMap<String, String>,
+    /// In-flight pose transitions keyed by pose name.
     pub transitions: HashMap<String, ActivePoseTransition>,
 }
 
@@ -225,6 +262,7 @@ impl InteractionState {
         }
     }
 
+    /// Return `true` if any pose transition has not yet finished at `self.tau_ms`.
     pub fn has_active_transitions(&self) -> bool {
         self.transitions.values().any(|tr| !tr.is_complete(self.tau_ms))
     }
@@ -467,6 +505,9 @@ fn expr_scan_deps(expr: &Expr, reads_pointer: &mut bool, has_time: &mut bool) {
         fn visit_expr(&mut self, expr: &'ast Expr) {
             match expr {
                 Expr::Ident(name) if name == "pointer" => *self.reads_pointer = true,
+                Expr::Path(parts) if parts.first().map(|s| s.as_str()) == Some("pointer") => {
+                    *self.reads_pointer = true;
+                },
                 Expr::Ident(name) if name == "t" => *self.has_time = true,
                 Expr::Field(base, _) => {
                     if matches!(base.as_ref(), Expr::Ident(n) if n == "pointer") {
@@ -552,11 +593,11 @@ impl Timeline {
         self.eval_caches.interaction.borrow().has_active_transitions()
     }
 
-    /// Compile-time dependency summary for player 0-`rAF` idle settling.
-    pub fn frame_deps(&self) -> FrameDeps {
+    /// Scan `always` modifier statements for `pointer` and `t` dependencies.
+    pub(crate) fn scan_modifier_deps(stmts: &[Stmt]) -> (bool, bool) {
         let mut reads_pointer = false;
         let mut has_time = false;
-        for stmt in &self.modifiers {
+        for stmt in stmts {
             use animatix_syntax::visit::{AstVisitor, walk_stmt};
             struct StmtDepVisitor<'a> {
                 reads_pointer: &'a mut bool,
@@ -572,6 +613,18 @@ impl Timeline {
                 has_time: &mut has_time,
             };
             walk_stmt(&mut v, stmt);
+        }
+        (reads_pointer, has_time)
+    }
+
+    /// Compile-time dependency summary for player 0-`rAF` idle settling.
+    pub fn frame_deps(&self) -> FrameDeps {
+        let (mut reads_pointer, mut has_time) =
+            (self.modifiers_read_pointer, self.modifiers_read_time);
+        if !self.modifiers.is_empty() {
+            let (rp, ht) = Self::scan_modifier_deps(&self.modifiers);
+            reads_pointer |= rp;
+            has_time |= ht;
         }
         let has_pose = !self.pose_defs.is_empty();
         let active_transitions = self.has_active_pose_transitions();
@@ -636,16 +689,15 @@ impl Timeline {
         if matches!(
             event,
             "pointer_move" | "pointermove" | "move" | "pointer_enter" | "pointer_leave"
-        ) {
-            if prev_hover != hit_label {
-                if let Some(prev) = prev_hover.as_deref() {
-                    changed |= self.fire_handlers(OnEventKind::PointerLeave, prev, &mut state);
-                }
-                if let Some(next) = hit_label.as_deref() {
-                    changed |= self.fire_handlers(OnEventKind::PointerEnter, next, &mut state);
-                }
-                state.hovered_target = hit_label.clone();
+        ) && prev_hover != hit_label
+        {
+            if let Some(prev) = prev_hover.as_deref() {
+                changed |= self.fire_handlers(OnEventKind::PointerLeave, prev, &mut state);
             }
+            if let Some(next) = hit_label.as_deref() {
+                changed |= self.fire_handlers(OnEventKind::PointerEnter, next, &mut state);
+            }
+            state.hovered_target = hit_label.clone();
         }
         match event {
             "click" | "pointerdown" => {

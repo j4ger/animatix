@@ -6,6 +6,10 @@ use super::*;
 /// Inline storage for one `LetChain` scope (the common case is 1–2 bindings).
 type LetScope = SmallVec<[(String, Value); 2]>;
 
+/// Map of Audio actor label -> `(start_time_s, AudioSpectrum)`.
+pub(crate) type AudioSpectrumMap =
+    HashMap<String, (f64, Arc<crate::timeline::audio_analysis::AudioSpectrum>)>;
+
 fn fresh_env_instance() -> u32 {
     ENV_INSTANCE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
@@ -34,8 +38,7 @@ pub struct Environment {
     /// Resolved local-space `BezPath` + affine transform for `Path` actors, used by `path_point`/`path_angle`.
     pub(crate) actor_paths: Option<Arc<HashMap<String, (kurbo::BezPath, kurbo::Affine)>>>,
     /// Precomputed 60 Hz 3-band audio spectra keyed by Audio actor label.
-    pub(crate) audio_spectra:
-        Option<Arc<HashMap<String, (f64, Arc<crate::timeline::audio_analysis::AudioSpectrum>)>>>,
+    pub(crate) audio_spectra: Option<Arc<AudioSpectrumMap>>,
     /// Shared base layer. `get()` checks overrides first, then falls back to
     /// base. Keeps the ~90-entry stdlib map out of every
     /// [`Timeline::build_frame_env`] copy.

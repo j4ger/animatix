@@ -424,6 +424,10 @@ pub struct Timeline {
     /// Precomputed flag: whether any `always` statement writes the `solo` flag,
     /// so frame evaluation must rescan solo state even without an authored flag.
     pub(crate) modifiers_write_solo: bool,
+    /// Precomputed flag: whether `self.modifiers` reads `pointer` / `pointer.*`.
+    pub(crate) modifiers_read_pointer: bool,
+    /// Precomputed flag: whether `self.modifiers` reads `t`.
+    pub(crate) modifiers_read_time: bool,
     /// Keyframe-scoped variable tracks: `let` inside keyframes becomes a
     /// piecewise-constant function of time injected into the frame environment.
     pub(crate) variable_tracks: Arc<BTreeMap<String, VariableTrack>>,

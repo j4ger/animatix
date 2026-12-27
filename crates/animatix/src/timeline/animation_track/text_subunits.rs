@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use kurbo::{Affine, Point, Rect};
+use kurbo::{Affine, Point};
 
 use crate::ast::{Expr, Stmt};
 use crate::easing::Easing;
@@ -14,12 +14,16 @@ use crate::timeline::property_track::PropertyTrack;
 /// Granularity of a shaped `Text` sub-unit view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SubUnitKind {
+    /// Individual shaped glyphs (`.chars`).
     Chars,
+    /// Whitespace-separated word clusters (`.words`).
     Words,
+    /// Line-grouped glyph runs (`.lines`).
     Lines,
 }
 
 impl SubUnitKind {
+    /// Parse a member name (`"chars"`, `"words"`, or `"lines"`) into a `SubUnitKind`.
     pub fn from_member(name: &str) -> Option<Self> {
         match name {
             "chars" => Some(Self::Chars),
@@ -29,6 +33,7 @@ impl SubUnitKind {
         }
     }
 
+    /// Return the canonical DSL member name for this granularity.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Chars => "chars",
@@ -41,12 +46,16 @@ impl SubUnitKind {
 /// Index selector on a sub-unit view (`[i]`, `[*]`, `[a..=b]`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SubUnitSelector {
+    /// Single zero-based unit index (`[i]`).
     Single(usize),
+    /// Wildcard matching every unit (`[*]`).
     All,
+    /// Inclusive index range (`[a..=b]`).
     RangeInclusive(usize, usize),
 }
 
 impl SubUnitSelector {
+    /// Return `true` if `index` is selected by this selector.
     pub fn matches(self, index: usize) -> bool {
         match self {
             Self::Single(i) => index == i,
@@ -59,17 +68,26 @@ impl SubUnitSelector {
 /// Keyframeable / per-frame writable sub-unit properties.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SubUnitProp {
+    /// RGBA fill color override.
     Color,
+    /// Opacity multiplier in `[0.0, 1.0]`.
     Opacity,
+    /// 2D translation offset `[dx, dy]`.
     Shift,
+    /// Horizontal translation offset `dx`.
     X,
+    /// Vertical translation offset `dy`.
     Y,
+    /// Uniform scale factor around the unit center.
     Scale,
+    /// Rotation angle in radians around the unit center.
     Rotation,
+    /// Advance-locked font weight override.
     FontWeight,
 }
 
 impl SubUnitProp {
+    /// Parse a DSL property name into a `SubUnitProp`.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "color" => Some(Self::Color),
@@ -88,12 +106,19 @@ impl SubUnitProp {
 /// Animated property tracks targeting one sub-unit selector.
 #[derive(Clone, Debug, Default)]
 pub struct SubUnitOverride {
+    /// Keyframed RGBA color track.
     pub color: Option<PropertyTrack<[f32; 4]>>,
+    /// Keyframed opacity track.
     pub opacity: Option<PropertyTrack<f32>>,
+    /// Keyframed 2D translation offset track.
     pub shift: Option<PropertyTrack<[f32; 2]>>,
+    /// Keyframed horizontal offset track.
     pub x: Option<PropertyTrack<f32>>,
+    /// Keyframed vertical offset track.
     pub y: Option<PropertyTrack<f32>>,
+    /// Keyframed uniform scale track.
     pub scale: Option<PropertyTrack<f32>>,
+    /// Keyframed rotation track (radians).
     pub rotation: Option<PropertyTrack<f32>>,
     /// Advance-locked font weight override (does not trigger line reshape).
     pub font_weight: Option<PropertyTrack<f32>>,
@@ -103,13 +128,21 @@ pub struct SubUnitOverride {
 /// zero reshape.
 #[derive(Clone, Debug, Default)]
 pub struct SubUnitFrameValues {
+    /// Per-frame RGBA color override.
     pub color: Option<[f32; 4]>,
+    /// Per-frame opacity multiplier.
     pub opacity: Option<f32>,
+    /// Per-frame 2D translation offset `[dx, dy]`.
     pub shift: Option<[f32; 2]>,
+    /// Per-frame horizontal offset `dx`.
     pub x: Option<f32>,
+    /// Per-frame vertical offset `dy`.
     pub y: Option<f32>,
+    /// Per-frame uniform scale factor.
     pub scale: Option<f32>,
+    /// Per-frame rotation angle in radians.
     pub rotation: Option<f32>,
+    /// Per-frame advance-locked font weight override.
     pub font_weight: Option<f32>,
 }
 
@@ -118,8 +151,11 @@ pub struct SubUnitFrameValues {
 pub struct TextSubUnitTracks {
     /// Automatically set when `.chars` is targeted, injecting `-liga` / `-clig`.
     pub disable_ligatures: bool,
+    /// Per-character selector tracks.
     pub chars: Vec<(SubUnitSelector, SubUnitOverride)>,
+    /// Per-word selector tracks.
     pub words: Vec<(SubUnitSelector, SubUnitOverride)>,
+    /// Per-line selector tracks.
     pub lines: Vec<(SubUnitSelector, SubUnitOverride)>,
     /// Live per-frame overrides written by `always` (zero reshape).
     pub live_overrides: Vec<(SubUnitKind, SubUnitSelector, SubUnitFrameValues)>,
@@ -129,6 +165,7 @@ impl TextSubUnitTracks {
     /// OpenType feature tags injected when `.chars` is targeted.
     pub const CHAR_MODE_DISABLED_FEATURES: &'static [&'static str] = &["-liga", "-clig"];
 
+    /// Look up or create the mutable `SubUnitOverride` entry for `(kind, selector)`.
     pub fn entry_mut(
         &mut self,
         kind: SubUnitKind,
@@ -150,6 +187,7 @@ impl TextSubUnitTracks {
         }
     }
 
+    /// Record a scalar `f32` keyframe on `(kind, selector, prop)`.
     pub fn add_f32_keyframe(
         &mut self,
         kind: SubUnitKind,
@@ -245,7 +283,7 @@ impl TextSubUnitTracks {
             .iter()
             .map(|g| g.bounds)
             .reduce(|a, b| a.union(b))
-            .map(Rect::center)
+            .map(|r| r.center())
     }
 
     /// Apply keyframed and live `always` overrides to shaped `glyphs` in place
@@ -267,28 +305,28 @@ impl TextSubUnitTracks {
                         continue;
                     }
                     if let Some(c) = &ov.color {
-                        frame.color = Some(c.get(time_ms, [1.0; 4]));
+                        frame.color = Some(c.evaluate(time_ms));
                     }
                     if let Some(o) = &ov.opacity {
-                        frame.opacity = Some(o.get(time_ms, 1.0));
+                        frame.opacity = Some(o.evaluate(time_ms));
                     }
                     if let Some(s) = &ov.shift {
-                        frame.shift = Some(s.get(time_ms, [0.0, 0.0]));
+                        frame.shift = Some(s.evaluate(time_ms));
                     }
                     if let Some(x) = &ov.x {
-                        frame.x = Some(x.get(time_ms, 0.0));
+                        frame.x = Some(x.evaluate(time_ms));
                     }
                     if let Some(y) = &ov.y {
-                        frame.y = Some(y.get(time_ms, 0.0));
+                        frame.y = Some(y.evaluate(time_ms));
                     }
                     if let Some(sc) = &ov.scale {
-                        frame.scale = Some(sc.get(time_ms, 1.0));
+                        frame.scale = Some(sc.evaluate(time_ms));
                     }
                     if let Some(r) = &ov.rotation {
-                        frame.rotation = Some(r.get(time_ms, 0.0));
+                        frame.rotation = Some(r.evaluate(time_ms));
                     }
                     if let Some(fw) = &ov.font_weight {
-                        frame.font_weight = Some(fw.get(time_ms, 400.0));
+                        frame.font_weight = Some(fw.evaluate(time_ms));
                     }
                 }
                 apply_frame_values(&mut glyphs[range], &frame);
@@ -347,7 +385,7 @@ fn apply_frame_values(slice: &mut [TextPath], frame: &SubUnitFrameValues) {
         .iter()
         .map(|g| g.bounds)
         .reduce(|a, b| a.union(b))
-        .map_or(Point::ZERO, Rect::center);
+        .map_or(Point::ZERO, |r| r.center());
     let tx = f64::from(frame.shift.unwrap_or([0.0, 0.0])[0] + frame.x.unwrap_or(0.0));
     let ty = f64::from(frame.shift.unwrap_or([0.0, 0.0])[1] + frame.y.unwrap_or(0.0));
     let scale = f64::from(frame.scale.unwrap_or(1.0));
@@ -393,7 +431,10 @@ pub fn scan_all_stmts_for_chars(stmts: &[Stmt]) -> HashSet<String> {
 fn scan_stmt_for_chars(stmt: &Stmt, out: &mut HashSet<String>) {
     match stmt {
         Stmt::Keyframe { body, .. }
-        | Stmt::Block(body)
+        | Stmt::RelativeKeyframe { body, .. }
+        | Stmt::RelativeEndKeyframe { body, .. }
+        | Stmt::OnEvent { body, .. }
+        | Stmt::Block { body, .. }
         | Stmt::Always { body, .. }
         | Stmt::ForLoop { body, .. } => {
             for inner in body {
@@ -416,10 +457,12 @@ fn scan_stmt_for_chars(stmt: &Stmt, out: &mut HashSet<String>) {
                 }
             }
         },
-        Stmt::Match { expr, arms, .. } => {
-            scan_expr_for_chars(expr, out);
-            for arm in arms {
-                for inner in &arm.body {
+        Stmt::Match {
+            scrutinee, arms, ..
+        } => {
+            scan_expr_for_chars(scrutinee, out);
+            for (_, body) in arms {
+                for inner in body {
                     scan_stmt_for_chars(inner, out);
                 }
             }
@@ -431,29 +474,45 @@ fn scan_stmt_for_chars(stmt: &Stmt, out: &mut HashSet<String>) {
             scan_expr_for_chars(value, out);
         },
         Stmt::LetDecl { value, .. } => scan_expr_for_chars(value, out),
-        Stmt::ExprStmt(expr) => scan_expr_for_chars(expr, out),
         _ => {}, // Other statements cannot target `.chars`.
     }
 }
 
-fn chars_actor_from_path(path: &[String]) -> Option<String> {
-    if path.len() >= 2 && path[1].starts_with("chars") {
-        Some(path[0].clone())
-    } else {
-        None
+fn chars_actor_from_path(path: &[animatix_syntax::ast::TargetSegment]) -> Option<String> {
+    use animatix_syntax::ast::TargetSegment;
+    if path.len() >= 2 {
+        let first = match &path[0] {
+            TargetSegment::Static(s) => s,
+            _ => return None,
+        };
+        let is_chars = match &path[1] {
+            TargetSegment::Static(s) => {
+                s == "chars" || s.starts_with("chars__") || s.starts_with("chars[")
+            },
+            TargetSegment::Indexed { base, .. }
+            | TargetSegment::Wildcard { base }
+            | TargetSegment::Slice { base, .. } => base == "chars",
+        };
+        if is_chars {
+            return Some(first.clone());
+        }
     }
+    None
 }
 
 fn scan_expr_for_chars(expr: &Expr, out: &mut HashSet<String>) {
     match expr {
-        Expr::Member(obj, member) if member == "chars" => {
+        Expr::Path(parts) if parts.len() >= 2 && parts[1] == "chars" => {
+            out.insert(parts[0].clone());
+        },
+        Expr::Field(obj, member) if member == "chars" => {
             if let Expr::Ident(name) = obj.as_ref() {
                 out.insert(name.clone());
             } else {
                 scan_expr_for_chars(obj, out);
             }
         },
-        Expr::Member(obj, _) => scan_expr_for_chars(obj, out),
+        Expr::Field(obj, _) => scan_expr_for_chars(obj, out),
         Expr::Index(obj, idx) => {
             scan_expr_for_chars(obj, out);
             scan_expr_for_chars(idx, out);

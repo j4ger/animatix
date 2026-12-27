@@ -26,15 +26,16 @@ impl PreviewContext<'_> {
                 if let Some((source_text, _)) = self.source {
                     let _handles = crate::editor::viewport_gizmo::gizmo_handles_for_actor(
                         source_text,
-                        (!scene.is_empty()).then_some(scene),
+                        scene.filter(|s| !s.is_empty()),
                         label,
                     );
-                    let _binding = crate::editor::viewport_gizmo::resolve_actor_gizmo_binding_in_scene(
-                        source_text,
-                        (!scene.is_empty()).then_some(scene),
-                        label,
-                        "pos",
-                    );
+                    let _binding =
+                        crate::editor::viewport_gizmo::resolve_actor_gizmo_binding_in_scene(
+                            source_text,
+                            scene.filter(|s| !s.is_empty()),
+                            label,
+                            "pos",
+                        );
                 }
             }
         }

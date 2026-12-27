@@ -79,6 +79,8 @@ impl Timeline {
             camera: camera::Camera::default(),
             modifiers_address_camera: false,
             modifiers_write_solo: false,
+            modifiers_read_pointer: false,
+            modifiers_read_time: false,
             variable_tracks: Arc::new(BTreeMap::new()),
             variable_tracks_monotonic_ms: Some(0),
             runtime_input_names: Vec::new(),

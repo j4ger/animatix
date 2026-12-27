@@ -348,6 +348,8 @@ impl Clone for Timeline {
             camera: self.camera.clone(),
             modifiers_address_camera: self.modifiers_address_camera,
             modifiers_write_solo: self.modifiers_write_solo,
+            modifiers_read_pointer: self.modifiers_read_pointer,
+            modifiers_read_time: self.modifiers_read_time,
             variable_tracks: Arc::clone(&self.variable_tracks),
             variable_tracks_monotonic_ms: self.variable_tracks_monotonic_ms,
             runtime_input_names: self.runtime_input_names.clone(),

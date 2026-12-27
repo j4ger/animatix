@@ -1057,6 +1057,7 @@ pub struct SpatialLayer {
     pub fog: SpatialFog,
     /// Optional depth-of-field post-pass configuration.
     pub dof: SpatialDof,
+    /// Optional non-photorealistic rendering (toon shading + outline) configuration.
     pub npr: SpatialNpr,
 }
 

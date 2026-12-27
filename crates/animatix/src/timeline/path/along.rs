@@ -17,8 +17,11 @@ pub enum AlongSource {
 /// ECS component attached to actors with a declarative `along:` binding.
 #[derive(Clone, Debug)]
 pub struct AlongPath {
+    /// Path geometry source (inline command list or referenced `Path` actor).
     pub source: AlongSource,
+    /// Whether to align the actor's rotation with the path tangent.
     pub orient: bool,
+    /// Whether `progress` wraps modulo 1.0 instead of clamping.
     pub loop_path: bool,
 }
 
@@ -60,9 +63,9 @@ impl crate::timeline::Timeline {
         let paths = shape.evaluate_vector_paths(style, time_ms, self.world.shape_epoch());
         let first = paths.first()?;
         let geo = self.world.geometry(id);
-        let pos = geo.position.get(time_ms, [0.0, 0.0]);
-        let rot = f64::from(geo.rotation.get(time_ms, 0.0));
-        let scale = f64::from(geo.scale.get(time_ms, 1.0));
+        let pos = geo.position.as_ref().map(|t| t.evaluate(time_ms)).unwrap_or([0.0, 0.0]);
+        let rot = f64::from(geo.rotation.as_ref().map(|t| t.evaluate(time_ms)).unwrap_or(0.0));
+        let scale = f64::from(geo.scale.as_ref().map(|t| t.evaluate(time_ms)).unwrap_or(1.0));
         let affine = AlongPath::actor_affine([f64::from(pos[0]), f64::from(pos[1])], rot, scale);
         Some((first.path.as_ref().clone(), affine))
     }
@@ -168,7 +171,7 @@ impl crate::timeline::Timeline {
             .find(|p| p.name == "loop_path")
             .and_then(|p| crate::timeline::evaluate_expr(&p.value, eval_env).ok())
             .is_some_and(|v| matches!(v, crate::timeline::Value::Bool(true)));
-        std::sync::Arc::make_mut(&mut self.world).along_paths.set(
+        std::sync::Arc::make_mut(&mut self.world).along_paths.insert(
             track_id,
             AlongPath {
                 source,

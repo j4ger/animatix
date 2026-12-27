@@ -63,7 +63,7 @@ config { canvas_size: (400, 300), duration: 2s }
 #0s
 arm: Svg, url: "assembly.svg", node: "right", at: (0, 0)
 #1s
-arm: Svg, url: "assembly.svg", node: "right", at: (0, 0)
+arm: Svg, url: "assembly.svg", node: "right"
 "##;
     let tl = build_with_cache(source, cache);
     let dims = SceneDimensions {
@@ -89,10 +89,10 @@ fn space3d_npr_properties_and_audio_band_callable() {
 
     let source = r##"
 config { canvas_size: (400, 300), duration: 1s }
-track: Audio, url: "beat.wav"
+track: Audio, source: "beat.wav"
 #0s
-stage: Space3D, silhouette_stroke: #112233, silhouette_width: 2.5, crease_deg: 42.0 {
-    box: Box3D, size: (40, 40, 40), xyz: (0, 0, 0), opacity: audio_band(track, "bass")
+stage: Space3D, at: (200, 150), view: ortho(35, 25), silhouette_stroke: #112233, silhouette_width: 2.5, crease_deg: 42.0 {
+    box: Box3D((40, 40, 40)), xyz: (0, 0, 0), color: #38bdf8, opacity: audio_band(track, "bass")
 }
 "##;
     let tl = build_with_cache(source, cache);
@@ -100,6 +100,7 @@ stage: Space3D, silhouette_stroke: #112233, silhouette_width: 2.5, crease_deg: 4
         width: 400,
         height: 300,
     };
+    tl.set_gpu_spatial(true);
     let scene = tl.evaluate(0.0, dims);
     let spatial = scene
         .draws()

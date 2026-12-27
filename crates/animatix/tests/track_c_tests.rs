@@ -73,7 +73,7 @@ fn actor_center(program: &SceneProgram, label: &str) -> (f64, f64) {
 #[test]
 fn contextual_pose_on_events_dual_clock_tau_and_pointer_deps() {
     let source = r#"
-card: Rect, width: 200, height: 120, at: (640, 360), fill: blue, opacity: 1.0
+card: Rect, width: 200, height: 120, at: (640, 360), color: blue, opacity: 1.0
 
 pose mode = idle {
     idle {
@@ -134,9 +134,9 @@ always {
 #[test]
 fn pose_without_always_block_still_evaluates_layer_6_5_and_blends_continuously() {
     let source = r#"
-card: Rect, width: 240, height: 140, at: (640, 360), fill: green, opacity: 1.0
+card: Rect, width: 240, height: 140, at: (640, 360), color: green, opacity: 1.0
 
-pose state = a {
+pose mode = a {
     a {
         card.opacity = 0.2
     }
@@ -149,11 +149,11 @@ pose state = a {
 }
 
 on pointer_enter(card) {
-    state = b [200ms]
+    mode = b [200ms]
 }
 
 on click(card) {
-    state = c [200ms]
+    mode = c [200ms]
 }
 "#;
     let timeline = build_clean(source);
@@ -185,7 +185,7 @@ on click(card) {
     // normalized weights (0.5 A, 0.5 B => 0.4) with zero snap.
     let clicked = timeline.dispatch_pointer_event("click", cx, cy, true);
     assert!(clicked, "same-frame click should still hit card and retarget to c");
-    let weights_start = timeline.interaction().current_variant_weights("state", "a");
+    let weights_start = timeline.interaction().current_variant_weights("mode", "a");
     let start_samples: Vec<(Value, f64)> = weights_start
         .iter()
         .map(|(v, w)| {

@@ -14,9 +14,9 @@ use animatix::timeline::path::progress::{normalize_along_progress, sample_path_p
 use animatix::timeline::text_subunits_runtime::{subunit_center, subunit_length};
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 use animatix_syntax::parser::parse_source;
-use animatix_syntax::token::{TokenIssueKind, lex_with_issues};
+use animatix_syntax::token::{TokenIssueKind, tokenize_with_issues};
 use animatix_text::math::{count_sub_matches, tag_sub_matches};
-use kurbo::{Affine, BezPath, Point, Rect};
+use kurbo::{BezPath, Point, Rect};
 
 const DIMS: SceneDimensions = SceneDimensions {
     width: 800,
@@ -55,19 +55,21 @@ fn eval_item_pos(timeline: &Timeline, time_s: f64, label: &str) -> [f64; 2] {
 #[test]
 fn num_duration_arithmetic_and_typing() {
     let src = r#"
-let d1: Duration = 2s + 1
-let d2: Duration = 1 + 2s
-let d3: Duration = 5s - 2
-let d4: Duration = 5 - 2s
-let ratio: Num = 6s / 2s
+let d1 = 2s + 1
+let d2 = 1 + 2s
+let d3 = 5s - 2
+let d4 = 5 - 2s
+let ratio = 6s / 2s
 #0s
 r: Rect, at: (100 * ratio, 100), size: (20, 20), color: #3b82f6
 "#;
     let (ast, errors) = parse_source(src);
     assert!(errors.is_empty(), "parse errors: {errors:?}");
     let program = ast.expect("parsed AST");
-    let checker = animatix_syntax::typecheck::TypeChecker::new();
-    let diags = checker.check_program(&program);
+    let comps = HashMap::new();
+    let fns = HashMap::new();
+    let mut checker = animatix_syntax::typecheck::TypeEnv::new(&comps, &fns);
+    let diags = checker.check_statements(&program);
     assert!(
         diags.is_empty(),
         "expected no typecheck diagnostics for Num/Duration arithmetic, got: {diags:?}"
@@ -88,7 +90,7 @@ fn path_point_path_angle_and_declarative_along_with_actor_and_list() {
 let cmds = { move_to(100, 100), line_to(300, 100) }
 let p = path_point(cmds, 0.5)
 let a = path_angle(cmds, 0.5)
-track: Path, path: cmds, stroke: #ffffff, stroke_width: 2
+track: Path, commands: cmds, stroke: #ffffff, stroke_width: 2
 dot_list: Circle, radius: 8, color: #ef4444, along: cmds, progress: 0.5, orient: true
 dot_actor: Circle, radius: 8, color: #22c55e, along: track, progress: 0.5
 probe: Circle, radius: 4, color: #3b82f6, at: (p[0], p[1] + a)
@@ -140,20 +142,21 @@ fn along_path_actor_offset_and_loop_path_endpoint_preserved() {
 
 #[test]
 fn unterminated_math_and_ast_sub_matching_and_auto_morph() {
-    let (_tokens, issues) = lex_with_issues("eq: Math, text: $$ x + 1");
+    let (_tokens, issues) = tokenize_with_issues("eq: Math, text: $$ x + 1");
     assert!(
         issues.iter().any(|i| i.kind == TokenIssueKind::UnterminatedMath),
         "expected UnterminatedMath issue, got {issues:?}"
     );
 
-    let (_tokens_ok, issues_ok) = lex_with_issues("eq: Math, text: $$ x + 1 $$");
+    let (_tokens_ok, issues_ok) = tokenize_with_issues("eq: Math, text: $$ x + 1 $$");
     assert!(
         issues_ok.iter().all(|i| i.kind != TokenIssueKind::UnterminatedMath),
         "unexpected UnterminatedMath issue: {issues_ok:?}"
     );
 
     assert_eq!(count_sub_matches("x^2 + y^2 = r^2", "y^2"), 1);
-    let tagged = tag_sub_matches("a + b + c", "b", None, "hl0");
+    let (tagged, count) = tag_sub_matches("a + b + c", "b", None, "hl0");
+    assert_eq!(count, 1);
     assert!(tagged.contains("@hl0{b}"), "tagged output: {tagged}");
 }
 
@@ -161,12 +164,14 @@ fn unterminated_math_and_ast_sub_matching_and_auto_morph() {
 fn math_sub_highlight_token_boundary_and_whitespace_invariance() {
     // Standalone `i` must NOT match inside `sin`.
     assert_eq!(count_sub_matches("sin(x) + i", "i"), 1);
-    let tagged = tag_sub_matches("sin(x) + i", "i", None, "tok");
+    let (tagged, count) = tag_sub_matches("sin(x) + i", "i", None, "tok");
+    assert_eq!(count, 1);
     assert_eq!(tagged, "sin(x) + @tok{i}");
 
     // Whitespace-invariant matching.
     assert_eq!(count_sub_matches("a + b", "a+b"), 1);
-    let ws_tagged = tag_sub_matches("a + b + c", "a+b", None, "ws");
+    let (ws_tagged, ws_count) = tag_sub_matches("a + b + c", "a+b", None, "ws");
+    assert_eq!(ws_count, 1);
     assert!(ws_tagged.contains("@ws{a + b}"), "got: {ws_tagged}");
 }
 
@@ -178,11 +183,19 @@ fn make_glyph(x0: f64, y0: f64, x1: f64, y1: f64) -> TextPath {
     path.line_to((x0, y1));
     path.close_path();
     TextPath {
-        path,
+        source_line: None,
+        source_range: None,
+        caret: None,
+        path: std::sync::Arc::new(path),
+        clips: Vec::new(),
+        color: [255, 255, 255, 255],
+        opacity: 1.0,
+        line_idx: 0,
+        word_idx: 0,
+        char_idx: 0,
+        baseline_y: y1,
+        glyph_center: [((x0 + x1) * 0.5) as f32, ((y0 + y1) * 0.5) as f32],
         bounds: Rect::new(x0, y0, x1, y1),
-        color: None,
-        opacity: None,
-        transform: Affine::IDENTITY,
     }
 }
 
@@ -214,7 +227,7 @@ fn text_subunits_counts_pivots_overrides_and_end_to_end_dsl() {
     );
     assert!(tracks.disable_ligatures);
     tracks.apply_to_glyphs(&mut glyphs, 0);
-    assert_eq!(glyphs[0].opacity, Some(0.5));
+    assert!((glyphs[0].opacity - 0.5).abs() < 1e-6);
     let _ = SubUnitProp::Scale;
 
     // Nested `.chars` inside `if` / `for` still disables ligatures.
@@ -227,7 +240,7 @@ if true {
 "#;
     let (ast, errors) = parse_source(dsl);
     assert!(errors.is_empty(), "parse errors: {errors:?}");
-    let chars_targets = scan_all_stmts_for_chars(&ast.expect("parsed AST").body);
+    let chars_targets = scan_all_stmts_for_chars(&ast.expect("parsed AST"));
     assert!(
         chars_targets.contains("title"),
         "expected nested .chars target 'title', got {chars_targets:?}"
