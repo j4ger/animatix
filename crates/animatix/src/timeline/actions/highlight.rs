@@ -28,6 +28,59 @@ fn term_selector(
     }
 }
 
+fn sub_selector(
+    action: &BuiltinInvocation,
+    timeline: &Timeline,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Option<(String, Option<usize>)>, ()> {
+    let Some(sub_mod) = action.modifiers.iter().find(|m| m.name.as_deref() == Some("sub")) else {
+        return Ok(None);
+    };
+    let sub_str = match crate::timeline::evaluate_expr(&sub_mod.value, &timeline.env) {
+        Ok(crate::timeline::Value::Str(s)) if !s.trim().is_empty() => s,
+        _ => {
+            diagnostics.push(Diagnostic::error(
+                crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+                crate::diagnostics::DiagnosticPhase::Build,
+                "highlight sub must be a nonempty math string",
+            ));
+            return Err(());
+        },
+    };
+    let nth = if let Some(nth_mod) =
+        action.modifiers.iter().find(|m| m.name.as_deref() == Some("nth"))
+    {
+        match crate::timeline::evaluate_expr(&nth_mod.value, &timeline.env) {
+            Ok(crate::timeline::Value::Num(n)) if n.is_finite() && n >= 0.0 && n.fract() == 0.0 => {
+                Some(n as usize)
+            },
+            _ => {
+                diagnostics.push(Diagnostic::error(
+                    crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+                    crate::diagnostics::DiagnosticPhase::Build,
+                    "highlight nth must be a nonnegative integer",
+                ));
+                return Err(());
+            },
+        }
+    } else {
+        None
+    };
+    Ok(Some((sub_str, nth)))
+}
+
+fn sub_tag_name(sub: &str, nth: Option<usize>) -> String {
+    let sanitized: String = sub
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(24)
+        .collect();
+    match nth {
+        Some(k) => format!("sub_{sanitized}_{k}"),
+        None => format!("sub_{sanitized}"),
+    }
+}
+
 fn valid_term_target(
     timeline: &Timeline,
     id: crate::timeline::EntityId,
@@ -87,6 +140,9 @@ impl BuiltinAction for Highlight {
         let timing = super::ActionTiming::parse(action, time_ms, diagnostics);
         let easing = timing.easing;
         let Ok(term) = term_selector(action, timeline, diagnostics) else {
+            return;
+        };
+        let Ok(sub_sel) = sub_selector(action, timeline, diagnostics) else {
             return;
         };
 
@@ -196,7 +252,34 @@ impl BuiltinAction for Highlight {
                 continue;
             };
 
-            if let Some(name) = &term {
+            let effective_term = if let Some(name) = &term {
+                Some(name.clone())
+            } else if let Some((sub, nth)) = &sub_sel {
+                if !valid_term_target(timeline, id, diagnostics) {
+                    continue;
+                }
+                let tag = sub_tag_name(sub, *nth);
+                let src = timeline
+                    .world
+                    .text(id)
+                    .and_then(|t| t.text_content.as_ref())
+                    .map(|track| track.get(t_start_ms, String::new()))
+                    .unwrap_or_default();
+                let (tagged, count) = animatix_text::math::tag_sub_matches(&src, sub, *nth, &tag);
+                if count > 0 {
+                    let text_tracks = std::sync::Arc::make_mut(&mut timeline.world).ensure_text(id);
+                    text_tracks.text_content.ensure(String::new()).add_keyframe(
+                        t_start_ms,
+                        tagged,
+                        Easing::Linear,
+                    );
+                }
+                Some(tag)
+            } else {
+                None
+            };
+
+            if let Some(name) = &effective_term {
                 if !valid_term_target(timeline, id, diagnostics) {
                     continue;
                 }
@@ -277,6 +360,10 @@ impl BuiltinAction for Unhighlight {
         let Ok(term) = term_selector(action, timeline, diagnostics) else {
             return;
         };
+        let Ok(sub_sel) = sub_selector(action, timeline, diagnostics) else {
+            return;
+        };
+        let effective_term = term.or_else(|| sub_sel.map(|(sub, nth)| sub_tag_name(&sub, nth)));
 
         let t_start_ms = timing.t_start_ms;
         let t_end_ms = timing.t_end_ms;
@@ -290,7 +377,7 @@ impl BuiltinAction for Unhighlight {
                 continue;
             };
 
-            if let Some(name) = &term {
+            if let Some(name) = &effective_term {
                 if !valid_term_target(timeline, id, diagnostics) {
                     continue;
                 }

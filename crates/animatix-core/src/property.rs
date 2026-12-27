@@ -831,6 +831,14 @@ declare_property_descriptors! {
     "feather" => (Applicable::PrimitiveOwned, F32) @ "containers"; F::ASSIGNABLE_AI,
     // Mask compositing mode ("clip" silhouette, "alpha" matte, or "luminance" matte).
     "mask_mode" => (Applicable::PrimitiveOwned, String, Enum(MASK_MODE_VALUES)) @ "containers"; F::ASSIGNABLE_AI,
+    // Declarative path-following: Path actor reference or path command list.
+    "along" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::ASSIGNABLE_A,
+    // Normalized arc-length progress [0, 1] along `along:` path.
+    "progress" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI,
+    // Rotate actor tangent to the `along:` path when true.
+    "orient" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "geometry"; F::ASSIGNABLE_AI,
+    // Wrap `along:` progress values outside [0, 1] (preserving exact 1.0 endpoint).
+    "loop_path" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "geometry"; F::ASSIGNABLE_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

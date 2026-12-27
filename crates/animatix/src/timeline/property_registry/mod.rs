@@ -199,6 +199,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "center")
     ),
     b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
+    b!("along", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!(
         "anchor",
         V::SceneAnchor,
@@ -506,6 +507,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("line_numbers", bool false),
     b!("look_at", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("loop", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
+    tagged!("loop_path", bool false),
     b!(
         "mask_mode",
         V::Enum(animatix_core::property::MASK_MODE_VALUES),
@@ -542,6 +544,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "union")
     ),
     b!("opacity", V::F32, Opacity, val!(f32 1.0)),
+    tagged!("orient", bool false),
     b!(
         "orientation",
         V::Enum(&["vertical", "horizontal", "v", "h"]),
@@ -618,6 +621,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("pop_scale", f32 1.15),
     b!("position", V::Vec2, Position, val!(vec2 0.0, 0.0)),
     tagged!("prefix", str ""),
+    tagged!("progress", f32 0.0),
     b!("prewarm", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!("radius", V::F32, NoStorage, val!(f32 1.), ReadSource::None_),
     b!(

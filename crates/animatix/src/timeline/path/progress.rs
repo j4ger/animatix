@@ -335,6 +335,54 @@ pub fn trimmed_path_endpoint(path: &BezPath, progress: f64) -> Option<Point> {
     PathArclenTable::from_path(path).endpoint_at_progress(progress)
 }
 
+/// Normalize arc-length progress `u` for path sampling.
+///
+/// When `loop_path` is `true`, values inside `0.0..=1.0` (including exact `1.0`)
+/// are preserved at the endpoint instead of wrapping `1.0.rem_euclid(1.0)` back
+/// to `0.0`; only values strictly `< 0.0` or `> 1.0` wrap modulo `1.0`.
+#[inline]
+pub fn normalize_along_progress(u: f64, loop_path: bool) -> f64 {
+    if !u.is_finite() {
+        return 0.0;
+    }
+    if loop_path {
+        if (0.0..=1.0).contains(&u) {
+            u
+        } else {
+            u.rem_euclid(1.0)
+        }
+    } else {
+        u.clamp(0.0, 1.0)
+    }
+}
+
+/// First `MoveTo` point in `path`, or `Point::ZERO` if the path has none.
+fn first_move_to(path: &BezPath) -> Point {
+    path.elements()
+        .iter()
+        .find_map(|el| match el {
+            PathEl::MoveTo(p) => Some(*p),
+            _ => None, // Skip non-MoveTo segments when finding zero-length fallback.
+        })
+        .unwrap_or(Point::ZERO)
+}
+
+/// Sample `(point, tangent_angle_degrees)` along `path` at normalized arc-length `u`.
+///
+/// On zero-length paths, falls back to the first `MoveTo` point instead of `Point::ZERO`.
+pub fn sample_path_point_and_angle(path: &BezPath, u: f64, loop_path: bool) -> (Point, f64) {
+    let table = PathArclenTable::from_path(path);
+    if table.is_empty() || table.total_length() <= 0.0 {
+        return (first_move_to(path), 0.0);
+    }
+    let p = normalize_along_progress(u, loop_path);
+    let dist = p * table.total_length();
+    match table.point_and_tangent_at_distance(dist) {
+        Some((pt, tangent)) => (pt, tangent.y.atan2(tangent.x).to_degrees()),
+        None => (first_move_to(path), 0.0),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use kurbo::{BezPath, CubicBez, ParamCurve, ParamCurveArclen, PathEl, Point};

@@ -31,6 +31,8 @@ pub struct Environment {
     /// Baked time-series for exported `evolve` `pub state` variables, callable as `state_var(s)`.
     pub(crate) baked_signals:
         Option<Arc<HashMap<String, crate::timeline::evolve::BakedTrackState>>>,
+    /// Resolved local-space `BezPath` + affine transform for `Path` actors, used by `path_point`/`path_angle`.
+    pub(crate) actor_paths: Option<Arc<HashMap<String, (kurbo::BezPath, kurbo::Affine)>>>,
     /// Shared base layer. `get()` checks overrides first, then falls back to
     /// base. Keeps the ~90-entry stdlib map out of every
     /// [`Timeline::build_frame_env`] copy.
@@ -97,6 +99,7 @@ impl Clone for Environment {
             canvas_defaults: self.canvas_defaults.clone(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
+            actor_paths: self.actor_paths.clone(),
             base: self.base.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
             callable_descriptors: Arc::clone(&self.callable_descriptors),
@@ -139,6 +142,7 @@ impl Environment {
             canvas_defaults: None,
             runtime_inputs: None,
             baked_signals: None,
+            actor_paths: None,
             base: None,
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
@@ -171,6 +175,7 @@ impl Environment {
             canvas_defaults: self.canvas_defaults.clone(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
+            actor_paths: self.actor_paths.clone(),
             base: self.base.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
             callable_descriptors: Arc::clone(&self.callable_descriptors),
@@ -203,6 +208,7 @@ impl Environment {
             canvas_defaults: None,
             runtime_inputs: None,
             baked_signals: None,
+            actor_paths: None,
             base: None,
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
@@ -235,6 +241,7 @@ impl Environment {
             canvas_defaults: None,
             runtime_inputs: None,
             baked_signals: None,
+            actor_paths: None,
             base: Some(base),
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
@@ -471,6 +478,7 @@ impl Environment {
         self.function_context = source.function_context.clone();
         self.source_path = source.source_path.clone();
         self.baked_signals = source.baked_signals.clone();
+        self.actor_paths = source.actor_paths.clone();
         self.active_component_scope = None;
     }
 
@@ -499,6 +507,7 @@ impl Environment {
         }
         self.set_runtime_inputs(source.runtime_inputs.clone());
         self.baked_signals = source.baked_signals.clone();
+        self.actor_paths = source.actor_paths.clone();
         self.canvas_defaults = source.canvas_defaults.clone();
         self.frame_time_seconds = source.frame_time_seconds;
     }
@@ -545,6 +554,24 @@ impl Environment {
     /// Whether this environment exposes any baked `evolve` `pub state` signals.
     pub(crate) fn has_baked_signals(&self) -> bool {
         self.baked_signals.as_deref().is_some_and(|m| !m.is_empty())
+    }
+
+    /// Register or update a `Path` actor's local `BezPath` and world affine transform.
+    pub(crate) fn set_actor_path(
+        &mut self,
+        label: String,
+        path: kurbo::BezPath,
+        affine: kurbo::Affine,
+    ) {
+        let mut map = self.actor_paths.as_deref().cloned().unwrap_or_default();
+        map.insert(label, (path, affine));
+        self.actor_paths = Some(Arc::new(map));
+        self.stamp.version += 1;
+    }
+
+    /// Look up a `Path` actor's `(BezPath, Affine)` for `path_point`/`path_angle`.
+    pub(crate) fn actor_path(&self, label: &str) -> Option<&(kurbo::BezPath, kurbo::Affine)> {
+        self.actor_paths.as_deref()?.get(label)
     }
 
     /// Whether this environment is currently used by frame-time evaluation.

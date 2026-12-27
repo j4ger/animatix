@@ -97,6 +97,9 @@ impl Analyzer {
                 animatix_syntax::token::TokenIssueKind::UnterminatedString => {
                     diagnostics::AnalyzerDiagnosticCode::UnterminatedString
                 },
+                animatix_syntax::token::TokenIssueKind::UnterminatedMath => {
+                    diagnostics::AnalyzerDiagnosticCode::UnterminatedMath
+                },
             };
             diagnostics.push(diagnostics::Diagnostic {
                 severity: diagnostics::DiagnosticSeverity::Error,

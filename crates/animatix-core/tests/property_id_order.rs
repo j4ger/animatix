@@ -330,6 +330,10 @@ const PINNED_PROPERTY_ORDER: &[&str] = &[
     "child_coord",
     "feather",
     "mask_mode",
+    "along",
+    "progress",
+    "orient",
+    "loop_path",
 ];
 
 #[test]

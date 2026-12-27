@@ -28,6 +28,8 @@ pub enum AnalyzerDiagnosticCode {
     ArraySliceSyntax,
     /// Unterminated string literal detected during lexing.
     UnterminatedString,
+    /// Unterminated math literal detected during lexing.
+    UnterminatedMath,
     /// Call to an unregistered or out-of-scope callable.
     UnknownCallable,
     /// Reference to an undefined actor label in a callable target argument.
@@ -53,6 +55,7 @@ impl AnalyzerDiagnosticCode {
         Self::BracketListLiteral,
         Self::ArraySliceSyntax,
         Self::UnterminatedString,
+        Self::UnterminatedMath,
         Self::UnknownCallable,
         Self::UndefinedLabel,
         Self::DuplicateLabel,
@@ -70,6 +73,7 @@ impl AnalyzerDiagnosticCode {
             Self::BracketListLiteral => "bracket-list-literal",
             Self::ArraySliceSyntax => "array-slice-syntax",
             Self::UnterminatedString => "unterminated-string",
+            Self::UnterminatedMath => "unterminated-math",
             Self::UnknownCallable => "unknown-callable",
             Self::UndefinedLabel => {
                 animatix_syntax::diagnostics::DiagnosticCode::UndefinedLabel.as_str()
@@ -96,6 +100,7 @@ impl AnalyzerDiagnosticCode {
         match self {
             Self::ParseError | Self::BracketListLiteral | Self::ArraySliceSyntax => true,
             Self::UnterminatedString
+            | Self::UnterminatedMath
             | Self::UnknownCallable
             | Self::UndefinedLabel
             | Self::DuplicateLabel

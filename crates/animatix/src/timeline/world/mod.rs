@@ -94,6 +94,8 @@ pub struct World {
     pub(crate) snapshots: ComponentStore<Box<super::snapshot::Snapshot>>,
     pub(crate) emitters: ComponentStore<crate::timeline::particles::Emitter>,
     pub(crate) video_clips: ComponentStore<crate::timeline::video::VideoClip>,
+    pub(crate) along_paths: ComponentStore<crate::timeline::path::along::AlongPath>,
+    pub(crate) text_subunits: ComponentStore<crate::timeline::animation_track::TextSubUnitTracks>,
     /// Root entities in authored/insertion order.
     pub(crate) roots: Vec<EntityId>,
     /// Build-time command buffer: pending parent mappings.
@@ -127,7 +129,7 @@ macro_rules! for_each_optional_store {
         plan_ownership, method_table_id, public_props, caps_overrides, container_layout,
         child_order, coordinate_frame,
         persistence, auto_color, transcript, local_bounds, legend, effects, plot_payload,
-        svg_payload, image_payload, snapshots, emitters, video_clips, contact_shadows, contact_casters, decl_span, provenance, }
+        svg_payload, image_payload, snapshots, emitters, video_clips, along_paths, text_subunits, contact_shadows, contact_casters, decl_span, provenance, }
     };
 }
 

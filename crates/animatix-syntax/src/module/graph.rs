@@ -22,6 +22,7 @@ fn parse_module(path: &Path, source: &str, file: FileId) -> Result<Vec<Stmt>, Mo
                         argument: None,
                     })
                 },
+                crate::token::TokenIssueKind::UnterminatedMath => None,
             },
         });
     }

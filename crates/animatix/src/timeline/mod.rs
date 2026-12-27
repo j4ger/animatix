@@ -106,6 +106,7 @@ pub mod property_track;
 pub(crate) mod relative_layout;
 pub(crate) mod scene_stats;
 pub(crate) mod taffy_layout;
+pub mod text_subunits_runtime;
 pub(crate) mod value_parser;
 pub mod vm;
 pub use vm::CompiledProgramCache;

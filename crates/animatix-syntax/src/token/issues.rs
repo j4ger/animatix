@@ -19,6 +19,8 @@ pub enum TokenIssueKind {
     /// or end of input, potentially the rest of the file), so the parser then
     /// reports unrelated errors further down.
     UnterminatedString,
+    /// A math literal opened with `$$` is never closed before EOF.
+    UnterminatedMath,
 }
 
 impl std::fmt::Display for TokenIssueKind {
@@ -26,6 +28,9 @@ impl std::fmt::Display for TokenIssueKind {
         match self {
             TokenIssueKind::UnterminatedString => {
                 write!(f, "unterminated string literal (missing closing quote)")
+            },
+            TokenIssueKind::UnterminatedMath => {
+                write!(f, "unterminated math literal (missing closing $$)")
             },
         }
     }

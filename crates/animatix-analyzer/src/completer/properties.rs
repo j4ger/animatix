@@ -39,7 +39,34 @@ pub(super) fn member_property_completions(
     access: Access,
     prefix: &str,
 ) -> Vec<CompletionItem> {
-    property_completions_inner(symbols, Some(actor_type), manifest, domain, access, prefix, true)
+    let mut items = property_completions_inner(
+        symbols,
+        Some(actor_type),
+        manifest,
+        domain,
+        access,
+        prefix,
+        true,
+    );
+    if actor_type == "Text" {
+        for (name, doc) in [
+            ("chars", "Shaped character sub-unit view (.length, .center, [i], [*], [a..=b])"),
+            ("words", "Shaped word sub-unit view (.length, .center, [i], [*], [a..=b])"),
+            ("lines", "Shaped line sub-unit view (.length, .center, [i], [*], [a..=b])"),
+        ] {
+            if name.starts_with(prefix) && !items.iter().any(|i| i.label == name) {
+                items.push(CompletionItem {
+                    label: name.to_owned(),
+                    kind: CompletionKind::Property,
+                    detail: Some("Text sub-unit view".to_owned()),
+                    detail_message: Some(CompletionDetail::Property("Text".to_owned())),
+                    documentation: Some(doc.to_owned()),
+                    insert_text: Some(name.to_owned()),
+                });
+            }
+        }
+    }
+    items
 }
 
 fn effect_property_completions(

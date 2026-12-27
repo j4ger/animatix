@@ -446,6 +446,7 @@ impl<'a> Lexer<'a> {
     /// Lex a trimmed `$$ ... $$` math body without delimiters. Recover at
     /// EOF if the closing delimiter is absent.
     fn lex_math(&mut self) -> TokenKind {
+        let start = self.pos;
         self.pos += 2; // opening `$$`
         let content_start = self.pos;
         let mut closed = false;
@@ -458,6 +459,13 @@ impl<'a> Lexer<'a> {
         }
         if !closed {
             self.pos = self.bytes.len();
+            self.issues.push(TokenIssue {
+                kind: TokenIssueKind::UnterminatedMath,
+                span: ByteSpan {
+                    start,
+                    end: self.pos,
+                },
+            });
         }
         let content = self.src[content_start..self.pos].trim().to_string();
         if closed {
