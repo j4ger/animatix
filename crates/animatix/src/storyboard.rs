@@ -22,7 +22,7 @@ pub struct SemanticBeat {
     pub scene: String,
     /// Human-readable beat label (cue name, transition label, marker, or keyframe timestamp).
     pub label: String,
-    /// Beat category (`"scene_start"`, `"cue"`, `"transition"`, `"transcript_marker"`, `"transcript_segment"`, `"keyframe"`, or `"rest"`).
+    /// Beat category (`"scene_start"`, `"cue"`, `"transition"`, `"transcript_marker"`, `"transcript_segment"`, `"keyframe"`, `"mid"`, or `"rest"`).
     pub kind: String,
     /// Global composition timestamp in seconds.
     pub global_time_s: f64,
@@ -133,6 +133,21 @@ pub fn extract_semantic_beats(target: &BuildTarget, max_beats: Option<usize>) ->
                     let rest_global =
                         crate::time::add_seconds(start_s, rest_local).min(default_rest_global);
                     if rest_global > start_s + 0.02 {
+                        if let Some(mid_local) = pick_chapter_mid_local(&scene.timeline, rest_local)
+                        {
+                            let mid_global =
+                                crate::time::add_seconds(start_s, mid_local).min(rest_global);
+                            if mid_global > start_s + 0.02 && mid_global + 0.05 < rest_global {
+                                raw.push(RawBeat {
+                                    scene: scene_name.clone(),
+                                    label: "mid".to_string(),
+                                    kind: "mid",
+                                    global_time_s: mid_global,
+                                    local_time_s: mid_local,
+                                    priority: 3,
+                                });
+                            }
+                        }
                         raw.push(RawBeat {
                             scene: scene_name.clone(),
                             label: "rest".to_string(),
@@ -488,16 +503,40 @@ fn cap_beats(raw: Vec<RawBeat>, cap: usize, prioritize_rest: bool) -> Vec<RawBea
         }
     } else {
         chosen.extend_from_slice(&rest_indices);
-        let remaining = cap - chosen.len();
-        let other_indices: Vec<usize> = (0..raw.len()).filter(|i| raw[*i].kind != "rest").collect();
-        if remaining >= other_indices.len() {
-            chosen.extend_from_slice(&other_indices);
-        } else if remaining == 1 {
-            chosen.push(other_indices[0]);
-        } else {
-            let last = other_indices.len() - 1;
-            for i in 0..remaining {
-                chosen.push(other_indices[(i * last).div_ceil(remaining - 1).min(last)]);
+        let mut remaining = cap - chosen.len();
+        let mid_indices: Vec<usize> = raw
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| (b.kind == "mid").then_some(i))
+            .collect();
+        if remaining > 0 && !mid_indices.is_empty() {
+            if remaining >= mid_indices.len() {
+                chosen.extend_from_slice(&mid_indices);
+                remaining -= mid_indices.len();
+            } else if remaining == 1 {
+                chosen.push(mid_indices[0]);
+                remaining = 0;
+            } else {
+                let last = mid_indices.len() - 1;
+                for i in 0..remaining {
+                    chosen.push(mid_indices[(i * last).div_ceil(remaining - 1).min(last)]);
+                }
+                remaining = 0;
+            }
+        }
+        if remaining > 0 {
+            let other_indices: Vec<usize> = (0..raw.len())
+                .filter(|i| raw[*i].kind != "rest" && raw[*i].kind != "mid")
+                .collect();
+            if remaining >= other_indices.len() {
+                chosen.extend_from_slice(&other_indices);
+            } else if remaining == 1 {
+                chosen.push(other_indices[0]);
+            } else {
+                let last = other_indices.len() - 1;
+                for i in 0..remaining {
+                    chosen.push(other_indices[(i * last).div_ceil(remaining - 1).min(last)]);
+                }
             }
         }
         chosen.sort_unstable();
@@ -563,6 +602,34 @@ fn pick_chapter_rest_local(timeline: &Timeline, default_rest_local: f64) -> f64 
         .rev()
         .find(|&t| visible_actor_count(timeline, t) >= threshold)
         .unwrap_or(default_rest_local)
+}
+
+/// Pick a representative mid-chapter motion timestamp (distinct from `0s` and
+/// `rest_local`) so higher-density multi-scene storyboards pair each chapter's
+/// in-progress motion with its final resting hero frame.
+fn pick_chapter_mid_local(timeline: &Timeline, rest_local: f64) -> Option<f64> {
+    if rest_local < 0.8 {
+        return None;
+    }
+    let lo = (rest_local * 0.35).max(0.25);
+    let hi = (rest_local * 0.70).min(rest_local - 0.30);
+    if hi <= lo {
+        return None;
+    }
+    let target = rest_local * 0.5;
+    let mut candidates: Vec<f64> = timeline
+        .keyframe_times_s()
+        .into_iter()
+        .filter(|&t| t.is_finite() && t >= lo && t <= hi)
+        .collect();
+    candidates.push(target.clamp(lo, hi));
+    candidates.sort_by(|a, b| (a - target).abs().total_cmp(&(b - target).abs()));
+    candidates.dedup_by(|a, b| (*a - *b).abs() < 0.02);
+
+    candidates
+        .into_iter()
+        .find(|&t| visible_actor_count(timeline, t) > 0)
+        .or(Some(target.clamp(lo, hi)))
 }
 
 #[cfg(test)]
@@ -657,6 +724,23 @@ d: Rect
         let rest_scenes: Vec<&str> =
             six.iter().filter(|b| b.kind == "rest").map(|b| b.scene.as_str()).collect();
         assert_eq!(rest_scenes, vec!["CameraRays", "BVHTree", "PathBounces", "ComplexityPlot"]);
+        let mid_count = six.iter().filter(|b| b.kind == "mid").count();
+        assert_eq!(mid_count, 2, "6-frame cap should pair 4 rest frames with 2 mid frames");
+
+        let eight = extract_semantic_beats(&target, Some(8));
+        assert_eq!(
+            eight.iter().map(|b| (b.scene.as_str(), b.label.as_str())).collect::<Vec<_>>(),
+            vec![
+                ("CameraRays", "mid"),
+                ("CameraRays", "rest"),
+                ("BVHTree", "mid"),
+                ("BVHTree", "rest"),
+                ("PathBounces", "mid"),
+                ("PathBounces", "rest"),
+                ("ComplexityPlot", "mid"),
+                ("ComplexityPlot", "rest"),
+            ]
+        );
     }
 
     #[test]
