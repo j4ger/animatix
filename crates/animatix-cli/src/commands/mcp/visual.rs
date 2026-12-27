@@ -345,8 +345,14 @@ fn resolve_storyboard_samples(
             let labels: Vec<String> = beats
                 .iter()
                 .map(|b| {
-                    let short = truncate_beat_label(&b.label, 20);
-                    format!("{short} ({:.2}s)", b.global_time_s.clamp(0.0, duration_sec))
+                    let t = b.global_time_s.clamp(0.0, duration_sec);
+                    let raw_label = if b.scene != "main" && !b.label.starts_with(&b.scene) {
+                        format!("{}@{}", b.scene, b.label)
+                    } else {
+                        b.label.clone()
+                    };
+                    let short = truncate_beat_label(&raw_label, 24);
+                    format!("{short} ({t:.2}s)")
                 })
                 .collect();
             return Ok((sampled, labels));
