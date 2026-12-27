@@ -20,6 +20,7 @@ pub(crate) fn sequence_stmt_kind(stmt: &Stmt) -> &'static str {
         Stmt::RelativeEndKeyframe { .. } => "relative-end keyframe",
         Stmt::Always { .. } => "always block",
         Stmt::Evolve { .. } => "evolve block",
+        Stmt::Integrate { .. } => "integrator block",
         Stmt::StateDecl { .. } => "state declaration",
         Stmt::ReactiveBinding { .. } => "reactive binding",
         Stmt::PublicProp { .. } => "public property",

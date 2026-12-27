@@ -159,6 +159,7 @@ evolve [dt: 1/120, from: 0s, to: 2s, sample_rate: 60] {
     let lowered = lower_evolve_block(
         &blocks[0],
         &timeline,
+        timeline.playback_duration_seconds(),
         &EvolveBakeConfig::default(),
         &HashMap::new(),
         &mut diags,
@@ -242,6 +243,7 @@ evolve [dt: 0.01, from: 0s, to: 1s, sample_rate: 20] {
     let lowered = lower_evolve_block(
         &blocks[0],
         &timeline,
+        timeline.playback_duration_seconds(),
         &EvolveBakeConfig::default(),
         &HashMap::new(),
         &mut diags,
@@ -420,6 +422,7 @@ evolve [dt: 0.1, from: 0s, to: 0.5s, sample_rate: 10] {
     let lowered = lower_evolve_block(
         &blocks[0],
         &timeline,
+        timeline.playback_duration_seconds(),
         &EvolveBakeConfig::default(),
         &HashMap::new(),
         &mut diags,
@@ -476,6 +479,7 @@ evolve [dt: 1/120, from: 0s, to: 1s, sample_rate: 60] {
     let lowered = lower_evolve_block(
         &blocks[0],
         &timeline,
+        timeline.playback_duration_seconds(),
         &EvolveBakeConfig::default(),
         &HashMap::new(),
         &mut diags,
@@ -757,6 +761,7 @@ evolve [dt: 0.1, from: 0s, to: 0.2s, sample_rate: 10] {
     let program = lower_evolve_block(
         &blocks[0],
         &tmp_tl,
+        tmp_tl.playback_duration_seconds(),
         &EvolveBakeConfig::default(),
         &HashMap::new(),
         &mut lower_diags,
@@ -895,6 +900,7 @@ evolve [dt: 0.1, from: 0s, to: 0.3s, sample_rate: 10] {
     let program = lower_evolve_block(
         &blocks[0],
         &tmp_tl,
+        tmp_tl.playback_duration_seconds(),
         &EvolveBakeConfig::default(),
         &HashMap::new(),
         &mut lower_diags,

@@ -946,3 +946,190 @@ always {
     assert_eq!(cache.hits(), 1, "editing PlotCurve domain/style must hit EvolveBakeCache");
     assert_eq!(cache.misses(), 1, "editing PlotCurve domain/style must not re-bake evolve");
 }
+
+#[test]
+fn rk4_non_autonomous_forced_oscillator_achieves_fourth_order_accuracy() {
+    // dy/dt = -y + cos(t), y(0) = 0
+    // Exact solution: y(t) = 0.5 * (sin(t) + cos(t) - exp(-t))
+    // Explicitly tests stage timestamps `t`, `t + dt/2`, `t + dt`!
+    let make_src = |dt: f64| {
+        format!(
+            r#"
+config {{ duration: 4s }}
+evolve [dt: {dt}] {{
+  pub state y = 0.0
+  rk4 {{
+    d(y) = -y + cos(t)
+  }}
+}}
+#0s
+probe: Circle, radius: 10, at: (0, 0)
+always {{ probe.at = (y * 100.0, 0) }}
+"#
+        )
+    };
+
+    let exact_at_4 = 0.5 * (4.0_f64.sin() + 4.0_f64.cos() - (-4.0_f64).exp());
+
+    let tl_coarse = build_clean(&make_src(0.1));
+    let tl_fine = build_clean(&make_src(0.05));
+    let y_coarse = actor_center(&frame(&tl_coarse, 4.0), "probe").0 / 100.0;
+    let y_fine = actor_center(&frame(&tl_fine, 4.0), "probe").0 / 100.0;
+
+    let err_coarse = (y_coarse - exact_at_4).abs();
+    let err_fine = (y_fine - exact_at_4).abs();
+    assert!(
+        err_fine < 1e-6,
+        "RK4 with dt=0.05 should be < 1e-6 accurate, got err={err_fine} (y_fine={y_fine}, exact={exact_at_4})"
+    );
+    let ratio = err_coarse / err_fine;
+    assert!(
+        ratio > 12.0,
+        "expected ~16x fourth-order error reduction (coarse={err_coarse}, fine={err_fine}, ratio={ratio})"
+    );
+}
+
+#[test]
+fn verlet_coupled_binary_star_conserves_energy_over_long_horizon() {
+    // 2-body circular binary orbit (8 scalar states = 2 Vec2 positions + 2 Vec2 velocities).
+    let src = r#"
+config { duration: 20s }
+evolve [dt: 1/240] {
+  pub state r1 = (-0.5, 0.0)
+  pub state r2 = (0.5, 0.0)
+  pub state v1 = (0.0, -0.5)
+  pub state v2 = (0.0, 0.5)
+
+  verlet (r1: v1, r2: v2) {
+    let diff = r2 - r1
+    let dist2 = diff.x * diff.x + diff.y * diff.y
+    let inv_d3 = 1.0 / (dist2 * sqrt(dist2))
+    d(v1) = diff * inv_d3
+    d(v2) = diff * -inv_d3
+  }
+}
+#0s
+s1: Circle, radius: 4, at: (0, 0)
+s2: Circle, radius: 4, at: (0, 0)
+p1: Circle, radius: 4, at: (0, 0)
+p2: Circle, radius: 4, at: (0, 0)
+always {
+  s1.at = (r1.x * 100.0, r1.y * 100.0)
+  s2.at = (r2.x * 100.0, r2.y * 100.0)
+  p1.at = (v1.x * 100.0, v1.y * 100.0)
+  p2.at = (v2.x * 100.0, v2.y * 100.0)
+}
+"#;
+    let tl = build_clean(src);
+    let energy_at = |t: f64| {
+        let prog = frame(&tl, t);
+        let r1 = actor_center(&prog, "s1");
+        let r2 = actor_center(&prog, "s2");
+        let v1 = actor_center(&prog, "p1");
+        let v2 = actor_center(&prog, "p2");
+        let (r1x, r1y) = (r1.0 / 100.0, r1.1 / 100.0);
+        let (r2x, r2y) = (r2.0 / 100.0, r2.1 / 100.0);
+        let (v1x, v1y) = (v1.0 / 100.0, v1.1 / 100.0);
+        let (v2x, v2y) = (v2.0 / 100.0, v2.1 / 100.0);
+        let ke = 0.5 * (v1x * v1x + v1y * v1y + v2x * v2x + v2y * v2y);
+        let dx = r2x - r1x;
+        let dy = r2y - r1y;
+        let pe = -1.0 / (dx * dx + dy * dy).sqrt();
+        ke + pe
+    };
+    let e0 = energy_at(0.0);
+    let e_end = energy_at(20.0);
+    assert!(
+        (e_end - e0).abs() < 1e-4,
+        "symplectic Velocity Verlet should conserve binary-star energy over 4800 steps: e0={e0}, e_end={e_end}"
+    );
+}
+
+#[test]
+fn rk4_hybrid_with_discrete_collisions_and_piecewise_if() {
+    let src = r#"
+config { duration: 3s }
+evolve [dt: 1/240] {
+  pub state y = 1.0
+  pub state vy = 0.0
+  pub state bounces = 0.0
+
+  rk4 {
+    let drag = if vy < 0.0 { -0.1 * vy } else { -0.05 * vy }
+    d(y) = vy
+    d(vy) = -9.81 + drag
+  }
+
+  if y <= 0.0 {
+    y = 0.0
+    if vy < -0.5 {
+      vy = -vy * 0.8
+      bounces += 1.0
+    } else {
+      vy = 0.0
+    }
+  }
+}
+#0s
+ball: Circle, radius: 5, at: (0, 0)
+always { ball.at = (bounces * 100.0, y * 100.0) }
+"#;
+    let tl = build_clean(src);
+    let (bx, by) = actor_center(&frame(&tl, 3.0), "ball");
+    let b_end = bx / 100.0;
+    let y_end = by / 100.0;
+    assert!(b_end >= 3.0, "expected >= 3 bounces in 3s, got {b_end}");
+    assert!(y_end >= -1e-4, "floor clamp should keep y >= 0, got {y_end}");
+}
+
+#[test]
+fn evolve_inferred_duration_snapshots_before_waves_and_warns_when_empty() {
+    // 1. Empty scene with omitted duration/to should emit warning instead of silent 0-step bake.
+    let empty_src = r#"
+evolve [dt: 1/60] {
+  pub state x = 1.0
+  rk4 { d(x) = 1.0 }
+}
+"#;
+    let (_, diags) = build_with_diagnostics(empty_src);
+    assert!(
+        diags.iter().any(|d| {
+            d.code == DiagnosticCode::EvolveInvalidModifier
+                && d.message.contains("inferred scene end")
+        }),
+        "expected inferred-empty-duration warning, got {diags:?}"
+    );
+
+    // 2. Wave 1 explicit duration (4s) must NOT shift Wave 2's omitted inferred end when config duration is absent.
+    let coupled_src = r#"
+evolve [duration: 4s, dt: 1/60] {
+  pub state a = 0.0
+  rk4 { d(a) = 1.0 }
+}
+evolve [dt: 1/60] {
+  pub state b = 0.0
+  rk4 { d(b) = a }
+}
+"#;
+    let (_, diags2) = build_with_diagnostics(coupled_src);
+    assert!(
+        diags2.iter().any(|d| d.message.contains("inferred scene end")),
+        "Wave 2 omitting duration without scene duration should see snapshotted 0s and warn, got {diags2:?}"
+    );
+}
+
+#[test]
+fn updated_evolve_examples_build_cleanly_with_rk4_verlet_and_inferred_duration() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for rel in [
+        "examples/showcase/double-pendulum.amx",
+        "examples/reference/stateful-physics.amx",
+        "examples/labs/micro-physics.amx",
+    ] {
+        let src = std::fs::read_to_string(root.join(rel))
+            .unwrap_or_else(|e| panic!("failed to read {rel}: {e}"));
+        let tl = build_clean(&src);
+        let _f0 = frame(&tl, 0.0);
+        let _fmid = frame(&tl, 2.5);
+    }
+}

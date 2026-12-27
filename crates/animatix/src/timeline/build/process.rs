@@ -247,7 +247,8 @@ impl<'ast> AstVisitor<'ast> for BodyProcessor<'_> {
             | Stmt::Play { .. }
             | Stmt::ComponentDef(..)
             | Stmt::FnDecl { .. }
-            | Stmt::StateDecl { .. } => {},
+            | Stmt::StateDecl { .. }
+            | Stmt::Integrate { .. } => {},
             Stmt::Evolve {
                 modifiers,
                 body,

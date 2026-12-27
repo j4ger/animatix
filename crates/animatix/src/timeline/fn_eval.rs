@@ -919,6 +919,7 @@ fn exec_block_scoped(
             | Stmt::PublicProp { .. }
             | Stmt::Always { .. }
             | Stmt::Evolve { .. }
+            | Stmt::Integrate { .. }
             | Stmt::StateDecl { .. }
             | Stmt::Keyframe { .. }
             | Stmt::RelativeKeyframe { .. }

@@ -103,6 +103,8 @@ impl DiagnosticCode {
             DiagnosticCode::EvolveUnsupportedCompoundOp => "evolve-unsupported-compound-op",
             DiagnosticCode::EvolveInvalidModifier => "evolve-invalid-modifier",
             DiagnosticCode::EvolveUnsupportedStateType => "evolve-unsupported-state-type",
+            DiagnosticCode::EvolveInvalidIntegrate => "evolve-invalid-integrate",
+            DiagnosticCode::EvolveVerletVelocityDep => "evolve-verlet-velocity-dep",
         }
     }
 }

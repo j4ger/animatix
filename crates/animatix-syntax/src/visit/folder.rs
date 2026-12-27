@@ -213,6 +213,17 @@ fn walk_fold_stmt_dyn(folder: &mut dyn AstFolder, stmt: Stmt) -> Stmt {
             body: folder.fold_stmts(body),
             span,
         },
+        Stmt::Integrate {
+            kind,
+            pairs,
+            body,
+            span,
+        } => Stmt::Integrate {
+            kind,
+            pairs,
+            body: fold_integrate_stmts(folder, body),
+            span,
+        },
         Stmt::ReactiveBinding {
             target,
             property,
@@ -615,4 +626,40 @@ fn walk_fold_inline_item_dyn(folder: &mut dyn AstFolder, item: InlineItem) -> In
         InlineItem::ComponentBody(body) => InlineItem::ComponentBody(folder.fold_stmts(body)),
         InlineItem::SlotMarker => InlineItem::SlotMarker,
     }
+}
+
+fn fold_integrate_stmts<F: AstFolder + ?Sized>(
+    folder: &mut F,
+    stmts: Vec<IntegrateStmt>,
+) -> Vec<IntegrateStmt> {
+    stmts
+        .into_iter()
+        .map(|stmt| match stmt {
+            IntegrateStmt::LetDecl { name, value, span } => IntegrateStmt::LetDecl {
+                name,
+                value: folder.fold_expr(value),
+                span,
+            },
+            IntegrateStmt::DerivAssign {
+                target,
+                value,
+                span,
+            } => IntegrateStmt::DerivAssign {
+                target,
+                value: folder.fold_expr(value),
+                span,
+            },
+            IntegrateStmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                span,
+            } => IntegrateStmt::Conditional {
+                condition: folder.fold_expr(condition),
+                then_branch: fold_integrate_stmts(folder, then_branch),
+                else_branch: else_branch.map(|eb| fold_integrate_stmts(folder, eb)),
+                span,
+            },
+        })
+        .collect()
 }

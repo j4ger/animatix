@@ -215,6 +215,10 @@ pub enum DiagnosticCode {
     EvolveInvalidModifier,
     /// A `state` variable initializer does not have a supported pure-state type (`Number`, `Vec2`, `Vec3`, or `Bool`).
     EvolveUnsupportedStateType,
+    /// Invalid `rk4` or `verlet` scoped integrator block usage inside `evolve`.
+    EvolveInvalidIntegrate,
+    /// A `verlet (q: v)` acceleration expression depends on a paired velocity state, degrading symplecticity.
+    EvolveVerletVelocityDep,
 }
 
 mod code;

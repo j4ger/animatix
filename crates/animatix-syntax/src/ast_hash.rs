@@ -7,8 +7,9 @@
 
 use crate::ast::{
     AssignOp, BinaryOp, CallArgument, ComponentDef, CueGroup, CueHeader, Expr, InlineItem,
-    InstanceScope, LoopPattern, MatchPattern, Modifier, ParamDef, PlanBody, PositionalArg,
-    Property, Stmt, TargetSegment, Time, Transition, TypeAnnotation, UnaryOp,
+    InstanceScope, IntegrateStmt, IntegratorKind, LoopPattern, MatchPattern, Modifier, ParamDef,
+    PlanBody, PositionalArg, Property, Stmt, TargetSegment, Time, Transition, TypeAnnotation,
+    UnaryOp,
 };
 use crate::easing::Easing;
 use crate::module::FnTemplate;
@@ -165,7 +166,8 @@ pub fn hash_stmt<H: CanonicalHasher + ?Sized>(h: &mut H, stmt: &Stmt) {
         | Stmt::Expr { .. }
         | Stmt::Match { .. }
         | Stmt::ForLoop { .. }
-        | Stmt::Evolve { .. } => hash_eval_stmt(h, stmt),
+        | Stmt::Evolve { .. }
+        | Stmt::Integrate { .. } => hash_eval_stmt(h, stmt),
         Stmt::ActorDecl { .. }
         | Stmt::TypeAlias { .. }
         | Stmt::Import { .. }
@@ -297,6 +299,24 @@ fn hash_eval_stmt<H: CanonicalHasher + ?Sized>(h: &mut H, stmt: &Stmt) {
             h.tag(0x19);
             hash_modifiers(h, modifiers);
             hash_stmts(h, body);
+        },
+        Stmt::Integrate {
+            kind,
+            pairs,
+            body,
+            span: _,
+        } => {
+            h.tag(0x1a);
+            h.tag(match kind {
+                IntegratorKind::Rk4 => 0x01,
+                IntegratorKind::Verlet => 0x02,
+            });
+            h.usize(pairs.len());
+            for pair in pairs {
+                h.str(&pair.position);
+                h.str(&pair.velocity);
+            }
+            hash_integrate_stmts(h, body);
         },
         _ => unreachable!("dispatched from exhaustive hash_stmt"),
     }
@@ -1182,3 +1202,43 @@ fn hash_fn_template<H: CanonicalHasher + ?Sized>(h: &mut H, tpl: &FnTemplate) {
 #[cfg(test)]
 #[path = "ast_hash_tests.rs"]
 mod tests;
+
+fn hash_integrate_stmts<H: CanonicalHasher + ?Sized>(h: &mut H, stmts: &[IntegrateStmt]) {
+    h.usize(stmts.len());
+    for stmt in stmts {
+        match stmt {
+            IntegrateStmt::LetDecl {
+                name,
+                value,
+                span: _,
+            } => {
+                h.tag(0x01);
+                h.str(name);
+                hash_expr(h, value);
+            },
+            IntegrateStmt::DerivAssign {
+                target,
+                value,
+                span: _,
+            } => {
+                h.tag(0x02);
+                h.str(target);
+                hash_expr(h, value);
+            },
+            IntegrateStmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                span: _,
+            } => {
+                h.tag(0x03);
+                hash_expr(h, condition);
+                hash_integrate_stmts(h, then_branch);
+                h.bool(else_branch.is_some());
+                if let Some(eb) = else_branch {
+                    hash_integrate_stmts(h, eb);
+                }
+            },
+        }
+    }
+}

@@ -2,6 +2,7 @@
 
 mod call;
 mod evolve;
+mod integrate;
 mod return_infer;
 
 use crate::ast::{
@@ -65,6 +66,9 @@ impl<'a> TypeEnv<'a> {
                 body,
                 span,
             } => self.check_evolve_stmt(modifiers, body, *span, diagnostics),
+            Stmt::Integrate { kind, span, .. } => {
+                self.check_integrate_outside_evolve(*kind, *span, diagnostics);
+            },
             Stmt::Keyframe {
                 time,
                 modifiers,
@@ -642,6 +646,7 @@ fn ordinary_fn_statement_violation(
         Stmt::Stagger { span, .. } => Some(("Stagger block", *span)),
         Stmt::Always { span, .. } => Some(("Always block", *span)),
         Stmt::Evolve { span, .. } => Some(("Evolve block", *span)),
+        Stmt::Integrate { span, .. } => Some(("Integrator block", *span)),
         Stmt::StateDecl { span, .. } => Some(("State declaration", *span)),
         Stmt::ForLoop {
             modifiers, span, ..

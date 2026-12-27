@@ -69,7 +69,7 @@ Use these rules when generating `.amx` files:
 |---|---|---|---|---|---|---|
 | Reactive | `always` | Yes | Runtime-real | Yes | Yes | Shipped stateless reactive model |
 | Reactive | `for` | Yes | Runtime-real | Yes | Yes | Compile-time structural expansion |
-| Reactive | `evolve` / `state` / `pub state` | Yes | Runtime-real | Yes | Yes | Pure-state pre-baked fixed-timestep simulation (`prev(x)`, `always` / `:=` projection) |
+| Reactive | `evolve` / `state` / `pub state` / `rk4` / `verlet` | Yes | Runtime-real | Yes | Yes | Pure-state pre-baked fixed-timestep simulation (`rk4`, `verlet`, `prev(x)`, `always` / `:=` projection) |
 | Reactive | `loop` / `yield` / `stop` / `pause` / `resume` | Rejected | Removed | Yes | Yes | Explicitly removed |
 | Components | `pub component` instantiation | Yes | Runtime-real | Yes | Yes | See the [component section](#12-components) |
 | Components | parameter binding + nested-label isolation | Yes | Runtime-real | Yes | Yes | Module/timeline tests |
@@ -1822,7 +1822,7 @@ All header modifiers are **named** (positional modifiers are rejected):
 |---|---|---|---|
 | `dt` | `Num` or `Duration` | `1/120` (seconds) | Constant integration step; must be finite and `> 0`. |
 | `from` | `Num` or `Duration` | Enclosing timestamp (`0s` at top level) | Simulation start time (`>= 0`). |
-| `to` | `Num` or `Duration` | Scene playback duration | Simulation end time; mutually exclusive with `duration`. |
+| `to` | `Num` or `Duration` | Snapshotted scene duration (`config { duration }` or keyframes) | Simulation end time; mutually exclusive with `duration`. Emits a warning if omitted and resolved end `<= from`. |
 | `duration` | `Num` or `Duration` | — | Simulation span from `from`; mutually exclusive with `to`. |
 | `sample_rate` | `Num` (Hz) | `60` | Output sample rate for baked `pub state` series (clamped to `<= 1/dt`). |
 
@@ -1838,6 +1838,11 @@ All header modifiers are **named** (positional modifiers are rejected):
 - `prev(state_var)` returns the value of a declared `state` variable at the start of the current step (before any mutations in that step), enabling symmetric or Jacobi-style updates.
 - Three read-only numeric step variables are available inside `evolve`: `dt` (fixed timestep in seconds), `t` (scene time at step start), and `elapsed` (time elapsed since `from`).
 
+**Higher-order integrators (`rk4` and `verlet`):**
+- Scoped `rk4 { ... }` and `verlet (q1: v1, q2: v2, ...) { ... }` blocks can be placed inside an `evolve` body alongside regular imperative statements (such as post-step collision handling or state machines). Both are contextual keywords valid only inside `evolve`.
+- **`rk4 { ... }` (Classical 4th-order Runge–Kutta):** Declare continuous derivatives with `d(state_var) = expr` (plus local `let` bindings and piecewise `if / else`). Targets must be numeric (`Num`, `Vec2`, or `Vec3`) declared `state` variables. Stage timestamps `t` and `elapsed` automatically advance across the four RK4 stages (`0`, `0.5 * dt`, `0.5 * dt`, `dt`), so non-autonomous forcing (`cos(t)`) and reads from upstream `evolve` series evaluate accurately at substeps.
+- **`verlet (q1: v1, ...) { ... }` (Symplectic Velocity Verlet):** Declare explicit `(position: velocity)` pairs of matching numeric type and write accelerations with `d(v_i) = expr`. All pairs advance synchronously in a single kick–drift–kick step (`v_half = v + 0.5 * a(q, t) * dt`, `q_next = q + v_half * dt`, `v_next = v_half + 0.5 * a(q_next, t + dt) * dt`), preserving energy over long orbital/oscillatory horizons. Referencing a paired velocity inside `verlet` emits a warning (`evolve-verlet-velocity-dep`) recommending `rk4` for velocity-dependent forces.
+
 **Coupling and component isolation:**
 - `evolve` blocks bake in declaration order. A later block `B` can read a `pub state` exported by an earlier block `A` (`A -> B`), sampled at each step's `t` from full step-resolution transient buffers.
 - Inside a `component`, `pub state` declarations are hygienically isolated per instance, so multiple component instances run independent simulations without colliding.
@@ -1847,15 +1852,19 @@ All header modifiers are **named** (positional modifiers are rejected):
 - **Divergence guard:** If any `state` becomes `NaN` or `Inf`, integration stops early at the last finite step with a build warning and retains only finite samples.
 - **Step and memory budgets:** Default caps are `200,000` steps per block, `500,000` steps per scene on native (`100,000` on WASM and Draft builds), and `32 MiB` of baked series memory per scene on native (`8 MiB` on WASM). Exceeding a budget emits a warning and clamps or truncates the simulation cleanly.
 
-**Example (Symplectic Euler pendulum projected via `always`):**
+**Example (RK4 pendulum projected via `always`, inheriting `config { duration }`):**
 
 ```animatix
-evolve [duration: 6s, dt: 1/240] {
+config { duration: 6s }
+
+evolve [dt: 1/240] {
   pub state theta = 1.4
   state omega = 0.0
 
-  omega += -9.81 * sin(theta) * dt
-  theta += omega * dt
+  rk4 {
+    d(theta) = omega
+    d(omega) = -9.81 * sin(theta)
+  }
 }
 
 let pivot = (640.0, 220.0)

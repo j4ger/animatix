@@ -499,6 +499,7 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
             | Stmt::Return { .. }
             | Stmt::Play { .. }
             | Stmt::Step { .. }
+            | Stmt::Integrate { .. }
             | Stmt::Comment(..) => {},
         }
     }

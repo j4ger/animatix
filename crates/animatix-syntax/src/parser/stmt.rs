@@ -842,6 +842,7 @@ pub(crate) fn parser<'src>(
         let state_decl = super::evolve::state_decl_parser(ctx.expr.clone(), ctx.source.clone());
         let evolve = super::evolve::evolve_parser(
             ctx.stmt.clone(),
+            ctx.expr.clone(),
             ctx.modifiers.clone(),
             ctx.source.clone(),
         );
