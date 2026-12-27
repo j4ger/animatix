@@ -386,3 +386,133 @@ fn all_video_starters_and_script_scaffold_pass_portrait_shorts_safe_area_audit()
         "shorts template failed --policy shorts audit: {shorts_bad:#?}"
     );
 }
+
+fn write_mono_pcm_wav(path: &Path, sample_rate: u32, duration_s: u32) {
+    let num_samples = sample_rate * duration_s;
+    let data_bytes = num_samples * 2;
+    let mut buf = Vec::with_capacity(44 + data_bytes as usize);
+    buf.extend_from_slice(b"RIFF");
+    buf.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    buf.extend_from_slice(b"WAVE");
+    buf.extend_from_slice(b"fmt ");
+    buf.extend_from_slice(&16u32.to_le_bytes());
+    buf.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    buf.extend_from_slice(&1u16.to_le_bytes()); // mono
+    buf.extend_from_slice(&sample_rate.to_le_bytes());
+    buf.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    buf.extend_from_slice(&2u16.to_le_bytes()); // block align
+    buf.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    buf.extend_from_slice(b"data");
+    buf.extend_from_slice(&data_bytes.to_le_bytes());
+    for i in 0..num_samples {
+        let t = i as f32 / sample_rate as f32;
+        let sample = ((2.0 * std::f32::consts::PI * 220.0 * t).sin() * 4000.0) as i16;
+        buf.extend_from_slice(&sample.to_le_bytes());
+    }
+    std::fs::write(path, buf).expect("write mono PCM wav");
+}
+
+#[test]
+fn first_run_narrated_mp4_smoke_outside_repo_verifies_relative_media_and_av_sync() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        animatix_render::testing::skip_if_no_gpu();
+        return;
+    }
+    let ffmpeg_ok = Command::new("ffmpeg")
+        .arg("-version")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if !ffmpeg_ok {
+        eprintln!("skipping narrated MP4 smoke: ffmpeg not available");
+        return;
+    }
+
+    let root = tempfile::tempdir().expect("isolated outside-repo project dir");
+    let init = run(root.path(), &["init", "--template", "narrated", "demo-30s"]);
+    assert!(init.status.success(), "init narrated failed: {init:?}");
+
+    let project_dir = root.path().join("demo-30s");
+    let media_dir = project_dir.join("media");
+    std::fs::create_dir_all(&media_dir).expect("create relative media dir");
+    write_mono_pcm_wav(&media_dir.join("voice.wav"), 8000, 30);
+
+    let scene_src = r#"config {
+  theme: "studio",
+  appearance: dark,
+  canvas: (320, 180),
+  duration: 30s
+}
+
+#0s
+  voice: Audio, source: "media/voice.wav", volume: 0.8
+  title: Text("First-Run 30s Narrated Smoke"), at: center, font_size: 16, color: theme.color.ink
+  caption: Text("Opening cue"), at: (50%, 82%), font_size: 12, color: theme.color.accent
+
+#15s
+  caption.text = "Midpoint cue"
+
+#28s
+  caption.text = "Closing cue"
+"#;
+    std::fs::write(project_dir.join("main.amx"), scene_src).expect("write 30s scene");
+
+    let check = run(&project_dir, &["check", "main.amx", "--format", "json"]);
+    assert!(
+        check.status.success(),
+        "check failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&check.stdout),
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let check_report: Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(check_report["passed"], true, "{check_report}");
+
+    let render = run(&project_dir, &["render", "main.amx", "--fps", "10", "-o", "out.mp4"]);
+    assert!(
+        render.status.success(),
+        "30s narrated MP4 render failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&render.stdout),
+        String::from_utf8_lossy(&render.stderr)
+    );
+
+    let out_mp4 = project_dir.join("out.mp4");
+    assert!(out_mp4.is_file(), "expected {}", out_mp4.display());
+    assert!(
+        std::fs::metadata(&out_mp4).unwrap().len() > 1024,
+        "rendered MP4 is unexpectedly small"
+    );
+
+    if let Ok(probe) = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,codec_name:format=duration",
+            "-of",
+            "json",
+        ])
+        .arg(&out_mp4)
+        .output()
+        && probe.status.success()
+    {
+        let meta: Value = serde_json::from_slice(&probe.stdout).expect("parse ffprobe json");
+        let streams = meta["streams"].as_array().expect("streams array");
+        assert!(
+            streams.iter().any(|s| s["codec_type"] == "video"),
+            "missing video stream in {meta}"
+        );
+        assert!(
+            streams.iter().any(|s| s["codec_type"] == "audio"),
+            "missing audio stream in {meta}"
+        );
+        let duration_s: f64 = meta["format"]["duration"]
+            .as_str()
+            .expect("format.duration")
+            .parse()
+            .expect("parse duration");
+        assert!(
+            (29.0..=31.0).contains(&duration_s),
+            "expected ~30s narrated MP4 duration, got {duration_s}s ({meta})"
+        );
+    }
+}
