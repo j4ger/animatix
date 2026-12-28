@@ -1674,14 +1674,6 @@
           "help": ""
         },
         {
-          "name": "to",
-          "ty": "Num",
-          "optional": true,
-          "variadic": false,
-          "default": null,
-          "help": ""
-        },
-        {
           "name": "duration",
           "ty": "Duration",
           "optional": true,
@@ -1708,6 +1700,14 @@
         {
           "name": "targets",
           "ty": "List<Actor>",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "to",
+          "ty": "Num",
           "optional": true,
           "variadic": false,
           "default": null,
