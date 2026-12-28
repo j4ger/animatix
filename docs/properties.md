@@ -500,6 +500,9 @@ Audio actors support timing modifiers (`duration`, delay) for clip placement on 
 | `align_to_velocity` | `Bool` | `Bool` | — | — | `Emitter` |
 | `spread_box` | `Vec2` | `Vec2` | — | — | `Emitter` |
 | `prewarm` | `Bool` | `Bool` | — | — | `Emitter` |
+| `field` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Emitter` |
+| `field_mode` | `Enum(velocity, force)` | `Enum<velocity, force>` | — | — | `Emitter` |
+| `field_strength` | `Num` | `F32` | — | — | `Emitter` |
 <!-- generated-property-table:particles:end -->
 
 Set the particle properties when declaring the emitter. Keyframes can also change `rate` in a step or a linear ramp. A rate of zero stops continuous births and lets the particles already in flight finish. Each particle samples `origin` at its birth time.

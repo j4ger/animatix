@@ -60,6 +60,15 @@ pub trait TargetResolver {
     ) -> Option<kurbo::BezPath> {
         None
     }
+
+    /// Resolve a frame-local `VectorFieldSampler` for
+    /// a target `VectorField` actor at the current frame time.
+    fn vector_field_sampler(
+        &self,
+        _id: super::EntityId,
+    ) -> Option<crate::timeline::particles::VectorFieldSampler> {
+        None
+    }
 }
 
 pub(crate) struct FrameTargetResolver<'a, 'f> {
@@ -200,6 +209,55 @@ impl TargetResolver for FrameTargetResolver<'_, '_> {
             scene_dimensions,
             Some(self.frame),
         )
+    }
+
+    fn vector_field_sampler(
+        &self,
+        id: super::EntityId,
+    ) -> Option<crate::timeline::particles::VectorFieldSampler> {
+        let plot = self.timeline.world.procedural_plot(id)?;
+        if plot.plot_type != crate::timeline::plot::ProceduralPlotKind::VectorField {
+            return None;
+        }
+        let (field_to_world, _) = self.timeline.actor_point_transform(id, self.frame, false);
+        let time_ms = self.frame.time_ms;
+        let transitions = self.timeline.world.func_transitions(id);
+        let active = transitions.iter().find_map(|t| t.active_at(time_ms));
+        let func_ref = if let Some((progress, from, to, _)) = active {
+            crate::timeline::plot::PlotFuncRef::Blended { from, to, progress }
+        } else {
+            match transitions.iter().rev().find(|t| t.is_complete_at(time_ms)) {
+                Some(t) => crate::timeline::plot::PlotFuncRef::Single(&t.to),
+                None => crate::timeline::plot::PlotFuncRef::Declaration(
+                    &plot.func_args,
+                    &plot.func_body,
+                    &plot.extra_captures,
+                ),
+            }
+        };
+        let source = func_ref.to_func_source();
+
+        let env = if let Some(frame_env) = self.frame.frame_env {
+            frame_env.clone()
+        } else {
+            self.timeline.build_frame_env_with_overrides_ref(
+                time_ms,
+                self.frame.scene_dimensions,
+                self.frame.overrides,
+                None,
+            )
+        };
+        let mut bindings = self.timeline.collect_plot_param_bindings(id, plot, time_ms);
+        for (name, val) in &plot.params {
+            if !bindings.iter().any(|(k, _)| k == name) && env.get(name).is_none() {
+                bindings.push((name.clone(), Value::Num(*val)));
+            }
+        }
+        if !bindings.is_empty() {
+            env.push_let_scope(bindings);
+        }
+
+        crate::timeline::particles::VectorFieldSampler::new(field_to_world, plot, source, env)
     }
 }
 

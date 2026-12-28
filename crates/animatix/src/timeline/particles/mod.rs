@@ -1,7 +1,10 @@
 //! Deterministic world-space particles. The emitter owns the schedule in the ECS.
 mod build;
 mod clip;
+mod field;
 pub(super) use clip::{local_property, validate_op};
+pub(crate) use field::FieldMode;
+pub use field::VectorFieldSampler;
 mod render;
 mod schedule;
 mod template;
@@ -35,6 +38,9 @@ pub(crate) struct Emitter {
     align_to_velocity: bool,
     spread_box: [f64; 2],
     prewarm: bool,
+    field: Option<EntityId>,
+    field_mode: FieldMode,
+    field_strength: f64,
 }
 impl Emitter {
     /// Read the authored births-per-second value. The scheduler stores rates

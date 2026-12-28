@@ -71,7 +71,7 @@ pub(super) fn eval_scalar_field_source(
 }
 
 /// Evaluate a vector field `FuncSource` at `(x, y)`, returning `(dx, dy)`.
-pub(super) fn eval_vec2_field_source(
+pub(crate) fn eval_vec2_field_source(
     source: &FuncSource,
     env: &mut Environment,
     x: f64,
@@ -186,13 +186,13 @@ impl FastScalarField {
 }
 
 /// A blend-flattened vector field compiled to dual-rail `Vec2` [`CompiledProgram`] leaves.
-pub(super) struct FastVectorField {
+pub(crate) struct FastVectorField {
     leaves: Vec<(f64, Arc<CompiledProgram>)>,
     scratch: SmallVec<[f64; 32]>,
 }
 
 impl FastVectorField {
-    pub(super) fn compile(source: &FuncSource, env: &Environment) -> Option<Self> {
+    pub(crate) fn compile(source: &FuncSource, env: &Environment) -> Option<Self> {
         let flat = flatten_blend(source);
         let mut leaves = Vec::with_capacity(flat.len());
         for (weight, leaf) in flat {
@@ -212,7 +212,7 @@ impl FastVectorField {
     }
 
     #[inline]
-    pub(super) fn eval(&mut self, x: f64, y: f64) -> [f64; 2] {
+    pub(crate) fn eval(&mut self, x: f64, y: f64) -> [f64; 2] {
         let mut sum_x = 0.0;
         let mut sum_y = 0.0;
         for (weight, prog) in &self.leaves {
@@ -224,7 +224,7 @@ impl FastVectorField {
     }
 
     #[inline]
-    pub(super) fn eval_batch4(
+    pub(crate) fn eval_batch4(
         &mut self,
         xs: [f64; 4],
         ys: [f64; 4],

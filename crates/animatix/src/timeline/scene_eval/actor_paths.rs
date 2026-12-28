@@ -271,7 +271,7 @@ impl Timeline {
         EvaluatedNodePaths::HeatmapCommands(commands)
     }
 
-    fn collect_plot_param_bindings(
+    pub(crate) fn collect_plot_param_bindings(
         &self,
         node_id: EntityId,
         procedural_plot: &crate::timeline::plot::ProceduralPlot,

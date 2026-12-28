@@ -337,6 +337,9 @@ const PINNED_PROPERTY_ORDER: &[&str] = &[
     "silhouette_stroke",
     "silhouette_width",
     "crease_deg",
+    "field",
+    "field_mode",
+    "field_strength",
 ];
 
 #[test]

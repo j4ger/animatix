@@ -843,6 +843,12 @@ declare_property_descriptors! {
     "silhouette_stroke" => (Applicable::Actors(&["Space3D"]), Vec4, Color) @ "3d-lighting"; F::SPATIAL_AI,
     "silhouette_width" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
     "crease_deg" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
+    // VectorField actor sampled by an Emitter for streamline advection or force acceleration.
+    "field" => (Applicable::Actors(&["Emitter"]), Generic, Actor) @ "particles",
+    // VectorField sampling mode ("velocity" streamlines or "force" acceleration).
+    "field_mode" => (Applicable::Actors(&["Emitter"]), String, Enum(&["velocity", "force"])) @ "particles",
+    // Multiplier applied to sampled VectorField vectors (negative values reverse flow).
+    "field_strength" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
 }
 
 /// The descriptor for `name`, when it is a built-in property.
