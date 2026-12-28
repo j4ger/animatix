@@ -294,10 +294,12 @@ impl TypeEnv {
         };
         match receiver {
             Type::Actor(ref actor_ty)
-                if actor_ty == "Space3D"
+                if animatix_core::spatial::role_for_type(actor_ty)
+                    == animatix_core::spatial::SpatialRole::Space
                     && first == "view"
                     && parts.len() == 2
-                    && matches!(parts[1].as_str(), "azimuth_deg" | "pitch_deg" | "distance") =>
+                    && animatix_core::property::SPACE3D_VIEW_KWARGS
+                        .contains(&parts[1].as_str()) =>
             {
                 Some(Type::Num)
             },
@@ -344,7 +346,7 @@ impl TypeEnv {
                 if name == "faces" && !role.face_slots().is_empty() {
                     return Some(Type::FaceSet(role));
                 }
-                if actor_ty == "Anchor" {
+                if role == animatix_core::spatial::SpatialRole::Anchor {
                     return animatix_core::builtins::members::ANCHOR_POINT_MEMBERS
                         .contains(&name)
                         .then_some(Type::Vec2);

@@ -389,9 +389,11 @@ impl Timeline {
         value: &Expr,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> bool {
+        let plan_caps = self.world.caps(plan.track_id);
         if self.world.container_layout.contains(plan.track_id)
-            || animatix_core::caps::LAYOUT_CONTAINER_TYPES.contains(&plan.actor_type.as_str())
-            || matches!(plan.actor_type.as_str(), "BarChart" | "Legend")
+            || plan_caps.is_layout_container()
+            || plan_caps.legend_host
+            || plan_caps.plot == Some(animatix_core::caps::PlotKind::BarChart)
         {
             return false;
         }

@@ -67,7 +67,10 @@ pub(crate) fn resolve_actor_positional_args_cow<'a>(
     if positional_args.len() > keys.len() {
         let message = if keys.is_empty() {
             format!("'{ty}' does not accept positional arguments; pass named properties instead")
-        } else if keys.as_slice() == ["size"] && ty == "Box3D" && positional_args.len() == 3 {
+        } else if keys.as_slice() == ["size"]
+            && animatix_core::spatial::role_for_type(ty) == animatix_core::spatial::SpatialRole::Box
+            && positional_args.len() == 3
+        {
             format!(
                 "'{ty}' accepts at most 1 positional argument (size), got 3. Wrap width, depth, and height in a tuple: {ty}((w, d, h)) or pass size: (w, d, h)"
             )
@@ -150,13 +153,17 @@ pub fn normalize_actor_decl_type_and_props(
         }
     }
     let canonical_ty = animatix_core::builtins::canonical_actor_type(ty).to_string();
-    if ty == "Cone" && !props.iter().any(|p| p.name == "top_radius") {
-        props.push(Property {
-            name: "top_radius".to_string(),
-            value: crate::ast::Expr::Num(0.0),
-            value_span: None,
-            trailing_comment: None,
-        });
+    if let Some(alias) = animatix_core::builtins::actor_alias_lookup(ty) {
+        for &(key, val) in alias.default_num_props {
+            if !props.iter().any(|p| p.name == key) {
+                props.push(Property {
+                    name: key.to_string(),
+                    value: crate::ast::Expr::Num(val),
+                    value_span: None,
+                    trailing_comment: None,
+                });
+            }
+        }
     }
     (canonical_ty, props)
 }

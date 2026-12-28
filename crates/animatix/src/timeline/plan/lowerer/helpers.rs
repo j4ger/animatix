@@ -622,15 +622,22 @@ pub(super) fn plan_contains_audio(plan: &TimelinePlan) -> bool {
         struct Finder(bool);
         impl AstVisitor<'_> for Finder {
             fn visit_stmt(&mut self, statement: &Stmt) {
-                if matches!(statement, Stmt::ActorDecl { ty, .. } if ty == "Audio") {
+                if matches!(
+                    statement,
+                    Stmt::ActorDecl { ty, .. }
+                        if animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.is_audio())
+                ) {
                     self.0 = true;
                 }
                 walk_stmt(self, statement);
             }
 
             fn visit_inline_item(&mut self, item: &InlineItem) {
-                if matches!(item, InlineItem::Anonymous { ty, .. } | InlineItem::Labeled { ty, .. } if ty == "Audio")
-                {
+                if matches!(
+                    item,
+                    InlineItem::Anonymous { ty, .. } | InlineItem::Labeled { ty, .. }
+                        if animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.is_audio())
+                ) {
                     self.0 = true;
                 }
                 walk_inline_item(self, item);

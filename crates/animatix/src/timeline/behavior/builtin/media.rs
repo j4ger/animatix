@@ -168,7 +168,7 @@ pub fn build_extra_media_named(
     parent_label: Option<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<(), Vec<Diagnostic>> {
-    if ty == "Audio" {
+    if animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.is_audio()) {
         timeline.process_audio_actor_decl(
             label,
             props,

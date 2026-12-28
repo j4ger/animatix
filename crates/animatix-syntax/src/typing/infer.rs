@@ -355,15 +355,18 @@ fn infer_field_expr(expr: &Expr, receiver: &Expr, field: &str, env: &TypeEnv) ->
     {
         return ty;
     }
-    if matches!(field, "azimuth_deg" | "pitch_deg" | "distance") {
+    if animatix_core::property::SPACE3D_VIEW_KWARGS.contains(&field) {
+        let is_space_ty = |ty: &str| {
+            animatix_core::spatial::role_for_type(ty) == animatix_core::spatial::SpatialRole::Space
+        };
         let is_space3d_view = match receiver {
             Expr::Field(space, view_field) if view_field == "view" => {
-                matches!(infer_expr_type(space, env), Type::Actor(ref ty) if ty == "Space3D")
+                matches!(infer_expr_type(space, env), Type::Actor(ref ty) if is_space_ty(ty))
             },
             Expr::Path(parts) if parts.len() >= 2 && parts.last().is_some_and(|p| p == "view") => {
                 matches!(
                     env.lookup_path(&parts[..parts.len() - 1]),
-                    Some(Type::Actor(ref ty)) if ty == "Space3D"
+                    Some(Type::Actor(ref ty)) if is_space_ty(ty)
                 )
             },
             _ => false,

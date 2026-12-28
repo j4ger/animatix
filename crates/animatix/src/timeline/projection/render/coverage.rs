@@ -17,7 +17,9 @@ impl Timeline {
             if parent == plane {
                 break;
             }
-            if self.world.actor_type(parent) == "Mask" {
+            if self.world.caps(parent).child_processing
+                == animatix_core::caps::ChildProcessingKind::Mask
+            {
                 let transform = self.actor_point_transform(parent, frame, true).0;
                 let (_, path, _) = self.resolve_mask_clip_geometry(
                     parent,

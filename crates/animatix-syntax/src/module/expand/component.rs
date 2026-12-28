@@ -10,7 +10,7 @@ pub(super) fn expand_particle_shape<'a>(
     components: &HashMap<String, ComponentEntry>,
     ctx: &mut ExpansionCtx,
 ) -> Cow<'a, [Property]> {
-    if ty != "Emitter" {
+    if !animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.is_particle_emitter()) {
         return Cow::Borrowed(props);
     }
     let mut props = props.to_vec();

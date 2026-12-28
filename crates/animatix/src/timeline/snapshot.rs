@@ -200,13 +200,14 @@ impl Timeline {
             }
             let mut remaining = vec![photo.source];
             while let Some(node) = remaining.pop() {
-                let ty = self.world.actor_type(node);
-                if (ty != "Group"
-                    && animatix_core::caps::ShapeKind::from_type_name(ty).is_none()
-                    && !animatix_core::caps::LAYOUT_CONTAINER_TYPES.contains(&ty))
+                let node_caps = self.world.caps(node);
+                if (node_caps.spatial != animatix_core::spatial::SpatialRole::Group
+                    && node_caps.shape.is_none()
+                    && !node_caps.is_layout_container())
                     || self.world.effects.contains(node)
                     || self.world.geometry(node).projection.is_some()
                 {
+                    let ty = self.world.actor_type(node);
                     diagnostics.push(issue(label, format!("Snapshot source contains unsupported {ty} or effects at '{}'; use 2D vector shapes and groups", self.world.label(node).unwrap_or("?"))));
                     break;
                 }

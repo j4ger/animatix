@@ -229,7 +229,8 @@ impl Timeline {
         } else {
             None
         };
-        if ty != "Graph" && role_prop.is_none() && self.world.get_id(label).is_some() {
+        let is_plot_host = animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.plot_host);
+        if !is_plot_host && role_prop.is_none() && self.world.get_id(label).is_some() {
             return Cow::Borrowed(props);
         }
         let selection = role_prop.and_then(|prop| {

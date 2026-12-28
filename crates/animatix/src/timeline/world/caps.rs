@@ -28,10 +28,19 @@ impl World {
         self.apply_identity(id, actor_type);
     }
 
+    /// Coordinate-domain and spatial role for an entity (`O(1)` via projected [`animatix_core::caps::ActorCaps`]).
+    #[inline(always)]
+    pub fn spatial_role(&self, id: EntityId) -> animatix_core::spatial::SpatialRole {
+        self.caps(id).spatial
+    }
+
     /// Reapply a DSL declaration's identity, preserving the resolved backdrop
     /// strategy of the same Filter across keyframe declarations.
     pub(crate) fn set_declared_identity(&mut self, id: EntityId, actor_type: &str) {
-        let backdrop = actor_type == "Filter"
+        let is_filter_decl = animatix_core::builtins::caps_for_type(actor_type).is_some_and(|c| {
+            c.child_processing == animatix_core::caps::ChildProcessingKind::Filter
+        });
+        let backdrop = is_filter_decl
             && self.actor_type(id) == actor_type
             && self.caps(id).child_processing == animatix_core::caps::ChildProcessingKind::Backdrop;
         self.set_identity(id, actor_type);

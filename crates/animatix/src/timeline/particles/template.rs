@@ -11,7 +11,9 @@ pub(super) enum Template {
 }
 
 fn validate_actor(ty: &str, children: &[InlineItem]) -> Result<(), String> {
-    if ty != "Group" && animatix_core::caps::ShapeKind::from_type_name(ty).is_none() {
+    if animatix_core::spatial::role_for_type(ty) != animatix_core::spatial::SpatialRole::Group
+        && animatix_core::caps::ShapeKind::from_type_name(ty).is_none()
+    {
         return Err(format!("particle_shape requires static vector geometry; found {ty}"));
     }
     for child in children {

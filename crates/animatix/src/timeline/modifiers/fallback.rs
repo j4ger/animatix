@@ -343,7 +343,7 @@ fn write_static_override<S: OverrideSink + ?Sized>(
                     .or_else(|| world.resolve_path(prefix));
                 if let Some(space_label) = space_label
                     && let Some(id) = world.get_id(&space_label)
-                    && world.actor_type(id) == "Space3D"
+                    && world.spatial_role(id) == animatix_core::spatial::SpatialRole::Space
                 {
                     resolved_entity = Some(id);
                     effective_property = std::borrow::Cow::Owned(format!("view.{property}"));
@@ -448,7 +448,7 @@ fn write_indexed_override<S: OverrideSink + ?Sized>(
                             })
                         })?
                     })
-                && world.actor_type(entity_id) == "Space3D"
+                && world.spatial_role(entity_id) == animatix_core::spatial::SpatialRole::Space
             {
                 let sub_prop = format!("view.{property}");
                 let prop_id = resolve_property_id(&sub_prop);

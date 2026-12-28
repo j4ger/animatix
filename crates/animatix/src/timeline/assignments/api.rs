@@ -87,7 +87,10 @@ impl Timeline {
             return;
         }
 
-        if plan.actor_type == "Space3D" && matches!(property, "source" | "hide") {
+        let plan_caps = self.world.caps(plan.track_id);
+        if plan_caps.spatial == animatix_core::spatial::SpatialRole::Space
+            && matches!(property, "source" | "hide")
+        {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,
@@ -99,7 +102,7 @@ impl Timeline {
             );
             return;
         }
-        if plan.actor_type == "Snapshot" && matches!(property, "source" | "relative_to") {
+        if plan_caps.snapshot_host && matches!(property, "source" | "relative_to") {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,
@@ -129,7 +132,7 @@ impl Timeline {
         ) {
             return;
         }
-        if plan.actor_type == "Emitter"
+        if plan_caps.is_particle_emitter()
             && crate::timeline::particles::set_rate(
                 self,
                 plan.track_id,
@@ -145,7 +148,7 @@ impl Timeline {
             return;
         }
 
-        if plan.actor_type == "Video" && crate::timeline::video::is_clip_property(property) {
+        if plan_caps.is_video() && crate::timeline::video::is_clip_property(property) {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::VideoClipFailure,
@@ -389,8 +392,9 @@ impl Timeline {
         let is_size_property = matches!(property, "size" | "radius_x" | "radius_y")
             || (!caps.stroke_primary
                 && matches!(property, "width" | "height")
-                && actor_type != "Cylinder")
-            || (property == "radius" && actor_type == "Ellipse");
+                && caps.spatial != animatix_core::spatial::SpatialRole::Cylinder)
+            || (property == "radius"
+                && caps.shape == Some(animatix_core::caps::ShapeKind::Ellipse));
         let child_labels: Vec<String> = if is_size_property {
             self.child_labels(&target_key).map(str::to_string).collect()
         } else {
@@ -447,7 +451,9 @@ impl Timeline {
                     && let Some(space_id) = self.world.get_id(&space_key)
                 {
                     let actor_type = self.world.actor_type(space_id).to_string();
-                    if actor_type != "Space3D" {
+                    if self.world.spatial_role(space_id)
+                        != animatix_core::spatial::SpatialRole::Space
+                    {
                         diagnostics.push(
                             Diagnostic::error(
                                 DiagnosticCode::InvalidPropertyValue,

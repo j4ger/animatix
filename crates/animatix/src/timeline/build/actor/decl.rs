@@ -432,7 +432,9 @@ impl Timeline {
             // Install the complete parent pose (including its 2D placement) first.
             std::sync::Arc::make_mut(&mut self.world).geometry_mut(track_id).projection =
                 Some(Box::new(geometry));
-            if ty == "Space3D" {
+            if animatix_core::spatial::role_for_type(ty)
+                == animatix_core::spatial::SpatialRole::Space
+            {
                 let eval_env = self.build_eval_env(time_ms as u64);
                 self.set_space_source(track_id, props, &eval_env, diagnostics);
             }

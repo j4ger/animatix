@@ -97,12 +97,13 @@ impl Timeline {
                 && point.iter().all(|v| v.is_finite())
                 && let Some(receiver) = self.world.get_id(actor.label())
                 && id != receiver
-                && ((self.world.actor_type(receiver) == "Plane"
-                    && self.world.hierarchy(receiver).parent.is_some_and(|p| {
-                        !animatix_core::spatial::role_for_type(self.world.actor_type(p))
-                            .face_slots()
-                            .is_empty()
-                    }))
+                && ((self.world.spatial_role(receiver)
+                    == animatix_core::spatial::SpatialRole::Plane
+                    && self
+                        .world
+                        .hierarchy(receiver)
+                        .parent
+                        .is_some_and(|p| !self.world.spatial_role(p).face_slots().is_empty()))
                     || matches!(
                         self.world.caps(receiver).shape,
                         Some(
@@ -272,7 +273,9 @@ impl Timeline {
             if alpha <= 0. {
                 continue;
             }
-            if !clipping && self.world.actor_type(receiver) != "Plane" {
+            if !clipping
+                && self.world.spatial_role(receiver) != animatix_core::spatial::SpatialRole::Plane
+            {
                 let Some(path) = self.local_clip_path(
                     receiver,
                     frame.time_ms,

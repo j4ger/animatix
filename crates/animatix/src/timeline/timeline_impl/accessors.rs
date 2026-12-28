@@ -252,7 +252,7 @@ impl Timeline {
         self.world
             .tracks
             .iter()
-            .filter(|&(_, id)| self.world.actor_type(id) == "Captions")
+            .filter(|&(_, id)| self.world.caps(id).is_captions())
             .map(|(_, id)| self.caption_container_end(id))
             .fold(0.0, f64::max)
     }
@@ -261,7 +261,7 @@ impl Timeline {
         let mut has_cues = false;
         let mut end_s: f64 = 0.0;
         for &cue in &self.world.hierarchy(id).children {
-            if self.world.actor_type(cue) != "Cue" {
+            if !self.world.caps(cue).caption_cue {
                 continue;
             }
             has_cues = true;

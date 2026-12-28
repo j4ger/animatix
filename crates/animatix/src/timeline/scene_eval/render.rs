@@ -505,7 +505,7 @@ impl Timeline {
             .is_some_and(|p| p.is_space() && !p.is_visible_at(time_ms));
         let primitive_dispatch = if space_hidden {
             None
-        } else if self.world.actor_type(node_id) == "Boolean"
+        } else if self.world.spatial_role(node_id) == animatix_core::spatial::SpatialRole::Boolean
             && self.world.geometry(node_id).projection.is_none()
         {
             Some(super::actor_behavior::EvaluatedNodeDraw::Commands {
@@ -603,7 +603,7 @@ impl Timeline {
         scene_dimensions: SceneDimensions,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<std::sync::Arc<kurbo::BezPath>> {
-        if self.world.actor_type(child_id) == "Boolean" {
+        if self.world.spatial_role(child_id) == animatix_core::spatial::SpatialRole::Boolean {
             return self.evaluate_2d_boolean_path_arc(
                 child_id,
                 time_ms,
@@ -611,7 +611,7 @@ impl Timeline {
                 overrides,
             );
         }
-        if self.world.actor_type(child_id) == "Group" {
+        if self.world.spatial_role(child_id) == animatix_core::spatial::SpatialRole::Group {
             let mut combined = kurbo::BezPath::new();
             let mut any = false;
             for &grandchild in &self.world.hierarchy(child_id).children {
@@ -627,7 +627,7 @@ impl Timeline {
         use kurbo::Shape;
         let def = self.behavior_for_node(child_id, time_ms)?;
         let is_text_clip = def.caps.text.is_some();
-        let is_svg_clip = def.name.as_ref() == "Svg";
+        let is_svg_clip = def.caps.is_svg();
         if !def.caps.is_shape && !is_text_clip && !is_svg_clip {
             return None;
         }
@@ -751,7 +751,7 @@ impl Timeline {
             self.render_space(node_id, global_transform, global_opacity, frame, out);
             return;
         }
-        if self.world.actor_type(node_id) == "Boolean" {
+        if self.world.spatial_role(node_id) == animatix_core::spatial::SpatialRole::Boolean {
             return;
         }
         let time_ms = frame.time_ms;

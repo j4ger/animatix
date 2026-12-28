@@ -537,10 +537,8 @@ impl Timeline {
         let Some(parent_id) = self.world.hierarchy(id).parent else {
             return [None, None];
         };
-        let parent_type = self.world.actor_type(parent_id);
-        if parent_type == "Space3D"
-            || animatix_core::spatial::role_for_type(parent_type).model_only()
-        {
+        let parent_role = self.world.spatial_role(parent_id);
+        if parent_role == animatix_core::spatial::SpatialRole::Space || parent_role.model_only() {
             return [None, None];
         }
         let parent_geom = self.world.geometry(parent_id);

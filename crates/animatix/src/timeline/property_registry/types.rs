@@ -511,9 +511,15 @@ impl PropertySchema {
 
     /// Value type in the receiving actor's own coordinate domain.
     pub fn value_type_for_actor(&self, actor_type: &str) -> ValueType {
-        if self.name == "size" && actor_type == "Box3D" {
+        if self.name == "size"
+            && animatix_core::spatial::role_for_type(actor_type)
+                == animatix_core::spatial::SpatialRole::Box
+        {
             ValueType::Vec3
-        } else if self.name == "source" && matches!(actor_type, "Snapshot" | "Space3D") {
+        } else if self.name == "source"
+            && animatix_core::builtins::caps_for_type(actor_type)
+                .is_some_and(|c| c.is_actor_source_owner())
+        {
             ValueType::BuildTimeOnly
         } else {
             self.value_type
@@ -547,9 +553,9 @@ impl PropertySchema {
     pub fn field_for_actor(
         &self,
         caps: &crate::timeline::ActorCaps,
-        actor_type: &str,
+        _actor_type: &str,
     ) -> ActorField {
-        if caps.legend_host || matches!(actor_type, "Legend" | "Colorbar") {
+        if caps.legend_host || caps.colorbar {
             match self.name {
                 "font_size" => return ActorField::Tagged("legend_font_size"),
                 "gap" => return ActorField::Tagged("legend_gap"),
@@ -561,11 +567,14 @@ impl PropertySchema {
             ActorField::TextMaxWidth
         } else if self.name == "overflow" && caps.text.is_none() {
             ActorField::Tagged("overflow")
-        } else if self.name == "language" && actor_type != "Code" {
+        } else if self.name == "language" && caps.text != Some(animatix_core::caps::TextKind::Code)
+        {
             ActorField::Tagged("language")
-        } else if self.name == "source" && actor_type == "Captions" {
+        } else if self.name == "source" && caps.is_captions() {
             ActorField::Tagged("source")
-        } else if self.name == "radius" && actor_type == "Ellipse" {
+        } else if self.name == "radius"
+            && caps.shape == Some(animatix_core::caps::ShapeKind::Ellipse)
+        {
             ActorField::Size
         } else {
             self.field

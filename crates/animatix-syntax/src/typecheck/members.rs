@@ -316,8 +316,10 @@ impl TypeEnv<'_> {
         }
         let (receiver, name) = match node {
             Expr::Field(receiver, name) => (typing::infer_expr_type(receiver, &self.typed), name),
-            Expr::Path(parts) if parts.len() > 1 => {
-                let (name, parts) = parts.split_last().unwrap();
+            Expr::Path(parts)
+                if let Some((name, parts)) = parts.split_last()
+                    && !parts.is_empty() =>
+            {
                 (self.typed.lookup_path(parts).unwrap_or(TypedType::Any), name)
             },
             _ => return,

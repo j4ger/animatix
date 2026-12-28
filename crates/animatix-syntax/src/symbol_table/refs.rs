@@ -7,7 +7,9 @@ impl<'ast> AstVisitor<'ast> for RefCollector<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         match stmt {
             Stmt::ActorDecl { ty, props, .. } => {
-                if matches!(ty.as_str(), "Callout" | "Colorbar") {
+                if animatix_core::builtins::caps_for_type(ty)
+                    .is_some_and(|c| c.targets_actor_label())
+                {
                     for prop in props {
                         if prop.name == "target"
                             && let Expr::Str(name) = &prop.value
@@ -166,9 +168,12 @@ impl SymbolTable {
 
     fn target_is_callout(&self, target: &[TargetSegment]) -> bool {
         target.first().is_some_and(|seg| {
-            self.labels
-                .get(seg.label_str())
-                .is_some_and(|info| matches!(info.ty.as_deref(), Some("Callout" | "Colorbar")))
+            self.labels.get(seg.label_str()).is_some_and(|info| {
+                info.ty.as_deref().is_some_and(|ty| {
+                    animatix_core::builtins::caps_for_type(ty)
+                        .is_some_and(|c| c.targets_actor_label())
+                })
+            })
         })
     }
 }

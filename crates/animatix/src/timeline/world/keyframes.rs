@@ -85,7 +85,7 @@ impl World {
             time_ms,
         )
         .or_else(|| match schema.name {
-            "radius" if actor_type == "Ellipse" => {
+            "radius" if caps.shape == Some(animatix_core::caps::ShapeKind::Ellipse) => {
                 use crate::timeline::TrackAccessor as _;
                 let [rx, ry] =
                     self.geometry(id).size.get(time_ms, crate::timeline::DEFAULT_LAYOUT_HALF_SIZE);

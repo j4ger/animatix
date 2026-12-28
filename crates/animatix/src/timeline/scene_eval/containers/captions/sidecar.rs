@@ -20,13 +20,13 @@ impl Timeline {
         };
         let solo = self.resolve_solo_state(time_ms);
         self.world.tracks.iter().any(|(label, id)| {
-            if self.world.actor_type(id) != "Captions"
+            if !self.world.caps(id).is_captions()
                 || self.world.first_seen(id) > time_ms
                 || !self.is_actor_visible(label)
                 || (solo.is_active() && !solo.is_soloed(id))
                 || !self.caption_has_opacity(id, time_ms)
                 || self.world.hierarchy(id).children.iter().any(|&child| {
-                    self.world.first_seen(child) <= time_ms && self.world.actor_type(child) == "Cue"
+                    self.world.first_seen(child) <= time_ms && self.world.caps(child).caption_cue
                 })
             {
                 return false;
@@ -155,11 +155,11 @@ impl Timeline {
             self.world
                 .tracks
                 .iter()
-                .any(|(label, id)| self.world.actor_type(id) == "Captions" && label == wanted)
+                .any(|(label, id)| self.world.caps(id).is_captions() && label == wanted)
         });
         let mut result = Vec::new();
         for (label, id) in self.world.tracks.iter() {
-            if self.world.actor_type(id) != "Captions" {
+            if !self.world.caps(id).is_captions() {
                 continue;
             }
             if let Some(wanted) = track {
@@ -187,7 +187,7 @@ impl Timeline {
             .map_or_else(Default::default, |(width, height)| SceneDimensions { width, height });
         let mut tracks: Vec<SubtitleTrack> = Vec::new();
         for (label, id) in self.world.tracks.iter() {
-            if self.world.actor_type(id) != "Captions" {
+            if !self.world.caps(id).is_captions() {
                 continue;
             }
             let cues = self.collect_actor_subtitle_cues(id, label, limit_s, scene_dimensions);
