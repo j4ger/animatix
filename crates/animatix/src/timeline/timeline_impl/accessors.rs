@@ -273,8 +273,16 @@ impl Timeline {
                 }
             }
             for time in times {
-                let start = plan.sample_f32_prop("start", time, 0.0);
-                let end = plan.sample_f32_prop("end", time, 0.0);
+                let start = plan.sample_f32(
+                    const { animatix_core::property::const_descriptor_id("start") },
+                    time,
+                    0.0,
+                );
+                let end = plan.sample_f32(
+                    const { animatix_core::property::const_descriptor_id("end") },
+                    time,
+                    0.0,
+                );
                 if end > start {
                     end_s = end_s.max(f64::from(end));
                 }
@@ -308,7 +316,11 @@ impl Timeline {
         if let Some(transcript) = self.world.transcript.get(caption) {
             return Some((&transcript.0, 0.0, f64::INFINITY));
         }
-        let source = self.world.property_plan(caption).sample_string_prop("source", time_ms, "");
+        let source = self.world.property_plan(caption).sample_cow_str(
+            const { animatix_core::property::const_descriptor_id("source") },
+            time_ms,
+            "",
+        );
         let track = self.world.get_id(&source)?;
         let transcript = &self.world.transcript.get(track)?.0;
         let Some(audio) = self.audio_segment_for_actor(track) else {

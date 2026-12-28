@@ -706,7 +706,7 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         span: Option<Span>,
     ) {
-        if ty == "FluentResources" {
+        if ty == animatix_core::builtins::FLUENT_RESOURCES_TYPE {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,
@@ -805,7 +805,8 @@ impl Timeline {
         } else {
             Cow::Borrowed(children)
         };
-        let pushed_component = if canonical_ty == "Group"
+        let pushed_component = if animatix_core::spatial::role_for_type(canonical_ty)
+            == animatix_core::spatial::SpatialRole::Group
             && !self.deferred_build.component_origins.is_empty()
         {
             let origin_key = qualified_label

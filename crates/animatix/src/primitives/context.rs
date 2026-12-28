@@ -541,6 +541,38 @@ impl AssignmentCtx<'_> {
 }
 
 impl EvaluateCtx<'_> {
+    /// Sample an `f32` plan property directly by [`animatix_core::property::PropertyId`].
+    #[inline]
+    pub fn sample_f32(
+        &self,
+        id: animatix_core::property::PropertyId,
+        time_ms: u64,
+        default: f32,
+    ) -> f32 {
+        self.property_plan.sample_f32(id, time_ms, default)
+    }
+
+    /// Sample a color plan property directly by [`animatix_core::property::PropertyId`].
+    #[inline]
+    pub fn sample_color(
+        &self,
+        id: animatix_core::property::PropertyId,
+        time_ms: u64,
+        default: [f32; 4],
+    ) -> [f32; 4] {
+        self.property_plan.sample_color(id, time_ms, default)
+    }
+
+    /// Sample an arbitrary plan property directly by [`animatix_core::property::PropertyId`].
+    #[inline]
+    pub fn sample_property(
+        &self,
+        id: animatix_core::property::PropertyId,
+        time_ms: u64,
+    ) -> Option<crate::timeline::PropertyValue> {
+        self.property_plan.sample_property(id, time_ms)
+    }
+
     /// Sample an f32 plan property, falling back when no plan is attached.
     pub fn sample_f32_prop(&self, name: &str, time_ms: u64, default: f32) -> f32 {
         self.property_plan.sample_f32_prop(name, time_ms, default)

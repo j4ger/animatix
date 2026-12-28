@@ -145,7 +145,7 @@ pub(crate) fn seed(timeline: &mut Timeline, ast: &[Stmt], diagnostics: &mut Vec<
         else {
             continue;
         };
-        if ty != "FluentResources" {
+        if ty != animatix_core::builtins::FLUENT_RESOURCES_TYPE {
             continue;
         }
         let diagnostic = |message| {

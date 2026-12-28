@@ -89,7 +89,7 @@ pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind
     let Some(actor_ty) = actor else {
         return (property == "font_files").then_some(FontList);
     };
-    if actor_ty == "FluentResources" && property == "source" {
+    if actor_ty == animatix_core::builtins::FLUENT_RESOURCES_TYPE && property == "source" {
         return Some(FluentResources);
     }
     let caps = animatix_core::builtins::caps_for_type(actor_ty)?;

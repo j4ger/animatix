@@ -259,17 +259,18 @@ impl<'a> Actor<'a> {
         let supported = match access {
             Access::Declare => true,
             Access::KeyframeWrite
-                if matches!((self.ty, property.name), ("Mesh3D" | "Snapshot", "source")) =>
+                if (caps.spatial == SpatialRole::Mesh || caps.snapshot_host)
+                    && property.name == "source" =>
             {
                 false
             },
             Access::KeyframeWrite => {
                 property.flags.contains(PropertyFlags::ASSIGNABLE)
-                    || matches!((self.ty, property.name), ("Cylinder", "height"))
-                    || matches!(
-                        (self.ty, property.name),
-                        ("SurfacePlot" | "PlotCurve" | "Tube", "func")
-                    )
+                    || (caps.spatial == SpatialRole::Cylinder && property.name == "height")
+                    || (matches!(
+                        caps.spatial,
+                        SpatialRole::HeightField | SpatialRole::Curve | SpatialRole::Tube
+                    ) && property.name == "func")
             },
             Access::FrameWrite => frame_override(self.ty, caps, self.domain, property),
             Access::BuildRead | Access::FrameRead => {
@@ -356,7 +357,7 @@ pub fn frame_override(
                 && !property.flags.contains(PropertyFlags::NO_FRAME_OVERRIDE)
                 && !(caps.child_processing == ChildProcessingKind::Backdrop
                     && property.name == "corner_radius")
-                && !matches!((ty, property.name), ("Legend", "font_size" | "text_max_width"))
+                && !(caps.legend_host && matches!(property.name, "font_size" | "text_max_width"))
         },
     }
 }

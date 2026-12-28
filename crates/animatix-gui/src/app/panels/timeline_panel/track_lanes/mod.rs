@@ -21,55 +21,30 @@ pub(crate) enum PropertyGroup {
     Effects,
 }
 
-pub(crate) const PROPERTY_GROUPS: &[(PropertyGroup, &str, &[&str])] = &[
+/// Non-registry internal engine track lane names grouped for timeline lane coloring.
+/// Authored built-in properties resolve directly from [`animatix_core::property::descriptor`].
+pub(crate) const INTERNAL_LANE_GROUPS: &[(PropertyGroup, &[&str])] = &[
     (
         PropertyGroup::Transform,
-        "Transform",
         &[
-            "position",
             "motion_offset",
-            "rotation",
-            "scale",
-            "size",
             "layout_size",
             "placement_mode",
             "position_binding",
         ],
     ),
-    (
-        PropertyGroup::Style,
-        "Style",
-        &[
-            "color",
-            "opacity",
-            "stroke_width",
-            "stroke_color",
-            "stroke_progress",
-            "fill_opacity",
-            "line_cap",
-            "line_join",
-            "morph_options",
-        ],
-    ),
+    (PropertyGroup::Style, &["stroke_color", "morph_options"]),
     (
         PropertyGroup::Shape,
-        "Shape",
         &[
             "shape_type",
             "line_from",
             "line_to",
-            "head_size",
             "arc_angles",
-            "points",
-            "commands",
             "vector_paths",
         ],
     ),
-    (
-        PropertyGroup::Text,
-        "Text",
-        &["text_content", "font_family", "font_size", "text_paths"],
-    ),
+    (PropertyGroup::Text, &["text_content", "text_paths"]),
 ];
 
 /// Render static, colored action blocks with their duration labels.

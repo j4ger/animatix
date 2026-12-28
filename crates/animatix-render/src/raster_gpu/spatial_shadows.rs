@@ -656,8 +656,11 @@ impl ShadowGpu {
             }));
             self.face_vbuf_cursor = 0;
         }
+        let Some(face_vbuf) = self.face_vbuf.as_ref() else {
+            return;
+        };
         let base_byte = self.face_vbuf_cursor;
-        queue.write_buffer(self.face_vbuf.as_ref().unwrap(), base_byte, bytes);
+        queue.write_buffer(face_vbuf, base_byte, bytes);
         self.face_vbuf_cursor = base_byte + byte_len;
         let base_vert = (base_byte / 32) as u32;
         let vert_count = (self.face_vbuf_scratch.len() / 8) as u32;

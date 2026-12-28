@@ -326,8 +326,7 @@ impl ChapterTimeline {
                                 !prev.unmapped
                                     || normalized_text(&prev.text) == text_map[new_id.as_str()]
                             };
-                        if can_transfer {
-                            let mut prev = self.takes.remove(old_id).unwrap();
+                        if can_transfer && let Some(mut prev) = self.takes.remove(old_id) {
                             prev.unmapped = false;
                             if normalized_text(&prev.text) == text_map[new_id.as_str()] {
                                 prev.text = sentences[new_range.start].text.clone();

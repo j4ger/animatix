@@ -202,8 +202,12 @@ impl AudioSpectrum {
 
         while pos + 8 <= bytes.len() {
             let id = &bytes[pos..pos + 4];
-            let chunk_size =
-                u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()) as usize;
+            let chunk_size = u32::from_le_bytes([
+                bytes[pos + 4],
+                bytes[pos + 5],
+                bytes[pos + 6],
+                bytes[pos + 7],
+            ]) as usize;
             let body_start = pos + 8;
             let body_end = body_start.saturating_add(chunk_size).min(bytes.len());
             if id == b"fmt " && body_end - body_start >= 16 {
@@ -219,7 +223,10 @@ impl AudioSpectrum {
         }
 
         let data = data_slice.ok_or_else(|| "WAV file missing 'data' chunk".to_string())?;
-        let ch = channels.max(1) as usize;
+        if channels == 0 {
+            return Err("WAV file specifies invalid channel count 0".to_string());
+        }
+        let ch = channels as usize;
         let bytes_per_sample = (bits_per_sample / 8).max(1) as usize;
         let frame_bytes = ch * bytes_per_sample;
         let frame_count = data.len() / frame_bytes;
@@ -238,10 +245,13 @@ impl AudioSpectrum {
                         raw as f32 / 8_388_608.0
                     },
                     (1, 32) => {
-                        i32::from_le_bytes(data[off..off + 4].try_into().unwrap()) as f32
+                        i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
+                            as f32
                             / 2_147_483_648.0
                     },
-                    (3, 32) => f32::from_le_bytes(data[off..off + 4].try_into().unwrap()),
+                    (3, 32) => {
+                        f32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
+                    },
                     _ => {
                         return Err(format!(
                             "Unsupported WAV format {audio_format} / {bits_per_sample}-bit"

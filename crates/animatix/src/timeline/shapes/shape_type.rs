@@ -75,14 +75,9 @@ impl std::str::FromStr for ShapeType {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if let Some(kind) = ShapeKind::from_type_name(s) {
-            return Ok(Self::from(kind));
-        }
-        match s {
-            "Graph" => Ok(Self::Graph),
-            "PlotCurve" => Ok(Self::Plot),
-            _ => Err(()),
-        }
+        shape_type_for_actor(s)
+            .or_else(|| (s == "Plot").then_some(Self::Plot))
+            .ok_or(())
     }
 }
 

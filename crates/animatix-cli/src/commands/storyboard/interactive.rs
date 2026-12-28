@@ -97,7 +97,9 @@ fn write_html(
 ) -> std::io::Result<()> {
     let mut writer = BufWriter::new(writer);
     let template = include_str!("interactive.html");
-    let (header, body) = template.split_once("/* SHOT_DATA */ null").expect("template data marker");
+    let (header, body) = template.split_once("/* SHOT_DATA */ null").ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidData, "missing storyboard SHOT_DATA marker")
+    })?;
     let logo = STANDARD.encode(include_bytes!("../../../../../logo.svg"));
     writer.write_all(
         header
@@ -106,7 +108,10 @@ fn write_html(
     )?;
     // Prevent authored text from terminating the inline script in the HTML parser.
     let metadata = data.to_string().replace('<', "\\u003c");
-    writer.write_all(metadata.strip_suffix('}').expect("metadata object").as_bytes())?;
+    let metadata_prefix = metadata.strip_suffix('}').ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidData, "expected JSON object metadata")
+    })?;
+    writer.write_all(metadata_prefix.as_bytes())?;
     writer.write_all(b",\"pictures\":[")?;
     for (index, encoded) in pictures.into_iter().enumerate() {
         if index != 0 {

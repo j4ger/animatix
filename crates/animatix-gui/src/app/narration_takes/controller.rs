@@ -315,7 +315,9 @@ impl GuiShell {
         let Some(result) = state.capture.as_ref().and_then(|(capture, _, _)| capture.poll()) else {
             return;
         };
-        let (_, mut request, origin) = state.capture.take().unwrap();
+        let Some((_, mut request, origin)) = state.capture.take() else {
+            return;
+        };
         let was_current = origin.path == self.document_store.source.file_path();
         let history = request.history.clone();
         let id = request.take.id.clone();
@@ -349,7 +351,9 @@ impl GuiShell {
         let Some(result) = state.job.as_ref().and_then(|(job, _)| job.poll()) else {
             return;
         };
-        let (_, origin) = state.job.take().unwrap();
+        let Some((_, origin)) = state.job.take() else {
+            return;
+        };
         let source = &self.document_store.source;
         if origin.path != source.file_path()
             || origin.editor != source.editor.source_identity().0

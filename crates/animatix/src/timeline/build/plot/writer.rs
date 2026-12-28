@@ -479,38 +479,24 @@ impl Timeline {
         // Keyframeable params need a procedural plot even if `func` never reads `t`.
         let mut plot_params: Vec<(String, f64)> = Vec::new();
         if has_func {
-            let caps = animatix_core::builtins::caps_for_type(ty).unwrap_or_default();
-            let own_props = animatix_core::builtins::catalog_lookup(ty)
-                .map_or(&[][..], |info| info.own_properties);
+            let canonical_ty = animatix_core::builtins::canonical_actor_type(ty);
+            let caps = animatix_core::builtins::caps_for_type(canonical_ty).unwrap_or_default();
+            let has_relative_placement = props
+                .iter()
+                .any(|p| matches!(p.name.as_str(), "above" | "below" | "left_of" | "right_of"));
             for prop in props {
-                if crate::timeline::property_registry::lookup_property(&prop.name).is_some_and(
-                    |schema| {
-                        schema.applicable.includes(&caps, ty)
-                            || own_props.contains(&prop.name.as_str())
-                    },
-                ) {
+                let canonical_prop =
+                    animatix_core::builtins::canonical_property_alias(canonical_ty, &prop.name);
+                let is_relative_gap = has_relative_placement && canonical_prop == "gap";
+                if is_relative_gap
+                    || animatix_core::property::descriptor(canonical_prop)
+                        .is_some_and(|desc| desc.applies_to(&caps, canonical_ty))
+                {
                     continue;
                 }
-                match prop.name.as_str() {
-                    "kind" | "func" | "x_domain" | "y_domain" | "domain" | "t_domain"
-                    | "tolerance" | "max_depth" | "resolution" | "density" | "levels" | "grid"
-                    | "ticks" | "role" | "tick_labels" | "x_ticks" | "y_ticks"
-                    | "x_tick_labels" | "y_tick_labels" | "x_range" | "y_range" | "size" | "at"
-                    | "position" | "color" | "opacity" | "stroke" | "stroke_width"
-                    | "stroke_progress" | "fill_opacity" | "radius_x" | "radius_y" | "from"
-                    | "to" | "head_size" | "text" | "code" | "font_size" | "font_family"
-                    | "url" | "source" | "volume" | "anchor" | "offset" | "rotation" | "scale"
-                    | "transform" | "blur" | "brightness" | "contrast" | "saturate"
-                    | "hue_rotate" | "sepia" | "gap" | "padding" | "align" | "cols" | "data"
-                    | "bar_width" | "bar_colors" | "direction" | "max_value" | "show_axis"
-                    | "show_labels" | "palette" | "color_domain" | "out_of_range" | "coord"
-                    | "child_coord" => {},
-                    _ => {
-                        let eval_env = self.build_eval_env(time_ms as u64);
-                        if let Ok(Value::Num(n)) = evaluate_expr(&prop.value, &eval_env) {
-                            plot_params.push((prop.name.clone(), n));
-                        }
-                    },
+                let eval_env = self.build_eval_env(time_ms as u64);
+                if let Ok(Value::Num(n)) = evaluate_expr(&prop.value, &eval_env) {
+                    plot_params.push((prop.name.clone(), n));
                 }
             }
         }

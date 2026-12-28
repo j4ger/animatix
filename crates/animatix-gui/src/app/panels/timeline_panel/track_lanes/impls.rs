@@ -4,7 +4,7 @@ use egui::Color32;
 
 use crate::app::design_tokens::semantic::category;
 
-use super::{PROPERTY_GROUPS, PropertyGroup};
+use super::{INTERNAL_LANE_GROUPS, PropertyGroup};
 
 pub(crate) fn property_group_for_prop(prop: &str) -> Option<PropertyGroup> {
     // Effect stage parameters (`stage.param`) form their own group; their lane
@@ -12,8 +12,23 @@ pub(crate) fn property_group_for_prop(prop: &str) -> Option<PropertyGroup> {
     if prop.contains('.') {
         return Some(PropertyGroup::Effects);
     }
-    for (group, _, props) in PROPERTY_GROUPS {
-        if props.contains(&prop) {
+    if let Some(desc) = animatix_core::property::descriptor(prop) {
+        return match desc.doc_group {
+            "geometry" | "containers" => Some(PropertyGroup::Transform),
+            "style" | "3d-material" | "3d-lighting" => Some(PropertyGroup::Style),
+            "shape-specific" | "plotting" => Some(PropertyGroup::Shape),
+            "text-math-code"
+            | "split-text"
+            | "captions-and-cues"
+            | "counter"
+            | "math-highlights"
+            | "text-metrics-internal" => Some(PropertyGroup::Text),
+            "filter" => Some(PropertyGroup::Effects),
+            _ => None,
+        };
+    }
+    for (group, lanes) in INTERNAL_LANE_GROUPS {
+        if lanes.contains(&prop) {
             return Some(*group);
         }
     }

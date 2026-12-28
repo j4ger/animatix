@@ -270,9 +270,25 @@ impl Timeline {
         let plan = self.world.property_plan(track_id);
         let code_options =
             (kind == TextDeclarationKind::Code).then(|| animatix_text::CodeOptions {
-                tab_width: plan.sample_u32_prop("tab_width", t_end_ms, 4).clamp(1, 32) as u8,
-                line_numbers: plan.sample_bool_prop("line_numbers", t_end_ms, false),
-                first_line: plan.sample_u32_prop("first_line", t_end_ms, 1).max(1),
+                tab_width: plan
+                    .sample_u32(
+                        const { animatix_core::property::const_descriptor_id("tab_width") },
+                        t_end_ms,
+                        4,
+                    )
+                    .clamp(1, 32) as u8,
+                line_numbers: plan.sample_bool(
+                    const { animatix_core::property::const_descriptor_id("line_numbers") },
+                    t_end_ms,
+                    false,
+                ),
+                first_line: plan
+                    .sample_u32(
+                        const { animatix_core::property::const_descriptor_id("first_line") },
+                        t_end_ms,
+                        1,
+                    )
+                    .max(1),
                 track_lines: true,
             });
         let text = std::sync::Arc::make_mut(&mut self.world)

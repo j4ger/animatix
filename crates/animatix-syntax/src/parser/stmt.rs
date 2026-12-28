@@ -10,7 +10,6 @@ use super::common::{
     StmtParser, StrInput,
 };
 use super::stmt_dispatch::*;
-use super::stmt_types::type_keyword;
 pub(super) use super::stmt_types::{TypeAnnotationParser, type_annotation_parser};
 use super::token_parser::*;
 use crate::ast::*;
@@ -389,21 +388,17 @@ fn reactive_binding_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
         .boxed()
 }
 
-/// A labelled shape declaration (`Svg`, `Image`, `Callout`).
-fn shape_actor_parser<'src>(
-    ctx: &StmtCtx<'src>,
-    ty: &'static str,
-    default_label: &'static str,
-) -> StmtParser<'src> {
+/// A block-property shorthand declaration (`Svg`, `Image`, `Callout`).
+fn block_prop_actor_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     choice((
         underscore().to(None),
         ctx.ident.clone().map_with(|name, extra| Some((name, extra.span()))),
     ))
     .then_ignore(colon())
     .or_not()
-    .then_ignore(type_keyword(ty))
+    .then(super::stmt_types::block_prop_type_keyword())
     .then(ctx.block_props.clone())
-    .map(move |(label, props)| {
+    .map(move |((label, (ty, default_label)), props)| {
         let (is_anonymous, label) = match label {
             Some(None) => (true, "_".to_string()),
             Some(Some((name, span))) => {
@@ -881,9 +876,7 @@ pub(crate) fn parser<'src>(
         let public_prop = public_prop_parser(&ctx);
         let assignment = assignment_parser(&ctx);
         let reactive = reactive_binding_parser(&ctx);
-        let svg = shape_actor_parser(&ctx, "Svg", "unnamed_svg");
-        let image = shape_actor_parser(&ctx, "Image", "unnamed_image");
-        let callout = shape_actor_parser(&ctx, "Callout", "unnamed_callout");
+        let block_prop_actor = block_prop_actor_parser(&ctx);
         let always = always_parser(&ctx);
         let sequence = sequence_parser(&ctx);
         let stagger = stagger_parser(&ctx);
@@ -907,9 +900,7 @@ pub(crate) fn parser<'src>(
             public_prop.clone(),
             assignment.clone(),
             reactive.clone(),
-            svg.clone(),
-            image.clone(),
-            callout.clone(),
+            block_prop_actor.clone(),
             always.clone(),
             ctx.return_stmt.clone(),
             ctx.conditional.clone(),
@@ -977,16 +968,8 @@ pub(crate) fn parser<'src>(
                     }
                     match after_ident(inp) {
                         AfterIdent::Colon => match after_colon(inp) {
-                            ColonStart::Svg => {
-                                attempt!(svg);
-                                attempt!(actor);
-                            },
-                            ColonStart::Image => {
-                                attempt!(image);
-                                attempt!(actor);
-                            },
-                            ColonStart::Callout => {
-                                attempt!(callout);
+                            ColonStart::BlockProps => {
+                                attempt!(block_prop_actor);
                                 attempt!(actor);
                             },
                             ColonStart::Math => {
@@ -998,9 +981,7 @@ pub(crate) fn parser<'src>(
                                 attempt!(actor);
                             },
                             ColonStart::Actor => {
-                                attempt!(svg);
-                                attempt!(image);
-                                attempt!(callout);
+                                attempt!(block_prop_actor);
                                 attempt!(actor);
                             },
                         },

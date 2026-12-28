@@ -14,11 +14,11 @@ const BSP_MIN_POLY_AREA: f64 = 1e-4;
 const EDGE_ON_POLY_AREA: f64 = 1e-6;
 
 fn extent(p: &SpatialPatch) -> Rect {
-    p.corners
-        .iter()
-        .map(|&[x, y, _]| Rect::new(x, y, x, y))
-        .reduce(|a, b| a.union(b))
-        .unwrap()
+    let [c0, c1, c2, c3] = p.corners;
+    Rect::new(c0[0], c0[1], c0[0], c0[1])
+        .union(Rect::new(c1[0], c1[1], c1[0], c1[1]))
+        .union(Rect::new(c2[0], c2[1], c2[0], c2[1]))
+        .union(Rect::new(c3[0], c3[1], c3[0], c3[1]))
 }
 
 fn depth(p: &SpatialPatch, x: f64, y: f64) -> Option<f64> {

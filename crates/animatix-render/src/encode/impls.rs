@@ -323,6 +323,7 @@ pub fn output_dimensions(
 
 /// Resolve CPU encode/write worker count from user settings or available host
 /// parallelism (no format, resolution, or duration step-function caps).
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub(crate) fn encode_worker_count(settings: &ExportSettings) -> usize {
     match settings.max_render_threads {
         MaxRenderThreads::Fixed(n) => n.max(1),

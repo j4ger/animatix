@@ -596,7 +596,9 @@ fn collect_scenes(
                         | Stmt::Comment(..) => {
                             state.shared_prelude.push(other.clone());
                         },
-                        Stmt::ActorDecl { ty, .. } if ty == "FluentResources" => {
+                        Stmt::ActorDecl { ty, .. }
+                            if ty == animatix_core::builtins::FLUENT_RESOURCES_TYPE =>
+                        {
                             state.shared_prelude.push(other.clone());
                         },
                         Stmt::Config { settings, .. } => {

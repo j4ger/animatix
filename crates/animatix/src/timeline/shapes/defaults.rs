@@ -8,11 +8,13 @@ pub fn shape_type_for_actor(ty: &str) -> Option<ShapeType> {
     if let Some(kind) = caps.shape {
         return Some(ShapeType::from(kind));
     }
-    match ty {
-        // Plot-host kinds reuse the Graph command geometry for edit handles.
-        "Graph" | "NumberPlane" => Some(ShapeType::Graph),
-        "PlotCurve" => Some(ShapeType::Plot),
-        _ => None,
+    // Plot-host kinds reuse the Graph command geometry for edit handles.
+    if caps.is_graph_host() || caps.plot == Some(animatix_core::caps::PlotKind::NumberPlane) {
+        Some(ShapeType::Graph)
+    } else if caps.plot == Some(animatix_core::caps::PlotKind::Curve) {
+        Some(ShapeType::Plot)
+    } else {
+        None
     }
 }
 

@@ -141,11 +141,14 @@ pub(super) fn type_completions(
     parent: Option<&str>,
     slot: animatix_core::actor_query::Slot,
 ) -> Vec<CompletionItem> {
+    let parent_is_captions = parent
+        .and_then(animatix_core::builtins::caps_for_type)
+        .is_some_and(|caps| caps.is_captions());
     symbols
         .all_types()
-        .filter(|ty| match *ty {
-            "Cue" => parent == Some("Captions"),
-            _ => true,
+        .filter(|ty| {
+            !animatix_core::builtins::caps_for_type(ty).is_some_and(|caps| caps.caption_cue)
+                || parent_is_captions
         })
         .filter(|ty| {
             if manifest.effects.iter().any(|effect| effect.name == *ty) {

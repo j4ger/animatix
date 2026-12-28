@@ -63,16 +63,28 @@ impl Timeline {
         let plan = self.world.property_plan(node_id);
         let invert = match node_ov.and_then(|ov| ov.get("invert")) {
             Some(crate::timeline::Value::Bool(b)) => *b,
-            _ => plan.sample_bool_prop("invert", time_ms, false),
+            _ => plan.sample_bool(
+                const { animatix_core::property::const_descriptor_id("invert") },
+                time_ms,
+                false,
+            ),
         };
         let keep_clip = match node_ov.and_then(|ov| ov.get("keep_clip")) {
             Some(crate::timeline::Value::Bool(b)) => *b,
-            _ => plan.sample_bool_prop("keep_clip", time_ms, false),
+            _ => plan.sample_bool(
+                const { animatix_core::property::const_descriptor_id("keep_clip") },
+                time_ms,
+                false,
+            ),
         };
         let feather = match node_ov.and_then(|ov| ov.get("feather")) {
             Some(crate::timeline::Value::Num(v)) if v.is_finite() => (*v as f32).max(0.0),
             _ => {
-                let sampled = plan.sample_f32_prop("feather", time_ms, 0.0);
+                let sampled = plan.sample_f32(
+                    const { animatix_core::property::const_descriptor_id("feather") },
+                    time_ms,
+                    0.0,
+                );
                 if sampled.is_finite() {
                     sampled.max(0.0)
                 } else {
@@ -81,10 +93,14 @@ impl Timeline {
             },
         };
         let mode_raw = match node_ov.and_then(|ov| ov.get("mask_mode")) {
-            Some(crate::timeline::Value::Str(s)) => s.clone(),
-            _ => plan.sample_string_prop("mask_mode", time_ms, "clip"),
+            Some(crate::timeline::Value::Str(s)) => std::borrow::Cow::Borrowed(s.as_str()),
+            _ => plan.sample_cow_str(
+                const { animatix_core::property::const_descriptor_id("mask_mode") },
+                time_ms,
+                "clip",
+            ),
         };
-        let mask_mode = match mode_raw.as_str() {
+        let mask_mode = match mode_raw.as_ref() {
             "alpha" => MaskMode::Alpha,
             "luminance" => MaskMode::Luminance,
             _ => MaskMode::Clip,

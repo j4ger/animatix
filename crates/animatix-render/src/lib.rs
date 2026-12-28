@@ -24,7 +24,7 @@ pub mod noop_bench;
 pub mod offscreen;
 mod probe;
 pub mod raster_gpu;
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub mod render_pipeline;
 #[cfg(test)]
 pub(crate) mod test_support;

@@ -51,7 +51,7 @@ impl OffscreenRenderer {
         let (device, queue, core) =
             RendererCore::new_noop().map_err(|err| format!("Noop renderer init failed: {err}"))?;
         let mut renderer = Self::from_parts(false, false, device, queue, core);
-        renderer.ensure_targets(SceneDimensions { width, height });
+        renderer.ensure_targets(SceneDimensions { width, height })?;
         Ok(renderer)
     }
 
@@ -456,6 +456,7 @@ impl OffscreenRenderer {
     /// Evaluate a single export frame on a CPU producer thread without touching
     /// GPU resources. Produces the encoded `Scene` and logical canvas size to
     /// pass into [`Self::begin_canvas_scene`].
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn evaluate_canvas_scene(
         timeline: &Timeline,
         time_s: f64,
@@ -768,19 +769,19 @@ impl OffscreenRenderer {
         self.wait_frame(pending)
     }
 
-    pub(super) fn ensure_targets(&mut self, dimensions: SceneDimensions) {
+    pub(super) fn ensure_targets(&mut self, dimensions: SceneDimensions) -> Result<(), String> {
         let bytes_per_row = u64::from(dimensions.width)
             .checked_mul(4)
             .and_then(|b| b.checked_next_multiple_of(256))
             .and_then(|b| u32::try_from(b).ok())
-            .expect("dimensions exceed u32 aligned row stride");
+            .ok_or_else(|| "dimensions exceed u32 aligned row stride".to_string())?;
         if self.dimensions == dimensions
             && self.output_texture.is_some()
             && self.texture_a.is_some()
             && self.texture_b.is_some()
             && self.readback_ring.matches(dimensions, bytes_per_row)
         {
-            return;
+            return Ok(());
         }
 
         if self.readback_ring.in_flight_count() > 0 {
@@ -818,6 +819,7 @@ impl OffscreenRenderer {
             create_rgba_target(&self.device, dimensions, "Animatix Offscreen Texture B");
         self.texture_b = Some(texture_b);
         self.view_b = Some(view_b);
+        Ok(())
     }
 }
 

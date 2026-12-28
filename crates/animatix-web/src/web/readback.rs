@@ -269,6 +269,21 @@ fn fail_gl_readback(
     defer_readback_error(taken.callback, Some(taken.guard), message);
 }
 
+fn invoke_readback_callback(callback: &js_sys::Function, arg: &JsValue) {
+    if let Err(err) = callback.call1(&JsValue::NULL, arg) {
+        web_sys::console::warn_2(&JsValue::from_str("amx-player: readback callback threw:"), &err);
+    }
+}
+
+fn set_js_field(target: &js_sys::Object, key: &str, value: &JsValue) {
+    if let Err(err) = js_sys::Reflect::set(target, &JsValue::from_str(key), value) {
+        web_sys::console::warn_2(
+            &JsValue::from_str(&format!("amx-player: failed to set readback field '{key}':")),
+            &err,
+        );
+    }
+}
+
 fn defer_readback_error(
     callback: js_sys::Function,
     guard: Option<ReadbackFlightGuard>,
@@ -278,7 +293,7 @@ fn defer_readback_error(
         // Release the in-flight guard before invoking JS so chained readbacks work.
         drop(guard);
         let payload = format_readback_error(&error);
-        let _ = callback.call1(&JsValue::NULL, &JsValue::from_str(&payload));
+        invoke_readback_callback(&callback, &JsValue::from_str(&payload));
     });
 }
 
@@ -292,7 +307,7 @@ fn defer_readback_value(
         drop(guard);
         match value {
             ReadbackValue::Summary(summary) => {
-                let _ = callback.call1(&JsValue::NULL, &JsValue::from_str(&summary));
+                invoke_readback_callback(&callback, &JsValue::from_str(&summary));
             },
             ReadbackValue::Rgba {
                 width,
@@ -300,14 +315,10 @@ fn defer_readback_value(
                 bytes,
             } => {
                 let out = js_sys::Object::new();
-                let _ = js_sys::Reflect::set(&out, &"width".into(), &width.into());
-                let _ = js_sys::Reflect::set(&out, &"height".into(), &height.into());
-                let _ = js_sys::Reflect::set(
-                    &out,
-                    &"bytes".into(),
-                    &js_sys::Uint8Array::from(bytes.as_slice()),
-                );
-                let _ = callback.call1(&JsValue::NULL, &out);
+                set_js_field(&out, "width", &width.into());
+                set_js_field(&out, "height", &height.into());
+                set_js_field(&out, "bytes", &js_sys::Uint8Array::from(bytes.as_slice()));
+                invoke_readback_callback(&callback, &out);
             },
         }
     });

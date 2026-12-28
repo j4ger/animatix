@@ -80,10 +80,23 @@ impl crate::timeline::Timeline {
     ) -> Option<([f64; 2], f64, bool)> {
         let along = self.world.along_paths.get(id)?;
         let plan = self.world.property_plan(id);
-        let progress = progress_override
-            .unwrap_or_else(|| f64::from(plan.sample_f32_prop("progress", time_ms, 0.0)));
-        let orient = plan.sample_bool_prop("orient", time_ms, along.orient);
-        let loop_path = plan.sample_bool_prop("loop_path", time_ms, along.loop_path);
+        let progress = progress_override.unwrap_or_else(|| {
+            f64::from(plan.sample_f32(
+                const { animatix_core::property::const_descriptor_id("progress") },
+                time_ms,
+                0.0,
+            ))
+        });
+        let orient = plan.sample_bool(
+            const { animatix_core::property::const_descriptor_id("orient") },
+            time_ms,
+            along.orient,
+        );
+        let loop_path = plan.sample_bool(
+            const { animatix_core::property::const_descriptor_id("loop_path") },
+            time_ms,
+            along.loop_path,
+        );
         let (pt, angle_deg) = match &along.source {
             AlongSource::Inline(path) => {
                 AlongPath::sample_transformed(path, Affine::IDENTITY, progress, loop_path)

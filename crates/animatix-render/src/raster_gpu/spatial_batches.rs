@@ -186,7 +186,7 @@ impl SpatialGpu {
                 }));
                 self.quad_vertex_cursor = 0;
             }
-            let buf = self.quad_vertex_buf.as_ref().unwrap();
+            let buf = self.quad_vertex_buf.as_ref()?;
             let base_offset = self.quad_vertex_cursor;
             queue.write_buffer(buf, base_offset, bytes);
             self.quad_vertex_cursor += byte_len;

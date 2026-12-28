@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use animatix::timeline::{
     Environment, Value, evaluate_expr, prepare_input_environment_with_inputs,
 };
-use animatix_syntax::ast::{Expr, LoopPattern, Property, Stmt, TargetSegment, array_actor_label};
+use animatix_syntax::ast::{Expr, LoopPattern, Stmt, TargetSegment, array_actor_label};
 use animatix_syntax::module::{
     ExpandedProgram, FunctionContext, InstanceFnRegistry, Namespace, SceneData,
 };
@@ -155,15 +155,30 @@ impl Requirements<'_> {
                     value,
                     ..
                 } => {
-                    if matches!(property.as_str(), "source" | "url") {
+                    let ty = self.actors.get(actor.label()).cloned();
+                    let is_captions_source = property == "source"
+                        && ty
+                            .as_deref()
+                            .and_then(animatix_core::builtins::caps_for_type)
+                            .is_some_and(|c| c.is_captions());
+                    let is_resource = match ty.as_deref() {
+                        Some(actor_ty) => {
+                            animatix::resource_paths::resource_kind(Some(actor_ty), property)
+                                .is_some()
+                                || is_captions_source
+                        },
+                        None => {
+                            matches!(property.as_str(), "source" | "url" | "src" | "transcript")
+                        },
+                    };
+                    if is_resource {
                         if let Value::Str(path) = value {
-                            if let Some(ty) = self.actors.get(actor.label()).cloned() {
-                                self.actor(
-                                    &ty,
-                                    actor.label(),
-                                    &[Property::new(property, Expr::Str(path.clone()))],
-                                );
-                            }
+                            self.resource_property(
+                                ty.as_deref(),
+                                actor.label(),
+                                property,
+                                &Expr::Str(path.clone()),
+                            );
                         } else {
                             self.analysis.diagnostics.push(error_diagnostic(
                                 "plan-requirements",

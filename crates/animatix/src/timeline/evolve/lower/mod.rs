@@ -301,7 +301,7 @@ fn build_fallback_program(
     let mut upstream_deps = Vec::new();
     for name in refs {
         if state_index.contains_key(&name)
-            || matches!(name.as_str(), "t" | "elapsed" | "dt" | "step")
+            || animatix_core::builtins::EVOLVE_STEP_PARAMS.contains(&name.as_str())
             || name.starts_with("__prev$")
         {
             continue;

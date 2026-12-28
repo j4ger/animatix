@@ -3,25 +3,33 @@ export interface AmxToken {
   role?: string;
 }
 
-const KEYWORDS = new Set([
+// Synced with `crates/animatix-syntax/src/builtins.rs` (`KEYWORDS`) plus boolean/null literals;
+// verified by `tools/quality/ecs-guardrails.py` and `web/app/tests/amx-static-highlight.test.mjs`.
+export const KEYWORDS = new Set([
   'config',
   'import',
-  'export',
-  'pub',
+  'as',
   'let',
-  'fn',
+  'pub',
+  'type',
   'component',
+  'fn',
   'return',
+  'sequence',
+  'stagger',
   'always',
   'evolve',
   'state',
-  'if',
-  'else',
   'for',
   'in',
+  'if',
+  'else',
+  'match',
   'play',
+  'hex_color',
   'true',
   'false',
+  'null',
 ]);
 
 const ENUM_LITERALS = new Set([

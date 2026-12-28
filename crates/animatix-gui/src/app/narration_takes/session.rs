@@ -97,7 +97,10 @@ impl Session {
                 self.checkpoint_text(&saved, true)?;
             }
         }
-        let history = self.history.as_ref().unwrap();
+        let history = self
+            .history
+            .as_ref()
+            .ok_or_else(|| "narration history session was not initialized".to_string())?;
         history
             .snapshot(&self.text, &self.bindings, false)
             .map_err(|error| error.to_string())?;

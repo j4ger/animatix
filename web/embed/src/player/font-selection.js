@@ -61,9 +61,11 @@ export function selectFontFaces(runtime, requirements) {
   const requestedStyles = [...new Set((requirements?.styles?.length ? requirements.styles : ["normal"]).map((style) => key(style, "normal")))];
   const cps = [...new Set([...(requirements?.text ?? "")].map((char) => char.codePointAt(0)))];
   const dynamic = requirements?.dynamic === true;
+  // Normalized lowercase counterpart of `animatix_text::font_context::DEFAULT_FONT_FAMILY`.
+  const DEFAULT_FONT_FAMILY_KEY = "open sans";
   const families = requestedFamilies.size
     ? [...requestedFamilies]
-    : (cps.length || dynamic ? ["open sans"] : []);
+    : (cps.length || dynamic ? [DEFAULT_FONT_FAMILY_KEY] : []);
   if (!families.length) return [];
 
   const faceById = new Map(faces.map((face) => [face.id, face]));

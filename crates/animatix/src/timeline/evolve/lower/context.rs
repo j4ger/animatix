@@ -23,7 +23,7 @@ pub(super) fn build_compile_context<'a>(
 ) -> CompileContext<'a> {
     let mut ctx = CompileContext::default();
 
-    for builtin_name in ["t", "elapsed", "dt", "step"] {
+    for &builtin_name in animatix_core::builtins::EVOLVE_STEP_PARAMS {
         if !state_index.contains_key(builtin_name) {
             ctx = ctx.with_param(builtin_name, HirTy::Scalar);
         }
@@ -48,7 +48,7 @@ pub(super) fn build_compile_context<'a>(
             continue;
         }
         if state_index.contains_key(&name)
-            || matches!(name.as_str(), "t" | "elapsed" | "dt" | "step")
+            || animatix_core::builtins::EVOLVE_STEP_PARAMS.contains(&name.as_str())
             || name.starts_with("__prev$")
         {
             continue;

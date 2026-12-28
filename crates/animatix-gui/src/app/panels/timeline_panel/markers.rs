@@ -24,9 +24,13 @@ fn clusters(markers: &[TimingMarker], coords: &TimelineCoords) -> Vec<Vec<usize>
     });
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for index in visible {
-        let x = coords.time_to_x(markers[index].time_s.unwrap());
+        let Some(time_s) = markers[index].time_s else {
+            continue;
+        };
+        let x = coords.time_to_x(time_s);
         if let Some(last) = groups.last_mut()
-            && x - coords.time_to_x(markers[last[0]].time_s.unwrap()) < 20.0
+            && let Some(anchor_time_s) = markers[last[0]].time_s
+            && x - coords.time_to_x(anchor_time_s) < 20.0
         {
             last.push(index);
         } else {
@@ -95,7 +99,10 @@ pub(super) fn render_ruler_markers(
     let painter = ui.painter().with_clip_rect(band.intersect(ui.clip_rect()));
     for group in clusters(markers, coords) {
         let marker = &markers[group[0]];
-        let center = Pos2::new(coords.time_to_x(marker.time_s.unwrap()), band.center().y);
+        let Some(marker_time_s) = marker.time_s else {
+            continue;
+        };
+        let center = Pos2::new(coords.time_to_x(marker_time_s), band.center().y);
         let hit = Rect::from_center_size(center, egui::vec2(18.0, band.height())).intersect(band);
         if !ui.is_rect_visible(hit) {
             continue;
