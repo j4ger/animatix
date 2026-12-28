@@ -22,6 +22,19 @@ struct ActiveCue {
     active_color: Option<[f32; 4]>,
 }
 
+use animatix_core::property::{PropertyId, const_descriptor_id};
+
+const PROP_MAX_LINES: PropertyId = const_descriptor_id("max_lines");
+const PROP_CAPTION_PAUSE: PropertyId = const_descriptor_id("caption_pause");
+const PROP_BACKDROP: PropertyId = const_descriptor_id("backdrop");
+const PROP_ACTIVE_COLOR: PropertyId = const_descriptor_id("active_color");
+const PROP_INACTIVE_COLOR: PropertyId = const_descriptor_id("inactive_color");
+const PROP_CAPTION_MODE: PropertyId = const_descriptor_id("caption_mode");
+const PROP_BACKDROP_COLOR: PropertyId = const_descriptor_id("backdrop_color");
+const PROP_BACKDROP_RADIUS: PropertyId = const_descriptor_id("backdrop_radius");
+const PROP_BACKDROP_PADDING: PropertyId = const_descriptor_id("backdrop_padding");
+const PROP_POP_SCALE: PropertyId = const_descriptor_id("pop_scale");
+
 impl Timeline {
     /// Apply the Captions strategy from a `RenderChildrenCtx`.
     pub(crate) fn render_captions_children_ctx(
@@ -78,11 +91,7 @@ impl Timeline {
         let property_plan = self.world.property_plan(node_id);
         let text_max_width =
             self.world.text_or_default(node_id).text_max_width.get(time_ms, 0.0).max(0.0);
-        let max_lines = property_plan.sample_u32(
-            const { animatix_core::property::const_descriptor_id("max_lines") },
-            time_ms,
-            2,
-        );
+        let max_lines = property_plan.sample_u32(PROP_MAX_LINES, time_ms, 2);
 
         let all_cues = self.collect_caption_cues(node_id, node_label, frame);
 
@@ -111,11 +120,7 @@ impl Timeline {
                 Some(
                     crate::timeline::Value::Num(value) | crate::timeline::Value::Duration(value),
                 ) => *value as f32,
-                _ => property_plan.sample_f32(
-                    const { animatix_core::property::const_descriptor_id("caption_pause") },
-                    time_ms,
-                    0.0,
-                ),
+                _ => property_plan.sample_f32(PROP_CAPTION_PAUSE, time_ms, 0.0),
             };
             let phrase = styling::cue_phrase(cue, f64::from(pause), time_s);
             self.render_active_caption(
@@ -252,11 +257,7 @@ impl Timeline {
         let line_height = text.line_height.get(time_ms, 1.2);
         let letter_spacing = text.letter_spacing.get(time_ms, 0.0);
         let word_spacing = text.word_spacing.get(time_ms, 0.0);
-        let backdrop = property_plan.sample_bool(
-            const { animatix_core::property::const_descriptor_id("backdrop") },
-            time_ms,
-            true,
-        );
+        let backdrop = property_plan.sample_bool(PROP_BACKDROP, time_ms, true);
         let default_color = if backdrop {
             [1.0; 4]
         } else {
@@ -264,42 +265,17 @@ impl Timeline {
         };
         let base_color = self.world.style(node_id).color.get(time_ms, default_color);
         let active_color = cue.active_color.unwrap_or_else(|| {
-            property_plan.sample_color(
-                const { animatix_core::property::const_descriptor_id("active_color") },
-                time_ms,
-                [1.0, 0.84, 0.0, 1.0],
-            )
+            property_plan.sample_color(PROP_ACTIVE_COLOR, time_ms, [1.0, 0.84, 0.0, 1.0])
         });
-        let inactive_color = property_plan.sample_color(
-            const { animatix_core::property::const_descriptor_id("inactive_color") },
-            time_ms,
-            [0.7, 0.7, 0.7, 0.7],
-        );
-        let caption_mode = property_plan.sample_cow_str(
-            const { animatix_core::property::const_descriptor_id("caption_mode") },
-            time_ms,
-            "word",
-        );
-        let backdrop_color = property_plan.sample_color(
-            const { animatix_core::property::const_descriptor_id("backdrop_color") },
-            time_ms,
-            [0.0, 0.0, 0.0, 0.6],
-        );
-        let backdrop_radius = property_plan.sample_f32(
-            const { animatix_core::property::const_descriptor_id("backdrop_radius") },
-            time_ms,
-            8.0,
-        );
-        let backdrop_padding = property_plan.sample_vec2(
-            const { animatix_core::property::const_descriptor_id("backdrop_padding") },
-            time_ms,
-            [16.0, 8.0],
-        );
-        let pop_scale = property_plan.sample_f32(
-            const { animatix_core::property::const_descriptor_id("pop_scale") },
-            time_ms,
-            1.25,
-        );
+        let inactive_color =
+            property_plan.sample_color(PROP_INACTIVE_COLOR, time_ms, [0.7, 0.7, 0.7, 0.7]);
+        let caption_mode = property_plan.sample_cow_str(PROP_CAPTION_MODE, time_ms, "word");
+        let backdrop_color =
+            property_plan.sample_color(PROP_BACKDROP_COLOR, time_ms, [0.0, 0.0, 0.0, 0.6]);
+        let backdrop_radius = property_plan.sample_f32(PROP_BACKDROP_RADIUS, time_ms, 8.0);
+        let backdrop_padding =
+            property_plan.sample_vec2(PROP_BACKDROP_PADDING, time_ms, [16.0, 8.0]);
+        let pop_scale = property_plan.sample_f32(PROP_POP_SCALE, time_ms, 1.25);
         let word_style = CaptionWordStyle {
             caption_mode: &caption_mode,
             active_color,
