@@ -3,6 +3,7 @@ use crate::frame_source::{BOUNDS_PAD, Box2};
 use crate::review::facts::{ActorFact, FrameFact, ReviewFacts};
 use crate::review::rule_meta::rule_severity;
 use crate::review::types::{FixHint, Persistence, RuleIssue, Severity};
+use animatix::timeline::ActorCategory;
 use std::collections::BTreeMap;
 
 pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
