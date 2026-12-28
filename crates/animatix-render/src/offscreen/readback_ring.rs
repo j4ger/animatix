@@ -40,7 +40,6 @@ pub(super) struct ReadbackRing {
 /// If encoding or submission fails before [`ReadbackRing::commit`], dropping
 /// this guard releases the slot immediately so the ring stays usable.
 pub(super) struct AcquiredSlot {
-    #[allow(dead_code)]
     slot_index: usize,
     buffer: wgpu::Buffer,
     in_flight: Arc<AtomicBool>,
@@ -70,7 +69,7 @@ pub(super) struct PendingGpuReadback {
     in_flight: Arc<AtomicBool>,
     dims: SceneDimensions,
     bytes_per_row: u32,
-    #[allow(dead_code)]
+    #[cfg_attr(not(test), allow(dead_code))]
     slot_index: usize,
     completed: bool,
 }

@@ -149,7 +149,11 @@ impl ChapterTimeline {
                     .iter()
                     .rev()
                     .find(|(off, _)| *off <= frame)
-                    .expect("leading slot at offset 0 always matches");
+                    .ok_or_else(|| {
+                        NarrationError::InvalidInput(format!(
+                            "marker '{name}' could not be mapped to a narration region"
+                        ))
+                    })?;
                 let local_time = shifted_time(time, -(*offset as i64));
                 match slot {
                     MarkerTargetSlot::Leading => {
@@ -159,7 +163,11 @@ impl ChapterTimeline {
                         chapter
                             .takes
                             .get_mut(id)
-                            .unwrap()
+                            .ok_or_else(|| {
+                                NarrationError::InvalidInput(format!(
+                                    "missing take '{id}' for marker '{name}'"
+                                ))
+                            })?
                             .speech
                             .markers
                             .insert(name.clone(), local_time);
@@ -168,7 +176,11 @@ impl ChapterTimeline {
                         chapter
                             .takes
                             .get_mut(id)
-                            .unwrap()
+                            .ok_or_else(|| {
+                                NarrationError::InvalidInput(format!(
+                                    "missing take '{id}' for marker '{name}'"
+                                ))
+                            })?
                             .after
                             .markers
                             .insert(name.clone(), local_time);
@@ -374,7 +386,7 @@ fn match_tagged_paragraphs(
     let mut previous_index: Option<usize> = None;
     for (start, end, index) in ranges {
         if start < previous_end
-            || (index.is_some() && previous_index.is_some_and(|prev| index.unwrap() <= prev))
+            || matches!((index, previous_index), (Some(idx), Some(prev)) if idx <= prev)
         {
             return Err(NarrationError::InvalidInput(
                 "managed narration transcript overlaps or differs from the current paragraph order"

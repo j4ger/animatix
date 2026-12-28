@@ -105,7 +105,7 @@ impl DocumentSession {
     }
 
     /// Effective resolved work-level parameter values (`defaults` merged with active overrides).
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn effective_work_inputs(
         &self,
     ) -> Option<&std::collections::BTreeMap<String, animatix::timeline::Value>> {
@@ -144,7 +144,7 @@ impl DocumentSession {
 
     /// Validate a JSON object of preview work-level overrides against `work_input_schema`
     /// and rebuild the preview session atomically without modifying `source_text`.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn validate_and_apply_work_inputs(
         &mut self,
         raw: &serde_json::Map<String, serde_json::Value>,

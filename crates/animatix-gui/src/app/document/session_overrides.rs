@@ -37,6 +37,7 @@ impl SessionOverrides {
         Self { values, hash }
     }
 
+    #[cfg(test)]
     #[must_use]
     pub fn from_map(values: BTreeMap<String, Value>) -> Self {
         let hash = compute_overrides_hash(&values);
@@ -48,7 +49,7 @@ impl SessionOverrides {
         self.values.is_empty()
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     #[must_use]
     pub fn len(&self) -> usize {
         self.values.len()
