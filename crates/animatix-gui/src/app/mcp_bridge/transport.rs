@@ -24,7 +24,9 @@ use crossbeam_channel::Sender;
 use serde_json::json;
 
 use super::snapshot::SharedBridgeState;
-use super::write_path::{PendingBridgeCommand, prepare_patch_edit, prepare_replace_edit};
+use super::write_path::{
+    EditOptions, PendingBridgeCommand, prepare_patch_edit, prepare_replace_edit,
+};
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -213,14 +215,20 @@ fn accept_loop(
                         drop(stream);
                         continue;
                     };
-                    let _ = stream.set_nonblocking(false);
-                    let _ = stream.set_read_timeout(Some(SOCKET_POLL_SLICE));
-                    let _ = stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT));
+                    if let Err(err) = stream.set_nonblocking(false) {
+                        tracing::debug!("MCP bridge Unix set_nonblocking failed: {err}");
+                    }
+                    if let Err(err) = stream.set_read_timeout(Some(SOCKET_POLL_SLICE)) {
+                        tracing::debug!("MCP bridge Unix set_read_timeout failed: {err}");
+                    }
+                    if let Err(err) = stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT)) {
+                        tracing::debug!("MCP bridge Unix set_write_timeout failed: {err}");
+                    }
                     let shared = Arc::clone(&shared);
                     let write_tx = write_tx.clone();
                     let token = token.clone();
                     let shutdown = Arc::clone(&shutdown);
-                    let _ =
+                    if let Err(err) =
                         thread::Builder::new().name("animatix-mcp-conn".into()).spawn(move || {
                             let _guard = guard;
                             handle_connection(
@@ -231,10 +239,17 @@ fn accept_loop(
                                 started_at_ms,
                                 &shutdown,
                                 |s, dur| {
-                                    let _ = s.set_write_timeout(Some(dur));
+                                    if let Err(err) = s.set_write_timeout(Some(dur)) {
+                                        tracing::debug!(
+                                            "MCP bridge Unix set_write_timeout failed: {err}"
+                                        );
+                                    }
                                 },
                             );
-                        });
+                        })
+                    {
+                        tracing::warn!("MCP bridge failed to spawn Unix connection thread: {err}");
+                    }
                 },
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
                     thread::sleep(ACCEPT_POLL_INTERVAL);
@@ -250,15 +265,23 @@ fn accept_loop(
                         drop(stream);
                         continue;
                     };
-                    let _ = stream.set_nonblocking(false);
-                    let _ = stream.set_nodelay(true);
-                    let _ = stream.set_read_timeout(Some(SOCKET_POLL_SLICE));
-                    let _ = stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT));
+                    if let Err(err) = stream.set_nonblocking(false) {
+                        tracing::debug!("MCP bridge TCP set_nonblocking failed: {err}");
+                    }
+                    if let Err(err) = stream.set_nodelay(true) {
+                        tracing::debug!("MCP bridge TCP set_nodelay failed: {err}");
+                    }
+                    if let Err(err) = stream.set_read_timeout(Some(SOCKET_POLL_SLICE)) {
+                        tracing::debug!("MCP bridge TCP set_read_timeout failed: {err}");
+                    }
+                    if let Err(err) = stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT)) {
+                        tracing::debug!("MCP bridge TCP set_write_timeout failed: {err}");
+                    }
                     let shared = Arc::clone(&shared);
                     let write_tx = write_tx.clone();
                     let token = token.clone();
                     let shutdown = Arc::clone(&shutdown);
-                    let _ =
+                    if let Err(err) =
                         thread::Builder::new().name("animatix-mcp-conn".into()).spawn(move || {
                             let _guard = guard;
                             handle_connection(
@@ -269,10 +292,17 @@ fn accept_loop(
                                 started_at_ms,
                                 &shutdown,
                                 |s, dur| {
-                                    let _ = s.set_write_timeout(Some(dur));
+                                    if let Err(err) = s.set_write_timeout(Some(dur)) {
+                                        tracing::debug!(
+                                            "MCP bridge TCP set_write_timeout failed: {err}"
+                                        );
+                                    }
                                 },
                             );
-                        });
+                        })
+                    {
+                        tracing::warn!("MCP bridge failed to spawn TCP connection thread: {err}");
+                    }
                 },
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
                     thread::sleep(ACCEPT_POLL_INTERVAL);
@@ -346,8 +376,11 @@ fn handle_connection<S, F>(
     };
 
     if let Ok(resp_json) = serde_json::to_string(&response) {
-        let _ = writeln!(reader.get_mut(), "{resp_json}");
-        let _ = reader.get_mut().flush();
+        if let Err(err) = writeln!(reader.get_mut(), "{resp_json}") {
+            tracing::debug!("MCP bridge failed to write response: {err}");
+        } else if let Err(err) = reader.get_mut().flush() {
+            tracing::debug!("MCP bridge failed to flush response: {err}");
+        }
     }
 }
 
@@ -404,34 +437,20 @@ fn dispatch_request(
                     return BridgeResponse::err("INTERNAL", "compile snapshot lock poisoned", None);
                 },
             };
-            let prepared = match prepare_patch_edit(
-                &snap,
-                &path,
-                &hunks,
+            let options = EditOptions {
                 allow_diagnostics,
                 allow_drop_narration,
                 save_policy,
                 auto_seek,
-                expected_sha256.as_deref(),
-            ) {
+                expected_sha256: expected_sha256.as_deref(),
+            };
+            let prepared = match prepare_patch_edit(&snap, &path, &hunks, options) {
                 Ok(p) => p,
                 Err(resp) => return resp,
             };
             send_to_ui_thread(shared, write_tx, |reply, canceled| {
                 PendingBridgeCommand::CommitEdit {
-                    expected_epoch: prepared.expected_epoch,
-                    expected_path: prepared.expected_path,
-                    expected_instance_id: prepared.expected_instance_id,
-                    expected_revision: prepared.expected_revision,
-                    patch: prepared.patch,
-                    output: prepared.output.map(Box::new),
-                    build_sources: prepared.build_sources,
-                    source_hash: prepared.source_hash,
-                    diagnostics: prepared.diagnostics,
-                    ok: prepared.ok,
-                    save_policy: prepared.save_policy,
-                    auto_seek: prepared.auto_seek,
-                    hunks_applied: prepared.hunks_applied,
+                    prepared: Box::new(prepared),
                     reply,
                     canceled,
                 }
@@ -455,34 +474,20 @@ fn dispatch_request(
                     return BridgeResponse::err("INTERNAL", "compile snapshot lock poisoned", None);
                 },
             };
-            let prepared = match prepare_replace_edit(
-                &snap,
-                &path,
-                &code,
+            let options = EditOptions {
                 allow_diagnostics,
                 allow_drop_narration,
                 save_policy,
                 auto_seek,
-                expected_sha256.as_deref(),
-            ) {
+                expected_sha256: expected_sha256.as_deref(),
+            };
+            let prepared = match prepare_replace_edit(&snap, &path, &code, options) {
                 Ok(p) => p,
                 Err(resp) => return resp,
             };
             send_to_ui_thread(shared, write_tx, |reply, canceled| {
                 PendingBridgeCommand::CommitEdit {
-                    expected_epoch: prepared.expected_epoch,
-                    expected_path: prepared.expected_path,
-                    expected_instance_id: prepared.expected_instance_id,
-                    expected_revision: prepared.expected_revision,
-                    patch: prepared.patch,
-                    output: prepared.output.map(Box::new),
-                    build_sources: prepared.build_sources,
-                    source_hash: prepared.source_hash,
-                    diagnostics: prepared.diagnostics,
-                    ok: prepared.ok,
-                    save_policy: prepared.save_policy,
-                    auto_seek: prepared.auto_seek,
-                    hunks_applied: prepared.hunks_applied,
+                    prepared: Box::new(prepared),
                     reply,
                     canceled,
                 }

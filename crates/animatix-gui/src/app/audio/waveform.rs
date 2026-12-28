@@ -2,7 +2,7 @@
 //! a bounded min/max pyramid, and paint in work proportional to screen width.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use super::decode::blocks;
@@ -150,9 +150,9 @@ fn reduce(bins: &[Peak]) -> Vec<Peak> {
         .collect()
 }
 
-fn decode(path: &str) -> Result<Waveform, String> {
+fn decode(path: &str, cancel: &AtomicBool) -> Result<Waveform, String> {
     let mut builder = None;
-    let format = blocks(path, |format, samples| {
+    let format = blocks(path, cancel, |format, samples| {
         builder
             .get_or_insert_with(|| WaveformBuilder::new(format.sample_rate, format.channels))
             .extend(samples.iter().copied());
@@ -182,6 +182,13 @@ struct CacheState {
     entries: HashMap<String, Entry>,
     order: VecDeque<String>,
     active_workers: Arc<AtomicUsize>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Drop for CacheState {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
 }
 
 struct DecodePermit {
@@ -207,6 +214,8 @@ impl WaveformCache {
             return WaveformState::Failed("Waveform cache unavailable".into());
         };
         if state.revision != revision {
+            state.cancel.store(true, Ordering::Relaxed);
+            state.cancel = Arc::new(AtomicBool::new(false));
             state.entries.clear();
             state.order.clear();
             state.revision = revision;
@@ -247,6 +256,7 @@ impl WaveformCache {
             let path_owned = path.to_owned();
             let repaint = ctx.clone();
             let active_workers = state.active_workers.clone();
+            let cancel = Arc::clone(&state.cancel);
             active_workers.fetch_add(1, Ordering::Relaxed);
             let (sender, receiver) = mpsc::channel();
             state.entries.insert(path.to_owned(), Entry::Loading(receiver));
@@ -255,7 +265,7 @@ impl WaveformCache {
                     active: active_workers,
                     context: repaint,
                 };
-                let _ = sender.send(decode(&path_owned));
+                let _ = sender.send(decode(&path_owned, &cancel));
             });
         }
         match state.entries.get(path) {

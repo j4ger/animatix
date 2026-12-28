@@ -33,8 +33,6 @@ pub struct DocumentStore {
     pending_snapshot: Option<PendingSnapshot>,
 }
 
-// Rc-backed snapshots are not Send + Sync; Arc only shares them within the UI thread.
-#[allow(clippy::arc_with_non_send_sync)]
 impl DocumentStore {
     pub fn new(document: DocumentSession, editor: EditorBuffer) -> Self {
         Self {
@@ -83,6 +81,8 @@ impl DocumentStore {
         self.last_good.clone()
     }
 
+    // Rc-backed snapshots are not Send + Sync; Arc only shares them within the UI thread.
+    #[allow(clippy::arc_with_non_send_sync)]
     pub fn publish_snapshot(&mut self, mut snapshot: DocumentSnapshot) {
         self.generation = self.generation.next();
         snapshot.generation = self.generation;
@@ -214,6 +214,8 @@ impl DocumentStore {
         self.mark_source_stale(self.source.epoch());
     }
 
+    // Rc-backed snapshots are not Send + Sync; Arc only shares them within the UI thread.
+    #[allow(clippy::arc_with_non_send_sync)]
     pub fn mark_source_stale(&mut self, epoch: crate::app::document::version::SourceEpoch) {
         if let Some(ref current) = self.current {
             // Don't replace a failed snapshot's status, just add stale note
@@ -228,7 +230,8 @@ impl DocumentStore {
     }
 }
 
-#[allow(clippy::arc_with_non_send_sync)] // Arc chosen for future async rebuild path compatibility
+// Rc-backed targets are not Send + Sync; Arc only shares them within the UI thread.
+#[allow(clippy::arc_with_non_send_sync)]
 fn snapshot_from_session(doc: &DocumentSession, source_hash: u64) -> DocumentSnapshot {
     let target = if let Some(timeline) = doc.timeline.as_ref() {
         crate::app::document::snapshot::BuildTargetSnapshot::Timeline(std::sync::Arc::new(

@@ -6,17 +6,19 @@
 
 use std::collections::BTreeMap;
 
-use animatix_syntax::narration::{AnchorKey, NarrationParagraph, decode_anchor, paragraphs};
-use serde::Serialize;
+use super::{AnchorKey, NarrationParagraph, decode_anchor, paragraphs};
 
 /// Details of narration anchors damaged by a proposed edit.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct NarrationViolation {
+    /// Encoded `#narration@__narration_v2_*` anchor names whose count dropped in the proposed edit.
     pub removed_anchors: Vec<String>,
+    /// Encoded anchors whose referenced `///` paragraph fingerprint no longer resolves.
     pub broken_paragraph_anchors: Vec<String>,
 }
 
 impl NarrationViolation {
+    /// Human-readable explanation of the narration anchors damaged by the proposed edit.
     pub fn summary(&self) -> String {
         let mut parts = Vec::new();
         if !self.removed_anchors.is_empty() {
@@ -166,7 +168,7 @@ fn strip_inline_comment(line: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use animatix_syntax::narration::{AnchorEdge, NarrationAnchor, encode_anchor};
+    use crate::narration::{AnchorEdge, NarrationAnchor, encode_anchor};
 
     fn sample_anchor(paragraph: &str) -> String {
         encode_anchor(&NarrationAnchor {

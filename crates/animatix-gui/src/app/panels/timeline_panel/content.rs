@@ -370,11 +370,18 @@ fn render_timeline_lanes(
         )
     });
     let playhead_x = viewport.coords.time_to_x(ctx.preview.playback.current_time_s());
+    let env = TimelineRenderEnv {
+        viewport: &viewport,
+        sections: &sections,
+        scene_offset,
+        playhead_x,
+        theme,
+        sp: &sp,
+    };
 
     render_review_tracks(
         ui,
-        &viewport,
-        &sections,
+        &env,
         composition,
         ctx.audio_segments,
         ctx.audio_revision,
@@ -383,37 +390,28 @@ fn render_timeline_lanes(
 
     render_speech_review(
         ui,
-        &script_track,
-        timeline,
-        word_rows,
-        &viewport,
-        &sections,
+        &env,
+        &SpeechReviewInput {
+            script_track: &script_track,
+            timeline,
+            word_rows,
+            panel_id,
+        },
         ctx.preview,
         ctx.commands,
-        scene_offset,
-        panel_id,
-        theme,
-        &sp,
     );
 
     if show_tracks {
-        render_actor_tracks_section(
-            ctx,
-            ui,
-            &viewport,
-            &sections,
-            &actor_tree,
+        let tracks = ActorTracksView {
+            actor_tree: &actor_tree,
             empty_tracks_note,
-            playhead_x,
-            scene_offset,
             active_scene,
-            &scene_for_selection,
+            scene_for_selection: &scene_for_selection,
             shift_held,
-            &curve,
+            curve: &curve,
             curve_height,
-            theme,
-            &sp,
-        );
+        };
+        render_actor_tracks_section(ctx, ui, &env, &tracks);
     }
 
     // Keep the range handles available only while looping.
@@ -431,15 +429,7 @@ fn render_timeline_lanes(
         );
     }
 
-    render_timeline_overlays(
-        ui,
-        &viewport,
-        &sections,
-        playhead_x,
-        theme,
-        source_markers,
-        ctx.commands,
-    );
+    render_timeline_overlays(ui, &env, source_markers, ctx.commands);
 }
 
 fn show_script_controls(
@@ -478,159 +468,165 @@ fn show_script_controls(
     (script_track, controls_height)
 }
 
+struct TimelineRenderEnv<'a> {
+    viewport: &'a TimelineViewport,
+    sections: &'a TimelineSections,
+    scene_offset: f64,
+    playhead_x: f32,
+    theme: eparts::Theme,
+    sp: &'a Spatial,
+}
+
+struct ActorTracksView<'a> {
+    actor_tree: &'a [(String, usize)],
+    empty_tracks_note: bool,
+    active_scene: Option<&'a str>,
+    scene_for_selection: &'a Option<String>,
+    shift_held: bool,
+    curve: &'a curves::Control<'a>,
+    curve_height: f32,
+}
+
 fn render_actor_tracks_section(
     ctx: &mut TimelineContext<'_>,
     ui: &mut egui::Ui,
-    viewport: &TimelineViewport,
-    sections: &TimelineSections,
-    actor_tree: &[(String, usize)],
-    empty_tracks_note: bool,
-    playhead_x: f32,
-    scene_offset: f64,
-    active_scene: Option<&str>,
-    scene_for_selection: &Option<String>,
-    shift_held: bool,
-    curve: &curves::Control<'_>,
-    curve_height: f32,
-    theme: eparts::Theme,
-    sp: &Spatial,
+    env: &TimelineRenderEnv<'_>,
+    tracks: &ActorTracksView<'_>,
 ) {
-    if empty_tracks_note {
+    if tracks.empty_tracks_note {
         let note_pos = Pos2::new(
-            viewport.scroll_rect.left() + sp.base.space_4,
-            sections.actor_first_top + sp.timeline.track_row_height * 0.5,
+            env.viewport.scroll_rect.left() + env.sp.base.space_4,
+            env.sections.actor_first_top + env.sp.timeline.track_row_height * 0.5,
         );
         ui.painter().text(
             note_pos,
             egui::Align2::LEFT_CENTER,
             crate::app::i18n::text(ui, "gui-timeline-tracks-empty"),
             TextRole::BodyS.font_id(),
-            theme.palette.text.muted,
+            env.theme.palette.text.muted,
         );
         return;
     }
 
     let mut rows = TimelineRowCtx {
         timeline: ctx.timeline,
-        coords: &viewport.coords,
-        scroll_rect: viewport.scroll_rect,
-        bar_origin_x: viewport.coords.bar_origin_x,
-        playhead_x,
-        scene_offset,
-        active_scene,
-        scene_for_selection: scene_for_selection.clone(),
-        shift_held,
-        theme,
-        sp,
+        coords: &env.viewport.coords,
+        scroll_rect: env.viewport.scroll_rect,
+        bar_origin_x: env.viewport.coords.bar_origin_x,
+        playhead_x: env.playhead_x,
+        scene_offset: env.scene_offset,
+        active_scene: tracks.active_scene,
+        scene_for_selection: tracks.scene_for_selection.clone(),
+        shift_held: tracks.shift_held,
+        theme: env.theme,
+        sp: env.sp,
         preview: ctx.preview,
         collapsed_actors: ctx.collapsed_actors,
         expanded_properties: ctx.expanded_properties,
         selected_actors: ctx.selected_actors,
         selected_keyframes: ctx.selected_keyframes,
-        curve,
-        curve_height,
+        curve: tracks.curve,
+        curve_height: tracks.curve_height,
         commands: ctx.commands,
     };
-    let mut current_y = sections.actor_first_top;
-    for (track_idx, (actor_label, depth)) in actor_tree.iter().enumerate() {
+    let mut current_y = env.sections.actor_first_top;
+    for (track_idx, (actor_label, depth)) in tracks.actor_tree.iter().enumerate() {
         current_y = rows.render_actor_row(ui, actor_label, *depth, track_idx, current_y);
     }
 }
 
 fn render_timeline_overlays(
     ui: &mut egui::Ui,
-    viewport: &TimelineViewport,
-    sections: &TimelineSections,
-    playhead_x: f32,
-    theme: eparts::Theme,
+    env: &TimelineRenderEnv<'_>,
     source_markers: &[markers::TimingMarker],
     commands: &mut ActionQueue,
 ) {
     render_playhead(
         ui.painter(),
-        playhead_x,
-        sections.ruler_top,
-        sections.speech_controls_top,
-        sections.speech_track_top..sections.content_bottom,
-        &viewport.coords,
-        theme,
+        env.playhead_x,
+        env.sections.ruler_top,
+        env.sections.speech_controls_top,
+        env.sections.speech_track_top..env.sections.content_bottom,
+        &env.viewport.coords,
+        env.theme,
     );
 
     // At coincident times, the lower-band marker hit target takes priority over scrubbing.
     markers::render_ruler_markers(
         ui,
-        ruler_bar(viewport, sections),
-        &viewport.coords,
+        ruler_bar(env.viewport, env.sections),
+        &env.viewport.coords,
         source_markers,
         commands,
     );
 
     // Continue the track-name gutter below the final track.
-    if sections.content_bottom < viewport.scroll_rect.bottom() {
+    if env.sections.content_bottom < env.viewport.scroll_rect.bottom() {
         let gutter = Rect::from_min_max(
-            Pos2::new(viewport.scroll_rect.left(), sections.content_bottom),
-            Pos2::new(viewport.coords.bar_origin_x, viewport.scroll_rect.bottom()),
+            Pos2::new(env.viewport.scroll_rect.left(), env.sections.content_bottom),
+            Pos2::new(env.viewport.coords.bar_origin_x, env.viewport.scroll_rect.bottom()),
         );
-        ui.painter().rect_filled(gutter, 0.0, theme.palette.surface.base);
+        ui.painter().rect_filled(gutter, 0.0, env.theme.palette.surface.base);
         let edge = gutter.right();
         ui.painter().line_segment(
             [
                 Pos2::new(edge, gutter.top()),
                 Pos2::new(edge, gutter.bottom()),
             ],
-            Stroke::new(STROKE_WIDTH, theme.palette.border.default),
+            Stroke::new(STROKE_WIDTH, env.theme.palette.border.default),
         );
     }
 }
 
+struct SpeechReviewInput<'a> {
+    script_track: &'a super::narration::ReviewTrack,
+    timeline: Option<&'a Timeline>,
+    word_rows: usize,
+    panel_id: egui::Id,
+}
+
 fn render_speech_review(
     ui: &mut egui::Ui,
-    script_track: &super::narration::ReviewTrack,
-    timeline: Option<&Timeline>,
-    word_rows: usize,
-    viewport: &TimelineViewport,
-    sections: &TimelineSections,
+    env: &TimelineRenderEnv<'_>,
+    speech: &SpeechReviewInput<'_>,
     preview: &mut PreviewPaneState,
     commands: &mut ActionQueue,
-    scene_offset: f64,
-    panel_id: egui::Id,
-    theme: eparts::Theme,
-    sp: &Spatial,
 ) {
-    let word_top = if script_track.has_script() {
-        let bottom = sections.speech_track_top + sp.timeline.track_row_height;
+    let word_top = if speech.script_track.has_script() {
+        let bottom = env.sections.speech_track_top + env.sp.timeline.track_row_height;
         let rect = Rect::from_min_max(
-            Pos2::new(viewport.scroll_rect.left(), sections.speech_track_top),
-            Pos2::new(viewport.scroll_rect.right(), bottom),
+            Pos2::new(env.viewport.scroll_rect.left(), env.sections.speech_track_top),
+            Pos2::new(env.viewport.scroll_rect.right(), bottom),
         );
-        script_track.draw(ui, rect, &viewport.coords, scene_offset, commands);
+        speech
+            .script_track
+            .draw(ui, rect, &env.viewport.coords, env.scene_offset, commands);
         bottom
     } else {
-        sections.speech_track_top
+        env.sections.speech_track_top
     };
-    if word_rows > 0 {
+    if speech.word_rows > 0 {
         render_speech_track(
             ui,
-            timeline,
-            script_track.detail,
+            speech.timeline,
+            speech.script_track.detail,
             word_top,
-            sections.speech_track_bot,
-            viewport.scroll_rect,
-            &viewport.coords,
+            env.sections.speech_track_bot,
+            env.viewport.scroll_rect,
+            &env.viewport.coords,
             preview,
             commands,
-            scene_offset,
-            panel_id,
-            theme,
-            sp,
+            env.scene_offset,
+            speech.panel_id,
+            env.theme,
+            env.sp,
         );
     }
 }
 
 fn render_review_tracks(
     ui: &mut egui::Ui,
-    viewport: &TimelineViewport,
-    sections: &TimelineSections,
+    env: &TimelineRenderEnv<'_>,
     composition: Option<&Composition>,
     audio_segments: &[animatix::timeline::AudioSegment],
     audio_revision: u64,
@@ -640,14 +636,14 @@ fn render_review_tracks(
         review::scene_track(
             ui,
             comp,
-            viewport.scroll_rect,
-            sections.scene_track_top,
-            sections.scene_track_bot,
-            &viewport.coords,
+            env.viewport.scroll_rect,
+            env.sections.scene_track_top,
+            env.sections.scene_track_bot,
+            &env.viewport.coords,
             commands,
         );
     }
-    render_audio_lane(ui, viewport, sections, audio_segments, audio_revision, commands);
+    render_audio_lane(ui, env.viewport, env.sections, audio_segments, audio_revision, commands);
 }
 
 fn render_audio_lane(

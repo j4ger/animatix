@@ -197,9 +197,10 @@ impl EditorBuffer {
                         anchor.is_some() && has_targets,
                         Button::ghost(label).with_size(eparts::Size::Sm),
                     )
-                    .on_disabled_hover_text(
-                        "Select spoken text in a scene with a direct action or keyframe.",
-                    );
+                    .on_disabled_hover_text(crate::app::i18n::text(
+                        ui,
+                        "gui-narration-bind-disabled-hint",
+                    ));
                 if response.clicked()
                     && let Some(anchor) = anchor
                 {
@@ -257,7 +258,7 @@ impl EditorBuffer {
                     let phrase = key
                         .phrase_range(&paragraph.text)
                         .map_or(paragraph.text.as_str(), |range| &paragraph.text[range]);
-                    ui.label(format!("{} · {}", target.label, edge_label(key.edge())));
+                    ui.label(format!("{} · {}", target.label, edge_label(ui, key.edge())));
                     ui.label(phrase);
                     ui.horizontal(|ui| {
                         if ui
@@ -315,8 +316,16 @@ impl EditorBuffer {
                 ui.heading(crate::app::i18n::text(ui, "gui-narration-bind-timing"));
                 ui.label(binding.anchor.phrase.as_deref().unwrap_or(&binding.anchor.paragraph));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut binding.anchor.edge, AnchorEdge::Start, "Start");
-                    ui.selectable_value(&mut binding.anchor.edge, AnchorEdge::End, "End");
+                    ui.selectable_value(
+                        &mut binding.anchor.edge,
+                        AnchorEdge::Start,
+                        crate::app::i18n::text(ui, "gui-narration-edge-start"),
+                    );
+                    ui.selectable_value(
+                        &mut binding.anchor.edge,
+                        AnchorEdge::End,
+                        crate::app::i18n::text(ui, "gui-narration-edge-end"),
+                    );
                 });
                 let Some(marker) = encode_anchor(&binding.anchor) else {
                     return;
@@ -327,22 +336,48 @@ impl EditorBuffer {
                     {
                         let (range, replacement) = target.change(&marker);
                         let input = target.current_timing(self.text());
+                        let bound_cue_label = crate::app::i18n::text(ui, "gui-narration-bound-cue");
                         let source_timing = input.map(|input| match &target.marker {
-                            Some(marker) if decode_anchor(marker).is_some() => "Bound cue",
+                            Some(marker) if decode_anchor(marker).is_some() => {
+                                bound_cue_label.as_str()
+                            },
                             _ => input,
                         });
+                        let line_num = (target.line + 1).to_string();
                         let title = source_timing.map_or_else(
-                            || format!("Line {} · {}", target.line + 1, target.label),
+                            || {
+                                crate::app::i18n::render(
+                                    ui,
+                                    "gui-narration-target-line",
+                                    &[("line", line_num.clone()), ("label", target.label.clone())],
+                                )
+                            },
                             |timing| {
-                                format!("Line {} · {timing} · {}", target.line + 1, target.label)
+                                crate::app::i18n::render(
+                                    ui,
+                                    "gui-narration-target-line-timing",
+                                    &[
+                                        ("line", line_num.clone()),
+                                        ("timing", timing.to_owned()),
+                                        ("label", target.label.clone()),
+                                    ],
+                                )
                             },
                         );
+                        let edge_text = edge_label(ui, binding.anchor.edge);
                         let timing = input.map_or_else(
-                            || format!("Insert timing at the {}", edge_label(binding.anchor.edge)),
+                            || {
+                                crate::app::i18n::render(
+                                    ui,
+                                    "gui-narration-insert-timing-at",
+                                    &[("edge", edge_text.clone())],
+                                )
+                            },
                             |input| {
-                                format!(
-                                    "Replace {input} with the {}",
-                                    edge_label(binding.anchor.edge)
+                                crate::app::i18n::render(
+                                    ui,
+                                    "gui-narration-replace-timing-with",
+                                    &[("input", input.to_owned()), ("edge", edge_text.clone())],
                                 )
                             },
                         );
@@ -354,7 +389,10 @@ impl EditorBuffer {
                                 Button::ghost(title),
                             )
                             .on_hover_text(timing)
-                            .on_disabled_hover_text("This timing is already bound here.")
+                            .on_disabled_hover_text(crate::app::i18n::text(
+                                ui,
+                                "gui-narration-already-bound-hint",
+                            ))
                             .clicked()
                             && let Some(patch) = SourcePatch::new(
                                 self,
@@ -395,9 +433,13 @@ impl EditorBuffer {
             .filter(|scene| index.scenes.iter().any(|(name, _)| name == scene))
             .or_else(|| index.scenes.first().map(|(name, _)| name.as_str()));
         let title = if let Some(scene) = active_scene {
-            format!("Add paragraph to {scene}")
+            crate::app::i18n::render(
+                ui,
+                "gui-narration-add-paragraph-to-scene",
+                &[("scene", scene.to_owned())],
+            )
         } else {
-            "Add paragraph".to_owned()
+            crate::app::i18n::text(ui, "gui-narration-add-paragraph")
         };
         let response = ui.add(Button::ghost(title).with_icon(egui_phosphor::regular::PLUS));
         let draft_id = response.id.with(("new-paragraph", self.source_revision));
@@ -433,10 +475,10 @@ impl EditorBuffer {
     }
 }
 
-fn edge_label(edge: AnchorEdge) -> &'static str {
+fn edge_label(ui: &egui::Ui, edge: AnchorEdge) -> String {
     match edge {
-        AnchorEdge::Start => "phrase start",
-        AnchorEdge::End => "phrase end",
+        AnchorEdge::Start => crate::app::i18n::text(ui, "gui-narration-edge-phrase-start"),
+        AnchorEdge::End => crate::app::i18n::text(ui, "gui-narration-edge-phrase-end"),
     }
 }
 

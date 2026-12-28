@@ -56,7 +56,8 @@ pub(crate) fn storyboard_panel_ui(ctx: &mut StoryboardContext<'_>, ui: &mut egui
         let playhead_s = ctx.preview.playback.current_time_s();
         let is_multi_scene = ctx.composition.is_some();
         let lang = current_language(ui.ctx());
-        let warn_color = Color32::from_rgb(234, 179, 8);
+        let theme = eparts::theme(ui);
+        let warn_color = theme.palette.status.warning;
         let active_bg = ui.visuals().selection.bg_fill.gamma_multiply(0.35);
 
         egui::ScrollArea::vertical()

@@ -202,20 +202,7 @@ fn build_published_state(
     let diag_items: Vec<Value> = all_diags
         .iter()
         .take(MAX_STATE_DIAGNOSTICS)
-        .map(|d| {
-            json!({
-                "severity": match d.severity {
-                    DiagnosticSeverity::Error => "error",
-                    DiagnosticSeverity::Warning => "warning",
-                    DiagnosticSeverity::Info => "info",
-                    DiagnosticSeverity::Hint => "hint",
-                },
-                "code": d.code.as_str(),
-                "line": d.location.line,
-                "col": d.location.column,
-                "message": d.message,
-            })
-        })
+        .map(|d| super::write_path::diagnostic_to_json(d, "col"))
         .collect();
 
     let layout_mode = match ui_store.view.layout_preset {

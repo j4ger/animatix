@@ -3,6 +3,7 @@
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::decode::AudioFormat;
 
@@ -23,8 +24,12 @@ pub(super) fn is_iso_media(path: &str, header: &[u8]) -> bool {
 
 pub(super) fn blocks(
     path: &str,
+    cancel: &AtomicBool,
     mut consume: impl FnMut(AudioFormat, &[f32]),
 ) -> Result<Option<AudioFormat>, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err("audio decode canceled".into());
+    }
     let path = std::path::absolute(path).map_err(|error| error.to_string())?;
     let bin = match animatix_render::encode::ffmpeg_sidecar::resolve_ffmpeg() {
         Ok(bin) => bin,
@@ -73,7 +78,7 @@ pub(super) fn blocks(
             .take()
             .ok_or_else(|| io::Error::other("FFmpeg output pipe could not be opened"))
             .and_then(|stdout| {
-                read_pcm(BufReader::new(stdout), |format, chunk| {
+                read_pcm(BufReader::new(stdout), cancel, |format, chunk| {
                     emitted_pcm = true;
                     consume(format, chunk);
                 })
@@ -83,6 +88,9 @@ pub(super) fn blocks(
         }
         let status = child.wait().map_err(|error| format!("Could not wait for FFmpeg: {error}"))?;
         match result {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                return Err("audio decode canceled".into());
+            },
             Ok(format) if status.success() => return Ok(Some(format)),
             result if !emitted_pcm => {
                 tracing::debug!(
@@ -99,6 +107,7 @@ pub(super) fn blocks(
 
 fn read_pcm(
     mut reader: impl Read,
+    cancel: &AtomicBool,
     mut consume: impl FnMut(AudioFormat, &[f32]),
 ) -> io::Result<AudioFormat> {
     let mut format = read_wav_header(&mut reader)?;
@@ -107,6 +116,9 @@ fn read_pcm(
     let mut remainder = 0;
     let mut sample_count = 0u64;
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "audio decode canceled"));
+        }
         let read = reader.read(&mut bytes[remainder..])?;
         if read == 0 {
             break;

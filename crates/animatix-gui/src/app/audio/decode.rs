@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Seek};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rodio::{Decoder, Source};
 use symphonia::core::audio::SampleBuffer;
@@ -24,8 +25,12 @@ pub(super) struct AudioFormat {
 
 pub(super) fn blocks(
     path: &str,
+    cancel: &AtomicBool,
     mut consume: impl FnMut(AudioFormat, &[f32]),
 ) -> Result<AudioFormat, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err("audio decode canceled".into());
+    }
     let mut file = BufReader::new(
         File::open(path).map_err(|error| format!("Failed to open audio file '{path}': {error}"))?,
     );
@@ -40,7 +45,7 @@ pub(super) fn blocks(
         // FFmpeg applies container edit lists, which distinguish AAC priming
         // samples from the audio clock used by captions and word markers.
         if ffmpeg::is_iso_media(path, header)
-            && let Some(format) = ffmpeg::blocks(path, &mut consume)?
+            && let Some(format) = ffmpeg::blocks(path, cancel, &mut consume)?
         {
             return Ok(format);
         }
@@ -48,7 +53,7 @@ pub(super) fn blocks(
         // index after media data, in which case the demuxer must seek.
         let mut file = file.into_inner();
         file.rewind().map_err(|error| error.to_string())?;
-        return symphonia_blocks(path, file, consume)
+        return symphonia_blocks(path, file, cancel, consume)
             .map_err(|error| format!("Failed to decode audio '{path}': {error}"));
     };
     let decoder = decoder.map_err(|error| format!("Failed to decode audio '{path}': {error}"))?;
@@ -63,6 +68,9 @@ pub(super) fn blocks(
     let mut decoder = decoder.convert_samples::<f32>();
     let mut chunk = [0.0; 2048];
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("audio decode canceled".into());
+        }
         let mut len = 0;
         for (slot, sample) in chunk.iter_mut().zip(&mut decoder) {
             *slot = sample;
@@ -79,6 +87,7 @@ pub(super) fn blocks(
 fn symphonia_blocks(
     path: &str,
     file: File,
+    cancel: &AtomicBool,
     mut consume: impl FnMut(AudioFormat, &[f32]),
 ) -> Result<AudioFormat, Error> {
     if !file.is_seekable() {
@@ -109,6 +118,12 @@ fn symphonia_blocks(
     let mut format: Option<AudioFormat> = None;
     let mut interleaved = None::<SampleBuffer<f32>>;
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::IoError(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "audio decode canceled",
+            )));
+        }
         let packet = match reader.next_packet() {
             Ok(packet) => packet,
             Err(Error::IoError(error)) if error.kind() == io::ErrorKind::UnexpectedEof => break,
