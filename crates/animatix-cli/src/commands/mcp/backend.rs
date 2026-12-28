@@ -672,6 +672,21 @@ fn bridge_error_to_backend(code: String, message: String, details: Option<Value>
     if code == "INVALID_PARAMS" {
         return BackendError::InvalidParams(message);
     }
+    if code == "STALE_SOURCE" {
+        let mut obj = serde_json::Map::new();
+        obj.insert("ok".into(), json!(false));
+        obj.insert("committed".into(), json!(false));
+        obj.insert("code".into(), json!(code));
+        obj.insert("error".into(), json!(message));
+        if let Some(Value::Object(extra)) = details {
+            for (k, v) in extra {
+                if k != "ok" && k != "code" && k != "error" {
+                    obj.insert(k, v);
+                }
+            }
+        }
+        return BackendError::ToolErrorJson(Value::Object(obj));
+    }
     BackendError::ToolErrorJson(json!({
         "ok": false,
         "code": code,
@@ -1009,7 +1024,10 @@ pub(super) fn serialize_layout_frames(
                     );
                     entry.insert("center".into(), json!([round1(cx), round1(cy)]));
                     entry.insert("size".into(), json!([round1(w), round1(h)]));
-                    entry.insert("opacity".into(), json!(round1(opacity as f64)));
+                    entry.insert(
+                        "opacity".into(),
+                        json!(((opacity as f64) * 1000.0).round() / 1000.0),
+                    );
                     entry.insert(
                         "on_frame_fraction".into(),
                         json!((actor.on_frame_fraction * 1000.0).round() / 1000.0),

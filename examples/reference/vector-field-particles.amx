@@ -1,5 +1,5 @@
 // Side-by-side comparison of Emitter + VectorField coupling modes (PR #245):
-// velocity advection (RK2 midpoint) vs. inertial force deflection (Velocity Verlet)
+// velocity advection (RK2 midpoint) vs. inertial force deflection (exp-drag midpoint)
 // inside a live-morphing 2D vector field.
 config { theme: "studio", canvas: (1280, 720), bg: #090b0f, duration: 12, ease: in_out }
 
@@ -53,10 +53,10 @@ let panel_cy = 416
   // Right panel header
   right_title: Text("field_mode: force"), at: (664, 174), text_anchor: left,
     font_size: 18, font_weight: 700, color: amber
-  right_sub: Text("Velocity Verlet  ·  inertia curves & slingshots"), at: (1216, 174), text_anchor: right,
+  right_sub: Text("exp-drag midpoint  ·  inertia curves & slingshots"), at: (1216, 174), text_anchor: right,
     font_size: 13, color: muted
 
-  // Left panel: velocity-advected particles
+  // Left panel: velocity-advected particles (speed: 0, motion: linear => pure v = s·F(p))
   vel_graph: Graph, at: (left_cx, panel_cy), size: (panel_w, panel_h), padding: 0,
     x_domain: (-4.5, 4.5), y_domain: (-3.6, 3.6),
     grid: false, ticks: false, tick_labels: none, overflow: clip {
@@ -67,16 +67,19 @@ let panel_cy = 416
   vel_frame: Rect((panel_w + 2, panel_h + 2)), at: (left_cx, panel_cy), corner_radius: 6,
     fill_opacity: 0, stroke: border, stroke_width: 1.5
 
-  vel_emitter_in: Emitter, at: (left_cx + 125, panel_cy), field: vel_graph.vel_vf,
-    field_mode: velocity, field_strength: 1.6,
-    rate: 28, lifetime: 3.6s, speed: 6, spread: 18,
-    particle_size: 4.6, particle_scale: (0.7, 1.35), color: cyan_soft, seed: 42
-  vel_emitter_out: Emitter, at: (left_cx - 125, panel_cy), field: vel_graph.vel_vf,
-    field_mode: velocity, field_strength: 1.6,
-    rate: 28, lifetime: 3.6s, speed: 6, spread: 18,
-    particle_size: 4.2, particle_scale: (0.7, 1.3), color: cyan, seed: 84
+  vel_mask: Mask, clip: vel_clip {
+    vel_clip: Rect((panel_w, panel_h)), at: (left_cx, panel_cy), corner_radius: 6
+    vel_emitter_in: Emitter, at: (left_cx + 125, panel_cy), field: vel_graph.vel_vf,
+      field_mode: velocity, field_strength: 1.6, motion: linear, prewarm: true,
+      rate: 28, lifetime: 3.6s, speed: 0, spread: 18,
+      particle_size: 4.6, particle_scale: (0.7, 1.35), color: cyan_soft, seed: 42
+    vel_emitter_out: Emitter, at: (left_cx - 125, panel_cy), field: vel_graph.vel_vf,
+      field_mode: velocity, field_strength: 1.6, motion: linear, prewarm: true,
+      rate: 28, lifetime: 3.6s, speed: 0, spread: 18,
+      particle_size: 4.2, particle_scale: (0.7, 1.3), color: cyan, seed: 84
+  }
 
-  // Right panel: force-coupled inertial particles
+  // Right panel: force-coupled inertial particles with exponential drag (drag: 0.65)
   force_graph: Graph, at: (right_cx, panel_cy), size: (panel_w, panel_h), padding: 0,
     x_domain: (-4.5, 4.5), y_domain: (-3.6, 3.6),
     grid: false, ticks: false, tick_labels: none, overflow: clip {
@@ -90,11 +93,11 @@ let panel_cy = 416
   force_mask: Mask, clip: force_clip {
     force_clip: Rect((panel_w, panel_h)), at: (right_cx, panel_cy), corner_radius: 6
     force_emitter_in: Emitter, at: (right_cx + 96, panel_cy), field: force_graph.force_vf,
-      field_mode: force, field_strength: 0.95, drag: 0.65,
+      field_mode: force, field_strength: 0.95, drag: 0.65, motion: linear, prewarm: true,
       rate: 28, lifetime: 3.2s, speed: 18, heading: -135, spread: 14,
       particle_size: 4.6, particle_scale: (0.7, 1.35), color: amber, seed: 42
     force_emitter_out: Emitter, at: (right_cx - 96, panel_cy), field: force_graph.force_vf,
-      field_mode: force, field_strength: 0.95, drag: 0.65,
+      field_mode: force, field_strength: 0.95, drag: 0.65, motion: linear, prewarm: true,
       rate: 28, lifetime: 3.2s, speed: 18, heading: 45, spread: 14,
       particle_size: 4.2, particle_scale: (0.7, 1.3), color: coral, seed: 84
   }
