@@ -199,6 +199,14 @@
       "params": {}
     },
     {
+      "id": "vector-field-particles",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/vector-field-particles.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
       "id": "particle-lifecycle",
       "kind": "learn",
       "public_scene": true,
