@@ -1,5 +1,6 @@
 //! Starter project and native capability checks shared by the CLI and workbench.
 
+use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,28 @@ const ARTICLE: [(&str, &[u8]); 4] = [
     (ARTICLE_ENTRY, include_bytes!("delivery/article/scenes/fig1_example.amx")),
     ("assets/.gitkeep", b""),
 ];
+
+/// Return the canonical embedded `.amx` bytes for a single-file starter template
+/// (by stem or `<stem>.amx`), allowing `animatix-cli` to reuse mirrored skill
+/// asset templates without duplicating bytes in the binary.
+pub fn template_bytes(name: &str) -> Option<&'static [u8]> {
+    let stem = name.strip_suffix(".amx").unwrap_or(name);
+    match stem {
+        "minimal" => Some(MINIMAL[0].1),
+        "explainer" => Some(EXPLAINER[0].1),
+        "code" => Some(CODE[0].1),
+        "algorithm" => Some(ALGORITHM[0].1),
+        "derivation" => Some(DERIVATION[0].1),
+        "architecture" => Some(ARCHITECTURE[0].1),
+        "metrics" => Some(METRICS[0].1),
+        "mechanism-3d" => Some(MECHANISM_3D[0].1),
+        "launch" => Some(LAUNCH[0].1),
+        "shorts" => Some(SHORTS[0].1),
+        "square" => Some(SQUARE[0].1),
+        "starter" => Some(NARRATED[0].1),
+        _ => None,
+    }
+}
 
 /// A self-contained starter available in both native authoring tools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -619,44 +642,30 @@ fn font_check() -> Result<(), String> {
     .map_err(|err| format!("{err}. Reinstall the Animatix package or install Open Sans."))
 }
 
-fn vp9_check() -> Result<(), String> {
-    let primary = ffmpeg_encoder(c"libvpx-vp9");
-    match primary {
-        Ok(()) => Ok(()),
-        Err(primary_error) => match ffmpeg_encoder(c"vp9") {
-            Ok(()) => Ok(()),
-            Err(_) => Err(primary_error),
-        },
-    }
-}
-
-fn cli_tool_on_path(name: &str) -> bool {
-    let path_var = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path_var).any(|directory| {
+#[cfg(not(target_arch = "wasm32"))]
+fn find_tool_on_path(name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    for directory in std::env::split_paths(&path_var) {
         #[cfg(windows)]
         {
-            directory.join(name).is_file() || directory.join(format!("{name}.exe")).is_file()
+            let direct = directory.join(name);
+            if direct.is_file() {
+                return Some(direct);
+            }
+            let with_exe = directory.join(format!("{name}.exe"));
+            if with_exe.is_file() {
+                return Some(with_exe);
+            }
         }
         #[cfg(not(windows))]
         {
-            directory.join(name).is_file()
+            let candidate = directory.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
-    })
-}
-
-fn ffmpeg_cli_check() -> Result<(), String> {
-    let missing: Vec<&str> = ["ffmpeg", "ffprobe"]
-        .into_iter()
-        .filter(|tool| !cli_tool_on_path(tool))
-        .collect();
-    if missing.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} not found on PATH (only needed for incremental chapter export).",
-            missing.join(" and ")
-        ))
     }
+    None
 }
 
 /// Probe every capability and return a stable, serialization-free report.
@@ -669,24 +678,13 @@ pub fn doctor_report() -> DoctorReport {
         DoctorCheck::from_result("gpu", "GPU preview and rendering", false, gpu_check()),
         DoctorCheck::from_result("text-shaping", "Text shaping", false, font_check()),
     ];
+
     #[cfg(not(target_arch = "wasm32"))]
-    checks.push(sidecar_check());
-    checks.extend([
-        DoctorCheck::from_result(
-            "audio-aac",
-            "AAC audio encoder",
-            !video_enabled,
-            ffmpeg_encoder(c"aac"),
-        ),
-        DoctorCheck::from_result("video-h264", "H.264 video encoder", !video_enabled, h264_check()),
-        DoctorCheck::from_result("video-vp9", "VP9 video encoder", !video_enabled, vp9_check()),
-        DoctorCheck::from_result(
-            "ffmpeg-cli",
-            "FFmpeg CLI tools (ffmpeg/ffprobe)",
-            true,
-            ffmpeg_cli_check(),
-        ),
-    ]);
+    append_native_ffmpeg_checks(&mut checks);
+
+    #[cfg(target_arch = "wasm32")]
+    append_wasm_ffmpeg_checks(&mut checks);
+
     let ok = checks.iter().all(|check| check.ok || check.optional);
     let gpu_backend = std::env::var("WGPU_BACKEND").unwrap_or_else(|_| "auto".to_string());
     DoctorReport {
@@ -701,29 +699,42 @@ pub fn doctor_report() -> DoctorReport {
     }
 }
 
-fn h264_check() -> Result<(), String> {
-    match ffmpeg_encoder(c"libx264") {
-        Ok(()) => Ok(()),
-        Err(primary_err) => match ffmpeg_encoder(c"libopenh264") {
-            Ok(()) => Ok(()),
-            Err(_) => Err(primary_err),
-        },
-    }
-}
-
 #[cfg(not(target_arch = "wasm32"))]
-fn sidecar_check() -> DoctorCheck {
-    match crate::encode::ffmpeg_sidecar::resolve_ffmpeg() {
+fn append_native_ffmpeg_checks(checks: &mut Vec<DoctorCheck>) {
+    use crate::encode::ffmpeg_sidecar::{
+        FfmpegBinary, FfmpegCapabilities, find_sibling_ffprobe, probe_capabilities, resolve_ffmpeg,
+    };
+
+    let check_encoder = |bin: &FfmpegBinary,
+                         caps_res: &Result<FfmpegCapabilities, String>,
+                         candidates: &[&str]|
+     -> Result<(), String> {
+        let caps = caps_res.as_ref().map_err(Clone::clone)?;
+        if candidates.iter().any(|enc| caps.has_encoder(enc)) {
+            Ok(())
+        } else {
+            let primary = candidates.first().copied().unwrap_or("unknown");
+            Err(format!(
+                "Resolved FFmpeg ({} [{}]) was built without `{primary}`.",
+                bin.path.display(),
+                bin.source
+            ))
+        }
+    };
+
+    match resolve_ffmpeg() {
         Ok(bin) => {
-            let ver = crate::encode::ffmpeg_sidecar::probe_capabilities(&bin)
-                .map(|c| c.version_line)
+            let caps_res = probe_capabilities(&bin);
+            let ver = caps_res
+                .as_ref()
+                .map(|c| c.version_line.clone())
                 .unwrap_or_else(|e| format!("probe warning: {e}"));
             let sanitize = if bin.sanitize_appimage_env {
                 ", appimage-ld-sanitized"
             } else {
                 ""
             };
-            DoctorCheck {
+            checks.push(DoctorCheck {
                 id: "ffmpeg-sidecar",
                 name: "FFmpeg sidecar binary",
                 ok: true,
@@ -735,58 +746,237 @@ fn sidecar_check() -> DoctorCheck {
                     sanitize,
                     ver
                 )),
+            });
+            checks.push(DoctorCheck::from_result(
+                "audio-aac",
+                "AAC audio encoder",
+                false,
+                check_encoder(&bin, &caps_res, &["aac"]),
+            ));
+            checks.push(DoctorCheck::from_result(
+                "video-h264",
+                "H.264 video encoder",
+                false,
+                check_encoder(&bin, &caps_res, &["libx264", "libopenh264"]),
+            ));
+            checks.push(DoctorCheck::from_result(
+                "video-vp9",
+                "VP9 video encoder",
+                true,
+                check_encoder(&bin, &caps_res, &["libvpx-vp9", "vp9"]),
+            ));
+
+            let ffprobe = find_sibling_ffprobe(&bin).or_else(|| find_tool_on_path("ffprobe"));
+            match ffprobe {
+                Some(probe_path) => checks.push(DoctorCheck {
+                    id: "ffmpeg-cli",
+                    name: "FFmpeg CLI tools (ffmpeg/ffprobe)",
+                    ok: true,
+                    optional: true,
+                    detail: Some(format!("ffprobe at {}", probe_path.display())),
+                }),
+                None => checks.push(DoctorCheck {
+                    id: "ffmpeg-cli",
+                    name: "FFmpeg CLI tools (ffmpeg/ffprobe)",
+                    ok: false,
+                    optional: true,
+                    detail: Some(
+                        "ffprobe not found beside resolved ffmpeg or on PATH (optional; improves VFR video frame seeking and chapter stream verification — basic playback and export fall back to ffmpeg -i)."
+                            .into(),
+                    ),
+                }),
             }
         },
-        Err(detail) => DoctorCheck {
-            id: "ffmpeg-sidecar",
-            name: "FFmpeg sidecar binary",
-            ok: false,
-            optional: true,
-            detail: Some(detail),
+        Err(missing_detail) => {
+            let skipped = || Some("skipped (FFmpeg binary not found)".to_string());
+            checks.push(DoctorCheck {
+                id: "ffmpeg-sidecar",
+                name: "FFmpeg sidecar binary",
+                ok: false,
+                optional: true,
+                detail: Some(missing_detail),
+            });
+            checks.push(DoctorCheck {
+                id: "audio-aac",
+                name: "AAC audio encoder",
+                ok: false,
+                optional: false,
+                detail: skipped(),
+            });
+            checks.push(DoctorCheck {
+                id: "video-h264",
+                name: "H.264 video encoder",
+                ok: false,
+                optional: false,
+                detail: skipped(),
+            });
+            checks.push(DoctorCheck {
+                id: "video-vp9",
+                name: "VP9 video encoder",
+                ok: false,
+                optional: true,
+                detail: skipped(),
+            });
+            let ffprobe_detail = match find_tool_on_path("ffprobe") {
+                Some(probe_path) => format!(
+                    "ffmpeg binary not found (ffprobe available at {})",
+                    probe_path.display()
+                ),
+                None => "skipped (FFmpeg binary not found)".to_string(),
+            };
+            checks.push(DoctorCheck {
+                id: "ffmpeg-cli",
+                name: "FFmpeg CLI tools (ffmpeg/ffprobe)",
+                ok: false,
+                optional: true,
+                detail: Some(ffprobe_detail),
+            });
         },
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn ffmpeg_encoder(name: &std::ffi::CStr) -> Result<(), String> {
-    let bin = crate::encode::ffmpeg_sidecar::resolve_ffmpeg()?;
-    let caps = crate::encode::ffmpeg_sidecar::probe_capabilities(&bin)?;
-    let enc = name.to_string_lossy();
-    if caps.has_encoder(&enc) {
-        Ok(())
-    } else {
-        Err(format!(
-            "Resolved FFmpeg ({} [{}]) was built without `{enc}`.",
-            bin.path.display(),
-            bin.source
-        ))
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-fn ffmpeg_encoder(_: &std::ffi::CStr) -> Result<(), String> {
-    Err("Video export is unavailable on wasm32.".into())
+fn append_wasm_ffmpeg_checks(checks: &mut Vec<DoctorCheck>) {
+    let unavailable = || Err("Video export is unavailable on wasm32.".to_string());
+    checks.extend([
+        DoctorCheck::from_result("audio-aac", "AAC audio encoder", true, unavailable()),
+        DoctorCheck::from_result("video-h264", "H.264 video encoder", true, unavailable()),
+        DoctorCheck::from_result("video-vp9", "VP9 video encoder", true, unavailable()),
+        DoctorCheck::from_result(
+            "ffmpeg-cli",
+            "FFmpeg CLI tools (ffmpeg/ffprobe)",
+            true,
+            unavailable(),
+        ),
+    ]);
+}
+
+/// Format a human-readable capability report shared by `animatix doctor` and
+/// `animatix-gui --doctor`.
+pub fn format_doctor_report(report: &DoctorReport) -> String {
+    let mut out = String::new();
+    for check in &report.checks {
+        match (check.ok, check.optional, &check.detail) {
+            (true, _, Some(detail)) => {
+                let _ = writeln!(out, "OK      {}: {detail}", check.name);
+            },
+            (true, _, None) => {
+                let _ = writeln!(out, "OK      {}", check.name);
+            },
+            (false, true, Some(detail)) => {
+                let _ = writeln!(out, "SKIP    {}: {detail}", check.name);
+            },
+            (false, true, None) => {
+                let _ = writeln!(out, "SKIP    {}", check.name);
+            },
+            (false, false, Some(detail)) => {
+                let _ = writeln!(out, "MISSING {}: {detail}", check.name);
+            },
+            (false, false, None) => {
+                let _ = writeln!(out, "MISSING {}", check.name);
+            },
+        }
+    }
+    let _ = writeln!(
+        out,
+        "Environment: {}/{} • video={} • gpu={}",
+        report.environment.os,
+        report.environment.arch,
+        if report.environment.video_feature {
+            "enabled"
+        } else {
+            "disabled"
+        },
+        report.environment.gpu_backend,
+    );
+    if report.checks.iter().any(|check| check.id == "ffmpeg-sidecar" && !check.ok) {
+        let _ = writeln!(
+            out,
+            "Tip: run 'animatix doctor --install' to download a managed FFmpeg binary for MP4/WebM/MOV export (PNG/WebP/GIF work without it)."
+        );
+    }
+    out
 }
 
 /// Print the capability check for the CLI and for workbench startup diagnosis.
 /// Returns whether all required prerequisites are ready.
 pub fn print_doctor() -> bool {
     let report = doctor_report();
-    for check in &report.checks {
-        match (check.ok, check.optional, &check.detail) {
-            (true, _, _) => println!("OK      {}", check.name),
-            (false, true, Some(detail)) => println!("SKIP    {}: {detail}", check.name),
-            (false, true, None) => println!("SKIP    {}", check.name),
-            (false, false, Some(detail)) => println!("MISSING {}: {detail}", check.name),
-            (false, false, None) => println!("MISSING {}", check.name),
-        }
-    }
+    print!("{}", format_doctor_report(&report));
     report.ok
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ProjectTemplate;
+    use super::{
+        DoctorCheck, DoctorEnvironment, DoctorReport, ProjectTemplate, format_doctor_report,
+        template_bytes,
+    };
+
+    #[test]
+    fn template_bytes_covers_all_mirrored_skill_templates() {
+        for id in [
+            "algorithm",
+            "architecture",
+            "code",
+            "derivation",
+            "explainer",
+            "mechanism-3d",
+            "metrics",
+            "shorts",
+            "square",
+        ] {
+            let plain =
+                template_bytes(id).unwrap_or_else(|| panic!("missing template_bytes({id})"));
+            let with_ext = template_bytes(&format!("{id}.amx")).unwrap();
+            assert!(!plain.is_empty());
+            assert_eq!(plain, with_ext);
+        }
+        assert!(template_bytes("unknown-template").is_none());
+    }
+
+    #[test]
+    fn format_doctor_report_includes_ok_details_and_install_tip_when_ffmpeg_missing() {
+        let report = DoctorReport {
+            ok: false,
+            environment: DoctorEnvironment {
+                os: "linux",
+                arch: "x86_64",
+                video_feature: true,
+                gpu_backend: "auto".into(),
+            },
+            checks: vec![
+                DoctorCheck {
+                    id: "gpu",
+                    name: "GPU preview and rendering",
+                    ok: true,
+                    optional: false,
+                    detail: Some("Vulkan adapter".into()),
+                },
+                DoctorCheck {
+                    id: "ffmpeg-sidecar",
+                    name: "FFmpeg sidecar binary",
+                    ok: false,
+                    optional: true,
+                    detail: Some("ffmpeg binary not found".into()),
+                },
+                DoctorCheck {
+                    id: "video-h264",
+                    name: "H.264 video encoder",
+                    ok: false,
+                    optional: false,
+                    detail: Some("skipped (FFmpeg binary not found)".into()),
+                },
+            ],
+        };
+        let formatted = format_doctor_report(&report);
+        assert!(formatted.contains("OK      GPU preview and rendering: Vulkan adapter"));
+        assert!(
+            formatted.contains("MISSING H.264 video encoder: skipped (FFmpeg binary not found)")
+        );
+        assert!(formatted.contains("Environment: linux/x86_64 • video=enabled • gpu=auto"));
+        assert!(formatted.contains("Tip: run 'animatix doctor --install'"));
+    }
 
     #[test]
     fn all_templates_create_without_copied_layout_and_build_cleanly() {

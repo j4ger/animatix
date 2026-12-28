@@ -2,9 +2,9 @@
 //! pure-Rust ZIP extraction.
 //!
 //! Shared by both `animatix-cli` (`animatix doctor --install` / interactive render
-//! prompt) and future GUI export flows so there is a single source of truth
-//! for managed sidecar binaries, download sources, integrity checks, and
-//! atomic installation.
+//! prompt) and GUI export flows so there is a single source of truth for
+//! managed sidecar binaries, download sources, integrity checks, and atomic
+//! installation.
 
 use std::fmt;
 use std::fs::{self, File};
@@ -98,7 +98,7 @@ impl From<io::Error> for DownloadError {
 /// - Linux & macOS use signed/static single-binary `.zip` archives from
 ///   `ffmpeg.martin-riedl.de` (~28-34 MB, GPL-3.0 with `libx264`).
 /// - Windows uses the permanent versioned `GyanD/codexffmpeg` GitHub Release
-///   essentials `.zip` (~114 MB, GPL-3.0 with `libx264`).
+///   essentials `.zip` (~114 MB, GPL-3.0 with `libx264` and `ffprobe.exe`).
 pub const PINNED_SPECS: &[(&str, &str, FfmpegDownloadSpec)] = &[
     (
         "linux",
@@ -185,7 +185,17 @@ pub fn current_platform_spec() -> Result<FfmpegDownloadSpec, DownloadError> {
     )
 }
 
-/// Download, verify, extract, and atomically install FFmpeg to `dest_path`.
+fn sibling_ffprobe_name(ffmpeg_binary_name: &str) -> &'static str {
+    if ffmpeg_binary_name.ends_with(".exe") {
+        "ffprobe.exe"
+    } else {
+        "ffprobe"
+    }
+}
+
+/// Download, verify, extract, and atomically install FFmpeg (plus an optional
+/// sibling `ffprobe` when bundled in the same ZIP archive, such as on Windows)
+/// to `dest_path`.
 pub fn install_managed_ffmpeg<F>(
     spec: &FfmpegDownloadSpec,
     dest_path: &Path,
@@ -210,8 +220,10 @@ where
     let nonce = unique_nonce();
     let archive_path = parent.join(format!(".ffmpeg-{nonce}.zip.part"));
     let staged_path = parent.join(format!(".ffmpeg-{nonce}.bin.part"));
+    let staged_probe_path = parent.join(format!(".ffprobe-{nonce}.bin.part"));
     let _archive_guard = TempFileGuard(archive_path.clone());
     let _staged_guard = TempFileGuard(staged_path.clone());
+    let _staged_probe_guard = TempFileGuard(staged_probe_path.clone());
 
     let total = (spec.size_bytes > 0).then_some(spec.size_bytes);
     on_progress(DownloadProgress {
@@ -244,6 +256,10 @@ where
     });
     extract_binary_from_zip(&archive_path, spec.binary_name, &staged_path)?;
 
+    let probe_name = sibling_ffprobe_name(spec.binary_name);
+    let extracted_probe =
+        extract_binary_from_zip(&archive_path, probe_name, &staged_probe_path).is_ok();
+
     if is_cancelled(cancel) {
         return Err(DownloadError::Cancelled);
     }
@@ -258,20 +274,41 @@ where
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&staged_path, fs::Permissions::from_mode(0o755))?;
+        if extracted_probe {
+            let _ = fs::set_permissions(&staged_probe_path, fs::Permissions::from_mode(0o755));
+        }
     }
 
     atomic_replace(&staged_path, dest_path)?;
+    if extracted_probe {
+        let probe_dest = parent.join(probe_name);
+        if let Err(err) = atomic_replace(&staged_probe_path, &probe_dest) {
+            tracing::debug!("optional sibling {probe_name} install skipped: {err}");
+        }
+    }
     Ok(dest_path.to_path_buf())
 }
 
-/// Remove a previously installed managed FFmpeg binary. Returns `Ok(true)` if
-/// a file was removed, or `Ok(false)` if it was already absent.
+/// Remove a previously installed managed FFmpeg binary (and any sibling
+/// `ffprobe` extracted beside it). Returns `Ok(true)` if at least one file was
+/// removed, or `Ok(false)` if already absent.
 pub fn remove_managed_ffmpeg(dest_path: &Path) -> Result<bool, io::Error> {
-    match fs::remove_file(dest_path) {
-        Ok(()) => Ok(true),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(err) => Err(err),
+    let removed_ffmpeg = match fs::remove_file(dest_path) {
+        Ok(()) => true,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+        Err(err) => return Err(err),
+    };
+    let mut removed_probe = false;
+    if let Some(parent) = dest_path.parent() {
+        let ffmpeg_name = dest_path.file_name().and_then(|n| n.to_str()).unwrap_or("ffmpeg");
+        let probe_path = parent.join(sibling_ffprobe_name(ffmpeg_name));
+        match fs::remove_file(probe_path) {
+            Ok(()) => removed_probe = true,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {},
+            Err(err) => return Err(err),
+        }
     }
+    Ok(removed_ffmpeg || removed_probe)
 }
 
 /// Compute lowercase hex SHA-256 digest of a file on disk.
@@ -553,63 +590,77 @@ mod tests {
     use super::*;
     use crate::encode::ffmpeg_sidecar::{FfmpegSource, ResolveContext, resolve_ffmpeg_with};
 
-    /// Build a minimal valid single-file ZIP archive (Deflate method 8) in memory.
-    fn build_test_zip(entry_name: &str, payload: &[u8]) -> Vec<u8> {
-        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
-        encoder.write_all(payload).unwrap();
-        let compressed = encoder.finish().unwrap();
-
-        let name_bytes = entry_name.as_bytes();
+    /// Build a minimal valid multi-file ZIP archive (Deflate method 8) in memory.
+    fn build_multi_test_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();
+        let mut cd_records = Vec::new();
 
-        // Local File Header
-        let lfh_offset = out.len() as u32;
-        out.extend_from_slice(b"PK\x03\x04");
-        out.extend_from_slice(&20u16.to_le_bytes()); // version needed
-        out.extend_from_slice(&0u16.to_le_bytes()); // flags
-        out.extend_from_slice(&8u16.to_le_bytes()); // deflate
-        out.extend_from_slice(&0u16.to_le_bytes()); // mod time
-        out.extend_from_slice(&0u16.to_le_bytes()); // mod date
-        out.extend_from_slice(&0u32.to_le_bytes()); // crc32 (unchecked)
-        out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes()); // extra len
-        out.extend_from_slice(name_bytes);
-        out.extend_from_slice(&compressed);
+        for &(entry_name, payload) in entries {
+            let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+            encoder.write_all(payload).unwrap();
+            let compressed = encoder.finish().unwrap();
 
-        // Central Directory Header
+            let name_bytes = entry_name.as_bytes();
+            let lfh_offset = out.len() as u32;
+            out.extend_from_slice(b"PK\x03\x04");
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&8u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name_bytes);
+            out.extend_from_slice(&compressed);
+
+            cd_records.push((
+                name_bytes,
+                compressed.len() as u32,
+                payload.len() as u32,
+                lfh_offset,
+            ));
+        }
+
         let cd_offset = out.len() as u32;
-        out.extend_from_slice(b"PK\x01\x02");
-        out.extend_from_slice(&20u16.to_le_bytes()); // version made by
-        out.extend_from_slice(&20u16.to_le_bytes()); // version needed
-        out.extend_from_slice(&0u16.to_le_bytes()); // flags
-        out.extend_from_slice(&8u16.to_le_bytes()); // deflate
-        out.extend_from_slice(&0u16.to_le_bytes()); // mod time
-        out.extend_from_slice(&0u16.to_le_bytes()); // mod date
-        out.extend_from_slice(&0u32.to_le_bytes()); // crc32
-        out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes()); // extra len
-        out.extend_from_slice(&0u16.to_le_bytes()); // comment len
-        out.extend_from_slice(&0u16.to_le_bytes()); // disk start
-        out.extend_from_slice(&0u16.to_le_bytes()); // internal attrs
-        out.extend_from_slice(&0u32.to_le_bytes()); // external attrs
-        out.extend_from_slice(&lfh_offset.to_le_bytes());
-        out.extend_from_slice(name_bytes);
+        for (name_bytes, comp_len, raw_len, lfh_offset) in &cd_records {
+            out.extend_from_slice(b"PK\x01\x02");
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&8u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&comp_len.to_le_bytes());
+            out.extend_from_slice(&raw_len.to_le_bytes());
+            out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&lfh_offset.to_le_bytes());
+            out.extend_from_slice(name_bytes);
+        }
         let cd_size = (out.len() as u32) - cd_offset;
+        let count = cd_records.len() as u16;
 
-        // End of Central Directory
         out.extend_from_slice(b"PK\x05\x06");
-        out.extend_from_slice(&0u16.to_le_bytes()); // disk
-        out.extend_from_slice(&0u16.to_le_bytes()); // cd disk
-        out.extend_from_slice(&1u16.to_le_bytes()); // entries on disk
-        out.extend_from_slice(&1u16.to_le_bytes()); // total entries
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
         out.extend_from_slice(&cd_size.to_le_bytes());
         out.extend_from_slice(&cd_offset.to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes()); // comment len
+        out.extend_from_slice(&0u16.to_le_bytes());
         out
+    }
+
+    fn build_test_zip(entry_name: &str, payload: &[u8]) -> Vec<u8> {
+        build_multi_test_zip(&[(entry_name, payload)])
     }
 
     fn spawn_one_shot_http_server(body: Vec<u8>) -> (String, thread::JoinHandle<()>) {
@@ -693,7 +744,6 @@ mod tests {
             ]
         );
 
-        // Verify sidecar resolver immediately discovers the newly installed binary.
         let ctx = ResolveContext {
             xdg_data_home: Some(xdg_dir),
             ..Default::default()
@@ -703,6 +753,49 @@ mod tests {
         assert_eq!(resolved.path, dest);
 
         assert!(remove_managed_ffmpeg(&dest).unwrap());
+        assert!(!remove_managed_ffmpeg(&dest).unwrap());
+    }
+
+    #[test]
+    fn install_managed_ffmpeg_extracts_optional_sibling_ffprobe_and_removes_it() {
+        let ffmpeg_payload = b"MZ-fake-ffmpeg";
+        let ffprobe_payload = b"MZ-fake-ffprobe";
+        let zip_bytes = build_multi_test_zip(&[
+            ("ffmpeg-9.1-essentials_build/bin/ffmpeg.exe", ffmpeg_payload),
+            ("ffmpeg-9.1-essentials_build/bin/ffprobe.exe", ffprobe_payload),
+        ]);
+
+        let mut hasher = Sha256::new();
+        hasher.update(&zip_bytes);
+        let expected_sha = format!("{:x}", hasher.finalize());
+
+        let (url, server) = spawn_one_shot_http_server(zip_bytes.clone());
+        let leaked_url: &'static str = Box::leak(url.into_boxed_str());
+        let leaked_sha: &'static str = Box::leak(expected_sha.into_boxed_str());
+
+        let spec = FfmpegDownloadSpec {
+            version: "9.1-test",
+            provider: "localhost",
+            license: "GPL-3.0",
+            url: leaked_url,
+            sha256: leaked_sha,
+            size_bytes: zip_bytes.len() as u64,
+            binary_name: "ffmpeg.exe",
+        };
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("bin/ffmpeg.exe");
+        let probe_dest = tmp.path().join("bin/ffprobe.exe");
+
+        install_managed_ffmpeg(&spec, &dest, None, |_| {}).expect("install should succeed");
+        let _ = server.join();
+
+        assert_eq!(fs::read(&dest).unwrap(), ffmpeg_payload);
+        assert_eq!(fs::read(&probe_dest).unwrap(), ffprobe_payload);
+
+        assert!(remove_managed_ffmpeg(&dest).unwrap());
+        assert!(!dest.exists());
+        assert!(!probe_dest.exists());
         assert!(!remove_managed_ffmpeg(&dest).unwrap());
     }
 

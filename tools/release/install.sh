@@ -2,70 +2,107 @@
 # One-line installer for Animatix CLI (`animatix`) and LSP (`animatix-lsp`).
 #
 # Usage:
+#   curl -LsSf https://amx.j4ger.dev/install.sh | sh
 #   curl -fsSL https://github.com/j4ger/animatix/releases/latest/download/install.sh | sh
-#   sh install.sh [--version vX.Y.Z | --nightly] [--dir DIR]
+#   sh install.sh [--version vX.Y.Z | --nightly] [--dir DIR] [--no-modify-path]
 #
-# Environment overrides (also used for local verification):
+# Environment overrides:
 #   ANIMATIX_INSTALL_DIR       Target bin directory (default: $HOME/.local/bin)
-#   ANIMATIX_INSTALL_BASE_URL  Override release download base URL
+#   ANIMATIX_VERSION           Exact tag to install (e.g. v0.1.0 or nightly)
+#   ANIMATIX_CHANNEL           "stable" (default) or "nightly"
+#   ANIMATIX_NO_MODIFY_PATH    Set to 1 to skip shell profile PATH edits
+#   ANIMATIX_INSTALL_BASE_URL  Override release download base URL (also ANIMATIX_RELEASE_BASE_URL)
 #   ANIMATIX_REPO              GitHub owner/repo (default: j4ger/animatix)
 set -eu
 
 REPO="${ANIMATIX_REPO:-j4ger/animatix}"
 INSTALL_DIR="${ANIMATIX_INSTALL_DIR:-$HOME/.local/bin}"
-VERSION=""
+CHANNEL="${ANIMATIX_CHANNEL:-stable}"
+VERSION="${ANIMATIX_VERSION:-}"
+NO_MODIFY_PATH="${ANIMATIX_NO_MODIFY_PATH:-0}"
+BASE_URL_OVERRIDE="${ANIMATIX_INSTALL_BASE_URL:-${ANIMATIX_RELEASE_BASE_URL:-}}"
 NIGHTLY=0
+if [ "$CHANNEL" = "nightly" ] || [ "$VERSION" = "nightly" ]; then
+  NIGHTLY=1
+  if [ "$VERSION" = "nightly" ]; then
+    VERSION=""
+  fi
+fi
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --version)
-      [ "$#" -ge 2 ] || { echo "error: --version requires an argument" >&2; exit 2; }
+      [ "$#" -ge 2 ] || { echo "animatix: error: --version requires an argument" >&2; exit 2; }
       VERSION="$2"
       shift 2
+      ;;
+    --version=*)
+      VERSION="${1#*=}"
+      shift
       ;;
     --nightly)
       NIGHTLY=1
       shift
       ;;
     --dir)
-      [ "$#" -ge 2 ] || { echo "error: --dir requires an argument" >&2; exit 2; }
+      [ "$#" -ge 2 ] || { echo "animatix: error: --dir requires an argument" >&2; exit 2; }
       INSTALL_DIR="$2"
       shift 2
       ;;
+    --dir=*)
+      INSTALL_DIR="${1#*=}"
+      shift
+      ;;
+    --no-modify-path)
+      NO_MODIFY_PATH="1"
+      shift
+      ;;
     -h|--help)
-      sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
-      echo "error: unknown argument: $1" >&2
+      echo "animatix: error: unknown argument: $1" >&2
       exit 2
       ;;
   esac
 done
+
+say() {
+  printf 'animatix: %s\n' "$*"
+}
+
+err() {
+  printf 'animatix: error: %s\n' "$*" >&2
+  exit 1
+}
 
 detect_target() {
   os="$(uname -s)"
   arch="$(uname -m)"
   case "$os" in
     Linux)
-      case "$arch" in
-        x86_64|amd64) echo "x86_64-unknown-linux-gnu" ;;
-        aarch64|arm64) echo "aarch64-unknown-linux-gnu" ;;
-        *) echo "error: unsupported Linux architecture: $arch" >&2; exit 1 ;;
-      esac
+      os_triple="unknown-linux-gnu"
       ;;
     Darwin)
-      case "$arch" in
-        arm64|aarch64) echo "aarch64-apple-darwin" ;;
-        x86_64) echo "x86_64-apple-darwin" ;;
-        *) echo "error: unsupported macOS architecture: $arch" >&2; exit 1 ;;
-      esac
+      os_triple="apple-darwin"
+      # Detect Apple Silicon running under Rosetta 2 and prefer native arm64.
+      if [ "$arch" = "x86_64" ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then
+        arch="arm64"
+      fi
       ;;
     *)
-      echo "error: unsupported OS: $os (use install.ps1 on Windows)" >&2
-      exit 1
+      err "unsupported OS: $os (use install.ps1 on Windows)"
       ;;
   esac
+
+  case "$arch" in
+    x86_64|amd64) arch_triple="x86_64" ;;
+    aarch64|arm64) arch_triple="aarch64" ;;
+    *) err "unsupported CPU architecture: $arch" ;;
+  esac
+
+  printf '%s-%s' "$arch_triple" "$os_triple"
 }
 
 sha256_file() {
@@ -74,8 +111,7 @@ sha256_file() {
   elif command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" | awk '{print $1}'
   else
-    echo "error: neither sha256sum nor shasum is available" >&2
-    exit 1
+    err "neither sha256sum nor shasum is available"
   fi
 }
 
@@ -83,12 +119,11 @@ fetch() {
   url="$1"
   dest="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL -o "$dest" "$url"
+    curl -fsSL --retry 2 --connect-timeout 15 -o "$dest" "$url"
   elif command -v wget >/dev/null 2>&1; then
     wget -qO "$dest" "$url"
   else
-    echo "error: neither curl nor wget is available" >&2
-    exit 1
+    err "neither curl nor wget is available"
   fi
 }
 
@@ -98,18 +133,53 @@ resolve_latest_tag() {
   fetch "$api" "$tmp_json"
   tag="$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$tmp_json" | head -n 1)"
   if [ -z "$tag" ]; then
-    echo "error: failed to resolve latest release tag from $api" >&2
-    exit 1
+    err "failed to resolve latest release tag from $api (set ANIMATIX_VERSION or pass --nightly)"
   fi
-  echo "$tag"
+  printf '%s' "$tag"
 }
 
-if [ "$NIGHTLY" -eq 1 ] && [ -n "$VERSION" ]; then
-  echo "error: --version and --nightly cannot be used together" >&2
+ensure_path_configured() {
+  case ":${PATH:-}:" in
+    *":${INSTALL_DIR}:"*) return 0 ;;
+  esac
+
+  if [ "$NO_MODIFY_PATH" = "1" ]; then
+    say "add '${INSTALL_DIR}' to your PATH to run 'animatix' directly"
+    return 0
+  fi
+
+  export_line="export PATH=\"${INSTALL_DIR}:\$PATH\""
+  shell_name="$(basename "${SHELL:-sh}")"
+  case "$shell_name" in
+    zsh) profile="$HOME/.zshrc" ;;
+    bash)
+      if [ -f "$HOME/.bashrc" ]; then
+        profile="$HOME/.bashrc"
+      else
+        profile="$HOME/.bash_profile"
+      fi
+      ;;
+    fish)
+      profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/animatix.fish"
+      export_line="fish_add_path \"${INSTALL_DIR}\""
+      ;;
+    *) profile="$HOME/.profile" ;;
+  esac
+
+  mkdir -p "$(dirname "$profile")"
+  if [ ! -f "$profile" ] || ! grep -F "$INSTALL_DIR" "$profile" >/dev/null 2>&1; then
+    printf '\n# Added by Animatix installer\n%s\n' "$export_line" >> "$profile"
+    say "added '${INSTALL_DIR}' to PATH in ${profile}"
+  fi
+  say "restart your shell or run: ${export_line}"
+}
+
+if [ "$NIGHTLY" -eq 1 ] && [ -n "$VERSION" ] && [ "$VERSION" != "nightly" ]; then
+  echo "animatix: error: --version and --nightly cannot be used together" >&2
   exit 2
 fi
 
-if [ -n "$VERSION" ]; then
+if [ -n "$VERSION" ] && [ "$VERSION" != "nightly" ]; then
   case "$VERSION" in
     v*) ;;
     *) VERSION="v${VERSION}" ;;
@@ -120,18 +190,20 @@ while [ "$INSTALL_DIR" != "/" ] && [ "${INSTALL_DIR%/}" != "$INSTALL_DIR" ]; do
   INSTALL_DIR="${INSTALL_DIR%/}"
 done
 
+command -v tar >/dev/null 2>&1 || err "required command 'tar' was not found on PATH"
+
 TARGET="$(detect_target)"
 TMPDIR_WORK="$(mktemp -d)"
-trap 'rm -rf "$TMPDIR_WORK"' EXIT
+trap 'rm -rf "$TMPDIR_WORK"' EXIT INT TERM
 
-if [ -n "${ANIMATIX_INSTALL_BASE_URL:-}" ]; then
-  BASE_URL="${ANIMATIX_INSTALL_BASE_URL%/}"
+if [ -n "$BASE_URL_OVERRIDE" ]; then
+  BASE_URL="${BASE_URL_OVERRIDE%/}"
   if [ "$NIGHTLY" -eq 1 ]; then
     LABEL="nightly"
   elif [ -n "$VERSION" ]; then
     LABEL="$VERSION"
   else
-    echo "error: --version or --nightly is required when ANIMATIX_INSTALL_BASE_URL is set" >&2
+    echo "animatix: error: --version or --nightly is required when ANIMATIX_INSTALL_BASE_URL is set" >&2
     exit 2
   fi
 elif [ "$NIGHTLY" -eq 1 ]; then
@@ -146,38 +218,40 @@ else
 fi
 
 ARCHIVE="animatix-${LABEL}-${TARGET}.tar.gz"
-echo "Installing Animatix (${LABEL}) for ${TARGET}..."
+say "installing Animatix (${LABEL}) for ${TARGET}..."
 
 fetch "${BASE_URL}/${ARCHIVE}" "${TMPDIR_WORK}/${ARCHIVE}"
 fetch "${BASE_URL}/SHA256SUMS.txt" "${TMPDIR_WORK}/SHA256SUMS.txt"
 
-EXPECTED="$(awk -v file="$ARCHIVE" '$2 == file || $2 == ("*" file) { print $1; exit }' "${TMPDIR_WORK}/SHA256SUMS.txt")"
+EXPECTED="$(awk -v file="$ARCHIVE" '{ f = $2; sub(/^\*/, "", f); if (f == file) { print $1; exit } }' "${TMPDIR_WORK}/SHA256SUMS.txt")"
 if [ -z "$EXPECTED" ]; then
-  echo "error: ${ARCHIVE} not found in SHA256SUMS.txt" >&2
-  exit 1
+  err "${ARCHIVE} not found in SHA256SUMS.txt"
 fi
 ACTUAL="$(sha256_file "${TMPDIR_WORK}/${ARCHIVE}")"
 if [ "$ACTUAL" != "$EXPECTED" ]; then
-  echo "error: SHA-256 mismatch for ${ARCHIVE}" >&2
+  echo "animatix: error: SHA-256 mismatch for ${ARCHIVE}" >&2
   echo "  expected: ${EXPECTED}" >&2
   echo "  actual:   ${ACTUAL}" >&2
   exit 1
 fi
 
-tar -xzf "${TMPDIR_WORK}/${ARCHIVE}" -C "${TMPDIR_WORK}"
-mkdir -p "$INSTALL_DIR"
+mkdir -p "${TMPDIR_WORK}/extract" "$INSTALL_DIR"
+tar -xzf "${TMPDIR_WORK}/${ARCHIVE}" -C "${TMPDIR_WORK}/extract"
 for bin in animatix animatix-lsp; do
-  if [ ! -f "${TMPDIR_WORK}/${bin}" ]; then
-    echo "error: archive missing expected binary: ${bin}" >&2
-    exit 1
+  found="$(find "${TMPDIR_WORK}/extract" -type f -name "$bin" | head -n 1)"
+  if [ -z "$found" ]; then
+    err "archive missing expected binary: ${bin}"
   fi
-  cp "${TMPDIR_WORK}/${bin}" "${INSTALL_DIR}/${bin}.tmp"
+  cp "$found" "${INSTALL_DIR}/${bin}.tmp"
   chmod 0755 "${INSTALL_DIR}/${bin}.tmp"
   mv -f "${INSTALL_DIR}/${bin}.tmp" "${INSTALL_DIR}/${bin}"
 done
 
-echo "Installed animatix and animatix-lsp to ${INSTALL_DIR}"
-case ":${PATH:-}:" in
-  *":${INSTALL_DIR}:"*) ;;
-  *) echo "Add ${INSTALL_DIR} to your PATH to run 'animatix' directly." ;;
-esac
+say "installed animatix and animatix-lsp to ${INSTALL_DIR}"
+"${INSTALL_DIR}/animatix" --version || true
+ensure_path_configured
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  say "tip: run 'animatix doctor --install' to download a managed FFmpeg binary for MP4/WebM/MOV export"
+fi
+say "tip: run 'animatix skills install --global' (or 'animatix init my-project --skills') to enable AI Agent Skills"

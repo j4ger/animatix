@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the AMX import closure, font provenance, template SSOT, and SDK integrity.
+# Check the AMX import closure, font provenance, template SSOT, installer parity, and SDK integrity.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -90,7 +90,17 @@ if mismatches:
 print(f"ok: {len(skill_tpls)} skill templates match crates/animatix-render/src/delivery/")
 PY
 
-# ── 5. SDK size is reported directly from its verified manifest ───────────────
+# ── 5. installer scripts stay identical across release bundle and public site ──
+for installer in install.sh install.ps1; do
+  if cmp -s "tools/release/${installer}" "web/app/public/${installer}"; then
+    ok "tools/release/${installer} matches web/app/public/${installer}"
+  else
+    fail "tools/release/${installer} drifted from web/app/public/${installer}"
+    diff -u "tools/release/${installer}" "web/app/public/${installer}" | sed 's/^/       /' >&2 || true
+  fi
+done
+
+# ── 6. SDK size is reported directly from its verified manifest ───────────────
 if [ -f web/runtime/runtime-manifest.json ]; then
   node web/tools/sdk.mjs verify web/runtime --current >/dev/null || fail "web SDK is stale or invalid"
 else

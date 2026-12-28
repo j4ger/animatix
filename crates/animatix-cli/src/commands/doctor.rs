@@ -3,14 +3,14 @@
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 
-use animatix_render::delivery::{DoctorCheck, DoctorReport, doctor_report};
+use animatix_render::delivery::{DoctorCheck, DoctorReport, doctor_report, format_doctor_report};
 use animatix_render::encode::ffmpeg_download::{
     DownloadPhase, DownloadProgress, FfmpegDownloadSpec, current_platform_spec,
     install_managed_ffmpeg, remove_managed_ffmpeg,
 };
 use animatix_render::encode::ffmpeg_sidecar::{
-    FfmpegSource, managed_cache_path_default, missing_ffmpeg_message, probe_capabilities,
-    resolve_ffmpeg,
+    FfmpegSource, find_sibling_ffprobe, managed_cache_path_default, missing_ffmpeg_message,
+    probe_capabilities, resolve_ffmpeg,
 };
 use clap::Args as ClapArgs;
 
@@ -52,7 +52,7 @@ pub fn run(args: DoctorArgs) -> bool {
 
     let report = doctor_report();
     match args.format {
-        OutputFormat::Text => print_text(&report),
+        OutputFormat::Text => print!("{}", format_doctor_report(&report)),
         OutputFormat::Json => println!("{}", report_json(&report)),
     }
     report.ok
@@ -178,9 +178,15 @@ fn perform_install(spec: &FfmpegDownloadSpec, dest: &Path) -> Result<(), String>
     let bin = resolve_ffmpeg()?;
     let caps = probe_capabilities(&bin)?;
     let mp4 = caps.best_mp4_software_encoder().unwrap_or("none");
+    let extra_probe = if find_sibling_ffprobe(&bin).is_some() {
+        " (+ ffprobe)"
+    } else {
+        ""
+    };
     eprintln!(
-        "Installed FFmpeg {} to {} (source={}, mp4_encoder={mp4})",
+        "Installed FFmpeg {}{} to {} (source={}, mp4_encoder={mp4})",
         spec.version,
+        extra_probe,
         dest.display(),
         bin.source
     );
@@ -258,30 +264,6 @@ fn is_interactive() -> bool {
 
 fn format_mib(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
-}
-
-fn print_text(report: &DoctorReport) {
-    for check in &report.checks {
-        match (check.ok, check.optional, &check.detail) {
-            (true, _, Some(detail)) => println!("OK      {}: {detail}", check.name),
-            (true, _, None) => println!("OK      {}", check.name),
-            (false, true, Some(detail)) => println!("SKIP    {}: {detail}", check.name),
-            (false, true, None) => println!("SKIP    {}", check.name),
-            (false, false, Some(detail)) => println!("MISSING {}: {detail}", check.name),
-            (false, false, None) => println!("MISSING {}", check.name),
-        }
-    }
-    println!(
-        "Environment: {}/{} • video={} • gpu={}",
-        report.environment.os,
-        report.environment.arch,
-        if report.environment.video_feature {
-            "enabled"
-        } else {
-            "disabled"
-        },
-        report.environment.gpu_backend,
-    );
 }
 
 fn report_json(report: &DoctorReport) -> serde_json::Value {
