@@ -38,6 +38,24 @@ def inferred_kind(path: str) -> str:
     return "example"
 
 
+def validate_examples_readme() -> None:
+    readme_text = (ROOT / "examples/README.md").read_text()
+    for line in readme_text.splitlines():
+        match = re.match(r"^- \[`([^`]+)/`\]\([^)]+\)\s+—\s+(.*)$", line)
+        if not match:
+            continue
+        sec_dir, body = match.group(1), match.group(2)
+        for ref in re.findall(r"`([^`]*\.amx)`", body):
+            if "*" in ref:
+                continue
+            expected = ROOT / "examples" / sec_dir / ref
+            if not expected.is_file():
+                raise ValueError(
+                    f"examples/README.md lists `{ref}` under `{sec_dir}/`, "
+                    f"but {expected.relative_to(ROOT)} does not exist"
+                )
+
+
 def build() -> dict:
     all_paths = paths()
     sources = [p for p in all_paths if p.endswith(".amx")]
@@ -57,6 +75,7 @@ def build() -> dict:
     stray_web_amx = [p for p in sources if p.startswith("web/content/")]
     if stray_web_amx:
         raise ValueError(f"AMX sources must live in examples/, not web/content/: {stray_web_amx}")
+    validate_examples_readme()
     current_previews = json.loads((ROOT / "web/content/preview-manifest.json").read_text())["works"]
     current_sources = {entry_by_id[w["id"]]: w["id"] for w in current_previews if w["id"] in entry_by_id}
     # Literal full-path references are useful evidence, not a complete dependency

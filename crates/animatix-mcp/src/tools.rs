@@ -49,7 +49,7 @@ fn check_scene_tool() -> ToolDefinition {
                 },
                 "entry_path": {
                     "type": "string",
-                    "description": "Optional entry `.amx` file to compile and audit in full context (useful after editing an imported component or library module)."
+                    "description": "Optional entry `.amx` file to compile and audit in full context (useful after editing an imported component or library module; returns `source_sha256` for `entry_path` alongside `target_path` and `target_source_sha256` for `path`)."
                 },
                 "include_audit": {
                     "type": "boolean",
@@ -153,7 +153,7 @@ fn apply_patch_tool() -> ToolDefinition {
                 },
                 "expected_sha256": {
                     "type": "string",
-                    "description": "Optional SHA-256 hex digest from a prior `check_scene` or edit response; rejects the write with `STALE_SOURCE` if the file or live Studio buffer changed."
+                    "description": "Optional SHA-256 hex digest from a prior `check_scene` or edit response (`target_source_sha256` when `check_scene` used `entry_path`); rejects the write with `STALE_SOURCE` if the file or live Studio buffer changed."
                 }
             },
             "required": ["path", "hunks"],
@@ -206,7 +206,7 @@ fn replace_scene_tool() -> ToolDefinition {
                 },
                 "expected_sha256": {
                     "type": "string",
-                    "description": "Optional SHA-256 hex digest from a prior `check_scene` or edit response; rejects the write with `STALE_SOURCE` if the file or live Studio buffer changed."
+                    "description": "Optional SHA-256 hex digest from a prior `check_scene` or edit response (`target_source_sha256` when `check_scene` used `entry_path`); rejects the write with `STALE_SOURCE` if the file or live Studio buffer changed."
                 }
             },
             "required": ["path", "code"],

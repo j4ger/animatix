@@ -4,7 +4,9 @@
 //! for spanless build diagnostics, and build-vs-semantic deduplication) while
 //! never calling `std::process::exit()` or writing to `stdout`.
 
-use std::path::Path;
+#[cfg(test)]
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
 use animatix_analyzer::DiagnosticSeverity as LintSeverity;
@@ -13,6 +15,21 @@ use animatix_syntax::module::ModuleGraph;
 use serde::Serialize;
 
 use crate::diagnostics::{module_error_diagnostics, resolve_build_diagnostic_positions};
+
+#[cfg(test)]
+thread_local! {
+    static THREAD_MCP_COMPILE_COUNT: Cell<usize> = const { Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(super) fn reset_thread_mcp_compile_count() {
+    THREAD_MCP_COMPILE_COUNT.with(|c| c.set(0));
+}
+
+#[cfg(test)]
+pub(super) fn thread_mcp_compile_count() -> usize {
+    THREAD_MCP_COMPILE_COUNT.with(Cell::get)
+}
 
 /// Unified diagnostic item returned in MCP JSON payloads.
 #[derive(Debug, Clone, Serialize)]
@@ -67,19 +84,31 @@ pub struct CompileReport {
     pub scenes: Vec<SceneSummary>,
     pub cues: Vec<CueSummary>,
     pub target: Option<BuildTarget>,
+    pub build_diagnostics: Vec<Diagnostic>,
+    pub loaded_paths: Vec<PathBuf>,
+    pub analyzer: Option<animatix_analyzer::Analyzer>,
 }
 
 /// Compile, typecheck, build, and semantically analyze `source` anchored at `path`.
 pub fn compile_source(path: &Path, source: &str) -> CompileReport {
+    #[cfg(test)]
+    THREAD_MCP_COMPILE_COUNT.with(|c| c.set(c.get() + 1));
+
     let mut graph = ModuleGraph::new();
-    let (expanded, namespaces, function_context, type_diagnostics) =
+    let (expanded, namespaces, function_context, type_diagnostics, loaded_paths) =
         match animatix::resource_paths::load(&mut graph, path, Some(source), None) {
             Ok((mut raw, program)) => {
+                let loaded_paths: Vec<PathBuf> =
+                    graph.loaded_paths().map(Path::to_path_buf).collect();
                 let diagnostics = raw.typecheck();
                 match program.expand_components() {
-                    Ok(expanded) => {
-                        (expanded, program.namespaces, program.function_context, diagnostics)
-                    },
+                    Ok(expanded) => (
+                        expanded,
+                        program.namespaces,
+                        program.function_context,
+                        diagnostics,
+                        loaded_paths,
+                    ),
                     Err(error) => {
                         let mut all = diagnostics;
                         all.extend(error.diagnostics);
@@ -189,6 +218,9 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
         scenes,
         cues,
         target: Some(report.output),
+        build_diagnostics,
+        loaded_paths,
+        analyzer: Some(analyzer),
     }
 }
 
@@ -224,6 +256,9 @@ fn failed_report(source: &str, diagnostics: &[Diagnostic]) -> CompileReport {
         scenes: Vec::new(),
         cues: Vec::new(),
         target: None,
+        build_diagnostics: diagnostics.to_vec(),
+        loaded_paths: Vec::new(),
+        analyzer: None,
     }
 }
 

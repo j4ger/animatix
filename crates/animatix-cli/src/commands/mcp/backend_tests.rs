@@ -518,3 +518,422 @@ fn check_scene_layout_preserves_low_opacity_and_multiscene_source_lines() {
         .expect("badge actor");
     assert_eq!(badge["source_line"], 8);
 }
+
+#[test]
+fn single_pass_mcp_tools_never_double_compile_and_match_full_review() {
+    use crate::build::{reset_thread_cli_build_count, thread_cli_build_count};
+    use crate::commands::mcp::compile::{reset_thread_mcp_compile_count, thread_mcp_compile_count};
+    use crate::commands::mcp::review_support::run_fast_audit_report;
+
+    let dir = tempfile::tempdir().unwrap();
+    let scene_path = dir.path().join("single_pass.amx");
+    let src = "config { canvas: (800, 600) }\n#0s\ncard: Rect((200, 100)), at: (400, 300), color: #3b82f6\n#1.5s\ncard.at = (460, 300) [0.4s]\n";
+    std::fs::write(&scene_path, src).unwrap();
+
+    let mut backend =
+        HeadlessBackend::with_mode(dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+
+    // 1. check_scene with both include_audit and include_layout compiles ONCE and never invokes CLI rebuild.
+    reset_thread_mcp_compile_count();
+    reset_thread_cli_build_count();
+    let chk = animatix_mcp::McpBackend::check_scene(
+        &mut backend,
+        json!({
+            "path": "single_pass.amx",
+            "times": [0.0, 1.8],
+            "include_audit": true,
+            "include_layout": true
+        }),
+    )
+    .expect("check_scene succeeds");
+    assert_eq!(thread_mcp_compile_count(), 1, "check_scene must compile exactly once");
+    assert_eq!(thread_cli_build_count(), 0, "check_scene must reuse prebuilt BuildTarget");
+
+    let chk_json = parse_text_json(&chk);
+    let baseline = run_fast_audit_report(
+        &scene_path,
+        Some(src),
+        None,
+        false,
+        crate::review::Policy::Default,
+        Some(vec![0.0, 1.8]),
+        None,
+    )
+    .unwrap();
+    let baseline_brief = baseline.to_brief_json(10, false);
+    assert_eq!(chk_json["audit"]["summary"], baseline_brief["summary"]);
+    assert_eq!(chk_json["audit"]["anchors"], baseline_brief["anchors"]);
+    assert_eq!(chk_json["audit"]["next_action"], baseline_brief["next_action"]);
+
+    // 2. Headless apply_patch compiles ONCE (including auto-attached commit audit).
+    reset_thread_mcp_compile_count();
+    reset_thread_cli_build_count();
+    let patched = animatix_mcp::McpBackend::apply_patch(
+        &mut backend,
+        json!({
+            "path": "single_pass.amx",
+            "hunks": [{ "search": "#3b82f6", "replace": "#10b981" }]
+        }),
+    )
+    .expect("apply_patch succeeds");
+    assert_eq!(thread_mcp_compile_count(), 1, "apply_patch must compile exactly once");
+    assert_eq!(
+        thread_cli_build_count(),
+        0,
+        "apply_patch commit audit must reuse prebuilt target"
+    );
+    assert!(parse_text_json(&patched)["audit"]["passed"].is_boolean());
+
+    // 3. Headless replace_scene compiles ONCE (including auto-attached commit audit).
+    reset_thread_mcp_compile_count();
+    reset_thread_cli_build_count();
+    let replaced = animatix_mcp::McpBackend::replace_scene(
+        &mut backend,
+        json!({
+            "path": "single_pass.amx",
+            "code": "config { canvas: (800, 600) }\n#0s\ncard: Circle(50), at: (400, 300), color: #f59e0b\n"
+        }),
+    )
+    .expect("replace_scene succeeds");
+    assert_eq!(thread_mcp_compile_count(), 1, "replace_scene must compile exactly once");
+    assert_eq!(
+        thread_cli_build_count(),
+        0,
+        "replace_scene commit audit must reuse prebuilt target"
+    );
+    assert!(parse_text_json(&replaced)["audit"]["passed"].is_boolean());
+}
+
+#[test]
+fn entry_path_exposes_target_source_sha256_across_headless_and_dirty_live_submodule() {
+    let _env = ENV_LOCK.lock().unwrap();
+    let bridge_dir = tempfile::tempdir().unwrap();
+    let ws_dir = tempfile::tempdir().unwrap();
+
+    let comp_file = ws_dir.path().join("comp.amx");
+    let main_file = ws_dir.path().join("main.amx");
+    let comp_disk = "pub component Badge(label: Str) {\n  _: Text(label), font_size: 24\n}\n";
+    let main_disk = "import \"comp.amx\"\nconfig { canvas: (800, 600) }\n#0s\nb: Badge(label: \"Hi\"), at: (400, 300)\n";
+    std::fs::write(&comp_file, comp_disk).unwrap();
+    std::fs::write(&main_file, main_disk).unwrap();
+
+    // 1. Headless mode: check_scene(path: "comp.amx", entry_path: "main.amx") exposes target_source_sha256
+    let mut headless =
+        HeadlessBackend::with_mode(ws_dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+    let res = animatix_mcp::McpBackend::check_scene(
+        &mut headless,
+        json!({
+            "path": "comp.amx",
+            "entry_path": "main.amx",
+            "include_source": true
+        }),
+    )
+    .unwrap();
+    let h_json = parse_text_json(&res);
+    assert_eq!(h_json["path"], "main.amx");
+    assert_eq!(h_json["entry_path"], "main.amx");
+    assert_eq!(h_json["target_path"], "comp.amx");
+    let main_sha = h_json["source_sha256"].as_str().unwrap().to_owned();
+    let comp_sha = h_json["target_source_sha256"].as_str().unwrap().to_owned();
+    assert_ne!(main_sha, comp_sha);
+    assert_eq!(h_json["target_source"].as_str().unwrap(), comp_disk);
+
+    // Passing entry source_sha256 to apply_patch(path: "comp.amx") fails with STALE_SOURCE,
+    // while passing target_source_sha256 commits cleanly!
+    let wrong_sha_err = animatix_mcp::McpBackend::apply_patch(
+        &mut headless,
+        json!({
+            "path": "comp.amx",
+            "hunks": [{ "search": "font_size: 24", "replace": "font_size: 28" }],
+            "expected_sha256": main_sha
+        }),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(wrong_sha_err, animatix_mcp::BackendError::ToolErrorJson(ref v) if v["code"] == "STALE_SOURCE")
+    );
+
+    let ok_patch = animatix_mcp::McpBackend::apply_patch(
+        &mut headless,
+        json!({
+            "path": "comp.amx",
+            "hunks": [{ "search": "font_size: 24", "replace": "font_size: 28" }],
+            "expected_sha256": comp_sha
+        }),
+    )
+    .expect("target_source_sha256 matches submodule");
+    assert_eq!(parse_text_json(&ok_patch)["committed"], true);
+
+    // 2. Live Studio mode with omitted `path` and `entry_path: "main.amx"` while `comp.amx` is active & dirty (Case C)
+    let dirty_comp =
+        "pub component Badge(label: Str) {\n  _: Text(label), font_size: 32\n}\n".to_owned();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let token = generate_session_token().unwrap();
+    let started_at_ms = 1_700_000_123_000u64;
+    let comp_canon = comp_file.canonicalize().unwrap();
+    let record = DiscoveryRecord {
+        version: BRIDGE_PROTOCOL_VERSION,
+        pid: std::process::id(),
+        started_at_ms,
+        workspace_root: ws_dir.path().canonicalize().unwrap().display().to_string(),
+        active_file: Some(comp_canon.display().to_string()),
+        transport: BridgeTransport::Tcp,
+        endpoint: addr.to_string(),
+        token: token.clone(),
+    };
+    let disc_path = write_discovery_record(bridge_dir.path(), &record).unwrap();
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let shutdown_srv = Arc::clone(&shutdown);
+    let dirty_srv = dirty_comp.clone();
+    let tok_srv = token.clone();
+    let srv = thread::spawn(move || {
+        while !shutdown_srv.load(Ordering::Acquire) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let mut reader = BufReader::new(stream);
+                    let Some(auth_line) =
+                        read_bounded_line(&mut reader, MAX_BRIDGE_AUTH_BYTES).ok().flatten()
+                    else {
+                        continue;
+                    };
+                    let Ok(auth) = serde_json::from_str::<BridgeAuthFrame>(&auth_line) else {
+                        continue;
+                    };
+                    if !constant_time_eq(auth.token.as_bytes(), tok_srv.as_bytes()) {
+                        continue;
+                    }
+                    let ack = serde_json::to_string(&BridgeAuthAck {
+                        ok: true,
+                        started_at_ms,
+                    })
+                    .unwrap();
+                    let _ = writeln!(reader.get_mut(), "{ack}");
+                    let _ = reader.get_mut().flush();
+                    let Some(req_line) =
+                        read_bounded_line(&mut reader, MAX_BRIDGE_REQUEST_BYTES).ok().flatten()
+                    else {
+                        continue;
+                    };
+                    let resp = match serde_json::from_str::<BridgeRequest>(&req_line) {
+                        Ok(BridgeRequest::Ping) => Some(BridgeResponse::Ok {
+                            data: json!({ "ok": true, "started_at_ms": started_at_ms }),
+                        }),
+                        Ok(BridgeRequest::GetActiveSource) => Some(BridgeResponse::Ok {
+                            data: json!({
+                                "path": comp_canon.display().to_string(),
+                                "is_dirty": true,
+                                "source_revision": 7,
+                                "source": dirty_srv,
+                            }),
+                        }),
+                        _ => None,
+                    };
+                    if let Some(resp) = resp {
+                        let _ =
+                            writeln!(reader.get_mut(), "{}", serde_json::to_string(&resp).unwrap());
+                        let _ = reader.get_mut().flush();
+                    }
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(10));
+                },
+                Err(_) => break,
+            }
+        }
+    });
+
+    unsafe {
+        std::env::set_var(BRIDGE_DIR_ENV, bridge_dir.path());
+    }
+    let mut live_backend =
+        HeadlessBackend::with_mode(ws_dir.path(), "0.1.0", BackendMode::Auto).unwrap();
+    let case_c = animatix_mcp::McpBackend::check_scene(
+        &mut live_backend,
+        json!({ "entry_path": "main.amx", "include_audit": false, "include_source": true }),
+    )
+    .unwrap();
+    let cc_json = parse_text_json(&case_c);
+    assert_eq!(cc_json["target_path"], "comp.amx");
+    assert_eq!(cc_json["target_from_live_buffer"], true);
+    assert_eq!(cc_json["target_is_dirty"], true);
+    assert_eq!(cc_json["target_source_sha256"], super::sha256_hex(&dirty_comp));
+    assert!(cc_json["note"].as_str().unwrap().contains("unsaved edits in Live Studio"));
+
+    shutdown.store(true, Ordering::Release);
+    let _ = srv.join();
+    let _ = std::fs::remove_file(&disc_path);
+    unsafe {
+        std::env::remove_var(BRIDGE_DIR_ENV);
+    }
+}
+
+#[test]
+fn headless_and_live_bridge_write_error_envelopes_are_key_identical() {
+    use std::collections::BTreeSet;
+
+    use animatix_syntax::narration::{AnchorEdge, NarrationAnchor, encode_anchor};
+    let anchor = encode_anchor(&NarrationAnchor {
+        paragraph: "Welcome to Animatix.".into(),
+        paragraph_occurrence: 1,
+        phrase: None,
+        phrase_occurrence: 1,
+        edge: AnchorEdge::Start,
+    })
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let narrated_path = dir.path().join("narrated.amx");
+    let narrated_src = format!(
+        "/// Welcome to Animatix.\n#0s\ntitle: Text(\"Hi\"), at: (400, 300)\n#narration@{anchor}\ntitle.opacity = 1\n"
+    );
+    std::fs::write(&narrated_path, &narrated_src).unwrap();
+
+    let mut headless =
+        HeadlessBackend::with_mode(dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+
+    let keys_of = |err: animatix_mcp::BackendError| -> (serde_json::Value, BTreeSet<String>) {
+        let animatix_mcp::BackendError::ToolErrorJson(v) = err else {
+            panic!("expected ToolErrorJson, got {err:?}");
+        };
+        let keys = v.as_object().unwrap().keys().cloned().collect();
+        (v, keys)
+    };
+
+    // 1. PATCH_FAILED parity
+    let (h_patch_val, h_patch_keys) = keys_of(
+        animatix_mcp::McpBackend::apply_patch(
+            &mut headless,
+            json!({
+                "path": "narrated.amx",
+                "hunks": [{ "search": "NON_EXISTENT_NEEDLE", "replace": "x" }]
+            }),
+        )
+        .unwrap_err(),
+    );
+    let (b_patch_val, b_patch_keys) = keys_of(super::bridge_error_to_backend(
+        "PATCH_FAILED".into(),
+        "hunk failed".into(),
+        None,
+    ));
+    assert_eq!(h_patch_keys, b_patch_keys);
+    assert_eq!(h_patch_val["code"], "PATCH_FAILED");
+    assert_eq!(b_patch_val["committed"], false);
+
+    // 2. NARRATION_PROTECTED parity
+    let (h_narr_val, h_narr_keys) = keys_of(
+        animatix_mcp::McpBackend::apply_patch(
+            &mut headless,
+            json!({
+                "path": "narrated.amx",
+                "hunks": [{ "search": format!("#narration@{anchor}\n"), "replace": "" }]
+            }),
+        )
+        .unwrap_err(),
+    );
+    let (b_narr_val, b_narr_keys) = keys_of(super::bridge_error_to_backend(
+        "NARRATION_PROTECTED".into(),
+        "protected".into(),
+        Some(json!({
+            "committed": false,
+            "narration_violation": {
+                "removed_anchors": ["__narration_v2_p0_s0"],
+                "broken_paragraph_anchors": []
+            }
+        })),
+    ));
+    assert_eq!(h_narr_keys, b_narr_keys);
+    assert_eq!(h_narr_val["code"], "NARRATION_PROTECTED");
+    assert!(b_narr_val["narration_violation"].is_object());
+
+    // 3. COMPILE_FAILED parity (including actionable diagnostic hint!)
+    let (h_comp_val, h_comp_keys) = keys_of(
+        animatix_mcp::McpBackend::apply_patch(
+            &mut headless,
+            json!({
+                "path": "narrated.amx",
+                "hunks": [{ "search": "title.opacity = 1", "replace": "title.width = 200" }]
+            }),
+        )
+        .unwrap_err(),
+    );
+    let (b_comp_val, b_comp_keys) = keys_of(super::bridge_error_to_backend(
+        "COMPILE_FAILED".into(),
+        "trial compilation failed".into(),
+        Some(json!({
+            "committed": false,
+            "path": "narrated.amx",
+            "errors": [{
+                "severity": "error",
+                "code": "unsupported-assignment-property",
+                "line": 5,
+                "column": 1,
+                "message": "Assignment property 'width' on 'title' is not part of the current runtime assignment surface; ignoring this assignment."
+            }],
+            "warnings": [],
+            "candidate_source": &narrated_src
+        })),
+    ));
+    assert_eq!(h_comp_keys, b_comp_keys);
+    assert_eq!(h_comp_val["code"], "COMPILE_FAILED");
+    assert!(b_comp_val["errors"][0]["hint"].as_str().unwrap().contains("size = (w, h)"));
+}
+
+#[test]
+fn inspect_visual_include_layout_matches_sampled_times_and_single_compiles() {
+    use crate::build::{reset_thread_cli_build_count, thread_cli_build_count};
+    use crate::commands::mcp::compile::{reset_thread_mcp_compile_count, thread_mcp_compile_count};
+
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        animatix_render::testing::skip_if_no_gpu();
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let scene_path = dir.path().join("vis_layout.amx");
+    std::fs::write(
+        &scene_path,
+        "config { canvas: (640, 360) }\n#0s\nbox: Rect((160, 80)), at: (200, 180), color: #3b82f6, opacity: 0.04\n#2s\nbox.at = (440, 180)\n",
+    )
+    .unwrap();
+
+    let mut backend =
+        HeadlessBackend::with_mode(dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+
+    reset_thread_mcp_compile_count();
+    reset_thread_cli_build_count();
+    let res = animatix_mcp::McpBackend::inspect_visual(
+        &mut backend,
+        json!({
+            "path": "vis_layout.amx",
+            "mode": "storyboard",
+            "times": [0.0, 2.0],
+            "max_width": 320,
+            "include_layout": true
+        }),
+    )
+    .expect("inspect_visual with include_layout succeeds");
+    assert_eq!(thread_mcp_compile_count(), 1, "inspect_visual must compile once");
+    assert_eq!(thread_cli_build_count(), 0, "inspect_visual layout must not rebuild");
+    assert_eq!(res.content.len(), 2);
+    assert!(matches!(res.content[0], animatix_mcp::ContentBlock::Image { .. }));
+    let animatix_mcp::ContentBlock::Text { ref text } = res.content[1] else {
+        panic!("expected metadata text block");
+    };
+    let meta: serde_json::Value = serde_json::from_str(text).unwrap();
+    let times_sec = meta["times_sec"].as_array().unwrap();
+    let layout = meta["layout"].as_array().expect("layout array attached");
+    assert_eq!(times_sec.len(), 2);
+    assert_eq!(layout.len(), 2);
+    assert!((layout[0]["time_sec"].as_f64().unwrap() - 0.0).abs() < 1e-3);
+    assert!((layout[1]["time_sec"].as_f64().unwrap() - 2.0).abs() < 1e-3);
+
+    let b0 = &layout[0]["actors"][0];
+    let b1 = &layout[1]["actors"][0];
+    assert_eq!(b0["label"], "box");
+    assert_eq!(b0["source_line"], 3);
+    assert!((b0["opacity"].as_f64().unwrap() - 0.04).abs() < 1e-6);
+    assert!((b0["center"][0].as_f64().unwrap() - 200.0).abs() < 1.0);
+    assert!((b1["center"][0].as_f64().unwrap() - 440.0).abs() < 1.0);
+}

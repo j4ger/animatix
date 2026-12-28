@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -425,12 +427,30 @@ pub fn try_load_and_build_in(
     try_load_and_build_in_with_source(graph, input, None, overrides)
 }
 
+#[cfg(test)]
+thread_local! {
+    static THREAD_CLI_BUILD_COUNT: Cell<usize> = const { Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn reset_thread_cli_build_count() {
+    THREAD_CLI_BUILD_COUNT.with(|c| c.set(0));
+}
+
+#[cfg(test)]
+pub(crate) fn thread_cli_build_count() -> usize {
+    THREAD_CLI_BUILD_COUNT.with(Cell::get)
+}
+
 pub fn try_load_and_build_in_with_source(
     graph: &mut ModuleGraph,
     input: &Path,
     source_override: Option<&str>,
     overrides: &BuildOverrides,
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
+    #[cfg(test)]
+    THREAD_CLI_BUILD_COUNT.with(|c| c.set(c.get() + 1));
+
     let (mut raw, program) = animatix::resource_paths::load(graph, input, source_override, None)
         .map_err(|e| format!("Error: {e}"))?;
     let (expanded, namespaces, function_context, type_diagnostics) = {
