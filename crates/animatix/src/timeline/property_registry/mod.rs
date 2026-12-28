@@ -912,6 +912,30 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("z_index", V::F32, ZIndex, val!(f32 0.0)),
 ];
 
+const _: () = {
+    const fn str_lt(a: &str, b: &str) -> bool {
+        let (a, b) = (a.as_bytes(), b.as_bytes());
+        let len = if a.len() < b.len() { a.len() } else { b.len() };
+        let mut i = 0;
+        while i < len {
+            if a[i] != b[i] {
+                return a[i] < b[i];
+            }
+            i += 1;
+        }
+        a.len() < b.len()
+    }
+
+    let mut i = 1;
+    while i < BINDINGS.len() {
+        assert!(
+            str_lt(BINDINGS[i - 1].name, BINDINGS[i].name),
+            "BINDINGS must stay strictly sorted by canonical property name",
+        );
+        i += 1;
+    }
+};
+
 mod lookup;
 mod types;
 
