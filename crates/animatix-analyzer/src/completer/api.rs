@@ -476,12 +476,15 @@ fn member_completions(
     let (names, additional, detail, detail_message) = match ty {
         Type::Actor(actor)
             if animatix_core::spatial::role_for_type(actor)
-                == animatix_core::spatial::SpatialRole::Anchor => (
-            ANCHOR_POINT_MEMBERS,
-            &[][..],
-            "Vec2 · read-only anchor point",
-            CompletionDetail::ReadOnlyGeometry,
-        ),
+                == animatix_core::spatial::SpatialRole::Anchor =>
+        {
+            (
+                ANCHOR_POINT_MEMBERS,
+                &[][..],
+                "Vec2 · read-only anchor point",
+                CompletionDetail::ReadOnlyGeometry,
+            )
+        },
         Type::Actor(_) | Type::Component(_) => (
             BOX_POINT_MEMBERS,
             ACTOR_GEOMETRY_MEMBERS,

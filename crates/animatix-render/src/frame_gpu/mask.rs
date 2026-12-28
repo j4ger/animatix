@@ -2,9 +2,7 @@
 //! and masked `PendingBackdrop` scopes.
 
 use animatix::scene::{MaskDraw, MaskMode, MaskSpec};
-use animatix::timeline::effects::{
-    EffectChain, EffectInstance, EffectParamValue, EffectParams,
-};
+use animatix::timeline::effects::{EffectChain, EffectInstance, EffectParamValue, EffectParams};
 use kurbo::{Affine, Rect};
 
 use super::{

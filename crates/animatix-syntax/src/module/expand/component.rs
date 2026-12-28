@@ -562,7 +562,8 @@ fn assemble_component_instance(
             if let Some(size) = props.iter().find(|p| p.name == "size").cloned() {
                 group_props.push(size);
                 normalize_group_root_size(props);
-            } else if animatix_core::caps::ShapeKind::from_type_name(ty) == Some(animatix_core::caps::ShapeKind::Ellipse)
+            } else if animatix_core::caps::ShapeKind::from_type_name(ty)
+                == Some(animatix_core::caps::ShapeKind::Ellipse)
                 && let Some(radius) = props.iter().find(|p| p.name == "radius")
             {
                 let diameter = Expr::Binary(

@@ -67,7 +67,9 @@ fn push_actor_url(
     }
     let expr = props
         .iter()
-        .find(|prop| animatix_core::builtins::canonical_property_alias(ty, prop.name.as_str()) == "url")
+        .find(|prop| {
+            animatix_core::builtins::canonical_property_alias(ty, prop.name.as_str()) == "url"
+        })
         .map(|prop| &prop.value)
         .or_else(|| positional_args.first().map(|arg| &arg.value));
     let Some(Expr::Str(url)) = expr else {

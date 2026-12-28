@@ -998,7 +998,9 @@ fn trim_shape_stroke_range(
 ) -> Vec<RenderCommand> {
     use crate::timeline::path_progress::trim_path_by_range;
 
-    let hide_arrow_head = animatix_core::caps::ShapeKind::from_type_name(type_name) == Some(animatix_core::caps::ShapeKind::Arrow) && (end < 1.0 - 1e-6 || start >= end);
+    let hide_arrow_head = animatix_core::caps::ShapeKind::from_type_name(type_name)
+        == Some(animatix_core::caps::ShapeKind::Arrow)
+        && (end < 1.0 - 1e-6 || start >= end);
     commands
         .iter()
         .map(|cmd| match cmd {

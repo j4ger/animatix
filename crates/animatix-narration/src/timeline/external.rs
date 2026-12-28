@@ -145,11 +145,8 @@ impl ChapterTimeline {
                         "marker '{name}' is outside the existing audio"
                     )));
                 }
-                let (offset, slot) = region_slots
-                    .iter()
-                    .rev()
-                    .find(|(off, _)| *off <= frame)
-                    .ok_or_else(|| {
+                let (offset, slot) =
+                    region_slots.iter().rev().find(|(off, _)| *off <= frame).ok_or_else(|| {
                         NarrationError::InvalidInput(format!(
                             "marker '{name}' could not be mapped to a narration region"
                         ))

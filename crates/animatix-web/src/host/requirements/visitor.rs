@@ -61,12 +61,10 @@ impl Requirements<'_> {
             } else if property == "transcript" {
                 self.transcript(value, &label);
             } else if property == "source"
-                && self
-                    .actor_type(&label)
-                    .is_some_and(|ty| {
-                        animatix_core::builtins::catalog::caps_for_type(ty)
-                            .is_some_and(|c| c.is_captions())
-                    })
+                && self.actor_type(&label).is_some_and(|ty| {
+                    animatix_core::builtins::catalog::caps_for_type(ty)
+                        .is_some_and(|c| c.is_captions())
+                })
             {
                 self.caption_source(value);
             } else if is_text_property(property) {

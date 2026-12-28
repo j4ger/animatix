@@ -349,8 +349,9 @@ fn route_tagged_entry(
         | "split_mask" | "split_offset_y" | "split_stagger" | "text_path" | "path_offset"
         | "path_align" | "path_upright" => buckets.text.push(entry),
         "transcript"
-            if animatix_core::builtins::caps_for_type(actor_type)
-                .is_some_and(|c| c.category == animatix_core::caps::ActorCategory::Media && c.transcript) =>
+            if animatix_core::builtins::caps_for_type(actor_type).is_some_and(|c| {
+                c.category == animatix_core::caps::ActorCategory::Media && c.transcript
+            }) =>
         {
             buckets.audio.push(entry)
         },

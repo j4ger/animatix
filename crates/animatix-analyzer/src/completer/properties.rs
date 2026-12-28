@@ -48,7 +48,9 @@ pub(super) fn member_property_completions(
         prefix,
         true,
     );
-    if animatix_core::builtins::caps_for_type(actor_type).is_some_and(|c| c.text == Some(animatix_core::caps::TextKind::Text)) {
+    if animatix_core::builtins::caps_for_type(actor_type)
+        .is_some_and(|c| c.text == Some(animatix_core::caps::TextKind::Text))
+    {
         for (name, doc) in [
             ("chars", "Shaped character sub-unit view (.length, .center, [i], [*], [a..=b])"),
             ("words", "Shaped word sub-unit view (.length, .center, [i], [*], [a..=b])"),
@@ -194,7 +196,10 @@ fn property_completions_inner(
                     .unwrap_or_else(|| {
                         (
                             format!("Property of {}", ty),
-                            if animatix_core::spatial::role_for_type(ty) == animatix_core::spatial::SpatialRole::Box && prop == "size" {
+                            if animatix_core::spatial::role_for_type(ty)
+                                == animatix_core::spatial::SpatialRole::Box
+                                && prop == "size"
+                            {
                                 Some("Full dimensions (width, depth, height) in model units".into())
                             } else {
                                 property_documentation(prop).map(str::to_string)

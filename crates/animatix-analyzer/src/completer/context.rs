@@ -31,8 +31,7 @@ impl CompletionContext {
                     .is_some_and(|ty| {
                         animatix_core::builtins::catalog::caps_for_type(ty).is_some_and(|c| {
                             c.child_processing == animatix_core::caps::ChildProcessingKind::Mask
-                        })
-                            || !animatix_core::spatial::role_for_type(ty).face_slots().is_empty()
+                        }) || !animatix_core::spatial::role_for_type(ty).face_slots().is_empty()
                     }) =>
             {
                 CompletionContext::FaceSlot
@@ -164,11 +163,10 @@ fn can_declare_child(
                     | animatix_core::spatial::SpatialRole::Group
                     | animatix_core::spatial::SpatialRole::Plane
             )
-    })
-        || matches!(
-            super::spatial::CursorSpace::at(tokens, byte, symbols, None).domain,
-            Some(Domain::Model | Domain::Surface)
-        )
+    }) || matches!(
+        super::spatial::CursorSpace::at(tokens, byte, symbols, None).domain,
+        Some(Domain::Model | Domain::Surface)
+    )
 }
 
 fn receiver_before_dot(tokens: &[Token], mut dot: usize) -> Option<String> {

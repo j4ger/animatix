@@ -599,8 +599,7 @@ pub(crate) fn overlap_relation(a: &ActorFact, b: &ActorFact, frame: &FrameFact) 
                 "same_stack"
             };
         }
-        if animatix_core::builtins::caps_for_type(lca_type)
-            .is_some_and(|caps| caps.is_group_like())
+        if animatix_core::builtins::caps_for_type(lca_type).is_some_and(|caps| caps.is_group_like())
         {
             return "same_group";
         }

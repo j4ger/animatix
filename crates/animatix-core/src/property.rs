@@ -486,10 +486,10 @@ declare_property_descriptors! {
     "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, FontWeight) @ "text-math-code"; F::ASSIGNABLE_A,
     "from" => (Applicable::Actors(&["Arrow", "Brace", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "func" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot", "Tube", "VectorField"]), Generic) @ "plotting",
-    "gap" => (// `BarChart` bar spacing and container child gap: one row, two consumers.; F::INSTANCE_FORWARDED
+    "gap" => (// `BarChart` bar spacing and container child gap: one row, two consumers.
         Applicable::Actors(&[
             "BarChart", "Col", "Grid", "Group", "Legend", "Mask", "Row",
-        ]), F32, NumOrAuto) @ "containers",
+        ]), F32, NumOrAuto) @ "containers"; F::INSTANCE_FORWARDED,
     "grid" => (Applicable::PlotHost, Bool) @ "plotting",
     "head_size" => (Applicable::Any(&[
             Applicable::ShapeKinds(&[ShapeKind::Arrow]),

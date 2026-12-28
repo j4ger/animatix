@@ -278,7 +278,8 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
             Stmt::ActorDecl {
                 ty, props, span, ..
             } if animatix_core::caps::ShapeKind::from_type_name(ty)
-                == Some(animatix_core::caps::ShapeKind::Path) => {
+                == Some(animatix_core::caps::ShapeKind::Path) =>
+            {
                 self.check_icon_props(props, span.as_ref());
             },
             Stmt::Keyframe { body, .. }
@@ -303,7 +304,8 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
             InlineItem::Labeled {
                 ty, props, span, ..
             } if animatix_core::caps::ShapeKind::from_type_name(ty)
-                == Some(animatix_core::caps::ShapeKind::Path) => {
+                == Some(animatix_core::caps::ShapeKind::Path) =>
+            {
                 self.check_icon_props(props, span.as_ref());
             },
             _ => {},
@@ -315,7 +317,8 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
         match expr {
             Expr::Construct(ty, props)
                 if animatix_core::caps::ShapeKind::from_type_name(ty)
-                    == Some(animatix_core::caps::ShapeKind::Path) => {
+                    == Some(animatix_core::caps::ShapeKind::Path) =>
+            {
                 self.check_icon_props(props, None);
             },
             Expr::Call(callee, args) => {

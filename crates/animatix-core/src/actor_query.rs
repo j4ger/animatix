@@ -233,12 +233,10 @@ impl<'a> Actor<'a> {
         if matches!(
             crate::spatial::role_for_type(self.ty),
             crate::spatial::SpatialRole::Group | crate::spatial::SpatialRole::Group3D
-        )
-            && matches!(
-                property.name,
-                "section_normal" | "section_offset" | "section_cap_color" | "section_hatch"
-            )
-        {
+        ) && matches!(
+            property.name,
+            "section_normal" | "section_offset" | "section_cap_color" | "section_hatch"
+        ) {
             match self.domain {
                 Some(Domain::Model) => {},
                 Some(_) => {
