@@ -80,22 +80,23 @@ impl LayoutType {
     ///
     /// Defaults to `Row` for unrecognized names.
     pub fn from_container_ty(container_ty: &str) -> Self {
-        match container_ty {
-            "Row" => Self::Row,
-            "Col" => Self::Col,
-            "Grid" => Self::Grid,
-            "Stack" => Self::Stack,
-            _ => Self::Row,
+        use animatix_core::caps::LayoutKind;
+        match LayoutKind::from_type_name(container_ty) {
+            Some(LayoutKind::Row) | None => Self::Row,
+            Some(LayoutKind::Col) => Self::Col,
+            Some(LayoutKind::Grid) => Self::Grid,
+            Some(LayoutKind::Stack) => Self::Stack,
         }
     }
 
     /// Return the string representation of this layout type.
     pub fn as_str(&self) -> &'static str {
+        use animatix_core::caps::LayoutKind;
         match self {
-            Self::Row => "Row",
-            Self::Col => "Col",
-            Self::Grid => "Grid",
-            Self::Stack => "Stack",
+            Self::Row => LayoutKind::Row.as_str(),
+            Self::Col => LayoutKind::Col.as_str(),
+            Self::Grid => LayoutKind::Grid.as_str(),
+            Self::Stack => LayoutKind::Stack.as_str(),
         }
     }
 }

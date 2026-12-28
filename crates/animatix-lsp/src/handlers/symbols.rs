@@ -79,6 +79,9 @@ pub(crate) async fn symbol(
     let mut all_symbols = Vec::new();
 
     for (uri, analyzer) in analyzers.iter() {
+        let Some(location_uri) = Url::parse(uri).ok().or_else(|| path_to_uri(uri)) else {
+            continue;
+        };
         let symbols = analyzer.document_symbols();
         for sym in symbols {
             if !query.is_empty() && !sym.name.to_lowercase().contains(&query) {
@@ -96,9 +99,7 @@ pub(crate) async fn symbol(
                 name: sym.name,
                 kind,
                 location: Location {
-                    uri: Url::parse(uri).unwrap_or_else(|_| {
-                        path_to_uri(uri).unwrap_or_else(|| Url::parse("file:///unknown").unwrap())
-                    }),
+                    uri: location_uri.clone(),
                     range: Range::new(
                         Position::new(sym.line as u32, sym.col as u32),
                         Position::new(sym.line as u32, sym.col as u32),

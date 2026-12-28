@@ -99,7 +99,10 @@ fn build_builtin_property_item(
     {
         detail = spatial_ty.to_string();
     }
-    let doc = if ty == "Box3D" && prop == "size" {
+    let doc = if animatix_core::spatial::role_for_type(ty)
+        == animatix_core::spatial::SpatialRole::Box
+        && prop == "size"
+    {
         Some("Full dimensions (width, depth, height) in model units".into())
     } else {
         property_documentation(prop).map(str::to_string)

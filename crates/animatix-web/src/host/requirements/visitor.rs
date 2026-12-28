@@ -48,7 +48,10 @@ impl Requirements<'_> {
         }
         if let Ok(label) = label {
             if property == "url" {
-                let kind = if self.actor_type(&label).is_some_and(|ty| ty == "Svg") {
+                let kind = if self.actor_type(&label).is_some_and(|ty| {
+                    animatix::resource_paths::resource_kind(Some(ty), "url")
+                        == Some(animatix::resource_paths::ResourceKind::Svg)
+                }) {
                     "svg"
                 } else {
                     "image"
@@ -58,7 +61,10 @@ impl Requirements<'_> {
             } else if property == "transcript" {
                 self.transcript(value, &label);
             } else if property == "source"
-                && self.actor_type(&label).is_some_and(|ty| ty == "Captions")
+                && self.actor_type(&label).is_some_and(|ty| {
+                    animatix_core::builtins::catalog::caps_for_type(ty)
+                        .is_some_and(|c| c.is_captions())
+                })
             {
                 self.caption_source(value);
             } else if is_text_property(property) {

@@ -29,8 +29,9 @@ impl CompletionContext {
                 if super::spatial::CursorSpace::at(tokens, byte, symbols, None)
                     .owner
                     .is_some_and(|ty| {
-                        ty == "Mask"
-                            || !animatix_core::spatial::role_for_type(ty).face_slots().is_empty()
+                        animatix_core::builtins::catalog::caps_for_type(ty).is_some_and(|c| {
+                            c.child_processing == animatix_core::caps::ChildProcessingKind::Mask
+                        }) || !animatix_core::spatial::role_for_type(ty).face_slots().is_empty()
                     }) =>
             {
                 CompletionContext::FaceSlot
@@ -153,11 +154,19 @@ fn can_declare_child(
 ) -> bool {
     use animatix_core::spatial::Domain;
 
-    matches!(parent, Some("Captions" | "Space3D" | "Group" | "Plane"))
-        || matches!(
-            super::spatial::CursorSpace::at(tokens, byte, symbols, None).domain,
-            Some(Domain::Model | Domain::Surface)
-        )
+    parent.is_some_and(|p| {
+        animatix_core::builtins::caps_for_type(p)
+            .is_some_and(|c| c.is_captions() || c.is_group_like())
+            || matches!(
+                animatix_core::spatial::role_for_type(p),
+                animatix_core::spatial::SpatialRole::Space
+                    | animatix_core::spatial::SpatialRole::Group
+                    | animatix_core::spatial::SpatialRole::Plane
+            )
+    }) || matches!(
+        super::spatial::CursorSpace::at(tokens, byte, symbols, None).domain,
+        Some(Domain::Model | Domain::Surface)
+    )
 }
 
 fn receiver_before_dot(tokens: &[Token], mut dot: usize) -> Option<String> {

@@ -276,22 +276,6 @@ fn first_stmt_span(stmts: &[Stmt]) -> Option<crate::ast::Span> {
     None
 }
 
-pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &[
-    "opacity",
-    "at",
-    "anchor",
-    "offset",
-    "above",
-    "below",
-    "left_of",
-    "right_of",
-    "gap",
-    "elevation",
-    "contact_shadow",
-    "xyz",
-    "rotate_deg",
-];
-
 fn collect_instance_slots(
     children: &[InlineItem],
     component: &ComponentEntry,
@@ -444,7 +428,7 @@ pub(super) fn expand_component_instance(
     let forwarded: Vec<Property> = instance_props
         .iter()
         .filter(|p| {
-            INSTANCE_FORWARDED_PROPS.contains(&p.name.as_str())
+            animatix_core::property::is_instance_forwarded_property(p.name.as_str())
                 && !component.definition.params.iter().any(|param| param.name == p.name)
         })
         .cloned()
@@ -578,7 +562,8 @@ fn assemble_component_instance(
             if let Some(size) = props.iter().find(|p| p.name == "size").cloned() {
                 group_props.push(size);
                 normalize_group_root_size(props);
-            } else if ty == "Ellipse"
+            } else if animatix_core::caps::ShapeKind::from_type_name(ty)
+                == Some(animatix_core::caps::ShapeKind::Ellipse)
                 && let Some(radius) = props.iter().find(|p| p.name == "radius")
             {
                 let diameter = Expr::Binary(

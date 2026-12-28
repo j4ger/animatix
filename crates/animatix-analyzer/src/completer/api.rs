@@ -264,9 +264,10 @@ fn method_position_completions(
         let writing =
             matches!(access, Access::KeyframeWrite | Access::FrameWrite) || line == "camera.";
         if writing {
-            for name in ["at", "zoom", "rotation", "focus", "follow", "frame"] {
+            for &name in animatix_core::property::CAMERA_TARGET_MEMBERS {
                 if name.starts_with(prefix)
-                    && !(inside_always && matches!(name, "focus" | "follow" | "frame"))
+                    && !(inside_always
+                        && animatix_core::property::CAMERA_ALWAYS_FORBIDDEN_MEMBERS.contains(&name))
                 {
                     items.push(CompletionItem {
                         label: name.into(),
@@ -282,13 +283,17 @@ fn method_position_completions(
         return items;
     }
     if let Some(space_receiver) = receiver.strip_suffix(".view") {
-        let is_space3d = super::callables::receiver_type(symbols, space_receiver).as_deref()
-            == Some("Space3D")
+        let is_space = |ty: &str| {
+            animatix_core::spatial::role_for_type(ty) == animatix_core::spatial::SpatialRole::Space
+        };
+        let is_space3d = super::callables::receiver_type(symbols, space_receiver)
+            .as_deref()
+            .is_some_and(is_space)
             || spatial::CursorSpace::at(tokens, byte, symbols, Some(space_receiver))
                 .target
-                .is_some_and(|(ty, _)| ty == "Space3D");
+                .is_some_and(|(ty, _)| is_space(ty));
         if is_space3d {
-            for name in ["azimuth_deg", "pitch_deg", "distance"] {
+            for &name in animatix_core::property::SPACE3D_VIEW_KWARGS {
                 if name.starts_with(prefix) {
                     items.push(CompletionItem {
                         label: name.into(),
@@ -469,12 +474,17 @@ fn member_completions(
             .collect();
     }
     let (names, additional, detail, detail_message) = match ty {
-        Type::Actor(actor) if actor == "Anchor" => (
-            ANCHOR_POINT_MEMBERS,
-            &[][..],
-            "Vec2 · read-only anchor point",
-            CompletionDetail::ReadOnlyGeometry,
-        ),
+        Type::Actor(actor)
+            if animatix_core::spatial::role_for_type(actor)
+                == animatix_core::spatial::SpatialRole::Anchor =>
+        {
+            (
+                ANCHOR_POINT_MEMBERS,
+                &[][..],
+                "Vec2 · read-only anchor point",
+                CompletionDetail::ReadOnlyGeometry,
+            )
+        },
         Type::Actor(_) | Type::Component(_) => (
             BOX_POINT_MEMBERS,
             ACTOR_GEOMETRY_MEMBERS,

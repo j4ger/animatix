@@ -34,8 +34,7 @@ pub(crate) fn rule_shorts_safe_area(facts: &ReviewFacts, issues: &mut Vec<RuleIs
             if fact.is_non_content || fact.is_background {
                 continue;
             }
-            let is_caption_or_text =
-                fact.is_text || matches!(fact.actor_type.as_str(), "Text" | "Captions");
+            let is_caption_or_text = fact.is_text || fact.is_captions;
             if !is_caption_or_text {
                 continue;
             }

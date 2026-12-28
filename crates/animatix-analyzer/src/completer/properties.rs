@@ -48,7 +48,9 @@ pub(super) fn member_property_completions(
         prefix,
         true,
     );
-    if actor_type == "Text" {
+    if animatix_core::builtins::caps_for_type(actor_type)
+        .is_some_and(|c| c.text == Some(animatix_core::caps::TextKind::Text))
+    {
         for (name, doc) in [
             ("chars", "Shaped character sub-unit view (.length, .center, [i], [*], [a..=b])"),
             ("words", "Shaped word sub-unit view (.length, .center, [i], [*], [a..=b])"),
@@ -194,7 +196,10 @@ fn property_completions_inner(
                     .unwrap_or_else(|| {
                         (
                             format!("Property of {}", ty),
-                            if ty == "Box3D" && prop == "size" {
+                            if animatix_core::spatial::role_for_type(ty)
+                                == animatix_core::spatial::SpatialRole::Box
+                                && prop == "size"
+                            {
                                 Some("Full dimensions (width, depth, height) in model units".into())
                             } else {
                                 property_documentation(prop).map(str::to_string)
@@ -314,7 +319,6 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "rotation" => Some("2D rotation in radians (pi / 2 is a quarter turn)"),
         "opacity" => Some("Opacity (0.0 = transparent, 1.0 = opaque)"),
         "color" => Some("Color value (name, hex, or rgb)"),
-        "content" => Some("Text content"),
         "font_size" => Some("Font size in pixels"),
         "font_family" => Some("Font family name"),
         "font_weight" => Some(
@@ -330,7 +334,6 @@ pub fn property_documentation(name: &str) -> Option<&str> {
             "Text anchor placement relative to 'at': 'left' ('start'), 'center', 'right' ('end') (default 'center')",
         ),
         "overflow" => Some("Overflow behavior (visible, clip, ellipsis)"),
-        "fill" => Some("Fill color"),
         "stroke" => Some("Stroke color"),
         "stroke_width" => Some("Stroke width in pixels"),
         "size" | "extent" => Some("Size as (width, height)"),
@@ -345,5 +348,26 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "y_range" => Some("Y axis range"),
         "func" => Some("Function to plot"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod ssot_tests {
+    use super::property_documentation;
+
+    #[test]
+    fn property_documentation_excludes_dead_keys_and_matches_core_ssot() {
+        assert!(property_documentation("fill").is_none());
+        assert!(property_documentation("content").is_none());
+        for kwarg in animatix_core::property::SPACE3D_VIEW_KWARGS {
+            assert!(
+                property_documentation(kwarg).is_some(),
+                "Space3D.view kwarg `{kwarg}` should have documentation"
+            );
+        }
+        // Known valid aliases documented directly
+        for alias in ["extent", "src"] {
+            assert!(property_documentation(alias).is_some());
+        }
     }
 }

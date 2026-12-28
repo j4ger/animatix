@@ -75,7 +75,7 @@ pub(crate) fn rule_alignment_drift(
                 if !fact.visual
                     || fact.is_background
                     || fact.is_non_content
-                    || fact.actor_type == "Emitter"
+                    || fact.is_particle_emitter
                 {
                     return None;
                 }

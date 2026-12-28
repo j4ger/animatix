@@ -95,7 +95,12 @@ pub(crate) fn collect_curves(
         if times.len() < 2 {
             continue;
         }
-        let value_type = if actor_type == "Space3D" && schema.name == "view" {
+        const VIEW_PROP_ID: animatix_core::property::PropertyId =
+            animatix_core::property::const_descriptor_id("view");
+        let value_type = if animatix_core::spatial::role_for_type(actor_type)
+            == animatix_core::spatial::SpatialRole::Space
+            && animatix_core::property::descriptor_id(schema.name) == Some(VIEW_PROP_ID)
+        {
             ValueType::Vec2
         } else {
             world.property_value_type(id, schema)

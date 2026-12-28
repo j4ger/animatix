@@ -51,9 +51,11 @@ impl Timeline {
         let Some(parent) = self.world.hierarchy(id).parent else {
             return false;
         };
-        self.world.caps(parent).is_group_like()
-            || matches!(self.world.actor_type(parent), "Col" | "Grid")
-            || (self.world.actor_type(parent) == "Row"
+        use animatix_core::caps::LayoutKind;
+        let parent_caps = self.world.caps(parent);
+        parent_caps.is_group_like()
+            || matches!(parent_caps.layout, Some(LayoutKind::Col | LayoutKind::Grid))
+            || (parent_caps.layout == Some(LayoutKind::Row)
                 && self.world.geometry(id).size_spec.is_some_and(|s| s.needs_parent_box()))
     }
 
@@ -147,8 +149,8 @@ impl Timeline {
             return;
         };
         let has_layout_parent = self.world.hierarchy(id).parent.is_some_and(|parent| {
-            self.world.caps(parent).is_group_like()
-                || matches!(self.world.actor_type(parent), "Row" | "Col" | "Grid")
+            let parent_caps = self.world.caps(parent);
+            parent_caps.is_group_like() || parent_caps.is_flow_layout_container()
         });
         // The scene is a definite parent box for a top-level relative Group,
         // including generated wrappers around full-screen backdrop components.
@@ -180,7 +182,9 @@ impl Timeline {
         depth: usize,
         assigned_by_parent: [bool; 2],
     ) {
-        if self.world.actor_type(id) == "Space3D" {
+        if animatix_core::spatial::role_for_type(self.world.actor_type(id))
+            == animatix_core::spatial::SpatialRole::Space
+        {
             return;
         }
         if depth >= MAX_NESTED_LAYOUT_DEPTH {

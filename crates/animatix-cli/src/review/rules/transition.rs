@@ -59,7 +59,7 @@ fn visible_actor<'a>(
 /// wipes (`wipe_*`, `iris`, `clock_wipe`), displacements (`push_*`), `dip`, and `cut` do
 /// not blend full-screen actor regions together.
 pub(super) fn is_full_frame_blend_transition(transition_id: &str) -> bool {
-    matches!(transition_id, "fade" | "zoom_through")
+    animatix_syntax::transition_registry::is_full_frame_blend(transition_id)
 }
 
 pub(super) fn is_full_frame_blend_scene(facts: &ReviewFacts, frame_scene: &str) -> bool {

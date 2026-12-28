@@ -227,7 +227,7 @@ fn target(device: &wgpu::Device, width: u32, height: u32, label: &'static str) -
         view_formats: &[],
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    Target { texture, view }
+    Target { view }
 }
 
 pub(super) fn scale_pixel_parameters(

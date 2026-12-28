@@ -79,5 +79,4 @@ mod stmt;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use component::INSTANCE_FORWARDED_PROPS;
 pub(super) use finish::finish_expansion;

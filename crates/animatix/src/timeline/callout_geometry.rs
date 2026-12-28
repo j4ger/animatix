@@ -317,8 +317,9 @@ impl Timeline {
                 .unwrap_or_else(|| geom.size.get(time_ms, [50.0, 50.0]));
             let hw = f64::from(half[0]);
             let hh = f64::from(half[1]);
-            match self.world.actor_type(target_id) {
-                "Ellipse" | "Circle" => {
+            use animatix_core::caps::ShapeKind;
+            match self.world.caps(target_id).shape {
+                Some(ShapeKind::Ellipse) => {
                     let plan = self.world.property_plan(target_id);
                     let start_rad = f64::from(plan.sample_f32_prop("start_angle", time_ms, 0.0));
                     let end_rad = f64::from(plan.sample_f32_prop(
@@ -335,11 +336,11 @@ impl Timeline {
                         kurbo::Ellipse::new((0.0, 0.0), (hw, hh), 0.0).to_path(0.1)
                     }
                 },
-                "Rect" => {
+                Some(ShapeKind::Rect) => {
                     let cr = f64::from(shape.corner_radius.get(time_ms, 0.0)).max(0.0);
                     kurbo::RoundedRect::new(-hw, -hh, hw, hh, cr).to_path(0.1)
                 },
-                "Line" | "Arrow" => {
+                Some(ShapeKind::Line | ShapeKind::Arrow) => {
                     let from = shape.line_from.get(time_ms, [-50.0, 0.0]);
                     let to = shape.line_to.get(time_ms, [50.0, 0.0]);
                     let mut bp = kurbo::BezPath::new();
@@ -347,7 +348,7 @@ impl Timeline {
                     bp.line_to((f64::from(to[0]), f64::from(to[1])));
                     bp
                 },
-                "Polygon" => {
+                Some(ShapeKind::Polygon) => {
                     let pts = shape.points.get(time_ms, Vec::new());
                     let mut bp = kurbo::BezPath::new();
                     if let Some(first) = pts.first() {

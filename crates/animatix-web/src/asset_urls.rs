@@ -62,12 +62,14 @@ fn push_actor_url(
     props: &[Property],
     urls: &mut Vec<String>,
 ) {
-    if !matches!(ty, "Image" | "Svg") {
+    if animatix_core::builtins::value_prop_for_type(ty) != Some("url") {
         return;
     }
     let expr = props
         .iter()
-        .find(|prop| matches!(prop.name.as_str(), "url" | "src"))
+        .find(|prop| {
+            animatix_core::builtins::canonical_property_alias(ty, prop.name.as_str()) == "url"
+        })
         .map(|prop| &prop.value)
         .or_else(|| positional_args.first().map(|arg| &arg.value));
     let Some(Expr::Str(url)) = expr else {

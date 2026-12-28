@@ -17,17 +17,15 @@ pub(super) fn eval_curve_at(args: &[Value]) -> Result<Value, EvalError> {
 }
 
 pub(crate) fn curve_at_slice(curve: CurveSlice, t: f64) -> f64 {
-    if curve.is_empty() {
+    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
         return 0.0;
-    }
+    };
     if curve.len() == 1 {
-        return curve.get(0).1;
+        return first.1;
     }
-    let first = curve.first().unwrap();
     if t <= first.0 {
         return first.1;
     }
-    let last = curve.last().unwrap();
     if t >= last.0 {
         return last.1;
     }
@@ -35,9 +33,9 @@ pub(crate) fn curve_at_slice(curve: CurveSlice, t: f64) -> f64 {
         Ok(idx) => curve.get(idx).1,
         Err(idx) => {
             if idx == 0 {
-                curve.get(0).1
+                first.1
             } else if idx >= curve.len() {
-                curve.last().unwrap().1
+                last.1
             } else {
                 let (t0, v0) = curve.get(idx - 1);
                 let (t1, v1) = curve.get(idx);
@@ -67,22 +65,21 @@ pub(super) fn eval_curve_smooth(args: &[Value]) -> Result<Value, EvalError> {
 }
 
 pub(crate) fn curve_smooth_slice(curve: CurveSlice, t: f64, tau: f64) -> f64 {
-    if curve.is_empty() {
+    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
         return 0.0;
-    }
+    };
     if curve.len() == 1 || tau <= 0.0 {
         return curve_at_slice(curve, t);
     }
 
-    let t0 = curve.first().unwrap().0;
-    let t_last = curve.last().unwrap().0;
+    let (t0, v0_first) = first;
+    let (t_last, v_last_end) = last;
     let duration = t_last - t0;
 
     let w = 5.0 * tau;
     let u_start = t - w;
 
-    let is_loop =
-        duration > 0.0 && (curve.first().unwrap().1 - curve.last().unwrap().1).abs() < 1e-4;
+    let is_loop = duration > 0.0 && (v0_first - v_last_end).abs() < 1e-4;
 
     let integrate_segment = |u1: f64, u2: f64, v1: f64, v2: f64, target_t: f64| -> f64 {
         if u2 <= u1 {
@@ -111,8 +108,7 @@ pub(crate) fn curve_smooth_slice(curve: CurveSlice, t: f64, tau: f64) -> f64 {
         }
         if win_start < t0 {
             let clamp_end = win_end.min(t0);
-            let v0 = curve.first().unwrap().1;
-            total_integral += integrate_segment(win_start, clamp_end, v0, v0, target_t);
+            total_integral += integrate_segment(win_start, clamp_end, v0_first, v0_first, target_t);
         }
         let seg_start = win_start.max(t0);
         let seg_end = win_end.min(t_last);
@@ -147,8 +143,8 @@ pub(crate) fn curve_smooth_slice(curve: CurveSlice, t: f64, tau: f64) -> f64 {
         }
         if win_end > t_last {
             let clamp_start = win_start.max(t_last);
-            let v_last = curve.last().unwrap().1;
-            total_integral += integrate_segment(clamp_start, win_end, v_last, v_last, target_t);
+            total_integral +=
+                integrate_segment(clamp_start, win_end, v_last_end, v_last_end, target_t);
         }
     };
 

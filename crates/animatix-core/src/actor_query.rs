@@ -177,13 +177,22 @@ impl<'a> Actor<'a> {
         }
     }
 
+    fn allows_model_group_scale(self, property_name: &str) -> bool {
+        if property_name != "scale" {
+            return false;
+        }
+        match crate::spatial::role_for_type(self.ty) {
+            crate::spatial::SpatialRole::Group3D => true,
+            crate::spatial::SpatialRole::Group => self.domain == Some(Domain::Model),
+            _ => false,
+        }
+    }
+
     pub fn supports(self, operation: Operation<'_>) -> Support {
         match operation {
             Operation::Property(name, access) => {
                 let canonical = crate::builtins::canonical_property_alias(self.ty, name);
-                let group_scale = canonical == "scale"
-                    && (self.ty == "Group3D"
-                        || (self.ty == "Group" && self.domain == Some(Domain::Model)));
+                let group_scale = self.allows_model_group_scale(canonical);
                 if !group_scale
                     && let Some(message) =
                         self.domain.and_then(|domain| domain.property_error(canonical))
@@ -207,9 +216,7 @@ impl<'a> Actor<'a> {
 
     pub fn properties(self, access: Access) -> impl Iterator<Item = &'static PropertyDescriptor> {
         PROPERTY_DESCRIPTORS.iter().filter(move |property| {
-            let group_scale = property.name == "scale"
-                && (self.ty == "Group3D"
-                    || (self.ty == "Group" && self.domain == Some(Domain::Model)));
+            let group_scale = self.allows_model_group_scale(property.name);
             (group_scale
                 || self.domain.is_none_or(|domain| domain.property_error(property.name).is_none()))
                 && self.property_support(property, access) == Support::Allowed
@@ -223,12 +230,13 @@ impl<'a> Actor<'a> {
         if !property.applies_to(&caps, self.ty) {
             return Support::Denied(Restriction::MissingMember);
         }
-        if matches!(self.ty, "Group" | "Group3D")
-            && matches!(
-                property.name,
-                "section_normal" | "section_offset" | "section_cap_color" | "section_hatch"
-            )
-        {
+        if matches!(
+            crate::spatial::role_for_type(self.ty),
+            crate::spatial::SpatialRole::Group | crate::spatial::SpatialRole::Group3D
+        ) && matches!(
+            property.name,
+            "section_normal" | "section_offset" | "section_cap_color" | "section_hatch"
+        ) {
             match self.domain {
                 Some(Domain::Model) => {},
                 Some(_) => {
@@ -240,7 +248,8 @@ impl<'a> Actor<'a> {
             }
         }
         if self.domain.is_none()
-            && !(self.ty == "Group3D" && property.name == "scale")
+            && !(crate::spatial::role_for_type(self.ty) == crate::spatial::SpatialRole::Group3D
+                && property.name == "scale")
             && [Domain::Canvas, Domain::Model]
                 .iter()
                 .any(|domain| domain.property_error(property.name).is_some())

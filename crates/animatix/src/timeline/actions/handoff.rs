@@ -101,7 +101,7 @@ fn endpoints(
         (draft.source, 1.0),
         (draft.destination, 0.0),
     ] {
-        if world.actor_type(id) != "Group"
+        if !is_plain_group(world, id)
             || world.first_seen(id) > start
             || !regular_subtree(timeline, id)
             || !fixed_opacity(timeline, id, start, opacity)
@@ -112,7 +112,7 @@ fn endpoints(
         }
         let mut parent = world.hierarchy(id).parent;
         while let Some(ancestor) = parent {
-            if world.actor_type(ancestor) != "Group"
+            if !is_plain_group(world, ancestor)
                 || !regular_actor(timeline, ancestor)
                 || !fixed_opacity(timeline, ancestor, start, 1.0)
                 || [draft.proxy, draft.source, draft.destination].contains(&ancestor)
@@ -151,9 +151,19 @@ fn regular_actor(timeline: &Timeline, id: EntityId) -> bool {
         && world.label(id).is_some_and(|label| !timeline.is_targeted_by_modifier(label))
 }
 
+fn is_plain_group(world: &crate::timeline::World, id: EntityId) -> bool {
+    world.caps(id).is_group_like()
+        && animatix_core::spatial::role_for_type(world.actor_type(id))
+            == animatix_core::spatial::SpatialRole::Group
+}
+
 fn regular_subtree(timeline: &Timeline, id: EntityId) -> bool {
+    use animatix_core::caps::{ShapeKind, TextKind};
     let world = &timeline.world;
-    matches!(world.actor_type(id), "Group" | "Rect" | "Text")
+    let caps = world.caps(id);
+    (is_plain_group(world, id)
+        || caps.shape == Some(ShapeKind::Rect)
+        || caps.text == Some(TextKind::Text))
         && regular_actor(timeline, id)
         && world
             .hierarchy(id)

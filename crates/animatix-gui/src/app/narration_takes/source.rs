@@ -184,7 +184,7 @@ impl SourceEdits {
             None => find_voice(statements)?,
         };
         if let Some((label, ty, props)) = existing {
-            if ty != "Audio" {
+            if !is_audio_actor(ty) {
                 return Err(format!("The '{label}' actor must be Audio to bind narration."));
             }
             let (audio, audio_range) = required_literal(props, "source", label)?;
@@ -195,9 +195,11 @@ impl SourceEdits {
         }
 
         for (label, ty, props) in actors(statements) {
-            let bound = ty == "Captions"
+            let is_captions = animatix_core::builtins::catalog::caps_for_type(ty)
+                .is_some_and(|c| c.is_captions());
+            let bound = is_captions
                 && literal(props, "source").is_some_and(|(track, _)| track == edits.track);
-            let old_transcript = if ty == "Captions" {
+            let old_transcript = if is_captions {
                 literal(props, "transcript").filter(|(path, _)| {
                     base.as_ref().is_some_and(|(_, transcript)| &folder.join(path) == transcript)
                 })
@@ -349,9 +351,16 @@ fn find_actor<'a>(statements: &'a [Stmt], label: &str) -> Result<Option<Actor<'a
     Ok(actor)
 }
 
+fn is_audio_actor(ty: &str) -> bool {
+    animatix_core::builtins::catalog::catalog_lookup(ty).is_some_and(|info| {
+        info.capabilities.transcript
+            && info.child_processing != animatix_core::caps::ChildProcessingKind::Captions
+    })
+}
+
 fn find_voice(statements: &[Stmt]) -> Result<Option<Actor<'_>>, String> {
     Ok(find_actor(statements, "voice")?.filter(|(_, ty, props)| {
-        *ty == "Audio" && props.iter().any(|prop| prop.name == "transcript")
+        is_audio_actor(ty) && props.iter().any(|prop| prop.name == "transcript")
     }))
 }
 
@@ -388,7 +397,7 @@ pub(super) fn managed_pairs(source: &str) -> Vec<Pair> {
     statements
         .flat_map(actors)
         .filter_map(|(_, ty, props)| {
-            if ty != "Audio" {
+            if !is_audio_actor(ty) {
                 return None;
             }
             let (audio, _) = literal(props, "source")?;

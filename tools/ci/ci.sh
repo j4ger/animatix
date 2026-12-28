@@ -729,6 +729,7 @@ gate_structure() {
   # static analyzer/LSP architecture guardrails.
   bash tools/quality/structure.sh
   python3 tools/quality/analyzer-guardrails.py
+  python3 tools/quality/ecs-guardrails.py
 }
 
 gate_meta_version() {

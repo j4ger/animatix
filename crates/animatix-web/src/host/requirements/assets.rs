@@ -211,7 +211,10 @@ impl Requirements<'_> {
         };
         self.analysis.required_features |= info.required_features.bits();
         self.has_legend_host |= info.capabilities.legend_host;
-        if ty == "Captions" {
+        let is_captions =
+            info.child_processing == animatix_core::caps::ChildProcessingKind::Captions;
+        let text_kind = info.archetype.text_kind();
+        if is_captions {
             self.caption_sources.insert(label.to_string());
         }
         use animatix::resource_paths::{ResourceKind, resource_kind};
@@ -235,15 +238,19 @@ impl Requirements<'_> {
                     self.asset(kind, &prop.value, label);
                 },
                 Some(ResourceKind::FontList) => self.asset_list("font", &prop.value, label, false),
-                _ if ty == "Captions" && prop.name == "source" => self.caption_source(&prop.value),
-                _ if ty == "Code" && prop.name == "diff_from" => self.text_value(prop),
+                _ if is_captions && prop.name == "source" => self.caption_source(&prop.value),
+                _ if text_kind == Some(animatix_core::caps::TextKind::Code)
+                    && prop.name == "diff_from" =>
+                {
+                    self.text_value(prop);
+                },
                 _ => {}, // Audio transport is browser-managed; other properties name no file.
             }
         }
-        if ty == "Math" {
+        if text_kind == Some(animatix_core::caps::TextKind::Math) {
             push_unique(&mut self.analysis.fonts.families, "Fira Math".to_string());
         }
-        if ty == "Code" {
+        if text_kind == Some(animatix_core::caps::TextKind::Code) {
             push_unique(
                 &mut self.analysis.fonts.families,
                 animatix::renderer::text::DEFAULT_CODE_FONT_FAMILY.to_string(),
@@ -254,7 +261,8 @@ impl Requirements<'_> {
             || info.capabilities.plot_host
             || info.capabilities.legend_host
             || info.capabilities.callout
-            || matches!(ty, "Captions" | "Counter" | "Legend")
+            || is_captions
+            || text_kind == Some(animatix_core::caps::TextKind::Counter)
         {
             push_unique(&mut self.analysis.fonts.families, "Open Sans".to_string());
             push_unique(&mut self.analysis.fonts.weights, 400.0);
@@ -262,7 +270,10 @@ impl Requirements<'_> {
             for prop in props.iter().filter(|prop| is_text_property(&prop.name)) {
                 self.text_value(prop);
             }
-            if ty == "Counter" || info.capabilities.plot_host || info.capabilities.plot_geometry {
+            if text_kind == Some(animatix_core::caps::TextKind::Counter)
+                || info.capabilities.plot_host
+                || info.capabilities.plot_geometry
+            {
                 self.analysis.fonts.text.push_str("0123456789.-+e");
             }
         }

@@ -96,12 +96,7 @@ impl Timeline {
     }
 
     fn resolve_default_text_color(&self, kind: TextDeclarationKind) -> Option<[f32; 4]> {
-        let primitive_type = match kind {
-            TextDeclarationKind::Text => "Text",
-            TextDeclarationKind::Code => "Code",
-            TextDeclarationKind::Math => "Math",
-            TextDeclarationKind::Counter => "Counter",
-        };
+        let primitive_type = kind.type_name();
         let primitive = self.primitive_registry.find(primitive_type)?;
         let caps = animatix_core::builtins::caps_for_type(primitive_type).unwrap_or_default();
         self.get_default_color(primitive, &caps, "color")

@@ -57,6 +57,8 @@ pub(super) fn actor(label: &str) -> ActorFact {
         is_group_like: false,
         category: animatix::timeline::ActorCategory::Shape,
         is_text: false,
+        is_captions: false,
+        is_particle_emitter: false,
         plain_text_strings: Vec::new(),
         is_plot: false,
         is_connector: false,

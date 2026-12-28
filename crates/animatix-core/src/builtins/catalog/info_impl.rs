@@ -743,7 +743,7 @@ pub static EMITTER: PrimitiveInfo = PrimitiveInfo::new(
     "Particle emitter",
     icon_glyphs::CIRCLE_NOTCH,
     ActorCategory::Shape,
-    caps!(has_visual_content, time_dependent),
+    caps!(has_visual_content, time_dependent, particle_emitter),
 )
 .with_doc("Deterministic burst, stream and pulse particles, sampled at their birth positions.")
 .with_stub("rate: 8, lifetime: 2s");
