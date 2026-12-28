@@ -4,12 +4,11 @@ use std::io::{BufReader, Write};
 use std::net::TcpStream;
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
-use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use animatix_mcp::{
-    BRIDGE_DIR_ENV, BridgeAuthAck, BridgeAuthFrame, BridgeRequest, BridgeResponse, BridgeTransport,
+    BridgeAuthAck, BridgeAuthFrame, BridgeRequest, BridgeResponse, BridgeTransport,
     MAX_BRIDGE_AUTH_BYTES, MAX_BRIDGE_RESPONSE_BYTES, PatchHunk, SavePolicy, SelectActorTarget,
     list_discovery_records, read_bounded_line,
 };
@@ -18,9 +17,6 @@ use crate::app::GuiShell;
 use crate::app::commands::Command;
 use crate::app::preview::actor_selection::ActorTarget;
 use crate::app::shell::update::InitialLoadSource;
-
-/// Serialize tests that mutate `ANIMATIX_MCP_BRIDGE_DIR`.
-static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 fn send_bridge_rpc(
     transport: BridgeTransport,
@@ -101,7 +97,6 @@ fade_in(title) [0.5s, out]
 ";
 
 struct LiveBridgeFixture {
-    _env_guard: std::sync::MutexGuard<'static, ()>,
     bridge_dir: tempfile::TempDir,
     _ws_dir: tempfile::TempDir,
     scene_path: std::path::PathBuf,
@@ -114,18 +109,13 @@ struct LiveBridgeFixture {
 
 impl LiveBridgeFixture {
     fn new(file_name: &str, source: &str) -> Self {
-        let env_guard = ENV_LOCK.lock().unwrap();
         let bridge_dir = tempfile::tempdir().expect("bridge tempdir");
         let ws_dir = tempfile::tempdir().expect("workspace tempdir");
         let scene_path = ws_dir.path().join(file_name);
         std::fs::write(&scene_path, source).unwrap();
 
-        // SAFETY: Serialized by `ENV_LOCK` for the lifetime of this fixture.
-        unsafe {
-            std::env::set_var(BRIDGE_DIR_ENV, bridge_dir.path());
-        }
-
         let mut shell = GuiShell::load_with_source(InitialLoadSource::Cli(scene_path.clone()));
+        shell.mcp_bridge.set_bridge_dir_override(bridge_dir.path().to_path_buf());
         shell.ui_store.view.mcp_bridge_enabled = true;
         shell.mcp_bridge.set_enabled(true);
         shell.prepare_frame();
@@ -134,7 +124,6 @@ impl LiveBridgeFixture {
             shell.mcp_bridge.endpoint_and_token().expect("bridge should be listening");
 
         Self {
-            _env_guard: env_guard,
             bridge_dir,
             _ws_dir: ws_dir,
             scene_path,
@@ -163,10 +152,6 @@ impl LiveBridgeFixture {
 impl Drop for LiveBridgeFixture {
     fn drop(&mut self) {
         self.shell.mcp_bridge.shutdown();
-        // SAFETY: Still holding `self._env_guard` until after `Drop::drop` finishes.
-        unsafe {
-            std::env::remove_var(BRIDGE_DIR_ENV);
-        }
     }
 }
 
@@ -430,7 +415,6 @@ fn sha256_hex_str(s: &str) -> String {
 
 #[test]
 fn live_studio_bridge_enforces_expected_sha256_on_clean_dirty_and_replace() {
-    let _env_guard = ENV_LOCK.lock().unwrap();
     let bridge_dir = tempfile::tempdir().expect("bridge tempdir");
     let ws_dir = tempfile::tempdir().expect("workspace tempdir");
     let scene_path = ws_dir.path().join("optimistic.amx");
@@ -443,11 +427,8 @@ box: Rect((120, 80)), at: (400, 300), color: #3b82f6
     std::fs::write(&scene_path, initial_source).unwrap();
     let disk_sha1 = sha256_hex_str(initial_source);
 
-    unsafe {
-        std::env::set_var(BRIDGE_DIR_ENV, bridge_dir.path());
-    }
-
     let mut shell = GuiShell::load_with_source(InitialLoadSource::Cli(scene_path.clone()));
+    shell.mcp_bridge.set_bridge_dir_override(bridge_dir.path().to_path_buf());
     shell.ui_store.view.mcp_bridge_enabled = true;
     shell.mcp_bridge.set_enabled(true);
     shell.prepare_frame();
@@ -598,7 +579,4 @@ box: Rect((120, 80)), at: (400, 300), color: #3b82f6
     assert!(shell.document_store.source.text().contains("Circle(40)"));
 
     shell.mcp_bridge.shutdown();
-    unsafe {
-        std::env::remove_var(BRIDGE_DIR_ENV);
-    }
 }

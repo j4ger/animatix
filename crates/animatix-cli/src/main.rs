@@ -1,10 +1,11 @@
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use animatix_cli::commands;
+use animatix_cli::commands::mcp::McpClient;
 use animatix_cli::io_paths;
-use clap::{Parser as ClapParser, Subcommand};
+use clap::{Parser as ClapParser, Subcommand, ValueEnum};
 use tracing::error;
 use tracing_subscriber::EnvFilter;
 
@@ -19,6 +20,38 @@ fn cli_version() -> &'static str {
             _ => env!("CARGO_PKG_VERSION").to_string(),
         })
         .as_str()
+}
+
+/// Optional coding-agent preset for `animatix init --agent <...>`.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum InitAgent {
+    /// Claude Code (`.agents/skills/` + `.claude/skills/` + `.mcp.json`).
+    Claude,
+    /// Cursor (`.agents/skills/` + `.cursor/mcp.json`).
+    Cursor,
+    /// VS Code GitHub Copilot (`.agents/skills/` + `.vscode/mcp.json`).
+    Vscode,
+    /// Windsurf (`.agents/skills/` + `.windsurf/mcp.json`).
+    Windsurf,
+    /// Gemini CLI (`.agents/skills/` + `.gemini/settings.json`).
+    Gemini,
+    /// OpenAI Codex CLI (`.agents/skills/` + `.codex/config.toml`).
+    Codex,
+    /// Install both `.agents/skills/` and `.claude/skills/` (plus `.mcp.json` when `--with-mcp` is set).
+    All,
+}
+
+impl InitAgent {
+    const fn mcp_client(self) -> McpClient {
+        match self {
+            Self::Claude | Self::All => McpClient::Claude,
+            Self::Cursor => McpClient::Cursor,
+            Self::Vscode => McpClient::Vscode,
+            Self::Windsurf => McpClient::Windsurf,
+            Self::Gemini => McpClient::Gemini,
+            Self::Codex => McpClient::Codex,
+        }
+    }
 }
 
 #[derive(ClapParser, Debug)]
@@ -76,6 +109,15 @@ enum Commands {
         /// Appearance mode to write into `config { ... }`.
         #[arg(long, value_parser = ["dark", "light", "auto"])]
         appearance: Option<String>,
+        /// Also install embedded AI Agent Skills into the new project directory.
+        #[arg(long)]
+        skills: bool,
+        /// Also write the project MCP server configuration file.
+        #[arg(long)]
+        with_mcp: bool,
+        /// Configure both Agent Skills and MCP for a specific coding agent (`claude`, `cursor`, `vscode`, `windsurf`, `gemini`, `codex`, or `all`).
+        #[arg(long, value_enum)]
+        agent: Option<InitAgent>,
     },
     /// Copy a built-in `std/*` module into the project for local customization.
     Eject {
@@ -109,8 +151,10 @@ enum Commands {
     Batch(commands::batch::BatchArgs),
     /// Build, audition, retake, list voices, or normalize narration transcripts
     Narration(commands::narration::NarrationArgs),
-    /// Run the Model Context Protocol (MCP) stdio server for AI coding agents
+    /// Run the Model Context Protocol (MCP) stdio server or write client configs
     Mcp(commands::mcp::McpArgs),
+    /// Install, check, or list embedded AI Agent Skills (`animatix-explainer`, `animatix-scene`, `animatix-component`)
+    Skills(commands::skills::SkillsArgs),
     /// Query embedded DSL specification topics (`syntax-card`, `actors`, `properties`, etc.)
     Spec(commands::spec::SpecArgs),
 }
@@ -170,7 +214,8 @@ fn main() {
 
     #[cfg(target_os = "linux")]
     ensure_linux_xdg_runtime_dir();
-    let is_mcp_stdio = matches!(&args.command, Commands::Mcp(mcp) if !mcp.print_config);
+    let is_mcp_stdio =
+        matches!(&args.command, Commands::Mcp(mcp) if !mcp.print_config && !mcp.write);
 
     // Isolate fd 1 -> stderr BEFORE any logging or GPU driver initializes so
     // stdout remains 100% pure newline-delimited JSON-RPC 2.0 for MCP clients.
@@ -216,6 +261,41 @@ fn exit_on_error(result: Result<(), String>) {
         tracing::error!("{error}");
         std::process::exit(1);
     }
+}
+
+fn apply_init_agent_extras(
+    directory: &Path,
+    skills: bool,
+    with_mcp: bool,
+    agent: Option<InitAgent>,
+) -> Result<(), String> {
+    let want_skills = skills || agent.is_some();
+    let want_mcp = with_mcp || agent.is_some();
+    let mcp_client = agent.map(InitAgent::mcp_client);
+
+    if want_skills {
+        let installed_dirs = commands::skills::install_for_init(
+            directory,
+            mcp_client,
+            agent == Some(InitAgent::All),
+            cli_version(),
+        )?;
+        for dir in installed_dirs {
+            io_paths::emit_summary(format!("Installed Agent Skills in {}", dir.display()));
+        }
+    }
+
+    if want_mcp {
+        let client = mcp_client.unwrap_or(McpClient::Claude);
+        let cfg = commands::mcp::stdio::write_client_config(directory, client, false, false)?;
+        io_paths::emit_summary(format!(
+            "Configured {} MCP server in {}",
+            client.label(),
+            cfg.display()
+        ));
+    }
+
+    Ok(())
 }
 
 fn eject_std_module(module: &str, output: Option<PathBuf>) -> Result<(String, PathBuf), String> {
@@ -275,6 +355,9 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
             from,
             theme,
             appearance,
+            skills,
+            with_mcp,
+            agent,
         } => {
             if let Some(script) = from {
                 match commands::narration::scaffold_project(
@@ -284,10 +367,22 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
                     appearance.as_deref(),
                 ) {
                     Ok(count) => {
+                        if let Err(err) =
+                            apply_init_agent_extras(&directory, skills, with_mcp, agent)
+                        {
+                            error!(
+                                "Could not configure Agent Skills / MCP in {}: {err}",
+                                directory.display()
+                            );
+                            std::process::exit(1);
+                        }
+                        let main_path = directory.join("main.amx");
                         io_paths::emit_summary(format!(
-                            "Scaffolded {count} scene(s) from {} into {}",
+                            "Scaffolded {count} scene(s) from {} into {}\nNext: run `animatix narration build {}` to synthesize chapter audio, then `animatix render {} -o out.mp4`",
                             script.display(),
-                            directory.display()
+                            directory.display(),
+                            directory.join("chapters").display(),
+                            main_path.display()
                         ));
                     },
                     Err(err) => {
@@ -306,7 +401,21 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
             );
             match result {
                 Ok((resolved, path)) => {
-                    println!("Created {} project in {}", resolved.id(), path.display());
+                    if let Err(err) = apply_init_agent_extras(&directory, skills, with_mcp, agent) {
+                        error!(
+                            "Could not configure Agent Skills / MCP in {}: {err}",
+                            directory.display()
+                        );
+                        std::process::exit(1);
+                    }
+                    if !io_paths::is_quiet() {
+                        println!("Created {} project in {}", resolved.id(), path.display());
+                    }
+                    io_paths::emit_summary(format!(
+                        "Next: `animatix check {}` or `animatix render {} -o out.mp4`",
+                        path.display(),
+                        path.display()
+                    ));
                 },
                 Err(err) => {
                     error!("Could not create a project in {}: {err}", directory.display());
@@ -340,6 +449,7 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
                 mcp_writer.unwrap_or_else(|| Box::new(std::io::BufWriter::new(std::io::stdout())));
             exit_on_error(commands::mcp::run(args, cli_version(), writer));
         },
+        Commands::Skills(args) => exit_on_error(commands::skills::run(args, cli_version())),
         Commands::Spec(args) => exit_on_error(commands::spec::run(args)),
     }
 }

@@ -240,7 +240,10 @@ impl GuiShell {
             hot_reload_error,
         );
         let preview_store = PreviewStore::new(preview);
-        let mcp_bridge_enabled = ui_store.view.mcp_bridge_enabled && !cfg!(test);
+        if cfg!(test) {
+            ui_store.view.mcp_bridge_enabled = false;
+        }
+        let mcp_bridge_enabled = ui_store.view.mcp_bridge_enabled;
         let mcp_bridge = crate::app::mcp_bridge::StudioBridge::new(
             &document_store,
             &workspace_store,

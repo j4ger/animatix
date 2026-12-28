@@ -42,19 +42,35 @@ class PrJobFilterTests(unittest.TestCase):
             self.assertEqual(ids, ALL_IDS)
             self.assertIn("full-matrix", reason)
 
-    def test_pure_docs_and_skill_markdown_run_only_docs_policy(self):
+    def test_pure_docs_and_plugin_manifests_run_only_docs_policy(self):
         ids, _ = self.select([
             "docs/cli.md",
             "README.md",
             "AGENTS.md",
-            ".agents/skills/animatix-scene/SKILL.md",
+            ".claude-plugin/plugin.json",
             "install.sh",
         ])
         self.assertEqual(ids, {"docs-policy"})
 
-    def test_skill_amx_assets_add_examples_eparts(self):
+    def test_embedded_skills_trigger_cli_build_and_tests(self):
+        ids, _ = self.select([".agents/skills/animatix-scene/SKILL.md"])
+        self.assertEqual(
+            ids,
+            {"docs-policy", "fast-checks", "native-build-smoke", "workspace-tests"},
+        )
+
+    def test_skill_amx_assets_add_examples_eparts_and_cli_tests(self):
         ids, _ = self.select([".agents/skills/animatix-scene/assets/starter.amx"])
-        self.assertEqual(ids, {"docs-policy", "examples-eparts"})
+        self.assertEqual(
+            ids,
+            {
+                "docs-policy",
+                "fast-checks",
+                "native-build-smoke",
+                "workspace-tests",
+                "examples-eparts",
+            },
+        )
 
     def test_cli_or_narration_pr_skips_web_build_and_cross_os_eparts(self):
         ids, _ = self.select([

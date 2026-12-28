@@ -1,119 +1,149 @@
-# Animatix CLI + LSP installer for Windows (PowerShell).
+# One-line installer for Animatix CLI (`animatix.exe`) and LSP (`animatix-lsp.exe`) on Windows.
 #
 # Usage:
-#   powershell -ExecutionPolicy ByPass -c "irm https://amx.j4ger.dev/install.ps1 | iex"
+#   irm https://amx.j4ger.dev/install.ps1 | iex
+#   irm https://github.com/j4ger/animatix/releases/latest/download/install.ps1 | iex
+#   .\install.ps1 [-Version vX.Y.Z | -Nightly] [-InstallDir DIR] [-NoModifyPath]
 #
 # Environment overrides:
-#   $env:ANIMATIX_VERSION          Exact tag to install (e.g. v0.1.0 or nightly)
-#   $env:ANIMATIX_CHANNEL          "stable" (default) or "nightly"
-#   $env:ANIMATIX_INSTALL_DIR      Destination directory (default: %LOCALAPPDATA%\animatix\bin)
-#   $env:ANIMATIX_NO_MODIFY_PATH   Set to "1" to skip User PATH modification
-#   $env:ANIMATIX_RELEASE_BASE_URL Override base download URL (for mirrors/testing)
+#   $env:ANIMATIX_INSTALL_DIR       Destination directory (default: %LOCALAPPDATA%\animatix\bin)
+#   $env:ANIMATIX_VERSION           Exact tag to install (e.g. v0.1.0 or nightly)
+#   $env:ANIMATIX_CHANNEL           "stable" (default) or "nightly"
+#   $env:ANIMATIX_NO_MODIFY_PATH    Set to "1" to skip User PATH modification
+#   $env:ANIMATIX_INSTALL_BASE_URL  Override release download base URL (also ANIMATIX_RELEASE_BASE_URL)
+#   $env:ANIMATIX_REPO              GitHub owner/repo (default: j4ger/animatix)
+param(
+    [string]$Version = $(if ($env:ANIMATIX_VERSION) { $env:ANIMATIX_VERSION } else { "" }),
+    [switch]$Nightly,
+    [switch]$NoModifyPath,
+    [string]$InstallDir = $(if ($env:ANIMATIX_INSTALL_DIR) { $env:ANIMATIX_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "animatix\bin" })
+)
+
 $ErrorActionPreference = "Stop"
 
-$Repo = "j4ger/animatix"
-$InstallDir = if ($env:ANIMATIX_INSTALL_DIR) { $env:ANIMATIX_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "animatix\bin" }
-$Channel = if ($env:ANIMATIX_CHANNEL) { $env:ANIMATIX_CHANNEL } else { "stable" }
-$Version = $env:ANIMATIX_VERSION
-$NoModifyPath = ($env:ANIMATIX_NO_MODIFY_PATH -eq "1")
-$BaseUrl = $env:ANIMATIX_RELEASE_BASE_URL
+$Repo = if ($env:ANIMATIX_REPO) { $env:ANIMATIX_REPO } else { "j4ger/animatix" }
+$Target = "x86_64-pc-windows-msvc"
+$SkipPath = $NoModifyPath -or ($env:ANIMATIX_NO_MODIFY_PATH -eq "1")
+$BaseUrlOverride = if ($env:ANIMATIX_INSTALL_BASE_URL) { $env:ANIMATIX_INSTALL_BASE_URL } else { $env:ANIMATIX_RELEASE_BASE_URL }
+$IsNightly = [bool]$Nightly -or ($env:ANIMATIX_CHANNEL -eq "nightly") -or ($Version -eq "nightly")
+if ($Version -eq "nightly") {
+    $Version = ""
+}
 
 function Write-Info($Message) {
     Write-Host "animatix: $Message"
 }
 
-function Resolve-Tag {
-    if ($Version) {
-        return $Version
-    }
-    if ($Channel -eq "nightly") {
-        return "nightly"
-    }
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "animatix-installer" }
-    if (-not $release.tag_name) {
-        throw "Could not resolve latest release tag from GitHub. Set `$env:ANIMATIX_VERSION or `$env:ANIMATIX_CHANNEL='nightly'."
-    }
-    return $release.tag_name
+if ([Environment]::Is64BitOperatingSystem -eq $false) {
+    throw "Animatix requires 64-bit Windows."
 }
 
-function Get-ExpectedHash($SumsPath, $ArchiveName) {
-    foreach ($line in Get-Content -Path $SumsPath) {
-        $trimmed = $line.Trim()
-        if (-not $trimmed) { continue }
-        $parts = $trimmed -split '\s+', 2
-        if ($parts.Length -eq 2) {
-            $name = $parts[1].TrimStart('*')
-            if ($name -eq $ArchiveName) {
-                return $parts[0].ToLowerInvariant()
-            }
+$Arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+if ($Arch -ne "x64") {
+    Write-Warning "Native Windows builds currently target x86_64 (detected $Arch); installing $Target."
+}
+
+if ($IsNightly -and $Version) {
+    throw "-Version and -Nightly cannot be used together."
+}
+
+if ($Version -and -not $Version.StartsWith("v")) {
+    $Version = "v$Version"
+}
+
+$InstallDir = $InstallDir.TrimEnd("\", "/")
+
+if ($BaseUrlOverride) {
+    $BaseUrl = $BaseUrlOverride.TrimEnd("/")
+    if ($IsNightly) {
+        $Label = "nightly"
+    } elseif ($Version) {
+        $Label = $Version
+    } else {
+        throw "-Version or -Nightly is required when ANIMATIX_INSTALL_BASE_URL is set."
+    }
+} elseif ($IsNightly) {
+    $Label = "nightly"
+    $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
+} else {
+    if (-not $Version) {
+        $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "animatix-installer" }
+        $Version = $Release.tag_name
+        if (-not $Version) {
+            throw "Failed to resolve latest release tag for $Repo. Set `$env:ANIMATIX_VERSION or pass -Nightly."
         }
     }
-    throw "Checksum for '$ArchiveName' was not found in SHA256SUMS.txt"
+    $Label = $Version
+    $BaseUrl = "https://github.com/$Repo/releases/download/$Version"
 }
 
-$arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
-if ($arch -ne "x64") {
-    Write-Warning "Native Windows builds currently target x86_64 (detected $arch); installing x86_64-pc-windows-msvc."
-}
-$Target = "x86_64-pc-windows-msvc"
-$Tag = Resolve-Tag
-$Archive = "animatix-$Tag-$Target.zip"
-$DownloadRoot = if ($BaseUrl) { $BaseUrl.TrimEnd('/') } else { "https://github.com/$Repo/releases/download/$Tag" }
-
+$Archive = "animatix-$Label-$Target.zip"
 $TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("animatix-install-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
 
 try {
+    Write-Info "installing Animatix ($Label) for $Target..."
     $ArchivePath = Join-Path $TmpDir $Archive
     $SumsPath = Join-Path $TmpDir "SHA256SUMS.txt"
 
-    Write-Info "downloading $Archive ($Tag)..."
-    Invoke-WebRequest -Uri "$DownloadRoot/$Archive" -OutFile $ArchivePath -UseBasicParsing
-    Invoke-WebRequest -Uri "$DownloadRoot/SHA256SUMS.txt" -OutFile $SumsPath -UseBasicParsing
+    Invoke-WebRequest -Uri "$BaseUrl/$Archive" -OutFile $ArchivePath -UseBasicParsing
+    Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $SumsPath -UseBasicParsing
 
-    Write-Info "verifying SHA-256 checksum..."
-    $Expected = Get-ExpectedHash -SumsPath $SumsPath -ArchiveName $Archive
+    $Expected = $null
+    foreach ($Line in Get-Content -Path $SumsPath) {
+        $Trimmed = $Line.Trim()
+        if (-not $Trimmed) { continue }
+        $Parts = $Trimmed -split "\s+", 2
+        if ($Parts.Count -eq 2 -and ($Parts[1].TrimStart("*") -eq $Archive)) {
+            $Expected = $Parts[0].ToLowerInvariant()
+            break
+        }
+    }
+    if (-not $Expected) {
+        throw "$Archive not found in SHA256SUMS.txt."
+    }
+
     $Actual = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($Actual -ne $Expected) {
-        throw "SHA-256 mismatch for '$Archive' (expected $Expected, got $Actual)"
+        throw "SHA-256 mismatch for $Archive (expected $Expected, got $Actual)."
     }
 
     $ExtractDir = Join-Path $TmpDir "extract"
     Expand-Archive -Path $ArchivePath -DestinationPath $ExtractDir -Force
-
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-    $installedAny = $false
-    foreach ($bin in @("animatix.exe", "animatix-lsp.exe")) {
-        $match = Get-ChildItem -Path $ExtractDir -Filter $bin -File -Recurse | Select-Object -First 1
-        if ($match) {
-            Copy-Item -Path $match.FullName -Destination (Join-Path $InstallDir $bin) -Force
-            $installedAny = $true
+
+    foreach ($Bin in @("animatix.exe", "animatix-lsp.exe")) {
+        $Match = Get-ChildItem -Path $ExtractDir -Filter $Bin -File -Recurse | Select-Object -First 1
+        if (-not $Match) {
+            throw "Archive missing expected binary: $Bin"
         }
-    }
-    if (-not $installedAny) {
-        throw "Archive '$Archive' did not contain animatix.exe"
+        $Dest = Join-Path $InstallDir $Bin
+        $TmpDest = "$Dest.tmp"
+        Copy-Item -Path $Match.FullName -Destination $TmpDest -Force
+        Move-Item -Path $TmpDest -Destination $Dest -Force
     }
 
-    Write-Info "installed to $InstallDir"
+    Write-Info "installed animatix.exe and animatix-lsp.exe to $InstallDir"
     $AnimatixExe = Join-Path $InstallDir "animatix.exe"
     if (Test-Path $AnimatixExe) {
         & $AnimatixExe --version
     }
 
-    if (-not $NoModifyPath) {
-        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-        $entries = if ($userPath) { $userPath -split ';' } else { @() }
-        if ($entries -notcontains $InstallDir) {
-            $newPath = if ($userPath) { "$userPath;$InstallDir" } else { $InstallDir }
-            [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
-            Write-Info "added '$InstallDir' to User PATH (restart your terminal to pick it up)"
+    if (-not $SkipPath) {
+        $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        $Entries = if ($UserPath) { ($UserPath -split ";") | ForEach-Object { $_.TrimEnd("\", "/") } } else { @() }
+        $AlreadyPresent = $Entries | Where-Object { $_.Equals($InstallDir, [System.StringComparison]::OrdinalIgnoreCase) }
+        if (-not $AlreadyPresent) {
+            $NewPath = if ($UserPath) { "$UserPath;$InstallDir" } else { $InstallDir }
+            [Environment]::SetEnvironmentVariable("Path", $NewPath, "User")
+            Write-Info "added '$InstallDir' to your User PATH (restart your terminal to use 'animatix')"
         }
     }
 
     if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-        Write-Info "tip: run 'animatix doctor --install' to download a managed FFmpeg binary for MP4/WebM export"
+        Write-Info "tip: run 'animatix doctor --install' to download a managed FFmpeg binary for MP4/WebM/MOV export"
     }
-}
-finally {
+    Write-Info "tip: run 'animatix skills install --global' (or 'animatix init my-project --skills') to enable AI Agent Skills"
+} finally {
     Remove-Item -Path $TmpDir -Recurse -Force -ErrorAction SilentlyContinue
 }

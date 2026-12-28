@@ -1,0 +1,29 @@
+{
+  "name": "animatix",
+  "description": "Declarative animation engine (.amx) Agent Skills and built-in MCP server for technical videos, 2D/3D diagrams, and interactive web articles.",
+  "author": {
+    "name": "j4ger"
+  },
+  "homepage": "https://amx.j4ger.dev",
+  "repository": "https://github.com/j4ger/animatix",
+  "license": "MIT",
+  "keywords": [
+    "animation",
+    "amx",
+    "diagram",
+    "explainer",
+    "video",
+    "mcp"
+  ],
+  "skills": "./.agents/skills",
+  "mcpServers": {
+    "animatix": {
+      "command": "animatix",
+      "args": [
+        "mcp",
+        "--workspace",
+        "${CLAUDE_PROJECT_DIR}"
+      ]
+    }
+  }
+}

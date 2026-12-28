@@ -28,6 +28,7 @@ fn json_report_has_the_stable_versioned_schema() {
     for id in [
         "gpu",
         "text-shaping",
+        "ffmpeg-sidecar",
         "audio-aac",
         "video-h264",
         "video-vp9",
@@ -35,6 +36,8 @@ fn json_report_has_the_stable_versioned_schema() {
     ] {
         assert!(ids.contains(&id), "missing check {id}: {ids:?}");
     }
+    let vp9 = checks.iter().find(|c| c["id"] == "video-vp9").unwrap();
+    assert_eq!(vp9["optional"], true, "VP9 should be optional so H.264+AAC suffices");
     for check in checks {
         assert!(check["name"].is_string());
         assert!(check["ok"].is_boolean());

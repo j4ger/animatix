@@ -71,6 +71,20 @@ fn non_empty_path(raw: Option<&OsString>) -> Option<PathBuf> {
     Some(PathBuf::from(os))
 }
 
+fn home_dir_for(env: &EnvSnapshot) -> Option<PathBuf> {
+    if cfg!(target_os = "windows") {
+        non_empty_path(env.user_profile.as_ref()).or_else(|| non_empty_path(env.home.as_ref()))
+    } else {
+        non_empty_path(env.home.as_ref()).or_else(|| non_empty_path(env.user_profile.as_ref()))
+    }
+}
+
+/// Return the user's home directory (`$HOME` on Unix/macOS, `%USERPROFILE%` on Windows),
+/// or `None` when neither environment variable is set.
+pub fn home_dir() -> Option<PathBuf> {
+    home_dir_for(&EnvSnapshot::from_env())
+}
+
 fn cache_dir_for(env: &EnvSnapshot) -> PathBuf {
     if let Some(override_dir) = non_empty_path(env.cache_override.as_ref()) {
         return override_dir;
@@ -359,6 +373,21 @@ pub fn discover_theme_sources(anchor: Option<&Path>) -> (Vec<DiscoveredThemeSour
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_dir_resolves_home_or_userprofile() {
+        let snap = EnvSnapshot {
+            home: Some(OsString::from(" /home/alice ")),
+            user_profile: Some(OsString::from("C:\\Users\\alice")),
+            ..Default::default()
+        };
+        if cfg!(target_os = "windows") {
+            assert_eq!(home_dir_for(&snap), Some(PathBuf::from("C:\\Users\\alice")));
+        } else {
+            assert_eq!(home_dir_for(&snap), Some(PathBuf::from("/home/alice")));
+        }
+        assert_eq!(home_dir_for(&EnvSnapshot::default()), None);
+    }
 
     #[test]
     fn env_overrides_win_for_all_base_dirs() {

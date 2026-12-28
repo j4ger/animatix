@@ -46,6 +46,7 @@ DOCS_ONLY_EXACT = {
 DOCS_ONLY_PREFIXES = (
     "docs/",
     ".agents/",
+    ".claude-plugin/",
     ".githooks/",
     "tools/docs/",
     "tools/content/",
@@ -120,6 +121,8 @@ def jobs_for_changed_paths(changed_paths: list[str], all_job_ids: set[str]) -> t
         ):
             if path.endswith(".amx"):
                 selected.add("examples-eparts")
+            if path.startswith(".agents/skills/"):
+                selected.update({"fast-checks", "native-build-smoke", "workspace-tests"})
             if path.startswith("tools/release/"):
                 selected.add("fast-checks")
             continue
