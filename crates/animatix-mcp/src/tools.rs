@@ -247,14 +247,14 @@ fn inspect_visual_tool() -> ToolDefinition {
                     "type": "array",
                     "items": { "type": "number", "minimum": 0.0 },
                     "maxItems": 9,
-                    "description": "Explicit timestamps for `mode: \"storyboard\"` (optional; defaults to evenly spaced frames)."
+                    "description": "Explicit timestamps for `mode: \"storyboard\"` (optional; omit to auto-sample semantic chapter beats via `count`)."
                 },
                 "count": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9,
                     "default": 4,
-                    "description": "Maximum number of frames for `mode: \"storyboard\"` when `times` is omitted (samples semantic beats first, falling back to evenly spaced frames)."
+                    "description": "Maximum number of frames for `mode: \"storyboard\"` when `times` is omitted (multi-scene targets sample per-chapter `rest` frames at `count = chapters` and paired `mid + rest` motion/resting beats at `count = 2 * chapters`, falling back to evenly spaced frames)."
                 },
                 "max_width": {
                     "type": "integer",
