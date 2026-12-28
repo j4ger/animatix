@@ -1662,7 +1662,7 @@
       "qualified_name": "std::fade_in",
       "category": "Entrance",
       "phase": "build",
-      "help": "Fade from transparent to authored opacity.",
+      "help": "Fade from transparent to authored or target opacity.",
       "return_type": "Timeline",
       "params": [
         {
@@ -1700,6 +1700,14 @@
         {
           "name": "targets",
           "ty": "List<Actor>",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "to",
+          "ty": "Num",
           "optional": true,
           "variadic": false,
           "default": null,

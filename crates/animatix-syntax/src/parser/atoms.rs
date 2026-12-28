@@ -25,6 +25,7 @@ pub(super) fn atom_parsers<'src>(
 
     let num = number().map(Expr::Num);
     let percent = percent().map(Expr::Percent);
+    let angle = angle().map(Expr::Angle);
     let str_val = common::interpolated_string_literal();
     let math_val = math().map(Expr::Str);
     let native_hex_color = hex_color_lit().map(|hex| Expr::Color(parse_native_hex_color(&hex)));
@@ -155,6 +156,7 @@ pub(super) fn atom_parsers<'src>(
     let full = choice((
         prop_ref.clone(),
         percent.clone(),
+        angle.clone(),
         duration.clone(),
         num.clone(),
         str_val.clone(),
@@ -176,6 +178,7 @@ pub(super) fn atom_parsers<'src>(
     dispatch_atoms(AtomParsers {
         prop_ref: prop_ref.boxed(),
         percent: percent.boxed(),
+        angle: angle.boxed(),
         duration: duration.boxed(),
         num: num.boxed(),
         str_val: str_val.boxed(),
@@ -199,6 +202,7 @@ pub(super) fn atom_parsers<'src>(
 struct AtomParsers<'src> {
     prop_ref: ExprParser<'src>,
     percent: ExprParser<'src>,
+    angle: ExprParser<'src>,
     duration: ExprParser<'src>,
     num: ExprParser<'src>,
     str_val: ExprParser<'src>,
@@ -225,6 +229,7 @@ fn dispatch_atoms<'src>(parsers: AtomParsers<'src>) -> ExprParser<'src> {
     let AtomParsers {
         prop_ref,
         percent,
+        angle,
         duration,
         num,
         str_val,
@@ -257,6 +262,7 @@ fn dispatch_atoms<'src>(parsers: AtomParsers<'src>) -> ExprParser<'src> {
         match peeked.as_deref() {
             Some(TokenKind::Amp) => attempt!(prop_ref),
             Some(TokenKind::Percent(_)) => attempt!(percent),
+            Some(TokenKind::Angle(_)) => attempt!(angle),
             Some(TokenKind::Time { .. }) => attempt!(duration),
             Some(TokenKind::Number(_)) => attempt!(num),
             Some(TokenKind::Str(_) | TokenKind::RawStr(_)) => attempt!(str_val),

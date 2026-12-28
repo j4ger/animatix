@@ -36,7 +36,10 @@ pub fn hover_at(
                 range,
             });
         },
-        TokenKind::Number(_) | TokenKind::Time { .. } | TokenKind::Percent(_) => {
+        TokenKind::Number(_)
+        | TokenKind::Time { .. }
+        | TokenKind::Percent(_)
+        | TokenKind::Angle(_) => {
             return Some(HoverInfo {
                 contents: format!("**Number** `{}`", text),
                 range,

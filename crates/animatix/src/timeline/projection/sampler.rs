@@ -148,6 +148,10 @@ impl SampleScope<'_> {
                 key.numbers.push((value / 100.0).to_bits());
                 true
             },
+            Expr::Angle(value) => {
+                key.numbers.push(value.to_radians().to_bits());
+                true
+            },
             Expr::Bool(_) | Expr::Null => true,
             Expr::Ident(name) if name == FRAME_TIME_IDENT => {
                 let Some(time) = self.env.and_then(|env| env.frame_time_seconds) else {

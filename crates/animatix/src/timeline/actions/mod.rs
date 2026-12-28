@@ -59,8 +59,8 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 pub(crate) use guards::{
-    apply_fade_in_opacity, ensure_guard_keyframe, lift_hidden_by_default,
-    lift_hidden_by_default_subtree, reveal_authored_zero_opacity,
+    apply_fade_in_opacity, apply_fade_in_opacity_to, ensure_guard_keyframe, lift_hidden_by_default,
+    lift_hidden_by_default_subtree, lift_hidden_by_default_to, reveal_authored_zero_opacity,
 };
 pub(crate) use targets::{
     ensure_target_exists, ensure_vector_reveal_target, expand_group_targets, resolve_action_target,

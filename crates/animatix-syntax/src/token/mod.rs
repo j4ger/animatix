@@ -34,6 +34,8 @@ pub enum TokenKind {
     },
     /// A percentage literal such as `50%`.
     Percent(f64),
+    /// An angle literal in degrees such as `45deg`.
+    Angle(f64),
     /// A double-quoted string literal (without quotes); supports `{expr}` interpolation.
     Str(String),
     /// A single-quoted (`'...'`) or raw (`r"..."`, `r#"..."#`) string literal without interpolation.

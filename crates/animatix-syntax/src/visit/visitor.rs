@@ -359,6 +359,7 @@ fn walk_expr_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, expr: &'ast Expr) {
     match expr {
         Expr::Num(_)
         | Expr::Percent(_)
+        | Expr::Angle(_)
         | Expr::Str(_)
         | Expr::Color(_)
         | Expr::Bool(_)

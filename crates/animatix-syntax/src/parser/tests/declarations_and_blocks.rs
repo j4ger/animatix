@@ -480,3 +480,38 @@ fn test_actor_decl_modifiers_and_paths() {
         panic!("expected Svg ActorDecl");
     }
 }
+
+#[test]
+fn parses_and_formats_bare_statement_level_anonymous_actor() {
+    let src = "#0s\nRect((360, 120)), at: (50%, 50%), rotate: 45deg\n";
+    let stmts = parse_ok(src);
+    assert_eq!(stmts.len(), 1);
+    let body = match &stmts[0] {
+        Stmt::Keyframe { body, .. } => body,
+        other => panic!("expected Keyframe, got {other:?}"),
+    };
+    assert_eq!(body.len(), 1);
+    match &body[0] {
+        Stmt::ActorDecl {
+            is_anonymous,
+            label,
+            ty,
+            props,
+            ..
+        } => {
+            assert!(*is_anonymous);
+            assert!(label.is_empty());
+            assert_eq!(ty, "Rect");
+            assert!(
+                props.iter().any(|p| p.name == "rotate" && matches!(p.value, Expr::Angle(45.0)))
+            );
+        },
+        other => panic!("expected ActorDecl, got {other:?}"),
+    }
+    let formatted = crate::formatter::Formatter::default().format(&stmts);
+    assert!(
+        formatted.contains("Rect((360, 120)), at: (50%, 50%), rotate: 45deg"),
+        "formatted: {formatted}"
+    );
+    assert!(!formatted.contains("_: Rect"), "bare anonymous should stay bare: {formatted}");
+}

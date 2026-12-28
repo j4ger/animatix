@@ -79,6 +79,8 @@ impl BuiltinAction for WipeIn {
 
             // Keep the authored fill endpoint; a stroke-only Path must stay unfilled.
             let authored_fill = style.fill_opacity.get(t_start_ms, 1.0);
+            super::reveal::seed_pre_entrance_value(&mut style.stroke_progress, t_start_ms, 0.0);
+            super::reveal::seed_pre_entrance_value(&mut style.fill_opacity, t_start_ms, 0.0);
 
             style.stroke_progress.ensure(1.0).add_keyframe(t_start_ms, 0.0, Easing::Linear);
             style.fill_opacity.ensure(1.0).add_keyframe(t_start_ms, 0.0, Easing::Linear);
@@ -89,7 +91,30 @@ impl BuiltinAction for WipeIn {
     }
 }
 
-/// Fade from zero to the authored opacity (or full opacity for a zero seed).
+fn parse_fade_in_to(
+    action: &BuiltinInvocation,
+    timeline: &Timeline,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Option<f32>, ()> {
+    let Some(m) = action.modifiers.iter().find(|m| m.name.as_deref() == Some("to")) else {
+        return Ok(None);
+    };
+    match crate::timeline::evaluate_expr(&m.value, &timeline.env) {
+        Ok(crate::timeline::Value::Num(n)) if n.is_finite() && (0.0..=1.0).contains(&n) => {
+            Ok(Some(n as f32))
+        },
+        _ => {
+            diagnostics.push(Diagnostic::error(
+                crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+                crate::diagnostics::DiagnosticPhase::Build,
+                "fade_in `to` opacity must be a number between 0 and 1",
+            ));
+            Err(())
+        },
+    }
+}
+
+/// Fade from zero to the authored opacity (or full opacity for a zero seed, or explicit `to:`).
 pub struct FadeIn;
 
 impl BuiltinAction for FadeIn {
@@ -105,6 +130,9 @@ impl BuiltinAction for FadeIn {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let timing = super::ActionTiming::parse(action, time_ms, diagnostics);
+        let Ok(to_opacity) = parse_fade_in_to(action, timeline, diagnostics) else {
+            return;
+        };
         let easing = timing.easing;
         let t_start_ms = timing.t_start_ms;
         let t_end_ms = timing.t_end_ms;
@@ -123,6 +151,7 @@ impl BuiltinAction for FadeIn {
             // Use the lift to clear hidden-by-default for later actions/diagnostics,
             // including hidden descendants such as Graph-hosted PlotCurves (probe 010).
             let was_hidden = timeline.world.meta(target_id).hidden_by_default;
+            let root_target_opacity = to_opacity.unwrap_or(1.0);
             if timeline.world.geometry(target_id).projection.is_some() {
                 // A projected actor or Space3D supplies one opacity ramp for
                 // its composed contents. Reveal seeded descendants at the
@@ -141,15 +170,39 @@ impl BuiltinAction for FadeIn {
                 let world = std::sync::Arc::make_mut(&mut timeline.world);
                 let style = world.style.get_mut(target_id);
                 let meta = world.meta.get_mut(target_id);
-                super::lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
-            } else {
-                super::lift_hidden_by_default_subtree(
-                    timeline, &resolved, t_start_ms, t_end_ms, easing,
+                super::lift_hidden_by_default_to(
+                    style,
+                    meta,
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
+                    root_target_opacity,
                 );
+            } else {
+                let children: Vec<_> =
+                    timeline.child_labels(&resolved).map(str::to_owned).collect();
+                {
+                    let world = std::sync::Arc::make_mut(&mut timeline.world);
+                    let style = world.style.get_mut(target_id);
+                    let meta = world.meta.get_mut(target_id);
+                    super::lift_hidden_by_default_to(
+                        style,
+                        meta,
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                        root_target_opacity,
+                    );
+                }
+                for child in children {
+                    super::lift_hidden_by_default_subtree(
+                        timeline, &child, t_start_ms, t_end_ms, easing,
+                    );
+                }
             }
             if !was_hidden {
                 let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(target_id);
-                super::apply_fade_in_opacity(style, t_start_ms, t_end_ms, easing);
+                super::apply_fade_in_opacity_to(style, t_start_ms, t_end_ms, easing, to_opacity);
             }
         }
     }
@@ -619,5 +672,41 @@ fade_in(target: panel.title, duration: 500ms)
         assert_eq!(style.opacity.get(1000, 1.0), 0.0);
         assert!(style.opacity.get(1250, 1.0) > 0.0);
         assert_eq!(style.opacity.get(1500, 1.0), 1.0);
+    }
+
+    #[test]
+    fn fade_in_respects_explicit_to_opacity_for_hidden_and_visible_actors() {
+        let source = r#"
+card: Rect((200, 100))
+#0s
+badge: Rect((80, 40)), opacity: 0
+#1s
+fade_in(card, to: 0.6) [500ms, out]
+fade_in(badge, to: 0.45) [500ms, out]
+"#;
+        let timeline = build_clean(source);
+        let card_id = timeline.world().get_id("card").expect("card id");
+        let badge_id = timeline.world().get_id("badge").expect("badge id");
+        assert_eq!(timeline.world().style(card_id).opacity.get(0, 1.0), 0.0);
+        assert!((timeline.world().style(card_id).opacity.get(1500, 1.0) - 0.6).abs() < 1e-4);
+        assert_eq!(timeline.world().style(badge_id).opacity.get(0, 1.0), 0.0);
+        assert!((timeline.world().style(badge_id).opacity.get(1500, 1.0) - 0.45).abs() < 1e-4);
+    }
+
+    #[test]
+    fn wipe_in_seeds_pre_entrance_stroke_and_fill_before_delayed_reveal() {
+        let source = r#"
+#0s
+box: Rect((160, 80)), stroke: #ffffff, color: #38bdf8
+#1s
+wipe_in(box) [500ms, out]
+"#;
+        let timeline = build_clean(source);
+        let id = timeline.world().get_id("box").expect("box id");
+        let style = timeline.world().style(id);
+        assert_eq!(style.stroke_progress.get(0, 1.0), 0.0);
+        assert_eq!(style.fill_opacity.get(0, 1.0), 0.0);
+        assert_eq!(style.stroke_progress.get(1500, 1.0), 1.0);
+        assert_eq!(style.fill_opacity.get(1500, 1.0), 1.0);
     }
 }

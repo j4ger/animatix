@@ -464,8 +464,13 @@ fn format_actor_decl(
     depth: usize,
     indent_size: usize,
 ) -> String {
+    let display_label = if is_anonymous && label.is_empty() {
+        None
+    } else {
+        Some(label)
+    };
     let s = format_actor_like(
-        Some(label),
+        display_label,
         array_index,
         is_anonymous,
         ty,

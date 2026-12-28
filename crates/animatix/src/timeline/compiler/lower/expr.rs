@@ -19,6 +19,9 @@ impl<'a> Lowerer<'a> {
             Expr::Percent(p) => Ok(self
                 .module
                 .push_expr(HirExpr::Const(HirConst::Scalar(*p / 100.0)), HirTy::Scalar)),
+            Expr::Angle(deg) => Ok(self
+                .module
+                .push_expr(HirExpr::Const(HirConst::Scalar(deg.to_radians())), HirTy::Scalar)),
             Expr::Bool(b) => {
                 Ok(self.module.push_expr(HirExpr::Const(HirConst::Bool(*b)), HirTy::Bool))
             },

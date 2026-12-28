@@ -103,7 +103,7 @@ fn collect_static_text_inner(
             text_out.push('\n');
             true
         },
-        Expr::Num(_) | Expr::Percent(_) => {
+        Expr::Num(_) | Expr::Percent(_) | Expr::Angle(_) => {
             text_out.push_str(NUMERIC_CHARS);
             true
         },
@@ -438,7 +438,7 @@ fn is_numeric_expr(
         return matches!(value, Value::Num(_));
     }
     match expr {
-        Expr::Num(_) | Expr::Percent(_) => true,
+        Expr::Num(_) | Expr::Percent(_) | Expr::Angle(_) => true,
         Expr::Unary(UnaryOp::Neg, inner) => is_numeric_expr(inner, env, deferred_lets, depth + 1),
         Expr::Binary(left, op, right) => {
             matches!(

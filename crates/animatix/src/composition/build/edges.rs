@@ -9,8 +9,84 @@ use std::collections::{BTreeMap, HashMap};
 use super::builder::SceneCollection;
 use super::*;
 
+fn resolve_default_transition(
+    shared_prelude: &[crate::ast::Stmt],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Transition {
+    let mut transition_id: Option<String> = None;
+    let mut explicit_duration_ms: Option<u64> = None;
+
+    for stmt in shared_prelude {
+        let crate::ast::Stmt::Config { settings, span } = stmt else {
+            continue;
+        };
+        for prop in settings {
+            match prop.name.as_str() {
+                "transition" => {
+                    let raw = match &prop.value {
+                        crate::ast::Expr::Ident(name) | crate::ast::Expr::Str(name) => {
+                            Some(name.as_str())
+                        },
+                        _ => None,
+                    };
+                    match raw.and_then(|name| {
+                        animatix_syntax::transition_registry::find(name).map(|info| info.id)
+                    }) {
+                        Some(id) => transition_id = Some(id.to_string()),
+                        None => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::InvalidConfigValue,
+                                    DiagnosticPhase::Build,
+                                    "Config key 'transition' must be a known transition name (e.g. cut, dip, fade, wipe_left, push_left).",
+                                )
+                                .with_subject("transition")
+                                .with_ast_span(*span)
+                                .with_byte_span(prop.value_span),
+                            );
+                        },
+                    }
+                },
+                "transition_duration" => match &prop.value {
+                    crate::ast::Expr::Duration(secs) | crate::ast::Expr::Num(secs)
+                        if secs.is_finite() && *secs >= 0.0 =>
+                    {
+                        explicit_duration_ms = Some((secs * 1000.0).round() as u64);
+                    },
+                    _ => {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::InvalidConfigValue,
+                                DiagnosticPhase::Build,
+                                "Config key 'transition_duration' expects a non-negative duration (e.g. 600ms).",
+                            )
+                            .with_subject("transition_duration")
+                            .with_ast_span(*span)
+                            .with_byte_span(prop.value_span),
+                        );
+                    },
+                },
+                _ => {},
+            }
+        }
+    }
+
+    let id = transition_id.unwrap_or_else(|| "cut".to_string());
+    let default_ms = animatix_syntax::transition_registry::find(&id)
+        .map(|info| info.default_duration_ms)
+        .unwrap_or(0);
+    let duration_ms = explicit_duration_ms.unwrap_or(default_ms);
+    Transition {
+        id,
+        duration_ms,
+        easing: crate::easing::Easing::Linear,
+    }
+}
+
 /// Turn each scene's stored play target into a validated edge.
 pub(super) fn resolve_edges(namespaces: &HashMap<String, Namespace>, state: &mut SceneCollection) {
+    let default_transition =
+        resolve_default_transition(&state.shared_prelude, &mut state.diagnostics);
     for name in &state.declaration_order {
         if let Some(play) = state.play_targets.get(name) {
             let _ = validate_play_target(
@@ -24,11 +100,10 @@ pub(super) fn resolve_edges(namespaces: &HashMap<String, Namespace>, state: &mut
                 name.clone(),
                 SceneEdge {
                     to_scene: play.name.clone(),
-                    transition: play.transition.clone().unwrap_or(Transition {
-                        id: "cut".into(),
-                        duration_ms: 0,
-                        easing: crate::easing::Easing::Linear,
-                    }),
+                    transition: play
+                        .transition
+                        .clone()
+                        .unwrap_or_else(|| default_transition.clone()),
                 },
             );
         }

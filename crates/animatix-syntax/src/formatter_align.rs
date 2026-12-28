@@ -184,6 +184,7 @@ fn tokens_match_exact(left: &Token, right: &Token) -> bool {
         (TokenKind::Ident(a), TokenKind::Ident(b)) => a == b,
         (TokenKind::Number(a), TokenKind::Number(b))
         | (TokenKind::Percent(a), TokenKind::Percent(b))
+        | (TokenKind::Angle(a), TokenKind::Angle(b))
         | (TokenKind::BeatTime { value: a }, TokenKind::BeatTime { value: b }) => approx_eq(*a, *b),
         (TokenKind::Time { value: a, ms: ma }, TokenKind::Time { value: b, ms: mb }) => {
             let sa = if *ma { *a / 1000.0 } else { *a };

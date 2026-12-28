@@ -545,6 +545,7 @@ pub fn expr_reads_frame_var(
         Expr::Construct(_, props) => props.iter().any(|prop| recur(&prop.value)),
         Expr::Num(_)
         | Expr::Percent(_)
+        | Expr::Angle(_)
         | Expr::Str(_)
         | Expr::Color(_)
         | Expr::Bool(_)

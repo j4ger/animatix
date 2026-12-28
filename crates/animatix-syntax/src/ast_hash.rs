@@ -201,6 +201,10 @@ pub fn hash_expr<H: CanonicalHasher + ?Sized>(h: &mut H, expr: &Expr) {
             h.tag(0x21);
             h.f64(*n);
         },
+        Expr::Angle(n) => {
+            h.tag(0x3A);
+            h.f64(*n);
+        },
         Expr::Duration(n) => {
             h.tag(0x22);
             h.f64(*n);

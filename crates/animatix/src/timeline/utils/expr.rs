@@ -180,6 +180,7 @@ fn eval_direct(expr: &Expr, env: &Environment) -> Result<Option<Value>, EvalErro
     match expr {
         Expr::Num(n) => Ok(Some(Value::Num(*n))),
         Expr::Percent(n) => Ok(Some(Value::Num(*n / 100.0))),
+        Expr::Angle(n) => Ok(Some(Value::Num(n.to_radians()))),
         Expr::Str(s) => Ok(Some(Value::Str(s.clone()))),
         Expr::Color(rgba) => Ok(Some(Value::Color(rgba.map(|c| f64::from(c) / 255.0)))),
         Expr::Bool(b) => Ok(Some(Value::Bool(*b))),
@@ -241,7 +242,7 @@ fn eval_direct(expr: &Expr, env: &Environment) -> Result<Option<Value>, EvalErro
 
 fn is_pure_const_expr(expr: &Expr, env: &Environment) -> bool {
     match expr {
-        Expr::Num(_) | Expr::Percent(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Unit => true,
+        Expr::Num(_) | Expr::Percent(_) | Expr::Angle(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Unit => true,
         Expr::Ident(name) => {
             animatix_core::builtins::constants::MathConst::from_name(name).is_some_and(|c| {
                 matches!(env.get(name), Some(Value::Num(v)) if v.to_bits() == c.value().to_bits())

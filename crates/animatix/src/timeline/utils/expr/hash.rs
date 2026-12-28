@@ -41,6 +41,7 @@ fn hash_expr_recursive<V: Hasher>(expr: &Expr, hasher: &mut V) -> Option<()> {
     match expr {
         Expr::Num(n) => (0u8, n.to_bits()).hash(hasher),
         Expr::Percent(n) => (1u8, n.to_bits()).hash(hasher),
+        Expr::Angle(n) => (23u8, n.to_bits()).hash(hasher),
         Expr::Str(s) => (2u8, s).hash(hasher),
         Expr::Bool(b) => (3u8, b).hash(hasher),
         Expr::Null => 4u8.hash(hasher),

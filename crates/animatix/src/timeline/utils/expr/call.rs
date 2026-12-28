@@ -580,6 +580,7 @@ fn expr_is_host_independent(
         Expr::Num(_)
         | Expr::Duration(_)
         | Expr::Percent(_)
+        | Expr::Angle(_)
         | Expr::Bool(_)
         | Expr::Str(_)
         | Expr::Unit

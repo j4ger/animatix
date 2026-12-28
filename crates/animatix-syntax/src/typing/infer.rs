@@ -261,7 +261,7 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
 /// bind unannotated closure parameters and infer empty list literals `{}`.
 pub fn infer_expr_type_with_expected(expr: &Expr, expected: Option<&Type>, env: &TypeEnv) -> Type {
     match expr {
-        Expr::Num(_) | Expr::Percent(_) => Type::Num,
+        Expr::Num(_) | Expr::Percent(_) | Expr::Angle(_) => Type::Num,
         Expr::Duration(_) => Type::Duration,
         Expr::Unit => Type::Unit,
         Expr::Str(_) => Type::Str,

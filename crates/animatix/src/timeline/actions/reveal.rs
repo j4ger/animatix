@@ -34,14 +34,20 @@ fn ensure_reveal_stroke(
 /// paints its settled state from frame 0 and only pops invisible when the
 /// entrance begins. Replace that first keyframe with the pre-state so the
 /// entrance owns its whole window.
-fn seed_pre_entrance_value<S: crate::timeline::animation_track::bundle::TrackSlot<f32>>(
+pub(super) fn seed_pre_entrance_value<
+    S: crate::timeline::animation_track::bundle::TrackSlot<f32>,
+>(
     track: &mut S,
     t_start_ms: u64,
     value: f32,
 ) {
-    let Some(first_time) =
-        track.track().and_then(|t| t.keyframes().as_slice().first().map(|k| k.time_ms))
-    else {
+    let Some(track_ref) = track.track() else {
+        return;
+    };
+    if track_ref.keyframes().len() != 1 {
+        return;
+    }
+    let Some(first_time) = track_ref.keyframes().as_slice().first().map(|k| k.time_ms) else {
         return;
     };
     if first_time >= t_start_ms {
@@ -460,6 +466,10 @@ impl BuiltinAction for RevealIn {
                 // stroke-only Path (fill_opacity seeded 0) must stay unfilled
                 // after the reveal completes.
                 let authored_fill = style.fill_opacity.get(timing.t_start_ms, 1.0);
+                if !has_prior_stroke {
+                    seed_pre_entrance_value(&mut style.stroke_progress, timing.t_start_ms, 0.0);
+                }
+                seed_pre_entrance_value(&mut style.fill_opacity, timing.t_start_ms, 0.0);
 
                 if timing.duration_ms > 0.0 {
                     style.stroke_progress.ensure(1.0).add_keyframe(

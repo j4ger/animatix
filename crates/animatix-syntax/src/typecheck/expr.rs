@@ -7,6 +7,7 @@ pub(super) fn expr_summary(expr: &Expr) -> String {
     match expr {
         Expr::Num(n) => format!("number {}", n),
         Expr::Percent(p) => format!("percent {}%", p),
+        Expr::Angle(d) => format!("angle {}deg", d),
         Expr::Str(s) => format!("string {:?}", s),
         Expr::Color([r, g, b, 255]) => {
             format!("color literal `hex_color(\"{r:02x}{g:02x}{b:02x}\")`")

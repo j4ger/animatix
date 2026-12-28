@@ -351,6 +351,18 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         value: ConfigValueKind::Text,
         summary: "Theme preset (built-in: studio, paper, chalk, blueprint, print-neutral; or a custom theme from animatix.toml / themes/*.toml).",
     },
+    ConfigKeyInfo {
+        name: "transition",
+        scope: ConfigScope::Composition,
+        value: ConfigValueKind::Text,
+        summary: "Default scene-to-scene transition for bare play statements (e.g. cut, dip, fade, wipe_left, push_left).",
+    },
+    ConfigKeyInfo {
+        name: "transition_duration",
+        scope: ConfigScope::Composition,
+        value: ConfigValueKind::Number,
+        summary: "Default duration for the composition's default scene-to-scene transition (e.g. 600ms).",
+    },
 ];
 
 /// Typed representation of every recognised `config { ... }` key.
@@ -394,6 +406,10 @@ pub enum ConfigKey {
     Tail,
     /// `theme`: color theme preset (built-in or custom).
     Theme,
+    /// `transition`: default transition for bare `play` statements.
+    Transition,
+    /// `transition_duration`: default duration for `transition`.
+    TransitionDuration,
 }
 
 impl ConfigKey {
@@ -418,6 +434,8 @@ impl ConfigKey {
         Self::Style,
         Self::Tail,
         Self::Theme,
+        Self::Transition,
+        Self::TransitionDuration,
     ];
 
     /// Parse a config key name into its typed [`ConfigKey`] variant.
@@ -442,6 +460,8 @@ impl ConfigKey {
             "style" => Some(Self::Style),
             "tail" => Some(Self::Tail),
             "theme" => Some(Self::Theme),
+            "transition" => Some(Self::Transition),
+            "transition_duration" => Some(Self::TransitionDuration),
             _ => None,
         }
     }
@@ -468,6 +488,8 @@ impl ConfigKey {
             Self::Style => "style",
             Self::Tail => "tail",
             Self::Theme => "theme",
+            Self::Transition => "transition",
+            Self::TransitionDuration => "transition_duration",
         }
     }
 }

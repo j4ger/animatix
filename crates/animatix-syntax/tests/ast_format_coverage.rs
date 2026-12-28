@@ -732,6 +732,7 @@ fn probes_expr() -> Vec<(&'static str, Expr, &'static str)> {
     vec![
         ("Num", Expr::Num(42.5), ""),
         ("Percent", Expr::Percent(37.0), ""),
+        ("Angle", Expr::Angle(45.0), ""),
         ("Str", Expr::Str("hello there".into()), ""),
         ("Color", Expr::Color([0, 161, 255, 128]), ""),
         ("Bool", Expr::Bool(true), ""),

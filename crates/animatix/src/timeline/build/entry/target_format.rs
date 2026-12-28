@@ -46,6 +46,10 @@ fn format_index_expr(expr: &Expr, out: &mut String) {
             out.push_str(&n.to_string());
             out.push('%');
         },
+        Expr::Angle(n) => {
+            out.push_str(&n.to_string());
+            out.push_str("deg");
+        },
         Expr::Str(s) => {
             out.push('"');
             for ch in s.chars() {
