@@ -68,7 +68,7 @@ export const budgetMethods = {
 
   /// Display-matched scale for the backing store, separate from quality
   /// multipliers. The supersampling caps also bound the first frame before
-  /// _applyRenderScale runs; see docs/performance_evaluation.md §3.7.
+  /// _applyRenderScale runs; see docs/performance_evaluation.md §3.5.
   _displayGeometry(sceneW, sceneH) {
     if (!(sceneW > 0 && sceneH > 0)) return 1;
     let deviceW = 0;
@@ -252,7 +252,7 @@ export const budgetMethods = {
   /// Trim supersampling first via _adaptSupersample, then apply page cadence,
   /// and trial smaller full-canvas rasters at the floor. Judge trials by
   /// missed-vsync pressure, not near-constant CPU encode time
-  /// (docs/performance_evaluation.md §3.7). The page area limit is a separate cap.
+  /// (docs/performance_evaluation.md §3.5). The page area limit is a separate cap.
   _adaptBudget(pageTargetFps, perInstanceMsPerSec, index, n, pressure, pagePixelScale = 1) {
     const MAX_FPS = 60;
     const FLOOR_FPS = 20;

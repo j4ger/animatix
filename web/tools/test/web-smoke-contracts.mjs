@@ -1,12 +1,16 @@
 // Contracts name the artifact and user action, not legacy directories.
 export function contracts(suite, depth = 'critical') {
   if (!['critical', 'deep'].includes(depth)) throw new Error(`Unknown smoke depth: ${depth}`);
-  if (suite === 'sdk') return ['shapes', 'text', 'svg', 'shared', 'imports', 'cues'].map(name => ({
+  if (suite === 'sdk') return ['shapes', 'text', 'svg', 'video', 'shared', 'imports', 'cues'].map(name => ({
     path: `/dev/smoke/?case=${name}`, action: 'fixture', name,
     players: name === 'shared' ? 2 : 1, fonts: name === 'text',
     motion: name === 'shapes' || name === 'shared' || name === 'imports',
     modules: name === 'imports' ? ['palette.amx', 'tokens.amx'] : [],
     paint: name === 'text' ? {color:'#F3F5F7',x:0.5,y:395/720,tolerance:0.08} : name === 'svg' ? {color:'#e5484d',x:0.5,y:0.47,tolerance:0.12} : undefined,
+    samples: name === 'video' ? [
+      {time: 0.25, paint: {color:'#e04040',x:0.5,y:0.5,tolerance:0.15}},
+      {time: 1.5, paint: {color:'#3070e0',x:0.5,y:0.5,tolerance:0.15}},
+    ] : undefined,
   }));
   if (suite !== 'site') throw new Error(`Unknown smoke suite: ${suite}`);
   const pages = [

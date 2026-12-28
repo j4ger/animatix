@@ -163,8 +163,13 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     const info = await cdp.evaluate(`(()=>{const p=${players}[${index}];p.pause();return {src:p.getAttribute('src'),duration:p.duration,backend:p.backend,report:p.debugReport?.()};})()`);
     if (!(info.duration > 0)) throw new Error('Invalid public duration');
     if (contract.backend && info.backend !== contract.backend) throw Error(`Expected ${contract.backend}, got ${info.backend}`);
-    const samples = contract.motion ? [0, 2.1] : [info.duration * 0.65];
-    for (const time of samples) {
+    const samples = contract.samples
+      ? contract.samples
+      : (contract.motion ? [0, 2.1] : [info.duration * 0.65]).map(time => ({
+          time,
+          paint: contract.motion ? {color:contract.action==='edit'?'#F46EA0':'#65D9E8',x:(time===0?360:920)/1280,y:0.5,tolerance:0.08} : (contract.paint || {}),
+        }));
+    for (const {time, paint} of samples) {
       await diagnose(`before-seek-${time}`);
       if (contract.action === 'story') {
         await cdp.evaluate(`(() => {
@@ -182,7 +187,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
         await diagnose(`paint-poll-${time}`);
         try {
           const png = await capture(index, `${index}-${time}`);
-          stats = assertPaint(png, contract.motion ? {color:contract.action==='edit'?'#F46EA0':'#65D9E8',x:(time===0?360:920)/1280,y:0.5,tolerance:0.08} : (contract.paint || {}));
+          stats = assertPaint(png, paint);
           return true;
         } catch (error) { last = error; return false; }
       }, PAINT_TIMEOUT_MS).catch(error => { throw new Error(`${error.message}: ${last?.message}`); });

@@ -29,7 +29,7 @@
 // interpret cadence alongside window.visible_players and adaptive state.
 //
 // rAF measures compositor cadence, capped by display refresh; hidden or
-// headless tabs may lack callbacks (docs/performance_evaluation.md §3.7).
+// headless tabs may lack callbacks (docs/performance_evaluation.md §3.5).
 // For GPU frame cost use web/dev/perf-probe.html (debug_bench_frames +
 // debug_gpu_drain).
 //
@@ -539,7 +539,7 @@ async function run() {
       // Fewer than two callbacks cannot establish cadence.
       throw new Error(
         `${PAGE}: the rAF window collected ${frame.count} frame(s) — the tab was not rendering; ` +
-          "rerun headed on the host display (docs/performance_evaluation.md §3.7)",
+          "rerun headed on the host display (docs/performance_evaluation.md §3.5)",
       );
     }
     const players = await evaluate(cdp, snapshotPlayers);

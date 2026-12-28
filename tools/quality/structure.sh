@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# structure — direct ceilings on function length and file size (docs/ecs.md §8).
+# structure — direct ceilings on function length and file size (docs/ecs.md §7).
 #
 # This is the Phase 3 replacement for splitting files mechanically to satisfy
 # the 800-line ratchet. It constrains the two things that actually hurt review
@@ -605,7 +605,7 @@ if ($MODE eq '--seed') {
   }
   if (@raises) {
     print STDERR "$_\n" for @raises;
-    print STDERR "structure: seed aborted; allowlist is a ratchet (docs/ecs.md §8)\n";
+    print STDERR "structure: seed aborted; allowlist is a ratchet (docs/ecs.md §7)\n";
     exit 1;
   }
 
@@ -613,7 +613,7 @@ if ($MODE eq '--seed') {
 # path<TAB>fn_name<TAB>max_lines
 # Frozen at the Phase 3 baseline. This is a ratchet: delete a row when the
 # function is split, shortened below its threshold, renamed or moved; never add
-# a row for new code and never raise an existing maximum. See docs/ecs.md §8.
+# a row for new code and never raise an existing maximum. See docs/ecs.md §7.
 HEADER
   $fn_text .= "$_\t$want_fn{$_}\n" for sort keys %want_fn;
 
