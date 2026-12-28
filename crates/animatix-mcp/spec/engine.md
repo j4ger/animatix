@@ -26,6 +26,8 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 | `style` | Scene | Text | Scene style (default, editorial, compact, or math-explainer). |
 | `tail` | Scene | Number | Extra hold time appended after the scene's last animation finishes. |
 | `theme` | Scene | Text | Theme preset (built-in: studio, paper, chalk, blueprint, print-neutral; or a custom theme from animatix.toml / themes/*.toml). |
+| `transition` | Composition | Text | Default scene-to-scene transition for bare play statements (e.g. cut, dip, fade, wipe_left, push_left). |
+| `transition_duration` | Composition | Number | Default duration for the composition's default scene-to-scene transition (e.g. 600ms). |
 <!-- END GENERATED: config-keys -->
 
 - **Vector `render_style` presets** (bare identifier, e.g. `render_style: sketch` — no quotes; applies to vector strokes/fills only, **not** `Text`/`Math`/`Code`; built-in themes default to `none`, custom TOML themes may set `default_render_style`):

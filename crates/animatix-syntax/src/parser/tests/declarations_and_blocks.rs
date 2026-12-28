@@ -485,8 +485,13 @@ fn test_actor_decl_modifiers_and_paths() {
 fn parses_and_formats_bare_statement_level_anonymous_actor() {
     let src = "#0s\nRect((360, 120)), at: (50%, 50%), rotate: 45deg\n";
     let stmts = parse_ok(src);
-    assert_eq!(stmts.len(), 2);
-    match &stmts[1] {
+    assert_eq!(stmts.len(), 1);
+    let body = match &stmts[0] {
+        Stmt::Keyframe { body, .. } => body,
+        other => panic!("expected Keyframe, got {other:?}"),
+    };
+    assert_eq!(body.len(), 1);
+    match &body[0] {
         Stmt::ActorDecl {
             is_anonymous,
             label,
