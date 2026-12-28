@@ -25,6 +25,7 @@ pub(super) fn atom_parsers<'src>(
 
     let num = number().map(Expr::Num);
     let percent = percent().map(Expr::Percent);
+    let angle = angle().map(Expr::Angle);
     let str_val = common::interpolated_string_literal();
     let math_val = math().map(Expr::Str);
     let native_hex_color = hex_color_lit().map(|hex| Expr::Color(parse_native_hex_color(&hex)));
@@ -257,6 +258,7 @@ fn dispatch_atoms<'src>(parsers: AtomParsers<'src>) -> ExprParser<'src> {
         match peeked.as_deref() {
             Some(TokenKind::Amp) => attempt!(prop_ref),
             Some(TokenKind::Percent(_)) => attempt!(percent),
+            Some(TokenKind::Angle(_)) => attempt!(angle),
             Some(TokenKind::Time { .. }) => attempt!(duration),
             Some(TokenKind::Number(_)) => attempt!(num),
             Some(TokenKind::Str(_) | TokenKind::RawStr(_)) => attempt!(str_val),

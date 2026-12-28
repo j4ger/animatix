@@ -36,6 +36,7 @@ fn collect_free_vars<'a>(
     match expr {
         Expr::Num(_)
         | Expr::Percent(_)
+        | Expr::Angle(_)
         | Expr::Str(_)
         | Expr::Color(_)
         | Expr::Bool(_)

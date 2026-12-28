@@ -25,6 +25,7 @@ pub(super) fn eval_ast(
     match expr {
         Expr::Num(n) => Ok(Value::Num(*n)),
         Expr::Percent(n) => Ok(Value::Num(*n / 100.0)),
+        Expr::Angle(n) => Ok(Value::Num(n.to_radians())),
         Expr::Str(s) => Ok(Value::Str(s.clone())),
         Expr::Color(rgba) => Ok(Value::Color(rgba.map(|c| f64::from(c) / 255.0))),
         Expr::Bool(b) => Ok(Value::Bool(*b)),

@@ -3932,6 +3932,8 @@ config { theme: "paper" }  // overrides prelude theme
 | `export_preset` | Composition | ❌ No | Preset name the CLI video/GIF paths pick up (e.g. `"1080p30"`); set once in the prelude. |
 | `bpm` | Scene | ✅ Yes | Tempo in beats per minute. Resolves beat keyframe stamps (`#2b`, `#4b`) to milliseconds (modifier brackets use `s`/`ms`, not beats); absent, beats run at 120 bpm. |
 | `seamless_loop` | Scene | ✅ Yes | Declares that the scene is replayed end-to-start. The build then samples every keyframed property at the first and last frame and warns with `loop-not-seamless` when a value does not wrap — the scene camera's three axes included, since they live outside the actor tracks. Values driven by `always` blocks or plot `func` transitions are frame-time computations, not keyframes, so v1 cannot see them and does not lint them. |
+| `transition` | Composition | ❌ No | Default scene-to-scene transition for bare `play Next` statements (e.g. `cut`, `dip`, `fade`, `wipe_left`, `push_left`). Bare `play` defaults to `cut` when unset; explicit `play Next [...]` always overrides. |
+| `transition_duration` | Composition | ❌ No | Default duration for the composition's `transition` (e.g. `600ms`); when omitted, uses the transition's built-in default duration. |
 
 **Merge rules:**
 - The shared prelude statements are prepended to every scene's body before timeline compilation.

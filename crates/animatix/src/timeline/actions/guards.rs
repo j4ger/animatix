@@ -67,6 +67,17 @@ pub(crate) fn lift_hidden_by_default(
     t_end_ms: u64,
     easing: Easing,
 ) {
+    lift_hidden_by_default_to(style, meta, t_start_ms, t_end_ms, easing, 1.0);
+}
+
+pub(crate) fn lift_hidden_by_default_to(
+    style: &mut crate::timeline::animation_track::StyleTracks,
+    meta: &mut crate::timeline::world::EntityMeta,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    target_opacity: f32,
+) {
     if !meta.hidden_by_default {
         return;
     }
@@ -79,7 +90,7 @@ pub(crate) fn lift_hidden_by_default(
         .opacity
         .ensure(1.0)
         .add_keyframe(t_start_ms, start_opacity, Easing::Linear);
-    style.opacity.ensure(1.0).add_keyframe(t_end_ms, 1.0, easing);
+    style.opacity.ensure(1.0).add_keyframe(t_end_ms, target_opacity, easing);
 }
 
 /// The opacity an entrance action settles on.
@@ -139,7 +150,17 @@ pub(crate) fn apply_fade_in_opacity(
     t_end_ms: u64,
     easing: Easing,
 ) {
-    let end_opacity = entrance_opacity_target(style, t_start_ms);
+    apply_fade_in_opacity_to(style, t_start_ms, t_end_ms, easing, None);
+}
+
+pub(crate) fn apply_fade_in_opacity_to(
+    style: &mut crate::timeline::animation_track::StyleTracks,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    target_opacity: Option<f32>,
+) {
+    let end_opacity = target_opacity.unwrap_or_else(|| entrance_opacity_target(style, t_start_ms));
     let has_prior_animation = style.opacity.as_ref().is_some_and(|track| track.keyframes.len() > 1);
 
     if !has_prior_animation {

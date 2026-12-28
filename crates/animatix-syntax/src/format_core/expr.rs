@@ -96,6 +96,7 @@ pub(super) fn format_expr_with_indent(expr: &Expr, indent_size: usize) -> String
     match expr {
         Expr::Num(n) => n.to_string(),
         Expr::Percent(n) => format!("{}%", n),
+        Expr::Angle(n) => format!("{}deg", n),
         Expr::Str(s) => {
             if crate::parser::interpolation::would_transform_double_quoted(s) {
                 format!("'{}'", escape_string(s, '\''))

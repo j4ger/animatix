@@ -240,6 +240,7 @@ pub(super) fn rewrite_expr(
         Expr::Duration(value) => Expr::Duration(*value),
         Expr::Unit => Expr::Unit,
         Expr::Percent(value) => Expr::Percent(*value),
+        Expr::Angle(value) => Expr::Angle(*value),
         Expr::Str(value) => Expr::Str(value.clone()),
         Expr::Color(value) => Expr::Color(*value),
         Expr::Bool(value) => Expr::Bool(*value),

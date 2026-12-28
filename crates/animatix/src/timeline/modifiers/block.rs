@@ -503,7 +503,10 @@ impl AstFolder for CacheKey {
     fn fold_expr(&mut self, expr: Expr) -> Expr {
         let mut expr = walk_fold_expr(self, expr);
         match &mut expr {
-            Expr::Num(value) | Expr::Percent(value) | Expr::Duration(value) => {
+            Expr::Num(value)
+            | Expr::Percent(value)
+            | Expr::Angle(value)
+            | Expr::Duration(value) => {
                 self.numbers.push(value.to_bits());
             },
             Expr::Call(_, args) => {

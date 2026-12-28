@@ -780,6 +780,9 @@ fn scalar_expr(
     if let Expr::Percent(p) = expr {
         return Some(*p / 100.0);
     }
+    if let Expr::Angle(deg) = expr {
+        return Some(deg.to_radians());
+    }
     match evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject) {
         Some(Value::Num(n)) => Some(n),
         Some(other) => {

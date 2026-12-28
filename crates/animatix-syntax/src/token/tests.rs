@@ -230,3 +230,13 @@ fn unclosed_math_block_handles_utf8_and_ascii_eof_without_panic() {
     assert_eq!(tokens_ascii.len(), 1);
     assert_eq!(tokens_ascii[0].kind, TokenKind::Math("abc".into()));
 }
+
+#[test]
+fn lexes_angle_deg_literals_with_identifier_boundary() {
+    let tokens = tokenize("45deg 12.5deg 45degree");
+    assert_eq!(tokens[0].kind, TokenKind::Angle(45.0));
+    assert_eq!(tokens[1].kind, TokenKind::Angle(12.5));
+    // `45degree` must not split into `45deg` + `ree`
+    assert_eq!(tokens[2].kind, TokenKind::Number(45.0));
+    assert_eq!(tokens[3].kind, TokenKind::Ident("degree".into()));
+}

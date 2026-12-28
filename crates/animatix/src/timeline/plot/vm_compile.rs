@@ -361,6 +361,7 @@ impl<'e> PlotCompileBuilder<'e> {
         match expr {
             Expr::Num(_)
             | Expr::Percent(_)
+            | Expr::Angle(_)
             | Expr::Bool(_)
             | Expr::Duration(_)
             | Expr::Color(_) => Some(expr.clone()),
@@ -697,7 +698,9 @@ fn prepare_slotted_expr(
     slot_names: &mut Vec<String>,
 ) -> Option<Expr> {
     match expr {
-        Expr::Num(_) | Expr::Percent(_) | Expr::Bool(_) | Expr::Duration(_) => Some(expr.clone()),
+        Expr::Num(_) | Expr::Percent(_) | Expr::Angle(_) | Expr::Bool(_) | Expr::Duration(_) => {
+            Some(expr.clone())
+        },
         Expr::Ident(name) => {
             if bound.contains(name) || matches!(name.as_str(), "pi" | "tau" | "e") {
                 return Some(Expr::Ident(name.clone()));

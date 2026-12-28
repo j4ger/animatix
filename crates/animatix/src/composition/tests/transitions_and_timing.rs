@@ -611,3 +611,33 @@ fn timed_play_respects_scene_bpm_and_expression_markers() {
     // SceneB cuts at cut_at = 2.5s -> SceneC starts at 4.5s.
     assert!((report.output.scene_start_times["SceneC"] - 4.5).abs() < 1e-6);
 }
+
+#[test]
+fn top_level_config_transition_applies_to_bare_play_and_explicit_play_overrides() {
+    let report = build_composition(concat!(
+        "config { transition: dip, transition_duration: 500ms }\n",
+        "# SceneA\n",
+        "config { duration: 3s }\n",
+        "#0s\n",
+        "a: Rect\n",
+        "play SceneB\n",
+        "\n",
+        "# SceneB\n",
+        "config { duration: 3s }\n",
+        "#0s\n",
+        "b: Rect\n",
+        "play SceneC [cut]\n",
+        "\n",
+        "# SceneC\n",
+        "config { duration: 2s }\n",
+        "#0s\n",
+        "c: Rect\n",
+    ));
+    assert_no_errors(&report);
+    let edge_ab = &report.output.edges["SceneA"];
+    assert_eq!(edge_ab.transition.id, "dip");
+    assert_eq!(edge_ab.transition.duration_ms, 500);
+    let edge_bc = &report.output.edges["SceneB"];
+    assert_eq!(edge_bc.transition.id, "cut");
+    assert_eq!(edge_bc.transition.duration_ms, 0);
+}

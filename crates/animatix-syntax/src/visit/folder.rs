@@ -413,6 +413,7 @@ fn walk_fold_expr_dyn(folder: &mut dyn AstFolder, expr: Expr) -> Expr {
     match expr {
         Expr::Num(_)
         | Expr::Percent(_)
+        | Expr::Angle(_)
         | Expr::Str(_)
         | Expr::Color(_)
         | Expr::Bool(_)

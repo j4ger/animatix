@@ -27,6 +27,7 @@ pub(super) fn eval_construct_direct(
             Expr::Construct(..) => eval_construct_direct(&property.value, env)?,
             Expr::Num(n) => Ok(Value::Num(*n)),
             Expr::Percent(n) => Ok(Value::Num(*n / 100.0)),
+            Expr::Angle(n) => Ok(Value::Num(n.to_radians())),
             Expr::Str(s) => Ok(Value::Str(s.clone())),
             Expr::Color(rgba) => Ok(Value::Color(rgba.map(|channel| f64::from(channel) / 255.0))),
             Expr::Bool(b) => Ok(Value::Bool(*b)),

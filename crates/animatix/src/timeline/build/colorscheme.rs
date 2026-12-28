@@ -131,7 +131,9 @@ impl Timeline {
                     ConfigKey::CanvasSize
                     | ConfigKey::Canvas
                     | ConfigKey::FontFiles
-                    | ConfigKey::FontFilesOnly,
+                    | ConfigKey::FontFilesOnly
+                    | ConfigKey::Transition
+                    | ConfigKey::TransitionDuration,
                 ) => {
                     // Validated and applied in dedicated passes before/alongside build.
                 },

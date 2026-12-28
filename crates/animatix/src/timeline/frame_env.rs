@@ -373,6 +373,7 @@ impl Timeline {
             | Expr::Duration(_)
             | Expr::Unit
             | Expr::Percent(_)
+            | Expr::Angle(_)
             | Expr::Str(_)
             | Expr::Color(_)
             | Expr::Bool(_)

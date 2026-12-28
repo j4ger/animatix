@@ -291,7 +291,7 @@ macro_rules! ns_callable {
 
 #[rustfmt::skip]
 const CATALOG: &[ConstCallable] = &[
-    callable!("fade_in", "Entrance", "Fade from transparent to authored opacity.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("fade_in", "Entrance", "Fade from transparent to authored or target opacity.", TIMELINE, false, &[TARGET, &[opt("to", NUM)], TIMING, TARGETS]),
     callable!("wipe_in", "Entrance", "Reveal vector stroke and fill or wipe text from an edge.", TIMELINE, false, &[TARGET, TIMING, TARGETS, WIPE]),
     callable!("move", "Motion", "Set local motion offset or follow a route.", TIMELINE, false, &[ TARGET, &[ opt("to", VEC2), opt("along", LIST_ANY), opt("orient", BOOL), opt("anticipate", DURATION), ], TIMING, TARGETS, ]),
     callable!("shift", "Motion", "Add a relative local motion offset.", TIMELINE, false, &[TARGET, &[req("by", VEC2), opt("anticipate", DURATION)], TIMING, TARGETS]),

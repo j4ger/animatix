@@ -324,6 +324,7 @@ pub(super) fn expr_is_pure_env_only(expr: &Expr, no_actors: bool) -> bool {
     match expr {
         Expr::Num(_)
         | Expr::Percent(_)
+        | Expr::Angle(_)
         | Expr::Duration(_)
         | Expr::Str(_)
         | Expr::Color(_)

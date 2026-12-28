@@ -238,6 +238,7 @@ fn collect_expr_free_idents(
         Expr::Num(_)
         | Expr::Duration(_)
         | Expr::Percent(_)
+        | Expr::Angle(_)
         | Expr::Bool(_)
         | Expr::Str(_)
         | Expr::Unit

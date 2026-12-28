@@ -10,6 +10,8 @@ pub enum Expr {
     Num(f64),
     /// Percentage literal (e.g. `50%`).
     Percent(f64),
+    /// An angle literal in degrees such as `45deg` (evaluates to radians).
+    Angle(f64),
     /// String literal (e.g. `"hello"`).
     Str(String),
     /// Boolean literal (`true` or `false`).

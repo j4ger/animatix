@@ -515,10 +515,11 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
         .at_least(1)
         .collect::<Vec<_>>()
         .map(|parts| parts.join("::"));
+    let labeled_head = actor_header.then_ignore(colon()).then(actor_type);
+    let anonymous_head = super::actor_args::qualified_type_ident()
+        .map(|ty| ((false, true, String::new(), None, None), ty));
     let actor_args = super::actor_args::actor_args(ctx.expr.clone());
-    actor_header
-        .then_ignore(colon())
-        .then(actor_type)
+    choice((labeled_head, anonymous_head))
         .then(actor_args)
         .then(
             comma()
@@ -534,6 +535,22 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 .or_not()
                 .map(|c| c.unwrap_or_default()),
         )
+        .try_map(|parsed, span| {
+            let ((((((_, is_anonymous, ref label, _, _), _), (ref pos_args, ref paren_props)), ref trailing_props), _), ref children) = parsed;
+            if is_anonymous
+                && label.is_empty()
+                && pos_args.is_empty()
+                && paren_props.is_empty()
+                && trailing_props.is_empty()
+                && children.is_empty()
+            {
+                return Err(Rich::custom(
+                    span,
+                    "Bare type identifier without arguments, properties, or children is not an actor declaration",
+                ));
+            }
+            Ok(parsed)
+        })
         .map_with(
             move |(
                 (
@@ -982,9 +999,17 @@ pub(crate) fn parser<'src>(
                         },
                         AfterIdent::Assign => attempt!(assignment),
                         AfterIdent::Reactive => attempt!(reactive),
-                        AfterIdent::LParen => attempt!(expr_stmt),
+                        AfterIdent::LParen => {
+                            if ident.chars().next().is_some_and(|c| c.is_uppercase()) {
+                                attempt!(actor);
+                            }
+                            attempt!(expr_stmt);
+                        },
                         AfterIdent::Dot | AfterIdent::Index => attempt!(target_choice),
-                        AfterIdent::Other => attempt!(expr_stmt),
+                        AfterIdent::Other => {
+                            attempt!(actor);
+                            attempt!(expr_stmt);
+                        },
                     }
                 },
                 _ => {},

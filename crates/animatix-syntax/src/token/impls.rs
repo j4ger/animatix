@@ -8,6 +8,7 @@ impl std::fmt::Display for TokenKind {
             TokenKind::Time { value, ms } => write!(f, "{value}{}", if *ms { "ms" } else { "s" }),
             TokenKind::BeatTime { value } => write!(f, "{value}b"),
             TokenKind::Percent(n) => write!(f, "{n}%"),
+            TokenKind::Angle(n) => write!(f, "{n}deg"),
             TokenKind::Str(s) => write!(f, "\"{s}\""),
             TokenKind::RawStr(s) => write!(f, "'{s}'"),
             TokenKind::HexColor(hex) => write!(f, "#{hex}"),

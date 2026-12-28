@@ -149,6 +149,15 @@ impl<'a> Lexer<'a> {
             self.pos += 1;
             return TokenKind::Percent(value);
         }
+        // Angle literal: number immediately followed by `deg` (not part of a longer identifier).
+        if self.peek() == b'd'
+            && self.peek_n(1) == b'e'
+            && self.peek_n(2) == b'g'
+            && !(self.peek_n(3).is_ascii_alphanumeric() || self.peek_n(3) == b'_')
+        {
+            self.pos += 3;
+            return TokenKind::Angle(value);
+        }
         TokenKind::Number(value)
     }
 

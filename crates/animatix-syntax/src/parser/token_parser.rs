@@ -246,6 +246,11 @@ pub fn percent<'a>() -> impl Parser<'a, TokInput<'a>, f64, TokErr<'a>> + Clone {
     select! { TokenKind::Percent(n) => n }
 }
 
+/// An angle literal in degrees (e.g. `45deg`).
+pub fn angle<'a>() -> impl Parser<'a, TokInput<'a>, f64, TokErr<'a>> + Clone {
+    select! { TokenKind::Angle(n) => n }
+}
+
 /// The `null` literal.
 pub fn null<'a>() -> impl Parser<'a, TokInput<'a>, (), TokErr<'a>> + Clone {
     select! { TokenKind::Null => () }
