@@ -176,8 +176,8 @@ fn prepare_candidate_source(
             "NARRATION_PROTECTED",
             violation.summary(),
             Some(json!({
-                "dropped_anchors": violation.removed_anchors,
-                "mutated_paragraphs": violation.broken_paragraph_anchors,
+                "committed": false,
+                "narration_violation": violation,
             })),
         ));
     }
@@ -194,12 +194,23 @@ fn prepare_candidate_source(
 
     let trial = run_trial_compile(snap, &candidate);
     if !trial.ok && !allow_diagnostics {
+        let (errors, warnings) = split_diagnostics_json(&trial.diagnostics);
+        let rel_path = snap
+            .workspace_root
+            .as_ref()
+            .and_then(|root| snap.file_path.strip_prefix(root).ok())
+            .unwrap_or(&snap.file_path)
+            .display()
+            .to_string();
         return Err(BridgeResponse::err(
             "COMPILE_FAILED",
             "trial compilation failed; live Studio buffer and undo history were not modified",
             Some(json!({
-                "ok": false,
-                "diagnostics": diagnostics_to_json(&trial.diagnostics),
+                "committed": false,
+                "path": rel_path,
+                "errors": errors,
+                "warnings": warnings,
+                "candidate_source": candidate,
             })),
         ));
     }

@@ -34,11 +34,24 @@ printf 'Checking %d scene(s) in batch...\n' "${#scenes[@]}"
 import json
 import sys
 
+# Zero-hint ratchet: clean reference specimens must stay at 0 hints/info as well as 0 warnings/errors.
+ZERO_HINT_SPECIMENS = {
+    "examples/reference/cylinder-tip.amx",
+    "examples/reference/ease-compare.amx",
+    "examples/reference/give-it-a-beat.amx",
+    "examples/reference/vector-field-particles.amx",
+}
+
 result = json.load(sys.stdin)
 passed = bool(result.get("passed", False))
 for diagnostic in result.get("errors", []):
-    if diagnostic.get("severity") not in ("hint", "info"):
-        loc = diagnostic.get("file") or "<unknown>"
+    loc = diagnostic.get("file") or "<unknown>"
+    norm_loc = loc.replace("\\", "/")
+    is_zero_hint = any(
+        norm_loc == item or norm_loc.endswith("/" + item)
+        for item in ZERO_HINT_SPECIMENS
+    )
+    if diagnostic.get("severity") not in ("hint", "info") or is_zero_hint:
         print("{loc}: {severity} [{code}] {message}".format(loc=loc, **diagnostic), file=sys.stderr)
         passed = False
 sys.exit(0 if passed else 1)

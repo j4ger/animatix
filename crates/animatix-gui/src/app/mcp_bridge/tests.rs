@@ -421,3 +421,189 @@ fn assert_stale_source_rejected(
         other => panic!("expected STALE_SOURCE, got {other:?}"),
     }
 }
+
+fn sha256_hex_str(s: &str) -> String {
+    use sha2::{Digest as _, Sha256};
+    let digest = Sha256::digest(s.as_bytes());
+    let mut out = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+#[test]
+fn live_studio_bridge_enforces_expected_sha256_on_clean_dirty_and_replace() {
+    let _env_guard = ENV_LOCK.lock().unwrap();
+    let bridge_dir = tempfile::tempdir().expect("bridge tempdir");
+    let ws_dir = tempfile::tempdir().expect("workspace tempdir");
+    let scene_path = ws_dir.path().join("optimistic.amx");
+
+    let initial_source = "\
+config { canvas: (800, 600) }
+#0s
+box: Rect((120, 80)), at: (400, 300), color: #3b82f6
+";
+    std::fs::write(&scene_path, initial_source).unwrap();
+    let disk_sha1 = sha256_hex_str(initial_source);
+
+    unsafe {
+        std::env::set_var(BRIDGE_DIR_ENV, bridge_dir.path());
+    }
+
+    let mut shell = GuiShell::load_with_source(InitialLoadSource::Cli(scene_path.clone()));
+    shell.ui_store.view.mcp_bridge_enabled = true;
+    shell.mcp_bridge.set_enabled(true);
+    shell.prepare_frame();
+
+    let (transport, endpoint, token, started_at) =
+        shell.mcp_bridge.endpoint_and_token().expect("bridge listening");
+
+    // 1. Clean buffer + matching expected_sha256 commits ApplyPatch cleanly
+    let ep = endpoint.clone();
+    let tok = token.clone();
+    let p_str = scene_path.display().to_string();
+    let bg = thread::spawn(move || {
+        send_bridge_rpc(
+            transport,
+            &ep,
+            &tok,
+            started_at,
+            &BridgeRequest::ApplyPatch {
+                path: p_str,
+                hunks: vec![PatchHunk {
+                    search: "#3b82f6".into(),
+                    replace: "#10b981".into(),
+                    replace_all: false,
+                }],
+                allow_diagnostics: false,
+                allow_drop_narration: false,
+                save_policy: SavePolicy::AutoIfClean,
+                auto_seek: false,
+                expected_sha256: Some(disk_sha1),
+            },
+        )
+    });
+    let clean_ok = drive_shell_until_done(&mut shell, bg);
+    assert!(matches!(clean_ok, BridgeResponse::Ok { .. }));
+    let committed_disk_text = std::fs::read_to_string(&scene_path).unwrap();
+    let stale_disk_sha = sha256_hex_str(&committed_disk_text);
+
+    // 2. User edits live Studio buffer without saving -> buffer is now dirty
+    let live_dirty_text = committed_disk_text.replace("(120, 80)", "(180, 90)");
+    let live_dirty_sha = sha256_hex_str(&live_dirty_text);
+    shell.document_store.source.replace_text(live_dirty_text.clone());
+    assert!(shell.document_store.source.is_dirty());
+    shell.prepare_frame();
+
+    // 2a. Passing the stale disk SHA-256 on a dirty buffer MUST reject with STALE_SOURCE
+    let undo_before = shell.document_store.history.undo_stack.len();
+    let stale_dirty_resp = send_bridge_rpc(
+        transport,
+        &endpoint,
+        &token,
+        started_at,
+        &BridgeRequest::ApplyPatch {
+            path: scene_path.display().to_string(),
+            hunks: vec![PatchHunk {
+                search: "#10b981".into(),
+                replace: "#f59e0b".into(),
+                replace_all: false,
+            }],
+            allow_diagnostics: false,
+            allow_drop_narration: false,
+            save_policy: SavePolicy::AutoIfClean,
+            auto_seek: false,
+            expected_sha256: Some(stale_disk_sha.clone()),
+        },
+    );
+    match stale_dirty_resp {
+        BridgeResponse::Err { code, details, .. } => {
+            assert_eq!(code, "STALE_SOURCE");
+            let d = details.expect("STALE_SOURCE details");
+            assert_eq!(d["current_sha256"], live_dirty_sha);
+        },
+        other => panic!("expected STALE_SOURCE for stale disk sha on dirty buffer, got {other:?}"),
+    }
+    assert_eq!(shell.document_store.history.undo_stack.len(), undo_before);
+    assert_eq!(shell.document_store.source.text(), live_dirty_text);
+
+    // 2b. Passing the live dirty buffer SHA-256 commits ApplyPatch cleanly without clobbering disk
+    let ep = endpoint.clone();
+    let tok = token.clone();
+    let p_str = scene_path.display().to_string();
+    let expected_dirty = live_dirty_sha.clone();
+    let bg = thread::spawn(move || {
+        send_bridge_rpc(
+            transport,
+            &ep,
+            &tok,
+            started_at,
+            &BridgeRequest::ApplyPatch {
+                path: p_str,
+                hunks: vec![PatchHunk {
+                    search: "#10b981".into(),
+                    replace: "#f59e0b".into(),
+                    replace_all: false,
+                }],
+                allow_diagnostics: false,
+                allow_drop_narration: false,
+                save_policy: SavePolicy::AutoIfClean,
+                auto_seek: false,
+                expected_sha256: Some(expected_dirty),
+            },
+        )
+    });
+    let dirty_ok = drive_shell_until_done(&mut shell, bg);
+    assert!(matches!(dirty_ok, BridgeResponse::Ok { .. }));
+    let after_dirty_patch_sha = sha256_hex_str(shell.document_store.source.text());
+
+    // 3. ReplaceScene enforces expected_sha256 (stale rejected, matching accepted)
+    let stale_rep = send_bridge_rpc(
+        transport,
+        &endpoint,
+        &token,
+        started_at,
+        &BridgeRequest::ReplaceScene {
+            path: scene_path.display().to_string(),
+            code: "config { canvas: (800, 600) }\n#0s\nbox: Circle(40), at: (400, 300)\n".into(),
+            allow_diagnostics: false,
+            allow_drop_narration: false,
+            save_policy: SavePolicy::BufferOnly,
+            auto_seek: false,
+            expected_sha256: Some(live_dirty_sha),
+        },
+    );
+    assert!(matches!(stale_rep, BridgeResponse::Err { ref code, .. } if code == "STALE_SOURCE"));
+
+    let ep = endpoint.clone();
+    let tok = token.clone();
+    let p_str = scene_path.display().to_string();
+    let bg = thread::spawn(move || {
+        send_bridge_rpc(
+            transport,
+            &ep,
+            &tok,
+            started_at,
+            &BridgeRequest::ReplaceScene {
+                path: p_str,
+                code: "config { canvas: (800, 600) }\n#0s\nbox: Circle(40), at: (400, 300)\n"
+                    .into(),
+                allow_diagnostics: false,
+                allow_drop_narration: false,
+                save_policy: SavePolicy::BufferOnly,
+                auto_seek: false,
+                expected_sha256: Some(after_dirty_patch_sha),
+            },
+        )
+    });
+    let rep_ok = drive_shell_until_done(&mut shell, bg);
+    assert!(matches!(rep_ok, BridgeResponse::Ok { .. }));
+    assert!(shell.document_store.source.text().contains("Circle(40)"));
+
+    shell.mcp_bridge.shutdown();
+    unsafe {
+        std::env::remove_var(BRIDGE_DIR_ENV);
+    }
+}

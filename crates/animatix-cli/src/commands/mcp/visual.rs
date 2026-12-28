@@ -13,8 +13,8 @@ use serde_json::json;
 
 use crate::frame_source::render_frame_observable;
 
-use super::backend::write_bytes_atomic_preserving_mode;
 use super::compile::compile_source;
+use super::review_support::{serialize_layout_frame_facts, write_bytes_atomic_preserving_mode};
 
 const DEFAULT_MAX_WIDTH: u32 = 768;
 const MIN_MAX_WIDTH: u32 = 128;
@@ -179,19 +179,18 @@ impl VisualEngine {
             "saved_to": saved_to,
         });
         if args.include_layout {
-            let audit_report = super::backend::run_fast_audit_report(
-                &resolved,
-                Some(&source),
+            let facts = crate::review::facts::collect_facts(
+                target,
+                dimensions,
+                sampled_times.clone(),
+                &compiled.build_diagnostics,
                 None,
-                false,
-                crate::review::Policy::Default,
-                Some(sampled_times.clone()),
-                None,
-            )?;
+            )
+            .map_err(|err| BackendError::ToolError(format!("layout inspection failed: {err}")))?;
             if let Some(obj) = meta.as_object_mut() {
                 obj.insert(
                     "layout".into(),
-                    json!(super::backend::serialize_layout_frames(&audit_report, Some(target))),
+                    json!(serialize_layout_frame_facts(&facts.frames, Some(target))),
                 );
             }
         }

@@ -400,10 +400,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn embeds_all_eight_topics() {
+    fn embeds_all_eight_topics_and_keeps_core_cards_untruncated() {
         assert_eq!(SPEC_TOPICS.len(), 8);
         for topic in SPEC_TOPICS {
             assert!(!topic.content.is_empty(), "empty spec: {}", topic.slug);
+        }
+        // Core overview/essentials topics are queried unfiltered and must never silently truncate.
+        for slug in ["syntax-card", "actors", "effects", "engine", "colors"] {
+            let rendered = query_spec(slug, None).expect("known topic");
+            assert!(
+                !rendered.contains("[truncated at"),
+                "topic '{slug}' exceeded MAX_SPEC_RESPONSE_BYTES ({MAX_SPEC_RESPONSE_BYTES} B)"
+            );
         }
     }
 

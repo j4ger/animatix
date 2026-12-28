@@ -37,6 +37,15 @@ pub(crate) fn run_review(
     run_review_with_source(input, None, set, options, kind, evidence_dir)
 }
 
+/// Pre-compiled build artifacts passed into [`run_review_with_prebuilt`] so MCP
+/// read/write tools never compile or parse the same `.amx` module graph twice.
+pub(crate) struct PrebuiltReview<'a> {
+    pub target: &'a BuildTarget,
+    pub diagnostics: &'a [Diagnostic],
+    pub loaded_paths: Vec<PathBuf>,
+    pub analyzer: Option<&'a animatix_analyzer::Analyzer>,
+}
+
 /// Variant of [`run_review`] that accepts an in-memory `source_override` for
 /// the entry file (used by MCP Live Studio dirty-buffer auditing).
 pub(crate) fn run_review_with_source(
@@ -59,10 +68,6 @@ pub(crate) fn run_review_with_source(
     };
     let mut workspace = RunWorkspace::prepare(input, options.run_dir.as_deref(), false)?;
 
-    let mut pipeline = PipelineCounters {
-        builds: 1,
-        ..PipelineCounters::default()
-    };
     let mut graph = ModuleGraph::new();
     let build = try_load_and_build_in_with_source(&mut graph, input, source_override, set);
     let loaded_paths: Vec<PathBuf> = graph.loaded_paths().map(Path::to_path_buf).collect();
@@ -133,27 +138,115 @@ pub(crate) fn run_review_with_source(
         None
     };
 
+    run_review_after_build(
+        input,
+        &entry_source,
+        &target,
+        &diagnostics,
+        None,
+        options,
+        kind,
+        evidence_dir,
+        workspace,
+        source_sha256,
+        imports_sha256,
+        shared_renderer,
+        verify_frames,
+    )
+}
+
+/// Run static/render audit directly against an already-compiled [`BuildTarget`]
+/// without repeating `ModuleGraph` expansion, timeline building, or `Analyzer` parsing.
+pub(crate) fn run_review_with_prebuilt(
+    input: &Path,
+    entry_source: &str,
+    prebuilt: PrebuiltReview<'_>,
+    options: &ReviewOptions,
+    kind: &'static str,
+    evidence_dir: Option<&Path>,
+) -> Result<AuditReport, String> {
+    if options.verify_frames.is_some() {
+        return Err("verify_frames requires ModuleGraph; use run_review_with_source".into());
+    }
+    let kind = if options.facts_only {
+        "audit.facts"
+    } else {
+        kind
+    };
+    let mut workspace = RunWorkspace::prepare(input, options.run_dir.as_deref(), false)?;
+    let (source_sha256, imports_sha256) =
+        source_hashes(input, entry_source, prebuilt.loaded_paths, &workspace)?;
+    if prebuilt.diagnostics.iter().any(Diagnostic::is_error) {
+        return build_failure_report(
+            input,
+            kind,
+            options,
+            Some(prebuilt.target),
+            prebuilt.diagnostics,
+            None,
+            source_sha256,
+            imports_sha256,
+            workspace.take(),
+        );
+    }
+    run_review_after_build(
+        input,
+        entry_source,
+        prebuilt.target,
+        prebuilt.diagnostics,
+        prebuilt.analyzer,
+        options,
+        kind,
+        evidence_dir,
+        workspace,
+        source_sha256,
+        imports_sha256,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_review_after_build(
+    input: &Path,
+    entry_source: &str,
+    target: &BuildTarget,
+    diagnostics: &[Diagnostic],
+    prebuilt_analyzer: Option<&animatix_analyzer::Analyzer>,
+    options: &ReviewOptions,
+    kind: &'static str,
+    evidence_dir: Option<&Path>,
+    workspace: Option<RunWorkspace>,
+    source_sha256: String,
+    imports_sha256: BTreeMap<String, String>,
+    shared_renderer: Option<animatix_render::offscreen::OffscreenRenderer>,
+    verify_frames: Option<crate::review::types::VerifyFramesOutcome>,
+) -> Result<AuditReport, String> {
+    let mut pipeline = PipelineCounters {
+        builds: 1,
+        ..PipelineCounters::default()
+    };
     let dimensions = target.canvas_dimensions();
     let scene_window = if let Some(scene_name) = options.scene.as_deref() {
-        Some(samples::scene_sample_window(&target, scene_name)?)
+        Some(samples::scene_sample_window(target, scene_name)?)
     } else {
         None
     };
-    let sample_plan = plan_base_samples(&target, options)?;
+    let sample_plan = plan_base_samples(target, options)?;
     let mut facts = collect_facts(
-        &target,
+        target,
         dimensions,
         sample_plan.times.clone(),
-        &diagnostics,
+        diagnostics,
         options.display_width,
     )?;
     apply_base_sample_caps(&mut facts.sampling_caps, &sample_plan);
     pipeline.timeline_evals = 1;
 
-    let markers = resolve_source_metadata(input, &entry_source, &mut facts);
+    let markers = resolve_source_metadata(input, entry_source, prebuilt_analyzer, &mut facts);
     let sample_times: Vec<f64> = facts.frames.iter().map(|frame| frame.time_s).collect();
     let render = run_render_tier(
-        &target,
+        target,
         dimensions,
         &sample_times,
         options.policy,
@@ -219,14 +312,22 @@ fn apply_base_sample_caps(caps: &mut SamplingCaps, plan: &samples::SamplePlan) {
 fn resolve_source_metadata(
     input: &Path,
     entry_source: &str,
+    prebuilt_analyzer: Option<&animatix_analyzer::Analyzer>,
     facts: &mut ReviewFacts,
 ) -> crate::review::markers::MarkerSet {
-    let analyzer =
-        animatix_analyzer::Analyzer::new_with_path(entry_source, Some(input.to_path_buf()));
-    resolve_actor_source_lines(&analyzer, facts);
+    let owned_analyzer;
+    let analyzer = match prebuilt_analyzer {
+        Some(existing) => existing,
+        None => {
+            owned_analyzer =
+                animatix_analyzer::Analyzer::new_with_path(entry_source, Some(input.to_path_buf()));
+            &owned_analyzer
+        },
+    };
+    resolve_actor_source_lines(analyzer, facts);
     let mut markers = crate::review::markers::parse_markers(entry_source);
     let labels: Vec<String> = facts.actors.iter().map(|actor| actor.label.clone()).collect();
-    crate::review::markers::bind_markers(&mut markers, &labels, &analyzer);
+    crate::review::markers::bind_markers(&mut markers, &labels, analyzer);
     markers
 }
 
