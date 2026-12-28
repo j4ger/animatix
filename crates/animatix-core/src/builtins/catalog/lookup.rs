@@ -70,6 +70,7 @@ pub fn caps_from_info(info: &PrimitiveInfo) -> ActorCaps {
         child_processing: info.child_processing,
         shape,
         text: info.text(),
+        layout: crate::caps::LayoutKind::from_type_name(&info.type_name),
         is_shape: info.capabilities.is_shape,
         stroke_path: info.is_stroke_path() || stroke_primary || info.capabilities.callout,
         text_paths: info.capabilities.text_paths,
@@ -81,6 +82,7 @@ pub fn caps_from_info(info: &PrimitiveInfo) -> ActorCaps {
         plot_host: info.capabilities.plot_host,
         time_dependent: info.capabilities.time_dependent,
         transcript: info.capabilities.transcript,
+        particle_emitter: info.capabilities.particle_emitter,
         has_visual_content: !is_anchor
             && info.capabilities.inferred_has_visual_content(info.category),
         stroke_primary,

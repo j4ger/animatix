@@ -68,6 +68,15 @@ pub const DOC_GROUPS: &[&str] = &[
 /// `camera.zoom`, and `camera.rotation`.
 pub const CAMERA_TARGET: &str = "camera";
 
+/// Writable members exposed on the scene-wide `camera` target.
+pub const CAMERA_TARGET_MEMBERS: &[&str] = &["at", "zoom", "rotation", "focus", "follow", "frame"];
+
+/// `camera.*` members disallowed inside `always { ... }` blocks.
+pub const CAMERA_ALWAYS_FORBIDDEN_MEMBERS: &[&str] = &["focus", "follow", "frame"];
+
+/// Keyword arguments accepted on `Space3D.view` (`ortho(...)` / `perspective(...)`).
+pub const SPACE3D_VIEW_KWARGS: &[&str] = &["azimuth_deg", "pitch_deg", "distance"];
+
 /// Stable property identifier used by runtime plans and schema consumers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -294,7 +303,7 @@ pub fn property_applies_to(
 
 /// Feature flags that change how the engine processes a property.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PropertyFlags(u8);
+pub struct PropertyFlags(u16);
 
 impl PropertyFlags {
     /// This property supports keyframe animation.
@@ -313,6 +322,12 @@ impl PropertyFlags {
     pub const PATH_AFFECTING: Self = Self(0b0100_0000);
     /// No frame consumer samples an `always` override for this property.
     pub const NO_FRAME_OVERRIDE: Self = Self(0b1000_0000);
+    /// 2D transform property checked for coupled-easing mismatches in the same cue.
+    pub const COUPLED_TRANSFORM: Self = Self(1 << 8);
+    /// Included in the schema's canonical common-property set.
+    pub const COMMON: Self = Self(1 << 9);
+    /// Forwarded from a component instance header to its wrapper container.
+    pub const INSTANCE_FORWARDED: Self = Self(1 << 10);
 
     /// `ANIMATED | ASSIGNABLE` combined.
     pub const ASSIGNABLE_A: Self = Self(0b0000_0011);
@@ -444,7 +459,7 @@ declare_property_descriptors! {
     "align" => (Applicable::LayoutContainers, String, Enum(&["start", "center", "end"])) @ "containers",
     "anchor" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "ascent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "at" => (Applicable::Everything, Vec2) @ "geometry"; F::SPATIAL_AI,
+    "at" => (Applicable::Everything, Vec2) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM),
     "background_color" => (Applicable::Never, Vec4, Color) @ "scene"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "bar_colors" => (Applicable::PrimitiveOwned, Generic, ColorListOrAuto) @ "plotting",
     "bar_width" => (Applicable::PrimitiveOwned, F32, NumOrAuto) @ "plotting",
@@ -505,7 +520,7 @@ declare_property_descriptors! {
     "max_width" => (Applicable::Never, F32) @ "retired-descriptors",
     "min_height" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "min_width" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
-    "offset" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
+    "offset" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COUPLED_TRANSFORM),
     "opacity" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "style"; F::PRESENCE_AI,
     "overflow" => (
         Applicable::Any(&[
@@ -520,16 +535,16 @@ declare_property_descriptors! {
     "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32) @ "containers",
     "place" => (Applicable::Callout, Generic, Enum(&["auto", "top", "bottom", "left", "right", "above", "below"])) @ "shape-specific"; F::ASSIGNABLE,
     "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve", "ScatterPlot"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
-    "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI,
+    "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM),
     "radius_x" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "radius_y" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "resolution" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot"]), F32) @ "plotting",
-    "rotation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
-    "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
+    "rotation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM),
+    "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM),
     "shift" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "shape-specific"; F::SPATIAL_AI,
     "show_axis" => (Applicable::PrimitiveOwned, Bool) @ "plotting",
     "show_labels" => (Applicable::PrimitiveOwned, Bool) @ "plotting",
-    "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
+    "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::COUPLED_TRANSFORM),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "style"; F::ASSIGNABLE,
     "source" => (Applicable::Actors(&["Audio", "Captions", "Image", "Svg", "Video", "Mesh3D", "Snapshot", "Space3D"]), String) @ "media"; F::ASSIGNABLE,
@@ -857,6 +872,11 @@ pub fn descriptor(name: &str) -> Option<&'static PropertyDescriptor> {
 }
 
 /// The [`PropertyId`] for `name` — its index in [`PROPERTY_DESCRIPTORS`].
+/// Returns `true` when `name` is a 2D transform property checked for coupled easing mismatches.
+pub fn is_coupled_transform_property(name: &str) -> bool {
+    descriptor(name).is_some_and(|d| d.flags.contains(PropertyFlags::COUPLED_TRANSFORM))
+}
+
 pub fn descriptor_id(name: &str) -> Option<PropertyId> {
     static IDS: std::sync::LazyLock<std::collections::HashMap<&'static str, PropertyId>> =
         std::sync::LazyLock::new(|| {

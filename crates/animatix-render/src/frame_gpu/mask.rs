@@ -3,7 +3,7 @@
 
 use animatix::scene::{MaskDraw, MaskMode, MaskSpec};
 use animatix::timeline::effects::{
-    EffectChain, EffectId, EffectInstance, EffectParamValue, EffectParams,
+    EffectChain, EffectInstance, EffectParamValue, EffectParams,
 };
 use kurbo::{Affine, Rect};
 
@@ -14,7 +14,7 @@ use super::{
 fn blur_chain(radius: f32) -> EffectChain {
     EffectChain {
         instances: vec![EffectInstance {
-            id: EffectId::new("Blur"),
+            id: animatix_core::builtins::effects::blur_effect_id(),
             enabled: true,
             params: EffectParams {
                 values: vec![EffectParamValue::F32(radius)],

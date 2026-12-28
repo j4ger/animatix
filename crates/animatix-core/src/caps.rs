@@ -38,6 +38,8 @@ pub struct PrimitiveCapabilities {
     pub transcript: bool,
     /// Supports direct declaration-time property evaluation without a full scene environment.
     pub direct_decl_eval: bool,
+    /// Emits procedural particle streams (`Emitter`).
+    pub particle_emitter: bool,
 }
 
 impl PrimitiveCapabilities {
@@ -61,6 +63,7 @@ impl PrimitiveCapabilities {
         time_dependent: false,
         transcript: false,
         direct_decl_eval: false,
+        particle_emitter: false,
     };
 
     /// Whether a primitive with these capabilities and category emits visual
@@ -86,6 +89,53 @@ impl PrimitiveCapabilities {
 
 /// Canonical `.amx` type names of the generic layout containers.
 pub const LAYOUT_CONTAINER_TYPES: [&str; 4] = ["Row", "Col", "Grid", "Stack"];
+
+/// Layout strategy for built-in layout container primitives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum LayoutKind {
+    /// Horizontal flow container (`Row`).
+    Row,
+    /// Vertical flow container (`Col`).
+    Col,
+    /// 2D grid flow container (`Grid`).
+    Grid,
+    /// Z-ordered overlapping stack container (`Stack`).
+    Stack,
+}
+
+impl LayoutKind {
+    /// Canonical `.amx` type name for this layout container.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Row => "Row",
+            Self::Col => "Col",
+            Self::Grid => "Grid",
+            Self::Stack => "Stack",
+        }
+    }
+
+    /// Resolve a canonical `.amx` container type name to its [`LayoutKind`].
+    pub fn from_type_name(name: &str) -> Option<Self> {
+        match name {
+            "Row" => Some(Self::Row),
+            "Col" => Some(Self::Col),
+            "Grid" => Some(Self::Grid),
+            "Stack" => Some(Self::Stack),
+            _ => None,
+        }
+    }
+
+    /// Returns `true` for flow/grid layout containers (`Row`, `Col`, `Grid`) that arrange siblings without intentional overlap.
+    pub const fn is_flow(self) -> bool {
+        matches!(self, Self::Row | Self::Col | Self::Grid)
+    }
+
+    /// Returns `true` for the z-ordered overlapping stack container (`Stack`).
+    pub const fn is_stack(self) -> bool {
+        matches!(self, Self::Stack)
+    }
+}
 
 /// Child-rendering strategy selected by a primitive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -320,6 +370,8 @@ pub struct ActorCaps {
     pub shape: Option<ShapeKind>,
     /// The text engine backing this actor, for text-like primitives.
     pub text: Option<TextKind>,
+    /// The layout strategy for layout container primitives (`Row`, `Col`, `Grid`, `Stack`).
+    pub layout: Option<LayoutKind>,
     /// Renders as a vector shape.
     pub is_shape: bool,
     /// Renders as a stroke-based path (shapes and `PlotCurve`).
@@ -352,6 +404,8 @@ pub struct ActorCaps {
     pub time_dependent: bool,
     /// Carries a `transcript` file property parsed by the speech pre-pass (Audio, Captions).
     pub transcript: bool,
+    /// Emits procedural particle streams (`Emitter`).
+    pub particle_emitter: bool,
 }
 
 impl ActorCaps {
@@ -392,6 +446,30 @@ impl ActorCaps {
     #[inline]
     pub fn is_layout_container(&self) -> bool {
         self.layout_container
+    }
+
+    /// Returns `true` if this actor is a flow/grid layout container (`Row`, `Col`, `Grid`).
+    #[inline]
+    pub fn is_flow_layout_container(&self) -> bool {
+        self.layout.is_some_and(LayoutKind::is_flow)
+    }
+
+    /// Returns `true` if this actor is an overlapping `Stack` layout container.
+    #[inline]
+    pub fn is_stack_container(&self) -> bool {
+        self.layout.is_some_and(LayoutKind::is_stack)
+    }
+
+    /// Returns `true` if this actor renders speech-synced captions (`Captions`).
+    #[inline]
+    pub fn is_captions(&self) -> bool {
+        self.child_processing == ChildProcessingKind::Captions
+    }
+
+    /// Returns `true` if this actor is a procedural particle emitter (`Emitter`).
+    #[inline]
+    pub fn is_particle_emitter(&self) -> bool {
+        self.particle_emitter
     }
 
     /// Returns `true` if this actor hosts plot curves in a math coordinate system (`Graph`).

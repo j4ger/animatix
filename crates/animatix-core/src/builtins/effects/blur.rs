@@ -16,8 +16,17 @@
 //! ramp test honest.
 
 use crate::effect::{
-    Effect, EffectParamKind, EffectParamSpec, EffectParamValue, EffectParams, EffectPassSpec,
+    Effect, EffectId, EffectParamKind, EffectParamSpec, EffectParamValue, EffectParams,
+    EffectPassSpec,
 };
+
+/// Canonical effect type name for [`Blur`].
+pub const BLUR_EFFECT_ID: &str = "Blur";
+
+/// Construct a typed [`EffectId`] for the built-in [`Blur`] effect.
+pub fn blur_effect_id() -> EffectId {
+    EffectId::new(BLUR_EFFECT_ID)
+}
 
 /// `Blur` parameters.
 pub const BLUR_PARAMS: &[EffectParamSpec] =
@@ -39,7 +48,7 @@ pub const BLUR: Blur = Blur;
 
 impl Effect for Blur {
     fn type_name(&self) -> &str {
-        "Blur"
+        BLUR_EFFECT_ID
     }
 
     fn params(&self) -> &[EffectParamSpec] {

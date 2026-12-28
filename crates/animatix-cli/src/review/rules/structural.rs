@@ -592,12 +592,22 @@ pub(crate) fn overlap_relation(a: &ActorFact, b: &ActorFact, frame: &FrameFact) 
     if let Some((lca_label, lca_type)) =
         a.ancestor_types.iter().find(|(label, _)| b.ancestors.contains(label))
     {
-        return match lca_type.as_str() {
-            "Row" | "Col" | "Grid" => "layout_sibling",
-            "Stack" => "same_stack",
-            "Group" => "same_group",
-            _ if a.effect_scope_ancestors.contains(lca_label) => "same_stack",
-            _ => "same_group",
+        if let Some(layout) = animatix_core::caps::LayoutKind::from_type_name(lca_type) {
+            return if layout.is_flow() {
+                "layout_sibling"
+            } else {
+                "same_stack"
+            };
+        }
+        if animatix_core::builtins::caps_for_type(lca_type)
+            .is_some_and(|caps| caps.is_group_like())
+        {
+            return "same_group";
+        }
+        return if a.effect_scope_ancestors.contains(lca_label) {
+            "same_stack"
+        } else {
+            "same_group"
         };
     }
     if a.stack_ancestors.iter().any(|stack| b.stack_ancestors.contains(stack)) {

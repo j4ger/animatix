@@ -213,7 +213,9 @@ impl ProbeFrame<'_> {
         let world = timeline.world();
         let mut id = world.get_id(label)?;
         loop {
-            if world.actor_type(id) == "Space3D" {
+            if animatix_core::spatial::role_for_type(world.actor_type(id))
+                == animatix_core::spatial::SpatialRole::Space
+            {
                 return Some(id);
             }
             id = world.hierarchy(id).parent?;

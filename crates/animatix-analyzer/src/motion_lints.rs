@@ -9,10 +9,6 @@ use animatix_syntax::visit::{AstVisitor, walk_expr, walk_inline_item, walk_stmt}
 use crate::diagnostics::{AnalyzerDiagnosticCode, Diagnostic, DiagnosticSeverity};
 use crate::positions::LineStartsRef;
 
-const COUPLED_TRANSFORM_PROPS: &[&str] = &[
-    "at", "position", "pos", "offset", "size", "scale", "rotation", "rotate",
-];
-
 /// Collect compile-time warnings for unknown built-in `icon:` literals / `icons::*`
 /// paths, high literal `pulse(..., intensity: x)` values (`x > 1.0`), and coupled
 /// spatial transform tweens in the same cue with mismatched explicit easings.
@@ -152,7 +148,7 @@ impl MotionLintVisitor<'_> {
             else {
                 continue;
             };
-            if !COUPLED_TRANSFORM_PROPS.contains(&property.as_str()) {
+            if !animatix_core::property::is_coupled_transform_property(property.as_str()) {
                 continue;
             }
             let Some(ease_label) = explicit_ease_label(*easing, modifiers) else {

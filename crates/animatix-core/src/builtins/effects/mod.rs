@@ -27,7 +27,7 @@ mod wave;
 
 pub use atmosphere::{ATMOSPHERE, Atmosphere};
 pub use bloom::{BLOOM, Bloom};
-pub use blur::{BLUR, Blur};
+pub use blur::{BLUR, BLUR_EFFECT_ID, Blur, blur_effect_id};
 pub use chroma_key::{CHROMA_KEY, ChromaKey};
 pub use chromatic_aberration::{CHROMATIC_ABERRATION, ChromaticAberration};
 pub use color_grade::{

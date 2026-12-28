@@ -52,6 +52,10 @@ pub(crate) struct ActorFact {
     pub is_group_like: bool,
     pub category: ActorCategory,
     pub is_text: bool,
+    /// Speech-synced captions container (`Captions`).
+    pub is_captions: bool,
+    /// Procedural particle emitter (`Emitter`).
+    pub is_particle_emitter: bool,
     /// Non-empty literal text strings authored on plain `Text` actors (excludes `Math`/`Code`).
     pub plain_text_strings: Vec<String>,
     pub is_plot: bool,
@@ -528,7 +532,7 @@ fn collect_actors_from_timeline(
                 if parent_caps.is_group_like() {
                     group_ancestors.push(parent_label.to_string());
                 }
-                if world.actor_type(parent_id) == "Stack" {
+                if parent_caps.is_stack_container() {
                     stack_ancestors.push(parent_label.to_string());
                 }
                 if parent_caps.is_effect_scope() {
@@ -543,7 +547,7 @@ fn collect_actors_from_timeline(
         let parent_is_stack = world
             .hierarchy(id)
             .parent
-            .is_some_and(|parent_id| world.actor_type(parent_id) == "Stack");
+            .is_some_and(|parent_id| world.caps(parent_id).is_stack_container());
         let max_effective_opacity = opacity_times
             .iter()
             .map(|time_ms| track_product(timeline, id, *time_ms))
@@ -598,6 +602,8 @@ fn collect_actors_from_timeline(
             is_group_like: caps.is_group_like(),
             category: caps.category,
             is_text: caps.text.is_some() || caps.text_paths,
+            is_captions: caps.is_captions(),
+            is_particle_emitter: caps.is_particle_emitter(),
             plain_text_strings,
             is_plot: caps.category == ActorCategory::Plot,
             is_connector: caps.connector || matches!(caps.shape, Some(ShapeKind::Arrow)),
@@ -987,7 +993,9 @@ fn space3d_ancestor_opacity(
     };
     let mut cursor = world.hierarchy(id).parent;
     while let Some(ancestor_id) = cursor {
-        if world.actor_type(ancestor_id) == "Space3D" {
+        if animatix_core::spatial::role_for_type(world.actor_type(ancestor_id))
+            == animatix_core::spatial::SpatialRole::Space
+        {
             let Some(root_label) = world.label(ancestor_id) else {
                 return 1.0;
             };
