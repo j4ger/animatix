@@ -28,7 +28,7 @@ impl World {
         self.apply_identity(id, actor_type);
     }
 
-    /// Coordinate-domain and spatial role for an entity (`O(1)` via projected [`ActorCaps`]).
+    /// Coordinate-domain and spatial role for an entity (`O(1)` via projected [`animatix_core::caps::ActorCaps`]).
     #[inline(always)]
     pub fn spatial_role(&self, id: EntityId) -> animatix_core::spatial::SpatialRole {
         self.caps(id).spatial
