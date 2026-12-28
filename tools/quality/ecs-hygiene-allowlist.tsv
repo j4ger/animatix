@@ -1,0 +1,14 @@
+# Ratchet allowlist for legacy actor_type string comparisons in production code.
+# Format: <repo-relative path>\t<exact match count>
+# Rules enforced by tools/quality/ecs-guardrails.py:
+#   - Adding a new file or increasing a file's count FAILS CI.
+#   - Removing legacy comparisons requires decreasing (or removing) the entry here
+#     so the ratchet only tightens over time.
+crates/animatix-syntax/src/typing/tables.rs	3
+crates/animatix/src/timeline/assignments/api.rs	7
+crates/animatix/src/timeline/build/entry/validate.rs	2
+crates/animatix/src/timeline/property_engine/read.rs	1
+crates/animatix/src/timeline/property_registry/types.rs	6
+crates/animatix/src/timeline/relative_layout/authoring.rs	1
+crates/animatix/src/timeline/world/caps.rs	1
+crates/animatix/src/timeline/world/keyframes.rs	1
