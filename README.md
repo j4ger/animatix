@@ -59,31 +59,42 @@ rule.size = (560, 3) [700ms, ease: ease_out]
 
 ## Quick start
 
-Try Animatix in the browser at [amx.j4ger.dev](https://amx.j4ger.dev/), download a build from [GitHub Releases](https://github.com/j4ger/animatix/releases), or build from source:
+Try Animatix in the browser at [amx.j4ger.dev](https://amx.j4ger.dev/), install the prebuilt CLI (`animatix` + `animatix-lsp`) in one line, or download from [GitHub Releases](https://github.com/j4ger/animatix/releases):
+
+```sh
+# macOS / Linux
+curl -LsSf https://amx.j4ger.dev/install.sh | sh
+
+# Windows (PowerShell)
+irm https://amx.j4ger.dev/install.ps1 | iex
+```
+
+Or build from source with Nix (or a standard Rust toolchain — see [`docs/contributing.md`](docs/contributing.md)):
 
 ```sh
 git clone https://github.com/j4ger/animatix.git
 cd animatix
-nix develop          # or use a standard Rust toolchain (see docs/contributing.md)
+nix develop
 ```
 
 Common workflows (from a source build, run `cargo run --bin animatix -- ...` if `animatix` is not installed on `PATH`):
 
 ```sh
-# 1. Open the native GPU workbench with live reload
-cargo run --bin animatix-gui -- web/content/scenes/camera-lens.amx
+# 1. Verify GPU, text shaping, and FFmpeg (auto-downloads a managed sidecar if missing)
+animatix doctor --install
 
-# 2. Scaffold an article-companion scene (light paper theme + compact layout)
-animatix init my-figure --template article
+# 2. Scaffold a project (optionally bundling Agent Skills + MCP config in one step)
+animatix init my-figure --template article --skills --with-mcp --agent claude
 
 # 3. Export MP4 video, compact article GIF, or a three-state interactive web embed
 animatix render scene.amx -o out.mp4
 animatix render scene.amx --preset article-gif --theme paper -o out.gif
 animatix render scene.amx --theme paper -o dist/embed.html
 
-# 4. Query built-in DSL specs and run static & visual layout checks
+# 4. Query built-in DSL specs, run visual layout checks, or open the native GPU workbench
 animatix spec --list
 animatix audit scene.amx --format brief
+cargo run --bin animatix-gui -- web/content/scenes/camera-lens.amx
 ```
 
 ## What it does
@@ -93,15 +104,26 @@ animatix audit scene.amx --format brief
 - **Bipolar & custom themes**: Switch between built-in themes (`studio`, `paper`, `chalk`, `blueprint`) or define project/global custom themes in `animatix.toml` / `themes/*.toml`, and toggle `dark`/`light` polarity with `--theme` and `--appearance`.
 - **Native GPU + WebAssembly**: The same Rust engine powers the desktop workbench, headless CLI renderer, and browser player.
 
-## AI agent skills
+## AI agent skills & MCP
 
-This repository ships [`.agents/skills/`](.agents/skills/) following the open Agent Skills layout, so coding agents that support project skills (Claude Code, Codex, Cursor, Gemini CLI, etc.) can discover and load them automatically:
+Animatix ships three official Agent Skills ([`.agents/skills/`](.agents/skills/)) compiled directly into the `animatix` binary alongside a built-in stdio MCP server (`animatix mcp`) — zero Node.js runtime required:
 
 - **`animatix-explainer`** — Plan an illustrated technical article or pair animations with an existing post.
 - **`animatix-scene`** — Author, revise, and visually audit a single `.amx` scene (`check` → `audit` → render).
 - **`animatix-component`** — Build reusable, importable `.amx` components with public controls.
 
-Pair them with the built-in MCP server (`animatix mcp --print-config`) for live compilation, visual inspection, and Studio sync—or use `animatix spec [topic] [--filter <q>]` directly from the CLI.
+Install into any standalone project (or globally across your machine) and connect Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, or Codex:
+
+```sh
+# Built-in zero-Node installer (writes .agents/skills + .claude/skills with SHA-256 edit protection)
+animatix skills install
+animatix mcp --write --client claude   # or: cursor | vscode | windsurf | gemini | codex
+
+# Or install via the open Agent Skills ecosystem / Claude Code plugin marketplace
+npx skills add j4ger/animatix
+```
+
+See the [AI Agents & MCP guide](https://amx.j4ger.dev/docs/mcp/) for Live Studio Bridge vs. Headless workflows, or query the 8 binary-embedded DSL references directly via `animatix spec [topic] [--filter <q>]`.
 
 Example prompt in any compatible agent:
 

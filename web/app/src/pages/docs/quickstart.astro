@@ -11,16 +11,16 @@ const {t, quickstart} = ui(language);
 const install = pageUrl(language, '#install');
 const edit = pageUrl(language, `playground/?scene=${insertionId}&step=four`);
 const download = sceneUrl(insertionId);
-const copyLabel = language === 'en' ? 'Copy' : '复制';
-const copiedLabel = language === 'en' ? 'Copied' : '已复制';
+const copyLabel = t('web-install-copy');
+const copiedLabel = t('web-install-copied');
 ---
 <Page title={quickstart} description={t('web-preview-an-amx-scene-in-your-browser-then-render-it-to-video-locally')}>
   <article class="docs-layout quickstart">
     <DocsBackLink/>
     <h1>{quickstart}</h1>
     <p id="local">{language === 'en'
-      ? <>Download a build from <a href={install}>Install Animatix</a> and extract it. Save <a href={download} download>insertion-sort.amx</a> to that folder, or <a href={edit}>edit it in your browser</a>.</>
-      : <>从<a href={install}>安装 Animatix</a>下载并解压。将 <a href={download} download>insertion-sort.amx</a> 保存到解压目录，也可以<a href={edit}>在浏览器中编辑</a>。</>}</p>
+      ? <>Install the CLI in one line from <a href={install}>Install Animatix</a> so <code>animatix</code> is on your <code>PATH</code> (or download a portable archive from <a href={github + '/releases'}>GitHub Releases</a>). Save <a href={download} download>insertion-sort.amx</a> to a working folder, or <a href={edit}>edit it in your browser</a> and export a ready-to-run project ZIP from the Playground toolbar.</>
+      : <>通过<a href={install}>安装 Animatix</a>一键安装命令行工具使 <code>animatix</code> 加入 <code>PATH</code>（或从 <a href={github + '/releases'}>GitHub 发布页</a>下载便携包）。将 <a href={download} download>insertion-sort.amx</a> 保存到工作目录，也可以<a href={edit}>在浏览器中编辑</a>并从编辑器顶部导出可直接在本地运行的项目 ZIP。</>}</p>
     <section id="gui" aria-labelledby="gui-title">
       <h2 id="gui-title">{t('web-gui')}</h2>
       <ol>
@@ -34,8 +34,8 @@ const copiedLabel = language === 'en' ? 'Copied' : '已复制';
       <h2 id="cli-title">{t('web-cli')}</h2>
       <p>{t('web-from-the-extracted-folder-validate-the-scene-and-render-a-still')}</p>
       <CodeBlock
-        code={`./bin/animatix check insertion-sort.amx
-./bin/animatix render insertion-sort.amx --at 7.6 -o frame.png`}
+        code={`animatix check insertion-sort.amx
+animatix render insertion-sort.amx --at 7.6 -o frame.png`}
         lang="bash"
         label={language === 'en' ? 'Check & render a still' : '校验并渲染单帧'}
         {copyLabel}
@@ -43,25 +43,27 @@ const copiedLabel = language === 'en' ? 'Copied' : '已复制';
       />
       <p>{t('web-use-a-video-enabled-build-to-render-the-full-scene-to-mp4')}</p>
       <CodeBlock
-        code="./bin/animatix render insertion-sort.amx -o insertion-sort.mp4"
+        code={`animatix doctor --install
+animatix render insertion-sort.amx -o insertion-sort.mp4`}
         lang="bash"
-        label={language === 'en' ? 'Render MP4' : '渲染 MP4 视频'}
+        label={language === 'en' ? 'Verify FFmpeg & render MP4' : '检查 FFmpeg 并渲染 MP4 视频'}
         {copyLabel}
         {copiedLabel}
       />
       <p>{t('web-for-a-narrated-example-with-audio-and-captions-create-a-starter-project')}</p>
       <CodeBlock
-        code="./bin/animatix init narrated-example"
+        code={`animatix init --template narrated narrated-example
+animatix init my-explainer --template article --skills --with-mcp --agent claude`}
         lang="bash"
-        label={language === 'en' ? 'Create a starter project' : '创建带旁白的示例项目'}
+        label={language === 'en' ? 'Create a starter or AI-ready project' : '创建带旁白或预置 AI Agent 的项目'}
         {copyLabel}
         {copiedLabel}
       />
-      <p class="quickstart-note">{language === 'en' ? <>On macOS, use <code>./animatix</code>. On Windows, use <code>{String.raw`.\animatix.exe`}</code>.</> : <>macOS 使用 <code>./animatix</code>，Windows 使用 <code>{String.raw`.\animatix.exe`}</code>。</>}</p>
+      <p class="quickstart-note">{language === 'en' ? <>Using an extracted release archive without adding it to <code>PATH</code>? Prefix commands with <code>./animatix</code> on Linux/macOS or <code>{String.raw`.\animatix.exe`}</code> on Windows.</> : <>如果直接解压发布包且未加入 <code>PATH</code>，Linux / macOS 请使用 <code>./animatix</code>，Windows 请使用 <code>{String.raw`.\animatix.exe`}</code>。</>}</p>
       <div class="docs-callout" role="note">
         <p>{language === 'en'
-          ? <><strong>Authoring with an AI agent?</strong> Run <code>animatix mcp --print-config</code> to connect Claude Code, Cursor, Codex, or any MCP client — see the <a href={pageUrl(language, 'docs/mcp/')}>AI Agents &amp; MCP guide</a>.</>
-          : <><strong>想用 AI Agent 写动画？</strong>运行 <code>animatix mcp --print-config</code> 即可接入 Claude Code、Cursor、Codex 等客户端，详见 <a href={pageUrl(language, 'docs/mcp/')}>AI Agent 与 MCP 指南</a>。</>}</p>
+          ? <><strong>Authoring with an AI agent?</strong> In any existing folder, run <code>animatix skills install</code> and <code>animatix mcp --write --client claude</code> (or <code>cursor</code>, <code>vscode</code>, <code>windsurf</code>, <code>gemini</code>, <code>codex</code>) — see the <a href={pageUrl(language, 'docs/mcp/')}>AI Agents &amp; MCP guide</a>.</>
+          : <><strong>想用 AI Agent 写动画？</strong>在任意已有项目中运行 <code>animatix skills install</code> 与 <code>animatix mcp --write --client claude</code>（支持 <code>cursor</code>、<code>vscode</code>、<code>windsurf</code>、<code>gemini</code>、<code>codex</code>）即可一键配齐 Skills 与 MCP，详见 <a href={pageUrl(language, 'docs/mcp/')}>AI Agent 与 MCP 指南</a>。</>}</p>
       </div>
     </section>
   </article>

@@ -1,0 +1,14 @@
+{
+  "name": "animatix",
+  "description": "Official Animatix Agent Skills and built-in MCP server plugin for Claude Code.",
+  "owner": {
+    "name": "j4ger"
+  },
+  "plugins": [
+    {
+      "name": "animatix",
+      "source": "./",
+      "description": "Author, audit, and render declarative .amx animations with Animatix Agent Skills and built-in MCP tools."
+    }
+  ]
+}

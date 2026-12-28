@@ -32,10 +32,14 @@ cargo run --bin animatix -- render examples/learn/first-move.amx -o demo.gif
 [Releases](https://github.com/j4ger/animatix/releases) publish prebuilt
 `animatix` + `animatix-lsp` CLI archives for Linux (`x86_64`, `aarch64`),
 macOS (`aarch64`, `x86_64`), and Windows (`x86_64`), plus Studio packages
-(Linux AppImage, macOS `.app`, Windows `.zip`). Install the CLI with
-`tools/release/install.sh` (Linux/macOS), `tools/release/install.ps1`
-(Windows), or `cargo binstall animatix animatix-lsp`. Video export uses a
-sidecar `ffmpeg` binary (`animatix doctor` checks availability).
+(Linux AppImage, macOS `.app`, Windows `.zip`). Install the CLI via
+`https://amx.j4ger.dev/install.sh` / `https://amx.j4ger.dev/install.ps1`
+(canonical sources in `tools/release/install.sh` and `tools/release/install.ps1`,
+mirrored to `web/app/public/install.sh` and `web/app/public/install.ps1` and
+checked by `tools/content/content-sync.sh`), or `cargo binstall animatix animatix-lsp`.
+Video export uses a sidecar `ffmpeg` binary (`animatix doctor` checks GPU, text
+shaping, and encoders; `animatix doctor --install` downloads a managed `ffmpeg`
+and optional sibling `ffprobe` when available).
 
 ### Start from a built-in template
 
@@ -59,23 +63,29 @@ Both `animatix init` and Studio's **New project…** menu create self-contained
 projects that import built-in `std/*` modules (`std/layout`, `std/diagram`,
 `std/media`, `std/fx`) directly instead of copying a local `layout.amx`. Legacy
 template aliases (`math-explainer` → `explainer`, `metric-brief` /
-`atmospheric-showcase` → `minimal`) remain accepted for compatibility.
-
-Select a theme and appearance mode at init or render time with `--theme`
-(`studio`, `paper`, `chalk`, `blueprint`, or a custom theme from `animatix.toml`
-/ `themes/*.toml`) and `--appearance` (`dark`, `light`, `auto`), and run
-`animatix eject` if you want to copy a `std/*` module into the
-project for local customization:
+`atmospheric-showcase` → `minimal`) remain accepted for compatibility. You can
+also scaffold a multi-scene narrated project directly from a Markdown script
+with `animatix init --from script.md <dir>`, or bundle built-in Agent Skills and
+MCP client configs at creation time:
 
 ```bash
 animatix init --template explainer --theme blueprint --appearance light Lesson
+animatix init my-video --template article --skills --with-mcp --agent claude
+animatix skills install          # standalone skill install/upgrade (add --global or --force)
+animatix skills check            # verify installed skill versions & SHA-256 integrity
+animatix mcp --write --client claude
 animatix render Lesson/main.amx --at 4 --theme paper --appearance dark -o frame.png
 animatix storyboard Lesson/main.amx
 animatix eject std/layout
 ```
 
-Set `canvas: (720, 1280)` in `config` for portrait layouts (`explainer` reflows
-into a stacked layout automatically) and verify framing with `storyboard`.
+Select a theme and appearance mode at init or render time with `--theme`
+(`studio`, `paper`, `chalk`, `blueprint`, or a custom theme from `animatix.toml`
+/ `themes/*.toml`) and `--appearance` (`dark`, `light`, `auto`), and run
+`animatix eject` if you want to copy a `std/*` module into the
+project for local customization. Set `canvas: (720, 1280)` in `config` for
+portrait layouts (`explainer` reflows into a stacked layout automatically) and
+verify framing with `storyboard`.
 
 ### Create a narrated project from a video-enabled package
 
@@ -257,7 +267,7 @@ runtime storage invariants.
 | Area | Source |
 | --- | --- |
 | Core contracts and built-ins | `crates/animatix-core/src/` |
-| CLI | `crates/animatix-cli/src/main.rs` |
+| CLI, built-in Agent Skills, and MCP | `crates/animatix-cli/src/main.rs`, `crates/animatix-cli/src/commands/skills.rs`, `crates/animatix-cli/src/commands/mcp/` |
 | Parser, AST and typing | `crates/animatix-syntax/src/` |
 | Text shaping, math and code highlighting | `crates/animatix-text/src/` |
 | Build and evaluation | `crates/animatix/src/timeline/` |

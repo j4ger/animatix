@@ -2,6 +2,8 @@
 
 ## Start here
 
+- [Quickstart](https://amx.j4ger.dev/docs/quickstart/) — install the CLI, validate a scene, and render your first MP4.
+- [AI Agents & MCP](https://amx.j4ger.dev/docs/mcp/) — install built-in Agent Skills and connect Claude Code, Cursor, VS Code, or Codex.
 - [Language tour](https://amx.j4ger.dev/learn/) — learn through animated examples.
 - [Showcase](https://amx.j4ger.dev/showcase/) — play finished scenes live in the browser.
 - [Examples](../examples/README.md) — run and adapt `.amx` files.

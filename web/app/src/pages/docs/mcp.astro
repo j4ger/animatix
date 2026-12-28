@@ -15,7 +15,15 @@ const copyLabel = t('web-install-copy');
 const copiedLabel = t('web-install-copied');
 const releasesUrl = `${github}/releases`;
 
-const printConfigCmd = `animatix mcp --print-config`;
+const quickWriteCmd = `# New project: scaffold template + Agent Skills + MCP config in one step
+animatix init my-video --skills --with-mcp --agent claude
+
+# Existing project: non-destructively merge MCP config for your client
+animatix mcp --write --client claude   # or: cursor | vscode | windsurf | gemini | codex`;
+
+const printConfigCmd = `animatix mcp --print-config
+animatix mcp --print-config --client vscode
+animatix mcp --print-config --format toml`;
 
 const universalJson = `{
   "mcpServers": {
@@ -32,41 +40,72 @@ args = ["mcp", "--workspace", "."]`;
 
 const claudeCliCmd = `claude mcp add --transport stdio animatix -- animatix mcp --workspace .`;
 
-const installSkillsCmd = `npx skills add j4ger/animatix`;
+const builtinSkillsCmd = `# Install all 3 built-in skills (.agents/skills + .claude/skills) — zero Node.js required
+animatix skills install
+
+# Install globally (~/.agents/skills + ~/.claude/skills) or pair with MCP config
+animatix skills install --global
+animatix skills install --with-mcp --client cursor
+
+# Verify installed skill versions and SHA-256 local-edit integrity
+animatix skills check`;
+
+const ecosystemSkillsCmd = `# Open Agent Skills CLI (multi-agent ecosystem)
+npx skills add j4ger/animatix
+
+# GitHub CLI skill installer
+gh skill install j4ger/animatix animatix-scene
+
+# Claude Code plugin marketplace (inside a Claude Code session)
+/plugin marketplace add j4ger/animatix
+/plugin install animatix@animatix`;
 
 const clientPaths = [
   {
     client: 'Claude Code',
+    flag: 'claude',
     project: '.mcp.json',
     global: '~/.claude.json',
     format: 'JSON (mcpServers)',
   },
   {
     client: 'Cursor',
+    flag: 'cursor',
     project: '.cursor/mcp.json',
     global: '~/.cursor/mcp.json',
     format: 'JSON (mcpServers)',
   },
   {
     client: 'VS Code Copilot',
-    project: '.mcp.json',
+    flag: 'vscode',
+    project: '.vscode/mcp.json',
     global: '~/.copilot/mcp-config.json',
-    format: 'JSON (mcpServers)',
+    format: 'JSON (servers, type: "stdio")',
   },
   {
     client: 'Windsurf',
-    project: '—',
+    flag: 'windsurf',
+    project: '.windsurf/mcp.json',
     global: '~/.codeium/windsurf/mcp_config.json',
     format: 'JSON (mcpServers)',
   },
   {
     client: 'Gemini CLI',
+    flag: 'gemini',
     project: '.gemini/settings.json',
     global: '~/.gemini/settings.json',
     format: 'JSON (mcpServers)',
   },
   {
+    client: 'Codex CLI',
+    flag: 'codex',
+    project: '.codex/config.toml',
+    global: '~/.codex/config.toml',
+    format: 'TOML ([mcp_servers.animatix])',
+  },
+  {
     client: 'Claude Desktop',
+    flag: '—',
     project: '—',
     global: 'claude_desktop_config.json',
     format: 'JSON (mcpServers)',
@@ -127,20 +166,32 @@ const mcpTools = [
     <section id="setup" aria-labelledby="setup-title">
       <h2 id="setup-title">{en ? '1. Universal MCP setup' : '1. 通用 MCP 接入配置'}</h2>
       <p>{en
-        ? <>The MCP server is built directly into the <code>animatix</code> CLI — no Node.js runtime or separate daemon is required. Print a ready-to-paste snippet for your current workspace at any time:</>
-        : <>MCP 服务端直接内置在 <code>animatix</code> CLI 二进制中，无需额外安装 Node.js 或后台服务。随时运行下面命令生成当前工作区的配置片段：</>}</p>
+        ? <>The MCP server is built directly into the <code>animatix</code> CLI — no Node.js runtime or separate daemon is required. Write or merge the portable project configuration non-destructively in one command (existing MCP servers and TOML comments are preserved):</>
+        : <>MCP 服务端直接内置在 <code>animatix</code> CLI 二进制中，无需额外安装 Node.js 或后台服务。用一行命令即可无损写入或合并可移植的项目级配置（保留已有其他 MCP 服务与 TOML 注释）：</>}</p>
 
       <CodeBlock
-        code={printConfigCmd}
+        code={quickWriteCmd}
         lang="bash"
-        label={en ? 'Print config (add --format toml for Codex)' : '生成配置（Codex 可加 --format toml）'}
+        label={en ? 'One-step project & MCP setup' : '一键写入项目与 MCP 配置'}
         {copyLabel}
         {copiedLabel}
       />
 
       <p>{en
-        ? <>Most MCP clients share the exact same <code>mcpServers</code> JSON shape. For a portable team config committed to your repository, use <code>"animatix"</code> on your <code>PATH</code>:</>
-        : <>绝大多数主流客户端都使用完全一致的 <code>mcpServers</code> JSON 格式。如果要提交到团队仓库共享，把 <code>command</code> 简写为 <code>PATH</code> 中的 <code>"animatix"</code> 即可：</>}</p>
+        ? <>Prefer to inspect or paste a snippet manually? Print the configuration for any client format:</>
+        : <>如果想先查看或手动粘贴配置片段，可按客户端格式打印：</>}</p>
+
+      <CodeBlock
+        code={printConfigCmd}
+        lang="bash"
+        label={en ? 'Print config snippets' : '打印配置片段'}
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <p>{en
+        ? <>Most MCP clients share the <code>mcpServers</code> JSON shape (VS Code uses <code>servers</code> with <code>"type": "stdio"</code>). Portable project configs use <code>"animatix"</code> on <code>PATH</code> and relative workspace root <code>"."</code>:</>
+        : <>多数客户端共享 <code>mcpServers</code> JSON 结构（VS Code 使用带 <code>"type": "stdio"</code> 的 <code>servers</code>）。项目级配置统一使用 <code>PATH</code> 中的 <code>"animatix"</code> 与相对工作区 <code>"."</code>，便于提交团队仓库共享：</>}</p>
 
       <CodeBlock
         code={universalJson}
@@ -155,6 +206,7 @@ const mcpTools = [
           <thead>
             <tr>
               <th>{en ? 'Client' : '客户端'}</th>
+              <th><code>--client</code></th>
               <th>{en ? 'Project config' : '项目级配置'}</th>
               <th>{en ? 'User / global config' : '全局配置'}</th>
               <th>{en ? 'Format' : '格式'}</th>
@@ -164,6 +216,7 @@ const mcpTools = [
             {clientPaths.map((row) => (
               <tr>
                 <td><strong>{row.client}</strong></td>
+                <td><code>{row.flag}</code></td>
                 <td><code>{row.project}</code></td>
                 <td><code>{row.global}</code></td>
                 <td>{row.format}</td>
@@ -175,8 +228,8 @@ const mcpTools = [
 
       <h3>{en ? 'Two client-specific shortcuts' : '两个客户端特例'}</h3>
       <p>{en
-        ? <><strong>Codex CLI</strong> uses TOML in <code>.codex/config.toml</code> (or <code>~/.codex/config.toml</code>) — generate it via <code>animatix mcp --print-config --format toml</code>:</>
-        : <><strong>Codex CLI</strong> 在 <code>.codex/config.toml</code>（或 <code>~/.codex/config.toml</code>）中使用 TOML 格式，可直接用 <code>animatix mcp --print-config --format toml</code> 生成：</>}</p>
+        ? <><strong>Codex CLI</strong> uses TOML in <code>.codex/config.toml</code> (or <code>~/.codex/config.toml</code>) — write it in place via <code>animatix mcp --write --client codex</code> or print via <code>animatix mcp --print-config --format toml</code>:</>
+        : <><strong>Codex CLI</strong> 在 <code>.codex/config.toml</code>（或 <code>~/.codex/config.toml</code>）中使用 TOML 格式，可直接用 <code>animatix mcp --write --client codex</code> 无损合并，或用 <code>animatix mcp --print-config --format toml</code> 打印：</>}</p>
 
       <CodeBlock
         code={codexToml}
@@ -187,8 +240,8 @@ const mcpTools = [
       />
 
       <p>{en
-        ? <><strong>Claude Code</strong> also supports registering a stdio server in one command:</>
-        : <><strong>Claude Code</strong> 也可以直接用一行 CLI 命令注册 stdio 服务：</>}</p>
+        ? <><strong>Claude Code</strong> also supports registering a stdio server via its own CLI:</>
+        : <><strong>Claude Code</strong> 也可以用自带的 CLI 命令直接注册 stdio 服务：</>}</p>
 
       <CodeBlock
         code={claudeCliCmd}
@@ -273,22 +326,34 @@ const mcpTools = [
     </section>
 
     <section id="skills" aria-labelledby="skills-title">
-      <h2 id="skills-title">{en ? '4. Pair with Agent Skills' : '4. 搭配 Agent Skills 使用'}</h2>
+      <h2 id="skills-title">{en ? '4. Pair with Agent Skills (Dual-Track)' : '4. 搭配 Agent Skills 使用（双轨安装）'}</h2>
       <p>{en
-        ? <>MCP gives your agent live tools; <strong>Agent Skills</strong> teach it Animatix craft — scene routing, layout clearance, bounded repair loops, and multi-chapter production. Install all three skills (<code>animatix-scene</code>, <code>animatix-component</code>, <code>animatix-explainer</code>) across your installed agents with one command:</>
-        : <>MCP 提供实时执行工具，<strong>Agent Skills</strong> 则教会 Agent 制作方法论——场景模板路由、排版避让、有界修复循环与多章节交付。用一行命令即可把三套 Skill（<code>animatix-scene</code>、<code>animatix-component</code>、<code>animatix-explainer</code>）安装到本机各 Agent 客户端：</>}</p>
+        ? <>MCP gives your agent live tools; <strong>Agent Skills</strong> teach it Animatix craft — scene routing, layout clearance, bounded repair loops, and multi-chapter production. All three skills (<code>animatix-scene</code>, <code>animatix-component</code>, <code>animatix-explainer</code>) are compiled directly into the <code>animatix</code> binary so you can install and upgrade them offline with zero Node.js dependency:</>
+        : <>MCP 提供实时执行工具，<strong>Agent Skills</strong> 则教会 Agent 制作方法论——场景模板路由、排版避让、有界修复循环与多章节交付。三套官方 Skill（<code>animatix-scene</code>、<code>animatix-component</code>、<code>animatix-explainer</code>）已随编译直接内置于 <code>animatix</code> 二进制中，零 Node.js 依赖、离线即可一键安装与版本校验：</>}</p>
 
       <CodeBlock
-        code={installSkillsCmd}
+        code={builtinSkillsCmd}
         lang="bash"
-        label={en ? 'Install Agent Skills (add -g for global install)' : '安装 Agent Skills（加 -g 可全局安装）'}
+        label={en ? 'Track A: Built-in zero-Node installer (recommended)' : '轨道 A：CLI 内置零依赖安装与校验（推荐）'}
         {copyLabel}
         {copiedLabel}
       />
 
       <p>{en
-        ? <>Prefer not to use Node.js? Download <code>animatix-skills-*.tar.gz</code> from <a href={releasesUrl}>GitHub Releases</a> and extract it into <code>.agents/</code> in your project or <code>~/.agents/</code> globally. Need CLI install steps first? See <a href={pageUrl(language, 'docs/quickstart/')}>Quickstart</a>.</>
-        : <>不想依赖 Node.js？可以直接从 <a href={releasesUrl}>GitHub Releases</a> 下载 <code>animatix-skills-*.tar.gz</code>，解压到项目的 <code>.agents/</code> 或全局 <code>~/.agents/</code> 目录。如果还没安装 CLI，请先看 <a href={pageUrl(language, 'docs/quickstart/')}>快速入门</a>。</>}</p>
+        ? <>Using open ecosystem skill managers or Claude Code plugins? The repository also supports standard GitHub-hosted skill discovery:</>
+        : <>习惯使用开源生态的通用 Skill 管理器或 Claude Code 插件？主仓同时兼容标准 GitHub 发现协议：</>}</p>
+
+      <CodeBlock
+        code={ecosystemSkillsCmd}
+        lang="bash"
+        label={en ? 'Track B: Open ecosystem installers & Claude plugin' : '轨道 B：通用生态安装器与 Claude 插件'}
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <p>{en
+        ? <>Air-gapped archives (<code>animatix-skills-*.tar.gz</code>) are also attached to every <a href={releasesUrl}>GitHub Release</a>, and you can prototype in the browser <a href={pageUrl(language, 'playground/')}>Playground</a> and export a project ZIP to continue locally. Need CLI install steps first? See <a href={pageUrl(language, 'docs/quickstart/')}>Quickstart</a>.</>
+        : <>每个 <a href={releasesUrl}>GitHub Release</a> 也附带独立离线包 <code>animatix-skills-*.tar.gz</code>；你还可以先在浏览器<a href={pageUrl(language, 'playground/')}>在线编辑器</a>试写并导出项目 ZIP，再交由本地 Agent 继续打磨。如果还没安装 CLI，请先看<a href={pageUrl(language, 'docs/quickstart/')}>快速入门</a>。</>}</p>
 
       <div class="docs-callout" role="note">
         <p>{en
