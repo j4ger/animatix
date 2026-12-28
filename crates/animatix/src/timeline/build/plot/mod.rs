@@ -28,7 +28,8 @@ mod writer;
 pub(crate) use bars::{BarChartLayout, parse_bar_chart_data_expr, resolve_bar_chart_layout};
 pub(crate) use curves::{FillTo, PlotCurveParams, build_plot_curve_paths};
 pub(crate) use field_eval::{
-    sample_contour_data_range, sample_heatmap_data_range, sample_vector_field_data_range,
+    FastVectorField, eval_vec2_field_source, sample_contour_data_range, sample_heatmap_data_range,
+    sample_vector_field_data_range,
 };
 pub(crate) use fields::{
     build_contour_set_paths_with_scale, build_heatmap_paths_with_scale,

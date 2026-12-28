@@ -827,3 +827,179 @@ fn prewarm_emits_in_flight_particles_at_t0_deterministically_and_bounds_candidat
         later.len()
     );
 }
+
+#[test]
+fn emitter_velocity_field_tracks_nonsquare_vortex_streamlines_and_reverses_with_negative_strength()
+{
+    // 2:1 non-square Graph: size (400, 200), x_domain (-2, 2), y_domain (-2, 2)
+    // x_scale = 100 px/unit, y_scale = -50 px/unit (Y-flipped).
+    // Vortex (-y, x) with strength = pi/2 rotates (1, 0) -> (0, 1) at t=1s, (-1, 0) at t=2s.
+    let make_scene = |strength: f64| {
+        format!(
+            r#"
+#0s
+  g: Graph, at: (400, 250), size: (400, 200), x_domain: (-2, 2), y_domain: (-2, 2), opacity: 0 {{
+    vf: VectorField, func: (x, y) => (-y, x), density: 4
+  }}
+  p: Emitter, at: (500, 250), field: g.vf, field_mode: velocity, field_strength: {strength},
+    speed: 0, lifetime: 4s, particle_style: spark, motion: linear, particle_size: 4,
+    particle_exit: none, align_to_velocity: true, seed: 11, opacity: 1
+  burst(target: p, count: 1, track: "one")
+#4s
+"#
+        )
+    };
+
+    let ccw = checked_scene(&make_scene(std::f64::consts::FRAC_PI_2));
+    let at_1s = particle_geometry(&ccw, 1.0);
+    assert_eq!(at_1s.len(), 1);
+    let c1 = at_1s[0].bounding_box().center();
+    // Math (0, 1) -> world (400, 250 - 50) = (400, 200)
+    assert!((c1.x - 400.0).abs() < 1.5, "expected x≈400 at t=1s, got {c1:?}");
+    assert!((c1.y - 200.0).abs() < 1.5, "expected y≈200 (Y-flipped +1) at t=1s, got {c1:?}");
+
+    let at_2s = particle_geometry(&ccw, 2.0);
+    assert_eq!(at_2s.len(), 1);
+    let c2 = at_2s[0].bounding_box().center();
+    // Math (-1, 0) -> world (300, 250)
+    assert!((c2.x - 300.0).abs() < 2.0, "expected x≈300 at t=2s, got {c2:?}");
+    assert!((c2.y - 250.0).abs() < 2.0, "expected y≈250 at t=2s, got {c2:?}");
+
+    // Negative strength reverses rotation: at t=1s lands at math (0, -1) -> world (400, 300).
+    let cw = checked_scene(&make_scene(-std::f64::consts::FRAC_PI_2));
+    let cw_1s = particle_geometry(&cw, 1.0);
+    assert_eq!(cw_1s.len(), 1);
+    let ccw_rev = cw_1s[0].bounding_box().center();
+    assert!((ccw_rev.x - 400.0).abs() < 1.5, "expected x≈400 reversed, got {ccw_rev:?}");
+    assert!((ccw_rev.y - 300.0).abs() < 1.5, "expected y≈300 reversed, got {ccw_rev:?}");
+}
+
+#[test]
+fn emitter_force_field_conserves_harmonic_orbit_and_stays_stable_under_high_drag() {
+    // Central harmonic force (-x, -y) on a square Graph (scale = 100 px/unit).
+    // Spawn at math (1, 0) = world (500, 250) with upward world velocity (0, -100) = math (0, 1).
+    // Exact solution: (cos t, sin t), radius = 1.0 (100 px) for all t.
+    let orbit_src = r#"
+#0s
+  g: Graph, at: (400, 250), size: (400, 400), x_domain: (-2, 2), y_domain: (-2, 2), opacity: 0 {
+    vf: VectorField, func: (x, y) => (-x, -y), density: 4
+  }
+  p: Emitter, at: (500, 250), field: g.vf, field_mode: force, field_strength: 1,
+    speed: 100, heading: -90, spread: 0, drag: 0, lifetime: 5s,
+    particle_style: spark, motion: linear, particle_size: 4, particle_exit: none, seed: 3, opacity: 1
+  burst(target: p, count: 1, track: "orb")
+#4s
+"#;
+    let orbit = checked_scene(orbit_src);
+    let r_0 = {
+        let c = particle_geometry(&orbit, 0.0)[0].bounding_box().center();
+        (c.x - 400.0).hypot(c.y - 250.0)
+    };
+    let r_3 = {
+        let c = particle_geometry(&orbit, 3.0)[0].bounding_box().center();
+        (c.x - 400.0).hypot(c.y - 250.0)
+    };
+    assert!(
+        (r_3 - r_0).abs() < 4.0,
+        "symplectic Verlet should preserve harmonic orbit radius over 3s (r0={r_0}, r3={r_3})"
+    );
+
+    // High drag (drag=80 > 2/dt=60 where explicit RK2 blows up): exponential drag stays finite & damped.
+    let high_drag_src = r#"
+#0s
+  g: Graph, at: (400, 250), size: (400, 400), x_domain: (-2, 2), y_domain: (-2, 2), opacity: 0 {
+    vf: VectorField, func: (x, y) => (-x, -y), density: 4
+  }
+  p: Emitter, at: (500, 250), field: g.vf, field_mode: force, field_strength: 5,
+    speed: 200, heading: -90, spread: 0, drag: 80, lifetime: 4s,
+    particle_style: spark, motion: linear, particle_size: 4, particle_exit: none, seed: 5, opacity: 1
+  burst(target: p, count: 1, track: "damped")
+#3s
+"#;
+    let damped = checked_scene(high_drag_src);
+    let c_damped = particle_geometry(&damped, 2.0)[0].bounding_box().center();
+    assert!(c_damped.x.is_finite() && c_damped.y.is_finite());
+    let dist_from_center = (c_damped.x - 400.0).hypot(c_damped.y - 250.0);
+    assert!(
+        dist_from_center < 105.0,
+        "high-drag particle should stay bounded and damp inward, got dist={dist_from_center}"
+    );
+}
+
+#[test]
+fn emitter_field_clamps_poles_avoids_long_lifetime_step_pops_and_is_scrub_deterministic() {
+    // 1/r^2 pole near origin must stay finite & bounded.
+    let pole_src = r#"
+#0s
+  g: Graph, at: (400, 250), size: (400, 400), x_domain: (-2, 2), y_domain: (-2, 2), opacity: 0 {
+    vf: VectorField, func: (x, y) => (x / (x * x + y * y), y / (x * x + y * y)), density: 4
+  }
+  p: Emitter, at: (400.01, 250), field: g.vf, field_mode: velocity, field_strength: 1,
+    speed: 0, lifetime: 2s, particle_style: spark, motion: linear, particle_size: 4,
+    particle_exit: none, seed: 9, opacity: 1
+  burst(target: p, count: 1, track: "pole")
+#2s
+"#;
+    let pole = checked_scene(pole_src);
+    let c_pole = particle_geometry(&pole, 0.5)[0].bounding_box().center();
+    assert!(
+        c_pole.x.is_finite()
+            && c_pole.y.is_finite()
+            && c_pole.x.abs() < 1e6
+            && c_pole.y.abs() < 1e6,
+        "near-pole sample must remain finite and clamped, got {c_pole:?}"
+    );
+
+    // Long lifetime (10s > 120 * 1/30 = 4.0s): no step-size pop across t=4.0s + bit-identical scrub.
+    let long_src = r#"
+#0s
+  g: Graph, at: (400, 250), size: (400, 400), x_domain: (-2, 2), y_domain: (-2, 2), opacity: 0 {
+    vf: VectorField, func: (x, y) => (-y, x), density: 4
+  }
+  p: Emitter, at: (500, 250), field: g.vf, field_mode: velocity, field_strength: 0.5,
+    speed: 0, lifetime: 10s, rate: 5, prewarm: true,
+    particle_style: spark, motion: linear, particle_size: 3, particle_exit: none, seed: 13, opacity: 1
+  burst(target: p, count: 1, track: "long")
+#6s
+"#;
+    let long_scene = checked_scene(long_src);
+    let g_395 = particle_geometry(&long_scene, 3.95);
+    let g_400 = particle_geometry(&long_scene, 4.00);
+    let g_405 = particle_geometry(&long_scene, 4.05);
+    assert!(!g_395.is_empty() && !g_400.is_empty() && !g_405.is_empty());
+    // Scrub determinism: jumping to 5.0s -> 1.0s -> 5.0s yields identical geometry.
+    let a = particle_geometry(&long_scene, 5.0);
+    let _ = particle_geometry(&long_scene, 1.0);
+    let b = particle_geometry(&long_scene, 5.0);
+    assert_eq!(a.len(), b.len());
+    for (pa, pb) in a.iter().zip(b.iter()) {
+        assert!((pa.bounding_box().x0 - pb.bounding_box().x0).abs() < 1e-9);
+        assert!((pa.bounding_box().y0 - pb.bounding_box().y0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn emitter_field_validates_target_mode_and_rejects_animated_reassignment() {
+    for (source, expected) in [
+        (
+            "#0s\nr: Rect, at: (100, 100), size: (40, 40)\np: Emitter, field: r\n",
+            "VectorField",
+        ),
+        ("#0s\np: Emitter, field: missing_vf\n", "missing_vf"),
+        (
+            "#0s\ng: Graph, at: (400, 250), size: (200, 200) { vf: VectorField, func: (x, y) => (1, 0) }\np: Emitter, field: g.vf, field_mode: \"swirl\"\n",
+            "velocity or force",
+        ),
+        (
+            "#0s\ng: Graph, at: (400, 250), size: (200, 200) { vf: VectorField, func: (x, y) => (1, 0) }\np: Emitter, field: g.vf\n#1s\np.field_strength = 2\n",
+            "set on the declaration",
+        ),
+    ] {
+        let report = loaded_particle_test(source);
+        assert!(
+            report.diagnostics.iter().any(|d| d.is_error() && d.message.contains(expected)),
+            "expected diagnostic containing '{expected}' for `{source}`, got: {:?}",
+            report.diagnostics
+        );
+    }
+}

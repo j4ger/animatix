@@ -350,6 +350,15 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("fade_in", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fade_out", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("feather", f32 0.0),
+    b!("field", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
+    b!(
+        "field_mode",
+        V::Enum(&["velocity", "force"]),
+        NoStorage,
+        val!(enum "velocity"),
+        ReadSource::None_
+    ),
+    b!("field_strength", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
     tagged!("fill_density", f32 1.0),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     tagged!("fill_offset", vec2 0.0, 0.0),

@@ -278,6 +278,9 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `align_to_velocity`: `Bool` [I] — Emitter
 - `spread_box`: `Vec2` [I] — Emitter
 - `prewarm`: `Bool` [I] — Emitter
+- `field`: `Actor(Actor)` [I] — Emitter
+- `field_mode`: `Enum(velocity, force)` [I] — Emitter
+- `field_strength`: `Num` [I] — Emitter
 
 ## Plotting & Graphs
 

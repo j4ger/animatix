@@ -13482,6 +13482,36 @@
           "actors": [
             "Emitter"
           ]
+        },
+        {
+          "name": "field",
+          "authored_type": "Actor(Actor)",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Emitter"
+          ]
+        },
+        {
+          "name": "field_mode",
+          "authored_type": "Enum(velocity, force)",
+          "runtime_kind": "Enum<velocity, force>",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Emitter"
+          ]
+        },
+        {
+          "name": "field_strength",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Emitter"
+          ]
         }
       ]
     },

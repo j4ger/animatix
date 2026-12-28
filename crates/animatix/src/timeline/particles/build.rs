@@ -1,4 +1,4 @@
-use super::{Emitter, Motion, Schedule, Style, hash, schedule::Train};
+use super::{Emitter, FieldMode, Motion, Schedule, Style, hash, schedule::Train};
 use crate::ast::{Expr, InlineItem, Modifier, Property};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::timeline::actions::BuiltinInvocation;
@@ -87,6 +87,9 @@ pub(crate) fn build(
         align_to_velocity: false,
         spread_box: [0.0, 0.0],
         prewarm: false,
+        field: None,
+        field_mode: FieldMode::Velocity,
+        field_strength: 1.0,
     };
     if props.iter().any(|p| p.name == "particle_shape")
         && props
@@ -201,6 +204,42 @@ pub(crate) fn build(
                     Value::Bool(b) => e.prewarm = b,
                     _ => return Err("prewarm expects a boolean".into()),
                 },
+                "field" => match parse()? {
+                    Value::ActorRef(a) => {
+                        let field_id = timeline
+                            .world
+                            .get_id(a.label())
+                            .or_else(|| {
+                                timeline
+                                    .world
+                                    .resolve_path(&a.label().split('.').collect::<Vec<_>>())
+                                    .and_then(|path| timeline.world.get_id(&path))
+                            })
+                            .ok_or_else(|| {
+                                format!("declare VectorField {} before {label}", a.label())
+                            })?;
+                        let is_vf = timeline.world.procedural_plot(field_id).is_some_and(|p| {
+                            p.plot_type == crate::timeline::plot::ProceduralPlotKind::VectorField
+                        });
+                        if !is_vf {
+                            return Err(format!(
+                                "Emitter.field expects a declared VectorField actor with a func (got {})",
+                                timeline.world.actor_type(field_id)
+                            ));
+                        }
+                        e.field = Some(field_id);
+                    },
+                    _ => return Err("field expects a declared VectorField actor".into()),
+                },
+                "field_mode" => {
+                    e.field_mode =
+                        match parse_enum_str("field_mode", &p.value, &env, &parse)?.as_str() {
+                            "velocity" => FieldMode::Velocity,
+                            "force" => FieldMode::Force,
+                            _ => return Err("field_mode expects velocity or force".into()),
+                        };
+                },
+                "field_strength" => e.field_strength = number(parse()?, -1e6, 1e6)?,
                 "particle_scale" => e.scale = Some(range(parse()?, 0.)?),
                 "motion" => {
                     e.motion =
@@ -270,6 +309,9 @@ pub(crate) fn set_rate(
             | "align_to_velocity"
             | "spread_box"
             | "prewarm"
+            | "field"
+            | "field_mode"
+            | "field_strength"
     ) {
         return false;
     }
