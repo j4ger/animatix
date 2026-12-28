@@ -341,8 +341,21 @@ pub(crate) fn persistence_path() -> PathBuf {
 }
 
 pub(crate) fn load_workspace_persistence(path: &Path) -> Option<WorkspacePersistence> {
-    let content = fs::read_to_string(path).ok()?;
-    let mut saved: WorkspacePersistence = ron::from_str(&content).ok()?;
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(err) => {
+            tracing::warn!("Failed to read workspace layout {}: {err}", path.display());
+            return None;
+        },
+    };
+    let mut saved: WorkspacePersistence = match ron::from_str(&content) {
+        Ok(saved) => saved,
+        Err(err) => {
+            tracing::warn!("Failed to parse workspace layout {}: {err}", path.display());
+            return None;
+        },
+    };
     migrate_workspace(&mut saved);
     Some(saved)
 }

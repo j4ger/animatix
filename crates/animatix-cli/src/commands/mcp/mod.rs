@@ -5,7 +5,6 @@ mod backend;
 mod bridge_client;
 mod compile;
 mod discovery;
-mod narration_guard;
 mod review_support;
 pub mod stdio;
 mod visual;

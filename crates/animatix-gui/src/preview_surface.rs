@@ -74,6 +74,7 @@ impl PreviewSurface {
     }
 
     /// Returns the actor hit regions from the last render call.
+    #[cfg(test)]
     pub fn hit_regions(&self) -> &PreviewHitRegions {
         &self.hit_regions
     }

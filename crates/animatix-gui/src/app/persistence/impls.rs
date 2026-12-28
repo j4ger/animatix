@@ -96,18 +96,31 @@ pub(in crate::app) fn load_app_state() -> Option<PathBuf> {
     load_app_state_at(&app_state_path())
 }
 
+fn read_app_state_file(path: &Path) -> Option<AppState> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(err) => {
+            tracing::warn!("Failed to read app state file {}: {err}", path.display());
+            return None;
+        },
+    };
+    match ron::from_str::<AppState>(&content) {
+        Ok(state) => Some(state),
+        Err(err) => {
+            tracing::warn!("Failed to parse app state file {}: {err}", path.display());
+            None
+        },
+    }
+}
+
 pub(in crate::app) fn load_app_state_at(path: &Path) -> Option<PathBuf> {
-    let content = fs::read_to_string(path).ok()?;
-    let state: AppState = ron::from_str(&content).ok()?;
-    state.recent_file
+    read_app_state_file(path)?.recent_file
 }
 
 /// Load persisted autosave preferences, falling back to defaults when absent.
 pub(in crate::app) fn load_autosave_prefs() -> AutosavePrefs {
-    let Some(content) = fs::read_to_string(app_state_path()).ok() else {
-        return AutosavePrefs::default();
-    };
-    ron::from_str::<AppState>(&content)
+    read_app_state_file(&app_state_path())
         .map(|state| state.autosave)
         .unwrap_or_default()
 }
@@ -121,10 +134,7 @@ pub(in crate::app) fn save_autosave_prefs(autosave: AutosavePrefs) {
     {
         tracing::warn!("Failed to create persistence directory {}: {}", parent.display(), e);
     }
-    let mut state = fs::read_to_string(&path)
-        .ok()
-        .and_then(|content| ron::from_str::<AppState>(&content).ok())
-        .unwrap_or_default();
+    let mut state = read_app_state_file(&path).unwrap_or_default();
     state.autosave = autosave;
 
     match ron::ser::to_string_pretty(&state, ron::ser::PrettyConfig::default()) {
@@ -139,10 +149,9 @@ pub(in crate::app) fn save_autosave_prefs(autosave: AutosavePrefs) {
 
 /// Most-recently opened files, newest first.
 pub(in crate::app) fn load_recent_files() -> Vec<PathBuf> {
-    let Some(content) = fs::read_to_string(app_state_path()).ok() else {
+    let Some(state) = read_app_state_file(&app_state_path()) else {
         return Vec::new();
     };
-    let state: AppState = ron::from_str(&content).unwrap_or_default();
     if state.recent_files.is_empty() {
         // Migrate a pre-list install that only stored a single recent file.
         state.recent_file.into_iter().collect()
@@ -162,10 +171,7 @@ pub(in crate::app) fn save_app_state_at(path: &Path, recent_file: &Path) {
     {
         tracing::warn!("Failed to create persistence directory {}: {}", parent.display(), e);
     }
-    let mut state = fs::read_to_string(path)
-        .ok()
-        .and_then(|content| ron::from_str::<AppState>(&content).ok())
-        .unwrap_or_default();
+    let mut state = read_app_state_file(path).unwrap_or_default();
     state.recent_file = Some(recent_file.to_path_buf());
     state.recent_files.retain(|existing| existing != recent_file);
     state.recent_files.insert(0, recent_file.to_path_buf());

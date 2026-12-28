@@ -133,20 +133,20 @@ pub(crate) fn render_speech_track(
                     ("offset", format!("{scene_offset_s:.3}")),
                 ],
             ));
+        let draw_ctx = CueDrawCtx {
+            offset: scene_offset_s,
+            bar,
+            coords,
+            theme,
+        };
         for (cue_index, item) in row.cues.iter().enumerate() {
-            cue(
-                ui,
-                &item.text,
-                item.start,
-                item.end,
-                scene_offset_s,
-                bar,
-                coords,
-                preview,
-                commands,
-                panel_id.with(("cue", index, cue_index)),
-                theme,
-            );
+            let span = CueSpan {
+                text: &item.text,
+                start: item.start,
+                end: item.end,
+                id: panel_id.with(("cue", index, cue_index)),
+            };
+            cue(ui, &span, &draw_ctx, preview, commands);
         }
         for (name, time) in &row.markers {
             let time = animatix::time::add_seconds(scene_offset_s, *time);
@@ -175,48 +175,59 @@ pub(crate) fn render_speech_track(
     }
 }
 
-fn cue(
-    ui: &mut egui::Ui,
-    text: &str,
-    start: f64,
-    end: f64,
+struct CueDrawCtx<'a> {
     offset: f64,
     bar: Rect,
-    coords: &TimelineCoords,
+    coords: &'a TimelineCoords,
+    theme: eparts::Theme,
+}
+
+struct CueSpan<'a> {
+    text: &'a str,
+    start: f64,
+    end: f64,
+    id: egui::Id,
+}
+
+fn cue(
+    ui: &mut egui::Ui,
+    span: &CueSpan<'_>,
+    ctx: &CueDrawCtx<'_>,
     preview: &mut PreviewPaneState,
     commands: &mut ActionQueue,
-    id: egui::Id,
-    theme: eparts::Theme,
 ) {
-    let start = animatix::time::add_seconds(offset, start);
-    let end = end + offset;
-    if end <= coords.scroll_s || start >= coords.scroll_s + coords.visible_s || end <= start {
+    let start = animatix::time::add_seconds(ctx.offset, span.start);
+    let end = span.end + ctx.offset;
+    if end <= ctx.coords.scroll_s
+        || start >= ctx.coords.scroll_s + ctx.coords.visible_s
+        || end <= start
+    {
         return;
     }
     let rect = Rect::from_min_max(
-        Pos2::new(coords.time_to_x(start).max(bar.left()), bar.top() + 4.0),
-        Pos2::new(coords.time_to_x(end).min(bar.right()), bar.bottom() - 4.0),
+        Pos2::new(ctx.coords.time_to_x(start).max(ctx.bar.left()), ctx.bar.top() + 4.0),
+        Pos2::new(ctx.coords.time_to_x(end).min(ctx.bar.right()), ctx.bar.bottom() - 4.0),
     );
-    let painter = ui.painter().with_clip_rect(bar.intersect(ui.clip_rect()));
+    let painter = ui.painter().with_clip_rect(ctx.bar.intersect(ui.clip_rect()));
     let current = preview.playback.current_time_s();
     painter.rect_filled(
         rect,
         3.0,
         if current >= start && current < end {
-            theme.palette.accent.primary
+            ctx.theme.palette.accent.primary
         } else {
-            theme.palette.surface.panel
+            ctx.theme.palette.surface.panel
         },
     );
     let galley = painter.layout_no_wrap(
-        text.to_owned(),
+        span.text.to_owned(),
         FontId::proportional(10.0),
-        theme.palette.text.primary,
+        ctx.theme.palette.text.primary,
     );
     if galley.size().x + 6.0 <= rect.width() {
-        painter.galley(rect.center() - galley.size() * 0.5, galley, theme.palette.text.primary);
+        painter.galley(rect.center() - galley.size() * 0.5, galley, ctx.theme.palette.text.primary);
     }
-    let response = ui.interact(rect, id, Sense::click());
+    let response = ui.interact(rect, span.id, Sense::click());
     if response.clicked() {
         commands.push_back(Command::ScrubTo(start).into());
     }
@@ -235,7 +246,7 @@ fn cue(
         ui,
         "gui-timeline-speech-cue",
         &[
-            ("transcript", text.to_owned()),
+            ("transcript", span.text.to_owned()),
             ("start", format!("{start:.3}")),
             ("end", format!("{end:.3}")),
         ],

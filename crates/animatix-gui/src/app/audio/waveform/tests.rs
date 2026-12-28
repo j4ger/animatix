@@ -122,8 +122,9 @@ fn partial_frame_bins_are_preserved_across_decoder_blocks() {
 #[ignore = "manual native media smoke; requires ANIMATIX_AUDIO_SMOKE_FILE"]
 fn seekable_audio_asset_builds_a_waveform_and_preview_pcm() {
     let file = std::env::var("ANIMATIX_AUDIO_SMOKE_FILE").expect("path to seekable local audio");
-    let waveform = decode(&file).expect("waveform decode");
-    let preview = crate::app::audio::decode_audio(&file).expect("preview decode");
+    let cancel = AtomicBool::new(false);
+    let waveform = decode(&file, &cancel).expect("waveform decode");
+    let preview = crate::app::audio::decode_audio(&file, &cancel).expect("preview decode");
     let pcm_seconds =
         preview.samples.len() as f64 / f64::from(preview.channels) / f64::from(preview.sample_rate);
     assert!(pcm_seconds > 0.0);

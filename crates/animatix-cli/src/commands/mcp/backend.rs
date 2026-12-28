@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 
 use super::bridge_client::{BridgeClient, BridgeClientError};
 use super::compile::compile_source;
-use super::narration_guard::check_narration_preservation;
 #[cfg(test)]
 pub(super) use super::review_support::{MAX_MCP_DIAGNOSTICS, compact_commit_audit};
 pub(super) use super::review_support::{
@@ -23,6 +22,7 @@ pub(super) use super::review_support::{
     validate_audit_times, validate_display_width, write_bytes_atomic_preserving_mode,
 };
 use super::visual::VisualEngine;
+use animatix_syntax::narration::check_narration_preservation;
 
 const MAX_DISCOVERED_FILES: usize = 200;
 
@@ -540,7 +540,10 @@ impl McpBackend for HeadlessBackend {
                 "committed": false,
                 "code": "NARRATION_PROTECTED",
                 "error": violation.summary(),
-                "narration_violation": violation,
+                "narration_violation": {
+                "removed_anchors": violation.removed_anchors,
+                "broken_paragraph_anchors": violation.broken_paragraph_anchors,
+            },
             })));
         }
 
@@ -639,12 +642,15 @@ impl McpBackend for HeadlessBackend {
                 && let Err(violation) = check_narration_preservation(&before, &normalized)
             {
                 return Err(BackendError::ToolErrorJson(json!({
-                    "ok": false,
-                    "committed": false,
-                    "code": "NARRATION_PROTECTED",
-                    "error": violation.summary(),
-                    "narration_violation": violation,
-                })));
+                        "ok": false,
+                        "committed": false,
+                        "code": "NARRATION_PROTECTED",
+                        "error": violation.summary(),
+                        "narration_violation": {
+                    "removed_anchors": violation.removed_anchors,
+                    "broken_paragraph_anchors": violation.broken_paragraph_anchors,
+                },
+                    })));
             }
         } else if !existed
             && let Some(expected) =

@@ -3,10 +3,11 @@
 
 // Shared eparts tokens
 
+#[cfg(test)]
+pub use eparts::tokens::spatial::ROW_M;
 pub use eparts::tokens::spatial::{
-    Density, RADIUS_L, RADIUS_M, RADIUS_S, RADIUS_XL, ROW_L, ROW_M, ROW_S, ROW_XS, SPACE_0,
-    SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_7, SPACE_8, STROKE_WIDTH,
-    STROKE_WIDTH_THICK, STROKE_WIDTH_THIN, component, density, density_from_ctx, set_density,
+    Density, RADIUS_L, RADIUS_M, RADIUS_S, ROW_L, SPACE_2, SPACE_3, SPACE_4, SPACE_5, STROKE_WIDTH,
+    density,
 };
 
 // Resolve once per widget via `spatial(ui)`.
@@ -39,11 +40,6 @@ impl Spatial {
 /// Resolve [`Spatial`] from a [`egui::Ui`].
 pub fn spatial(ui: &egui::Ui) -> Spatial {
     Spatial::for_density(density(ui))
-}
-
-/// Resolve [`Spatial`] from an [`egui::Context`].
-pub fn spatial_from_ctx(ctx: &egui::Context) -> Spatial {
-    Spatial::for_density(density_from_ctx(ctx))
 }
 
 /// Toolbar chrome dimensions.
@@ -149,18 +145,7 @@ impl DialogSpatial {
 
 // Preview constants are NON-SCALING canvas-space interaction affordances, excluded from `Spatial`.
 pub mod preview {
-    pub const ROTATION_OFFSET: f32 = 20.0;
-    pub const ROTATION_RADIUS: f32 = 4.0;
-    pub const HANDLE_SIZE: f32 = 6.0;
-    pub const HANDLE_HIT_RADIUS: f32 = 10.0;
-    pub const MIN_ACTOR_SIZE: f32 = 10.0;
-    pub const MIN_SCALE: f32 = 0.01;
     pub const MIN_ZOOM: f32 = 0.01;
-    pub const DASH_LEN: f32 = 6.0;
-    pub const GAP_LEN: f32 = 4.0;
-    pub const CROSS_SIZE: f32 = 6.0;
-    pub const VERTEX_HIT_BUFFER: f32 = 2.0;
-    pub const ROTATION_HIT_BUFFER: f32 = 4.0;
 }
 
 pub mod toolbar {
@@ -195,9 +180,7 @@ pub mod welcome {
 pub mod dialog {
     // Re-export eparts dialog metrics so existing paths still resolve.
     use eparts::tokens::spatial::SPACE_4;
-    pub use eparts::tokens::spatial::dialog::{
-        INNER_MARGIN, MAX_VIEWPORT_FRAC, SCREEN_MARGIN, SLIDE_PX,
-    };
+    pub use eparts::tokens::spatial::dialog::{INNER_MARGIN, SCREEN_MARGIN};
 
     /// Gap between columns (scaling spacing).
     pub const COL_GAP: f32 = SPACE_4;
@@ -212,36 +195,18 @@ pub mod dialog {
 pub mod inspector {
     use eparts::tokens::spatial::ROW_M;
 
-    /// Width of the keyframe column in the inspector — NOT scaling (content width).
-    pub const KF_COL_WIDTH: f32 = 18.0;
-    /// Minimum width of property labels — NOT scaling (content width).
-    pub const LABEL_MIN_WIDTH: f32 = 90.0;
-    /// Maximum width of property labels — NOT scaling (content width).
-    pub const LABEL_MAX_WIDTH: f32 = 110.0;
     /// Gap between columns (scaling spacing).
     pub const COL_GAP: f32 = 8.0;
-    /// Width of a float input field — NOT scaling (content width).
-    pub const INPUT_WIDTH_FLOAT: f32 = 72.0;
-    /// Width of the color/gradient input column — NOT scaling (content width).
-    pub const INPUT_COL_WIDTH: f32 = 120.0;
-    /// Width of a vec2 input field — NOT scaling (content width).
-    pub const INPUT_WIDTH_VEC2: f32 = 110.0;
-    /// Width of a slider input field — NOT scaling (content width).
-    pub const INPUT_WIDTH_SLIDER: f32 = 110.0;
-    /// Width of a color input field — NOT scaling (content width).
-    pub const INPUT_WIDTH_COLOR: f32 = 88.0;
     /// Height of each inspector property row (scaling chrome, equals ROW_M).
     pub const ROW_HEIGHT: f32 = ROW_M;
-    /// Width of the keyframe button — NOT scaling (icon button).
-    pub const KF_BTN_WIDTH: f32 = 18.0;
-    /// Fraction of label column width — NOT scaling (layout fraction).
-    pub const LABEL_WIDTH_FRAC: f32 = 0.32;
 }
 
 // Density::Default must reproduce every base const.
 
 #[cfg(test)]
 mod tests {
+    use eparts::tokens::spatial::{ROW_S, ROW_XS, SPACE_0, SPACE_1, SPACE_6, SPACE_7, SPACE_8};
+
     use super::*;
 
     #[test]

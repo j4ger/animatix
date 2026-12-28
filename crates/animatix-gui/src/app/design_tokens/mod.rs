@@ -16,12 +16,10 @@
 /// Raw palette — re-exported from `eparts::tokens::primitive`.
 /// Also provides the `p::*` alias used by semantic.rs app-specific submodules.
 pub use eparts::tokens::primitive;
-pub use eparts::tokens::{motion, typography, util};
+pub use eparts::tokens::typography;
 pub(crate) mod editor_theme;
 pub mod semantic;
 pub mod spatial;
-
-pub use util::{lerp_color, multiply_alpha};
 
 /// Native workbench colors layered over the shared Editorial theme.
 pub(crate) fn workbench_theme(

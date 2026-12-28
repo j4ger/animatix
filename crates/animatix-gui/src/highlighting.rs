@@ -285,14 +285,15 @@ fn apply_layers(
         while match_index < find_highlights.len() && find_highlights[match_index].end <= start {
             match_index += 1;
         }
+        let decorations = crate::app::design_tokens::editor_theme::editor_decoration_colors();
         if let Some(matched) = find_highlights.get(match_index)
             && start >= matched.start
             && end <= matched.end
         {
             background = Some(if matched.current {
-                Color32::from_rgba_unmultiplied(80, 140, 255, 100)
+                decorations.find_match_current
             } else {
-                Color32::from_rgba_unmultiplied(220, 180, 40, 80)
+                decorations.find_match_other
             });
         }
         job.append(
@@ -303,10 +304,10 @@ fn apply_layers(
                 color,
                 underline: diagnostic.map_or(egui::Stroke::NONE, |d| {
                     let color = match d.severity {
-                        HighlightSeverity::Error => Color32::from_rgb(235, 76, 80),
-                        HighlightSeverity::Warning => Color32::from_rgb(216, 155, 42),
-                        HighlightSeverity::Info => Color32::from_rgb(72, 142, 220),
-                        HighlightSeverity::Hint => Color32::from_rgb(78, 160, 110),
+                        HighlightSeverity::Error => decorations.diagnostic_error_underline,
+                        HighlightSeverity::Warning => decorations.diagnostic_warning_underline,
+                        HighlightSeverity::Info => decorations.diagnostic_info_underline,
+                        HighlightSeverity::Hint => decorations.diagnostic_hint_underline,
                     };
                     egui::Stroke::new(1.5, color)
                 }),
@@ -325,11 +326,12 @@ pub(crate) fn clamp_source_range(source: &str, start: usize, end: usize) -> Opti
 }
 
 fn diagnostic_background(severity: HighlightSeverity) -> Color32 {
+    let decorations = crate::app::design_tokens::editor_theme::editor_decoration_colors();
     match severity {
-        HighlightSeverity::Error => Color32::from_rgba_unmultiplied(255, 60, 60, 55),
-        HighlightSeverity::Warning => Color32::from_rgba_unmultiplied(255, 200, 80, 75),
-        HighlightSeverity::Info => Color32::from_rgba_unmultiplied(80, 140, 255, 40),
-        HighlightSeverity::Hint => Color32::from_rgba_unmultiplied(80, 220, 140, 40),
+        HighlightSeverity::Error => decorations.diagnostic_error_bg,
+        HighlightSeverity::Warning => decorations.diagnostic_warning_bg,
+        HighlightSeverity::Info => decorations.diagnostic_info_bg,
+        HighlightSeverity::Hint => decorations.diagnostic_hint_bg,
     }
 }
 

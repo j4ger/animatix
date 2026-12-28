@@ -1,12 +1,14 @@
-pub mod app;
-pub mod completion_popup;
+#![cfg_attr(not(test), forbid(unsafe_code))]
+
+pub(crate) mod app;
+pub(crate) mod completion_popup;
 #[cfg(feature = "dev-screenshots")]
 pub mod dev;
-pub mod editor;
-pub mod error;
+pub(crate) mod editor;
+pub(crate) mod error;
 pub mod fonts;
-pub mod highlighting;
-pub mod hot_reload;
-pub mod preview_surface;
+pub(crate) mod highlighting;
+pub(crate) mod hot_reload;
+pub(crate) mod preview_surface;
 
 pub use app::run_gui;

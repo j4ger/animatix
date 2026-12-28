@@ -7,6 +7,8 @@ pub(crate) mod waveform;
 pub(super) use ffmpeg::packaged_executable as packaged_ffmpeg;
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
@@ -129,9 +131,9 @@ fn apply_preview_gain(sink: &Sink, segment: &AudioSegment, time_s: f64) {
     sink.set_volume(segment.volume_at(time_s).clamp(0.0, 1.0));
 }
 
-fn decode_audio(path: &str) -> Result<DecodedAudio, String> {
+fn decode_audio(path: &str, cancel: &AtomicBool) -> Result<DecodedAudio, String> {
     let mut samples = Vec::new();
-    let format = decode::blocks(path, |_, block| samples.extend_from_slice(block))?;
+    let format = decode::blocks(path, cancel, |_, block| samples.extend_from_slice(block))?;
     let decode::AudioFormat {
         sample_rate,
         channels,
@@ -173,6 +175,8 @@ pub struct AudioEngine {
     cache_order: VecDeque<String>,
     /// Decode requests still running on background threads.
     pending: HashMap<String, Receiver<Result<DecodedAudio, String>>>,
+    /// Cooperative cancellation flag shared with in-flight decode threads.
+    decode_cancel: Arc<AtomicBool>,
     /// Currently active audio sinks with metadata.
     active: Vec<ActiveSegment>,
     /// Whether we were playing on the last sync call.
@@ -229,6 +233,7 @@ impl AudioEngine {
             cache: HashMap::new(),
             cache_order: VecDeque::new(),
             pending: HashMap::new(),
+            decode_cancel: Arc::new(AtomicBool::new(false)),
             active: Vec::new(),
             last_playing: false,
             last_sync_time_s: 0.0,
@@ -243,6 +248,8 @@ impl AudioEngine {
             self.stop_all();
             self.cache.clear();
             self.cache_order.clear();
+            self.decode_cancel.store(true, Ordering::Relaxed);
+            self.decode_cancel = Arc::new(AtomicBool::new(false));
             self.pending.clear();
             self.last_playing = false;
             self.last_sync_instant = None;
@@ -262,10 +269,11 @@ impl AudioEngine {
         }
 
         let path_owned = path.to_string();
+        let cancel = Arc::clone(&self.decode_cancel);
         let (tx, rx) = channel();
         self.pending.insert(path_owned.clone(), rx);
         std::thread::spawn(move || {
-            let _ = tx.send(decode_audio(&path_owned));
+            let _ = tx.send(decode_audio(&path_owned, &cancel));
         });
         false
     }
@@ -467,15 +475,20 @@ impl AudioEngine {
             }
 
             let source = SamplesBuffer::new(audio.channels, audio.sample_rate, segment_data);
-            if let Ok(sink) = Sink::try_new(&self.stream_handle) {
-                apply_preview_gain(&sink, seg, time_s);
-                sink.append(source);
-                self.active.push(ActiveSegment {
-                    key: SegmentKey::from_segment(seg),
-                    source: seg.source.clone(),
-                    end_time_s: segment_end_time_s(seg, audio.duration_s),
-                    sink,
-                });
+            match Sink::try_new(&self.stream_handle) {
+                Ok(sink) => {
+                    apply_preview_gain(&sink, seg, time_s);
+                    sink.append(source);
+                    self.active.push(ActiveSegment {
+                        key: SegmentKey::from_segment(seg),
+                        source: seg.source.clone(),
+                        end_time_s: segment_end_time_s(seg, audio.duration_s),
+                        sink,
+                    });
+                },
+                Err(err) => {
+                    tracing::debug!("Audio scrub sink creation failed: {err}");
+                },
             }
         }
     }
@@ -548,6 +561,12 @@ impl AudioEngine {
     /// Check if a segment key is currently active.
     fn is_active(&self, key: &SegmentKey) -> bool {
         self.active.iter().any(|a| &a.key == key && !a.sink.empty())
+    }
+}
+
+impl Drop for AudioEngine {
+    fn drop(&mut self) {
+        self.decode_cancel.store(true, Ordering::Relaxed);
     }
 }
 

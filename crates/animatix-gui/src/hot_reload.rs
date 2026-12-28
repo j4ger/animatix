@@ -82,10 +82,14 @@ pub struct HotReloader {
 #[derive(Debug, Clone)]
 pub enum ReloadStatus {
     NoChange,
-    ShouldReload { path: PathBuf },
+    ShouldReload {
+        #[cfg_attr(not(test), allow(dead_code))]
+        path: PathBuf,
+    },
 }
 
 impl HotReloader {
+    #[cfg(test)]
     pub fn new(file_path: &Path) -> Result<Self, String> {
         Self::with_observation(file_path, None)
     }
@@ -153,6 +157,7 @@ impl HotReloader {
             .min()
     }
 
+    #[cfg(test)]
     pub fn update_watched_file(&mut self, new_path: &Path) -> Result<(), String> {
         if self.watched_path != new_path {
             let mut reloader = Self::new(new_path)?;

@@ -4,7 +4,6 @@
 //! and a Compile-Before-Commit write channel (`crossbeam-channel` drained at
 //! the top of `GuiShell::prepare_frame()`) over a private local UDS/TCP socket.
 
-mod narration_guard;
 mod snapshot;
 pub(crate) use self::snapshot::acquire_global_modal_guard;
 #[cfg(test)]

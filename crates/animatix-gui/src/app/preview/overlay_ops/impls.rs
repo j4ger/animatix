@@ -6,14 +6,9 @@ impl LayoutDebugStyle {
     pub(super) fn from_theme(theme: &eparts::Theme) -> Self {
         Self {
             container_color: theme.palette.accent.primary,
-            slot_color: Color32::from_rgba_premultiplied(
-                theme.palette.status.warning.r(),
-                theme.palette.status.warning.g(),
-                theme.palette.status.warning.b(),
-                150,
-            ),
+            slot_color: theme.palette.status.warning.gamma_multiply(150.0 / 255.0),
             size_color: theme.palette.status.warning,
-            spacing_color: Color32::from_rgba_premultiplied(200, 80, 80, 60),
+            spacing_color: theme.palette.status.error.gamma_multiply(60.0 / 255.0),
         }
     }
 }

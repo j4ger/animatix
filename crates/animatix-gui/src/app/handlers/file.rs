@@ -358,20 +358,29 @@ fn rebuild_succeeded_with_diff(
     vec![]
 }
 
+/// Compiled-target and view state captured before a rebuild so surviving
+/// selection, active scene, and playhead position can be restored afterward.
+pub(crate) struct RebuildViewState {
+    pub(crate) previous_fingerprint: TimelineFingerprint,
+    pub(crate) previous_time_s: f64,
+    pub(crate) previous_selected_actors: ActorSelection,
+    pub(crate) previous_selected_keyframes: Vec<KeyframeId>,
+    pub(crate) previous_active_scene: Option<String>,
+}
+
 /// Capture the compiled-target and view state that should survive a rebuild.
-#[allow(clippy::type_complexity)]
 pub(crate) fn capture_rebuild_view_state(
     document_store: &DocumentStore,
     preview_store: &PreviewStore,
     ui_store: &UiStore,
-) -> (TimelineFingerprint, f64, ActorSelection, Vec<KeyframeId>, Option<String>) {
-    (
-        TimelineFingerprint::from_document(&document_store.source.document),
-        preview_store.preview.playback.current_time_s(),
-        ui_store.selection.selected_actors.clone(),
-        ui_store.selection.selected_keyframes.clone(),
-        document_store.source.document.active_scene.clone(),
-    )
+) -> RebuildViewState {
+    RebuildViewState {
+        previous_fingerprint: TimelineFingerprint::from_document(&document_store.source.document),
+        previous_time_s: preview_store.preview.playback.current_time_s(),
+        previous_selected_actors: ui_store.selection.selected_actors.clone(),
+        previous_selected_keyframes: ui_store.selection.selected_keyframes.clone(),
+        previous_active_scene: document_store.source.document.active_scene.clone(),
+    }
 }
 
 /// Restore surviving scene/selection and playhead state after rebuild. An
@@ -382,29 +391,28 @@ pub(crate) fn preserve_rebuild_view_state(
     preview_store: &mut PreviewStore,
     ui_store: &mut UiStore,
     fingerprint: &TimelineFingerprint,
-    previous_time_s: f64,
-    mut previous_selected_actors: ActorSelection,
-    previous_selected_keyframes: Vec<KeyframeId>,
-    previous_active_scene: Option<String>,
+    mut previous: RebuildViewState,
     diff: &TimelineDiff,
 ) -> (Vec<String>, Option<String>) {
-    let preserved_time = preserved_time_s(previous_time_s, &document_store.source.document);
+    let preserved_time =
+        preserved_time_s(previous.previous_time_s, &document_store.source.document);
     preview_store.preview.playback.current_time_s = preserved_time;
 
     let mut removed_selected_actors = Vec::new();
-    previous_selected_actors.retain(|target| {
+    previous.previous_selected_actors.retain(|target| {
         let keep = fingerprint.has_actor(target.scene.as_deref(), &target.label);
         if !keep {
             removed_selected_actors.push(target.display_name());
         }
         keep
     });
-    ui_store.selection.selected_actors = previous_selected_actors;
+    ui_store.selection.selected_actors = previous.previous_selected_actors;
 
     ui_store.selection.selected_keyframes =
-        fingerprint.surviving_keyframes(previous_selected_keyframes);
+        fingerprint.surviving_keyframes(previous.previous_selected_keyframes);
 
-    let removed_active_scene = previous_active_scene
+    let removed_active_scene = previous
+        .previous_active_scene
         .filter(|scene| diff.removed_scenes.iter().any(|removed| removed == scene));
 
     (removed_selected_actors, removed_active_scene)
@@ -514,8 +522,7 @@ pub fn handle_rebuild_response(
     }
     match result {
         Ok(output) => {
-            let (previous, previous_time, selected_actors, selected_keyframes, active_scene) =
-                capture_rebuild_view_state(document_store, preview_store, ui_store);
+            let previous_view = capture_rebuild_view_state(document_store, preview_store, ui_store);
             document_store
                 .source
                 .document
@@ -529,16 +536,13 @@ pub fn handle_rebuild_response(
                 .collect();
             document_store.source.editor.set_custom_themes(custom_themes);
             let current = TimelineFingerprint::from_document(&document_store.source.document);
-            let diff = TimelineDiff::between(&previous, &current);
+            let diff = TimelineDiff::between(&previous_view.previous_fingerprint, &current);
             let (removed_selected, removed_active_scene) = preserve_rebuild_view_state(
                 document_store,
                 preview_store,
                 ui_store,
                 &current,
-                previous_time,
-                selected_actors,
-                selected_keyframes,
-                active_scene,
+                previous_view,
                 &diff,
             );
             rebuild_succeeded_with_diff(

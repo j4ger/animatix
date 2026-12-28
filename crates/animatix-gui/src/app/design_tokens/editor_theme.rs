@@ -295,6 +295,35 @@ pub(crate) fn syntax_palette(dark: bool) -> SyntaxPalette {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EditorDecorationColors {
+    pub find_match_current: Color32,
+    pub find_match_other: Color32,
+    pub diagnostic_error_underline: Color32,
+    pub diagnostic_warning_underline: Color32,
+    pub diagnostic_info_underline: Color32,
+    pub diagnostic_hint_underline: Color32,
+    pub diagnostic_error_bg: Color32,
+    pub diagnostic_warning_bg: Color32,
+    pub diagnostic_info_bg: Color32,
+    pub diagnostic_hint_bg: Color32,
+}
+
+pub(crate) fn editor_decoration_colors() -> EditorDecorationColors {
+    EditorDecorationColors {
+        find_match_current: Color32::from_rgba_unmultiplied(80, 140, 255, 100),
+        find_match_other: Color32::from_rgba_unmultiplied(220, 180, 40, 80),
+        diagnostic_error_underline: Color32::from_rgb(235, 76, 80),
+        diagnostic_warning_underline: Color32::from_rgb(216, 155, 42),
+        diagnostic_info_underline: Color32::from_rgb(72, 142, 220),
+        diagnostic_hint_underline: Color32::from_rgb(78, 160, 110),
+        diagnostic_error_bg: Color32::from_rgba_unmultiplied(255, 60, 60, 55),
+        diagnostic_warning_bg: Color32::from_rgba_unmultiplied(255, 200, 80, 75),
+        diagnostic_info_bg: Color32::from_rgba_unmultiplied(80, 140, 255, 40),
+        diagnostic_hint_bg: Color32::from_rgba_unmultiplied(80, 220, 140, 40),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

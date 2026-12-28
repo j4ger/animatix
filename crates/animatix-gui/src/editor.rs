@@ -239,6 +239,7 @@ impl EditorBuffer {
     }
 
     /// Format valid source with the canonical DSL formatter.
+    #[cfg(test)]
     pub fn format_source(&mut self) -> bool {
         let (statements, errors) = animatix_syntax::parser::parse_source(&self.text);
         if let Some(statements) = statements
@@ -254,6 +255,7 @@ impl EditorBuffer {
         false
     }
 
+    #[cfg(test)]
     pub fn show(&mut self, ui: &mut egui::Ui) -> Response {
         self.show_cells(ui, &mut cell_view::CellPlayback::default())
     }
