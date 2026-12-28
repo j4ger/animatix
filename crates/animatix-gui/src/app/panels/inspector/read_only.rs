@@ -177,7 +177,9 @@ fn actor_summary(
             .id_salt(("inspect_group", ctx.active_scene, label, group.name))
             .default_open(
                 matches!(group.name, "Transform" | "Text" | "Layout")
-                    || (actor_type == "Space3D" && group.name == "Style"),
+                    || (animatix_core::spatial::role_for_type(actor_type)
+                        == animatix_core::spatial::SpatialRole::Space
+                        && group.name == "Style"),
             )
             .show(ui, |ui| {
                 for property in group.properties {

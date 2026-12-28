@@ -219,8 +219,9 @@ fn repaint_shape_commands(
     };
     vp.line_cap = style.line_cap;
     vp.line_join = style.line_join;
-    match type_name {
-        "Rect" | "Ellipse" | "Polygon" | "Path" => {
+    use animatix_core::caps::ShapeKind;
+    match ShapeKind::from_type_name(type_name) {
+        Some(ShapeKind::Rect | ShapeKind::Ellipse | ShapeKind::Polygon | ShapeKind::Path) => {
             vp.fill = if style.fill_opacity > 0.0 {
                 Some(peniko::Color::from_rgba8(
                     (style.color[0] * 255.0) as u8,
@@ -235,7 +236,7 @@ fn repaint_shape_commands(
                 crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width);
             true
         },
-        "Line" => {
+        Some(ShapeKind::Line) => {
             vp.fill = None;
             vp.stroke =
                 crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width)
@@ -252,7 +253,7 @@ fn repaint_shape_commands(
                     });
             true
         },
-        "Arrow" => {
+        Some(ShapeKind::Arrow) => {
             let stroke_color = peniko::Color::from_rgba8(
                 (style.stroke_color[0] * 255.0) as u8,
                 (style.stroke_color[1] * 255.0) as u8,
@@ -265,7 +266,7 @@ fn repaint_shape_commands(
                     .or(Some((stroke_color, 1.0)));
             true
         },
-        _ => false,
+        None => false,
     }
 }
 
@@ -515,7 +516,7 @@ pub(crate) fn evaluate_shape_render(
             shape.cross_type_morph_at(ctx.time_ms) || shape.fade_morph_at(ctx.style, ctx.time_ms)
         })
         // A frame-authored path replaces even an in-flight keyframed morph.
-        && !(type_name == "Path" && ctx.overrides.is_some_and(|values| values.contains_key("commands")))
+        && !(animatix_core::caps::ShapeKind::from_type_name(type_name) == Some(animatix_core::caps::ShapeKind::Path) && ctx.overrides.is_some_and(|values| values.contains_key("commands")))
     {
         let mut morph_cmds = vec![RenderCommand::Paths {
             paths: ctx.vector_paths.to_vec(),
@@ -997,7 +998,7 @@ fn trim_shape_stroke_range(
 ) -> Vec<RenderCommand> {
     use crate::timeline::path_progress::trim_path_by_range;
 
-    let hide_arrow_head = type_name == "Arrow" && (end < 1.0 - 1e-6 || start >= end);
+    let hide_arrow_head = animatix_core::caps::ShapeKind::from_type_name(type_name) == Some(animatix_core::caps::ShapeKind::Arrow) && (end < 1.0 - 1e-6 || start >= end);
     commands
         .iter()
         .map(|cmd| match cmd {

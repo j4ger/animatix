@@ -14,11 +14,12 @@ impl TextDeclarationKind {
 
     /// Registry type name for this text-like actor.
     pub(super) fn type_name(self) -> &'static str {
+        use animatix_core::caps::TextKind;
         match self {
-            Self::Text => "Text",
-            Self::Code => "Code",
-            Self::Math => "Math",
-            Self::Counter => "Counter",
+            Self::Text => TextKind::Text.as_str(),
+            Self::Code => TextKind::Code.as_str(),
+            Self::Math => TextKind::Math.as_str(),
+            Self::Counter => TextKind::Counter.as_str(),
         }
     }
 

@@ -348,9 +348,15 @@ fn route_tagged_entry(
         "comma" | "decimals" | "prefix" | "roll" | "suffix" | "value" | "split_by"
         | "split_mask" | "split_offset_y" | "split_stagger" | "text_path" | "path_offset"
         | "path_align" | "path_upright" => buckets.text.push(entry),
-        "transcript" if actor_type == "Audio" => buckets.audio.push(entry),
+        "transcript"
+            if animatix_core::builtins::caps_for_type(actor_type)
+                .is_some_and(|c| c.category == animatix_core::caps::ActorCategory::Media && c.transcript) =>
+        {
+            buckets.audio.push(entry)
+        },
         "backdrop" | "backdrop_color" | "backdrop_radius" | "backdrop_padding"
-            if actor_type == "Captions" =>
+            if animatix_core::builtins::caps_for_type(actor_type)
+                .is_some_and(|c| c.is_captions()) =>
         {
             buckets.captions.push(entry)
         },

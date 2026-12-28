@@ -314,7 +314,8 @@ impl Timeline {
                 defaults.push(Property::new(name, value));
             }
         };
-        if ty == "Graph" {
+        let caps = animatix_core::builtins::caps_for_type(ty).unwrap_or_default();
+        if caps.is_graph_host() {
             let previous = self.coordinate_frame_for(label);
             add("grid", Expr::Bool(previous.is_none_or(|frame| frame.grid)));
             add("ticks", Expr::Bool(previous.is_none_or(|frame| frame.ticks)));
@@ -327,7 +328,7 @@ impl Timeline {
             if previous.is_none() && !has_authored_stroke(props) {
                 add("stroke", token("ink_muted"));
             }
-        } else if ty == "PlotCurve" {
+        } else if caps.is_plot_curve() {
             let (width, color) = if role == Some(Role::Reference) {
                 (2.5, "ink_secondary")
             } else {
@@ -345,12 +346,15 @@ impl Timeline {
                 add("stroke", token(color));
             }
         } else if ROLE_ACTORS.contains(&ty) {
-            let mut typography = self.style_preset.typography(role.unwrap_or(if ty == "Counter" {
-                Role::Metric
-            } else {
-                Role::Body
-            }));
-            if role.is_none() && ty == "Math" {
+            use animatix_core::caps::TextKind;
+            let mut typography = self.style_preset.typography(role.unwrap_or(
+                if caps.text == Some(TextKind::Counter) {
+                    Role::Metric
+                } else {
+                    Role::Body
+                },
+            ));
+            if role.is_none() && caps.text == Some(TextKind::Math) {
                 typography.size = 42.0;
             }
             add("font_size", Expr::Num(typography.size * scale));

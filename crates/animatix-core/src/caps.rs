@@ -252,6 +252,18 @@ pub enum TextKind {
     Code,
 }
 
+impl TextKind {
+    /// Canonical `.amx` type name for this text primitive.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "Text",
+            Self::Counter => "Counter",
+            Self::Math => "Math",
+            Self::Code => "Code",
+        }
+    }
+}
+
 /// Mutually exclusive structural role of a primitive.
 ///
 /// Replaces ad-hoc `shape`/`text`/`plot`/`stroke_path`/`connector` fields on
