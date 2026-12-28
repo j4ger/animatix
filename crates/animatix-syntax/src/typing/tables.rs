@@ -71,11 +71,16 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
         let mut map = HashMap::new();
         for spec in property_specs() {
             for actor_type in spec.actor_types {
-                let ty = if actor_type == "Box3D" && spec.name == "size" {
+                let role = animatix_core::spatial::role_for_type(actor_type);
+                let ty = if role == animatix_core::spatial::SpatialRole::Box && spec.name == "size" {
                     Type::Vec3
-                } else if actor_type == "Tube" && spec.name == "points" {
+                } else if role == animatix_core::spatial::SpatialRole::Tube && spec.name == "points"
+                {
                     Type::List(Box::new(Type::Vec3))
-                } else if matches!(actor_type, "Snapshot" | "Space3D") && spec.name == "source" {
+                } else if spec.name == "source"
+                    && animatix_core::builtins::caps_for_type(actor_type)
+                        .is_some_and(|c| c.is_actor_source_owner())
+                {
                     Type::Actor("Actor".into())
                 } else if spec.name == "role" {
                     Type::Enum(

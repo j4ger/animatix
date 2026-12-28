@@ -37,6 +37,7 @@ pub fn is_surface_plot_prop(name: &str) -> bool {
 
 /// The placement and child-coordinate behavior declared by a primitive card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SpatialRole {
     #[default]
     Planar,

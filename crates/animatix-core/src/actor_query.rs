@@ -301,12 +301,12 @@ impl<'a> Actor<'a> {
                 Some(_) => Support::Allowed,
                 None => Support::Unknown,
             },
-            Capture if self.ty == "Snapshot" => Support::Allowed,
+            Capture if self.caps.is_some_and(|c| c.snapshot_host) => Support::Allowed,
             Capture if self.caps.is_some() => {
                 Support::Denied(Restriction::ActorRequired("capture requires a Snapshot"))
             },
             Burst | EmitPulse => {
-                if self.ty == "Emitter" {
+                if self.caps.is_some_and(|c| c.is_particle_emitter()) {
                     Support::Allowed
                 } else if self.caps.is_some() {
                     Support::Denied(Restriction::ActorRequired(

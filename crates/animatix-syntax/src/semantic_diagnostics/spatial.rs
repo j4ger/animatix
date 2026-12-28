@@ -428,14 +428,15 @@ impl<'s> Placement<'s> {
             Access::KeyframeWrite
         };
         let support = actor.supports(Operation::Property(property, access));
-        if matches!(info.ty.as_str(), "Group" | "Space3D")
+        let info_role = animatix_core::spatial::role_for_type(&info.ty);
+        if matches!(info_role, SpatialRole::Group | SpatialRole::Space)
             && property == "section_normal"
             && !matches!(support, Support::Denied(Restriction::Spatial(_)))
             && let Some(target) = self.targets.get_mut(&path)
         {
             target.has_section = true;
         }
-        if matches!(info.ty.as_str(), "Group" | "Group3D" | "Space3D")
+        if matches!(info_role, SpatialRole::Group | SpatialRole::Group3D | SpatialRole::Space)
             && matches!(property, "section_offset" | "section_cap_color" | "section_hatch")
             && !info.has_section
             && !matches!(support, Support::Denied(Restriction::Spatial(_)))
@@ -482,11 +483,11 @@ impl<'s> Placement<'s> {
                 && animatix_core::spatial::is_decl_only_spatial_prop(property)
             {
                 Some("This spatial property must be specified on the declaration")
-            } else if info.ty == "SurfacePlot"
+            } else if info_role == SpatialRole::HeightField
                 && matches!(property, "x_domain" | "y_domain" | "resolution")
             {
                 Some("SurfacePlot sampling domains and resolution are fixed at declaration")
-            } else if info.ty == "Mesh3D"
+            } else if info_role == SpatialRole::Mesh
                 && matches!(property, "source" | "texture" | "unit_scale" | "node")
             {
                 Some("Mesh3D source, texture, node and unit_scale are fixed at declaration")
@@ -518,7 +519,7 @@ impl<'s> Placement<'s> {
         value_span: Option<ByteSpan>,
     ) {
         let subject = format!("{space_path}.view.{subfield}");
-        if info.ty != "Space3D" {
+        if animatix_core::spatial::role_for_type(&info.ty) != SpatialRole::Space {
             self.diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,

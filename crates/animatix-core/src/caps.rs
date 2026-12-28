@@ -40,6 +40,12 @@ pub struct PrimitiveCapabilities {
     pub direct_decl_eval: bool,
     /// Emits procedural particle streams (`Emitter`).
     pub particle_emitter: bool,
+    /// Captures a frozen 2D actor exposure refreshed via `capture()` (`Snapshot`).
+    pub snapshot_host: bool,
+    /// Continuous color scale bar targeting an actor label (`Colorbar`), distinct from `legend_host`.
+    pub colorbar: bool,
+    /// Individual timed subtitle cue inside a `Captions` container (`Cue`).
+    pub caption_cue: bool,
 }
 
 impl PrimitiveCapabilities {
@@ -64,6 +70,9 @@ impl PrimitiveCapabilities {
         transcript: false,
         direct_decl_eval: false,
         particle_emitter: false,
+        snapshot_host: false,
+        colorbar: false,
+        caption_cue: false,
     };
 
     /// Whether a primitive with these capabilities and category emits visual
@@ -264,6 +273,20 @@ impl TextKind {
     }
 }
 
+/// Built-in media payload kind carried through [`PrimitiveArchetype::Media`] and [`ActorCaps::media`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum MediaKind {
+    /// Raster image (`Image`).
+    Image,
+    /// Vector SVG asset (`Svg`).
+    Svg,
+    /// Audio track (`Audio`).
+    Audio,
+    /// Timeline-scheduled video clip (`Video`).
+    Video,
+}
+
 /// Mutually exclusive structural role of a primitive.
 ///
 /// Replaces ad-hoc `shape`/`text`/`plot`/`stroke_path`/`connector` fields on
@@ -280,8 +303,8 @@ pub enum PrimitiveArchetype {
     Plot { kind: PlotKind, stroke_path: bool },
     /// Smart connector whose declaration properties populate connector geometry lanes.
     Connector,
-    /// Media payload actor (`Image`, `Svg`, `Audio`, `Video`).
-    Media,
+    /// Media payload actor (`Image`, `Svg`, `Audio`, `Video`, or `None` for custom media extensions).
+    Media(Option<MediaKind>),
     /// Layout, structural, spatial, or effect container.
     Container,
     /// General-purpose, annotation, plot-host, or custom extension primitive.
@@ -319,6 +342,14 @@ impl PrimitiveArchetype {
         }
     }
 
+    /// Concrete media family kind, when this archetype is [`Self::Media`].
+    pub const fn media_kind(self) -> Option<MediaKind> {
+        match self {
+            Self::Media(kind) => kind,
+            _ => None,
+        }
+    }
+
     /// Whether this archetype renders as a stroke-based path.
     pub const fn is_stroke_path(self) -> bool {
         match self {
@@ -326,7 +357,7 @@ impl PrimitiveArchetype {
             | Self::Plot { stroke_path, .. }
             | Self::Generic { stroke_path } => stroke_path,
             Self::Connector => true,
-            Self::Text(_) | Self::Media | Self::Container => false,
+            Self::Text(_) | Self::Media(_) | Self::Container => false,
         }
     }
 
@@ -384,6 +415,12 @@ pub struct ActorCaps {
     pub text: Option<TextKind>,
     /// The layout strategy for layout container primitives (`Row`, `Col`, `Grid`, `Stack`).
     pub layout: Option<LayoutKind>,
+    /// Coordinate-domain and 3D/container spatial role.
+    pub spatial: crate::spatial::SpatialRole,
+    /// Plot family kind, for plot primitives.
+    pub plot: Option<PlotKind>,
+    /// Media payload kind, for built-in media primitives (`Image`, `Svg`, `Audio`, `Video`).
+    pub media: Option<MediaKind>,
     /// Renders as a vector shape.
     pub is_shape: bool,
     /// Renders as a stroke-based path (shapes and `PlotCurve`).
@@ -418,6 +455,12 @@ pub struct ActorCaps {
     pub transcript: bool,
     /// Emits procedural particle streams (`Emitter`).
     pub particle_emitter: bool,
+    /// Captures a frozen 2D actor exposure refreshed via `capture()` (`Snapshot`).
+    pub snapshot_host: bool,
+    /// Continuous color scale bar targeting an actor label (`Colorbar`).
+    pub colorbar: bool,
+    /// Individual timed subtitle cue inside a `Captions` container (`Cue`).
+    pub caption_cue: bool,
 }
 
 impl ActorCaps {
@@ -482,6 +525,42 @@ impl ActorCaps {
     #[inline]
     pub fn is_particle_emitter(&self) -> bool {
         self.particle_emitter
+    }
+
+    /// Returns `true` if this actor is a built-in `Audio` media track.
+    #[inline]
+    pub fn is_audio(&self) -> bool {
+        self.media == Some(MediaKind::Audio)
+    }
+
+    /// Returns `true` if this actor is a built-in `Video` media clip.
+    #[inline]
+    pub fn is_video(&self) -> bool {
+        self.media == Some(MediaKind::Video)
+    }
+
+    /// Returns `true` if this actor is a built-in `Svg` media element.
+    #[inline]
+    pub fn is_svg(&self) -> bool {
+        self.media == Some(MediaKind::Svg)
+    }
+
+    /// Returns `true` if this actor is a URL-backed visual media element (`Image` or `Svg`).
+    #[inline]
+    pub fn is_url_media(&self) -> bool {
+        matches!(self.media, Some(MediaKind::Image | MediaKind::Svg))
+    }
+
+    /// Returns `true` if this actor references another actor via a string `target` label (`Callout`, `Colorbar`).
+    #[inline]
+    pub fn targets_actor_label(&self) -> bool {
+        self.callout || self.colorbar
+    }
+
+    /// Returns `true` if this actor takes a declaration-time `source: Actor` binding (`Snapshot`, `Space3D`).
+    #[inline]
+    pub fn is_actor_source_owner(&self) -> bool {
+        self.snapshot_host || self.spatial == crate::spatial::SpatialRole::Space
     }
 
     /// Returns `true` if this actor hosts plot curves in a math coordinate system (`Graph`).

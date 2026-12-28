@@ -339,8 +339,10 @@ fn check_actor_property_assignment(
             .and_then(|info| info.ty.as_ref())
             .or_else(|| symbols.inline_child_types.get(parent_label))
             .or_else(|| symbols.inline_child_types.get(parent_base));
-        if parent_ty.is_some_and(|t| t == "Space3D") {
-            if matches!(property, "azimuth_deg" | "pitch_deg" | "distance") {
+        if parent_ty.is_some_and(|t| {
+            animatix_core::spatial::role_for_type(t) == animatix_core::spatial::SpatialRole::Space
+        }) {
+            if animatix_core::property::SPACE3D_VIEW_KWARGS.contains(&property) {
                 let actual_type = actual_property_type(&typing::Type::Num, value, type_env);
                 if !crate::typing::is_subtype(&actual_type, &typing::Type::Num) {
                     diagnostics.push(type_mismatch_diagnostic(
@@ -423,7 +425,8 @@ fn check_actor_property_assignment(
 
         if let Some(expected_type) = symbols.property_type(ty, property) {
             let actual_type = actual_property_type(expected_type, value, type_env);
-            let is_connector_endpoint = ty == "Connector"
+            let is_connector_endpoint = animatix_core::builtins::caps_for_type(ty)
+                .is_some_and(|c| c.connector)
                 && matches!(property, "from" | "to")
                 && matches!(
                     actual_type,
@@ -596,7 +599,8 @@ pub(super) fn check_actor_properties(
                 .or_else(|| is_relative_gap.then_some(&typing::Type::Num));
             if let Some(expected_type) = expected_type {
                 let actual_type = actual_property_type(expected_type, &prop.value, type_env);
-                let is_connector_endpoint = ty == "Connector"
+                let is_connector_endpoint = animatix_core::builtins::caps_for_type(ty)
+                    .is_some_and(|c| c.connector)
                     && matches!(prop.name.as_str(), "from" | "to")
                     && matches!(
                         actual_type,

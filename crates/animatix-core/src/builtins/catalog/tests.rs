@@ -241,6 +241,9 @@ fn archetype_accessors_match_caps_projection() {
         let caps = caps_from_info(info);
         assert_eq!(caps.shape, info.shape(), "shape mismatch on {}", info.type_name);
         assert_eq!(caps.text, info.text(), "text mismatch on {}", info.type_name);
+        assert_eq!(caps.plot, info.plot(), "plot mismatch on {}", info.type_name);
+        assert_eq!(caps.media, info.media(), "media mismatch on {}", info.type_name);
+        assert_eq!(caps.spatial, info.spatial, "spatial mismatch on {}", info.type_name);
         assert_eq!(caps.connector, info.is_connector(), "connector mismatch on {}", info.type_name);
         if info.is_stroke_path() {
             assert!(caps.stroke_path, "stroke_path lost on {}", info.type_name);

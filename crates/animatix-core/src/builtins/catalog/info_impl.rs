@@ -26,7 +26,7 @@ impl PrimitiveInfo {
         capabilities: PrimitiveCapabilities,
     ) -> Self {
         let archetype = match category {
-            ActorCategory::Media => PrimitiveArchetype::Media,
+            ActorCategory::Media => PrimitiveArchetype::Media(None),
             ActorCategory::Container => PrimitiveArchetype::Container,
             _ => PrimitiveArchetype::Generic { stroke_path: false },
         };
@@ -191,6 +191,12 @@ impl PrimitiveInfo {
         self
     }
 
+    /// Declare which built-in media family this card is (see [`Self::media`]).
+    pub const fn media_kind(mut self, kind: MediaKind) -> Self {
+        self.archetype = PrimitiveArchetype::Media(Some(kind));
+        self
+    }
+
     /// Mark the card as primarily stroke-drawn (e.g. Line, Arrow, Callout, PlotCurve, VectorField,
     /// ContourSet).
     pub const fn stroke_primary(mut self) -> Self {
@@ -310,6 +316,7 @@ pub static COUNTER: PrimitiveInfo =
 // Media
 pub static IMAGE: PrimitiveInfo =
     PrimitiveInfo::new("Image", "Image", icon_glyphs::IMAGE, ActorCategory::Media, IMAGE_CAPS)
+        .media_kind(MediaKind::Image)
         .requires(FeatureMask::IMAGE_DECODE)
         .with_doc("Raster image element.")
         .with_stub("url: \"image.png\"")
@@ -317,6 +324,7 @@ pub static IMAGE: PrimitiveInfo =
         .with_value_prop("url");
 pub static SVG: PrimitiveInfo =
     PrimitiveInfo::new("Svg", "SVG", icon_glyphs::VECTOR_THREE, ActorCategory::Media, SVG_CAPS)
+        .media_kind(MediaKind::Svg)
         .requires(FeatureMask::SVG)
         .advanced()
         .with_doc("SVG image element.")
@@ -330,6 +338,7 @@ pub static AUDIO: PrimitiveInfo = PrimitiveInfo::new(
     ActorCategory::Media,
     AUDIO_CAPS,
 )
+.media_kind(MediaKind::Audio)
 .advanced()
 .with_doc("Audio track playback and synchronization element.")
 .with_stub("source: \"sound.mp3\"")
@@ -343,6 +352,7 @@ pub static VIDEO: PrimitiveInfo = PrimitiveInfo::new(
     ActorCategory::Media,
     caps!(has_visual_content, time_dependent),
 )
+.media_kind(MediaKind::Video)
 .with_doc("Timeline-scheduled local video clip.")
 .with_stub("source: \"recording.mp4\"")
 .with_positional_keys(&["source"])
@@ -701,7 +711,10 @@ pub static COLORBAR: PrimitiveInfo = PrimitiveInfo::new(
     "Colorbar",
     icon_glyphs::CHART_LINE_UP,
     ActorCategory::Annotation,
-    ANNOTATION_CAPS,
+    PrimitiveCapabilities {
+        colorbar: true,
+        ..ANNOTATION_CAPS
+    },
 )
 .with_doc("Continuous scientific color scale bar synchronized with a target plot or Graph.")
 .with_stub("orientation: vertical");
@@ -733,7 +746,7 @@ pub static SNAPSHOT: PrimitiveInfo = PrimitiveInfo::new(
     "Snapshot",
     icon_glyphs::CIRCLE_NOTCH,
     ActorCategory::Shape,
-    caps!(has_visual_content, time_dependent),
+    caps!(has_visual_content, time_dependent, snapshot_host),
 )
 .with_doc("A frozen vector exposure of a 2D actor. Refresh it with capture().")
 .with_stub("source: subject");
@@ -853,6 +866,7 @@ pub static CIRCLE_ALIAS: ActorAliasInfo = ActorAliasInfo {
     value_prop: None,
     doc: "Circle shape (alias of Ellipse; accepts positional radius).",
     default_stub: Some("radius: 50"),
+    default_num_props: &[],
 };
 
 pub static CONE_ALIAS: ActorAliasInfo = ActorAliasInfo {
@@ -862,6 +876,7 @@ pub static CONE_ALIAS: ActorAliasInfo = ActorAliasInfo {
     value_prop: None,
     doc: "Cone 3D solid (alias of Cylinder with top_radius defaulted to 0).",
     default_stub: Some("radius: 30, height: 60"),
+    default_num_props: &[("top_radius", 0.0)],
 };
 
 /// All built-in actor type aliases.

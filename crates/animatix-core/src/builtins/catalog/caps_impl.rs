@@ -8,7 +8,7 @@ impl PrimitiveInfo {
     pub fn extension(type_name: impl Into<Cow<'static, str>>, category: ActorCategory) -> Self {
         let type_name = type_name.into();
         let archetype = match category {
-            ActorCategory::Media => PrimitiveArchetype::Media,
+            ActorCategory::Media => PrimitiveArchetype::Media(None),
             ActorCategory::Container => PrimitiveArchetype::Container,
             _ => PrimitiveArchetype::Generic { stroke_path: false },
         };
@@ -44,6 +44,11 @@ impl PrimitiveInfo {
     /// Plot family kind, when this card's archetype is [`PrimitiveArchetype::Plot`].
     pub const fn plot(&self) -> Option<PlotKind> {
         self.archetype.plot_kind()
+    }
+
+    /// Media family kind, when this card's archetype is [`PrimitiveArchetype::Media`].
+    pub const fn media(&self) -> Option<MediaKind> {
+        self.archetype.media_kind()
     }
 
     /// Whether this card renders as a stroke-based path.

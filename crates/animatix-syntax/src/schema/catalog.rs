@@ -118,7 +118,8 @@ pub fn property_specs() -> Vec<PropertySpec> {
                             // build validates the actual mode after expanding effect children.
                             (descriptor.applicable.includes(caps, type_name)
                                 || own_props.contains(&descriptor.name)
-                                || (*type_name == "Filter"
+                                || (caps.child_processing
+                                    == animatix_core::caps::ChildProcessingKind::Filter
                                     && descriptor.applicable.includes(&backdrop, type_name)))
                                 && !(animatix_core::spatial::role_for_type(type_name).model_only()
                                     && animatix_core::spatial::Domain::Model

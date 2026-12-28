@@ -339,7 +339,12 @@ fn match_text_shorthand(formatted: &[&Token]) -> Option<usize> {
     let [t0, t1, t2, t3, ..] = formatted else {
         return None;
     };
-    let is_prefix = matches!(&t0.kind, TokenKind::Ident(ty) if ty == "Text")
+    let is_prefix = matches!(
+        &t0.kind,
+        TokenKind::Ident(ty)
+            if animatix_core::builtins::caps_for_type(ty)
+                .is_some_and(|c| c.text == Some(animatix_core::caps::TextKind::Text))
+    )
         && matches!(t1.kind, TokenKind::Comma)
         && matches!(&t2.kind, TokenKind::Ident(prop) if prop == "text")
         && matches!(t3.kind, TokenKind::Colon);
@@ -362,7 +367,12 @@ fn match_math_actor_shorthand(formatted: &[&Token]) -> Option<usize> {
     let [t0, t1, t2, t3, t4, ..] = formatted else {
         return None;
     };
-    if matches!(&t0.kind, TokenKind::Ident(ty) if ty == "Math")
+    if matches!(
+        &t0.kind,
+        TokenKind::Ident(ty)
+            if animatix_core::builtins::caps_for_type(ty)
+                .is_some_and(|c| c.text == Some(animatix_core::caps::TextKind::Math))
+    )
         && matches!(t1.kind, TokenKind::Comma)
         && matches!(&t2.kind, TokenKind::Ident(prop) if prop == "text")
         && matches!(t3.kind, TokenKind::Colon)

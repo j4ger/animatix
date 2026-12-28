@@ -256,7 +256,14 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             if path.is_empty() {
                 Err(rule_error(span, "diagnostic-parse-assignment-target", "assignment target must be a property name or actor.property path", None))
             } else if path.len() == 1 {
-                let (seg, has_index) = path.into_iter().next().unwrap();
+                let Some((seg, has_index)) = path.into_iter().next() else {
+                    return Err(rule_error(
+                        span,
+                        "diagnostic-parse-assignment-target",
+                        "assignment target must be a property name or actor.property path",
+                        None,
+                    ));
+                };
                 let easing = common::extract_easing(&mut modifiers);
                 if has_index {
                     Ok(Stmt::Assignment {

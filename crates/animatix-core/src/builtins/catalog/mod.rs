@@ -13,7 +13,7 @@
 use std::borrow::Cow;
 
 use crate::caps::{
-    ActorCaps, ActorCategory, ChildProcessingKind, PlotKind, PrimitiveArchetype,
+    ActorCaps, ActorCategory, ChildProcessingKind, MediaKind, PlotKind, PrimitiveArchetype,
     PrimitiveCapabilities, ShapeKind, TextKind,
 };
 use crate::features::FeatureMask;
@@ -65,7 +65,7 @@ pub struct PrimitiveInfo {
 
 /// Built-in actor type alias (e.g. `Circle` -> `Ellipse`) with its own positional
 /// schema and documentation while lowering to a canonical built-in primitive.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ActorAliasInfo {
     /// Authored alias type name (e.g. `"Circle"`).
     pub alias_name: &'static str,
@@ -79,6 +79,8 @@ pub struct ActorAliasInfo {
     pub doc: &'static str,
     /// Default snippet / property stub for completions.
     pub default_stub: Option<&'static str>,
+    /// Numeric property defaults injected when lowering this alias (e.g. `Cone` -> `top_radius: 0.0`).
+    pub default_num_props: &'static [(&'static str, f64)],
 }
 
 /// Build a [`PrimitiveCapabilities`] set from the fields that are `true`;
@@ -110,7 +112,8 @@ const CAPTIONS_CAPS: PrimitiveCapabilities = caps!(
     time_dependent,
     transcript
 );
-const CUE_CAPS: PrimitiveCapabilities = caps!(text_paths, has_visual_content, time_dependent);
+const CUE_CAPS: PrimitiveCapabilities =
+    caps!(text_paths, has_visual_content, time_dependent, caption_cue);
 const GROUP_CAPS: PrimitiveCapabilities = caps!(is_container);
 /// `Audio` carries the `transcript` property the build's speech pre-pass
 /// parses; it paints nothing itself.

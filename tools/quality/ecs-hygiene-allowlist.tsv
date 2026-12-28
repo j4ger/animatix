@@ -46,14 +46,3 @@ crates/animatix/src/timeline/snapshot.rs	1
 crates/animatix/src/timeline/timeline_impl/accessors.rs	2
 crates/animatix/src/timeline/world/caps.rs	1
 crates/animatix/src/timeline/world/keyframes.rs	1
-crates/animatix-core/src/actor_query.rs	2
-crates/animatix-syntax/src/formatter_align.rs	2
-crates/animatix-syntax/src/module/expand/component.rs	1
-crates/animatix-syntax/src/positional.rs	2
-crates/animatix-syntax/src/schema/catalog.rs	1
-crates/animatix-syntax/src/semantic_diagnostics/checks.rs	3
-crates/animatix-syntax/src/semantic_diagnostics/spatial.rs	5
-crates/animatix-syntax/src/symbol_table/refs.rs	1
-crates/animatix-syntax/src/typing/env.rs	2
-crates/animatix-syntax/src/typing/infer.rs	2
-crates/animatix-syntax/src/typing/tables.rs	3
