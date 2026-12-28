@@ -771,7 +771,6 @@ fn check_expected_sha256(
             "STALE_SOURCE",
             "active Studio buffer changed since expected_sha256 was captured",
             Some(json!({
-                "ok": false,
                 "committed": false,
                 "expected_sha256": expected,
                 "current_sha256": current,

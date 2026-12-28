@@ -187,6 +187,40 @@ fade_in(title) [0.5s, out]
     assert_eq!(shell.document_store.history.undo_stack.len(), 0);
     assert_eq!(shell.document_store.source.text(), initial_source);
 
+    // 4b. Optimistic concurrency: stale expected_sha256 rejects without touching buffer or undo stack
+    let stale_resp = send_bridge_rpc(
+        transport,
+        &endpoint,
+        &token,
+        started_at,
+        &BridgeRequest::ApplyPatch {
+            path: scene_path.display().to_string(),
+            hunks: vec![PatchHunk {
+                search: "color: #3b82f6".into(),
+                replace: "color: #ef4444".into(),
+                replace_all: false,
+            }],
+            allow_diagnostics: false,
+            allow_drop_narration: false,
+            save_policy: SavePolicy::AutoIfClean,
+            auto_seek: true,
+            expected_sha256: Some(
+                "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            ),
+        },
+    );
+    match stale_resp {
+        BridgeResponse::Err { code, details, .. } => {
+            assert_eq!(code, "STALE_SOURCE");
+            let d = details.expect("STALE_SOURCE details");
+            assert_eq!(d["committed"], false);
+            assert_eq!(d["current_sha256"].as_str().map(str::len), Some(64));
+        },
+        other => panic!("expected STALE_SOURCE, got {other:?}"),
+    }
+    assert_eq!(shell.document_store.history.undo_stack.len(), 0);
+    assert_eq!(shell.document_store.source.text(), initial_source);
+
     // 5. Valid multi-hunk apply_patch on clean buffer:
     //    auto_if_clean persists to disk, auto_seek moves playhead to 2.0s, single-step undo works!
     let ep_clone = endpoint.clone();

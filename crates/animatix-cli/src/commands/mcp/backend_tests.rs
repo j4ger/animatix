@@ -427,3 +427,94 @@ fn apply_patch_and_replace_scene_enforce_expected_sha256_optimistic_lock() {
     assert_eq!(rep_err["code"], "STALE_SOURCE");
     assert_eq!(rep_err["current_sha256"], sha2);
 }
+
+#[test]
+fn stale_source_bridge_error_flattens_identically_to_headless_and_rejects_missing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut backend =
+        HeadlessBackend::with_mode(dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+
+    // Non-existent file with expected_sha256 rejects without creating file.
+    let missing_err = animatix_mcp::McpBackend::replace_scene(
+        &mut backend,
+        json!({
+            "path": "does_not_exist.amx",
+            "code": "#0s\na: Rect, at: (100, 100), size: (40, 40)\n",
+            "expected_sha256": "deadbeef"
+        }),
+    )
+    .unwrap_err();
+    let animatix_mcp::BackendError::ToolErrorJson(missing_json) = missing_err else {
+        panic!("expected ToolErrorJson");
+    };
+    assert_eq!(missing_json["ok"], false);
+    assert_eq!(missing_json["committed"], false);
+    assert_eq!(missing_json["code"], "STALE_SOURCE");
+    assert!(missing_json["current_sha256"].is_null());
+    assert!(!dir.path().join("does_not_exist.amx").exists());
+
+    // Live Studio Bridge STALE_SOURCE error flattens details onto top-level identically.
+    let bridged = super::bridge_error_to_backend(
+        "STALE_SOURCE".into(),
+        "active Studio buffer changed".into(),
+        Some(json!({
+            "committed": false,
+            "expected_sha256": "aaa",
+            "current_sha256": "bbb",
+        })),
+    );
+    let animatix_mcp::BackendError::ToolErrorJson(bjson) = bridged else {
+        panic!("expected ToolErrorJson");
+    };
+    assert_eq!(bjson["ok"], false);
+    assert_eq!(bjson["committed"], false);
+    assert_eq!(bjson["code"], "STALE_SOURCE");
+    assert_eq!(bjson["expected_sha256"], "aaa");
+    assert_eq!(bjson["current_sha256"], "bbb");
+    assert!(bjson.get("details").is_none());
+}
+
+#[test]
+fn check_scene_layout_preserves_low_opacity_and_multiscene_source_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene_path = dir.path().join("multi.amx");
+    std::fs::write(
+        &scene_path,
+        "config { canvas: (800, 600) }\n# intro\n#0s\n  ghost: Rect, at: (400, 300), size: (120, 80), color: #3b82f6, opacity: 0.04\n#1s\n# outro\n#0s\n  badge: Circle(40), at: (200, 200), color: #10b981\n#1s\n",
+    )
+    .unwrap();
+
+    let mut backend =
+        HeadlessBackend::with_mode(dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+    let res = animatix_mcp::McpBackend::check_scene(
+        &mut backend,
+        json!({
+            "path": "multi.amx",
+            "times": [0.5, 1.5],
+            "include_layout": true,
+            "include_audit": false
+        }),
+    )
+    .expect("multiscene layout check succeeds");
+    let payload = parse_text_json(&res);
+    let layout = payload["layout"].as_array().unwrap();
+    assert_eq!(layout.len(), 2);
+    assert_eq!(layout[0]["scene"], "intro");
+    let ghost = layout[0]["actors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["label"] == "ghost")
+        .expect("ghost actor");
+    assert_eq!(ghost["source_line"], 4);
+    assert!((ghost["opacity"].as_f64().unwrap() - 0.04).abs() < 1e-6);
+
+    assert_eq!(layout[1]["scene"], "outro");
+    let badge = layout[1]["actors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["label"] == "badge")
+        .expect("badge actor");
+    assert_eq!(badge["source_line"], 8);
+}
