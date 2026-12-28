@@ -1,4 +1,5 @@
 use super::*;
+use crate::ast::BinaryOp;
 use crate::parser::parse_source;
 
 fn hash_source(src: &str) -> u128 {
