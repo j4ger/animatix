@@ -294,7 +294,9 @@ impl Timeline {
             {
                 path.apply_affine(child_affine);
                 out.extend(path.elements().iter().copied());
-            } else if self.world.actor_type(child_id) == "Group" {
+            } else if self.world.spatial_role(child_id)
+                == animatix_core::spatial::SpatialRole::Group
+            {
                 self.collect_2d_profile_children(
                     child_id,
                     child_affine,

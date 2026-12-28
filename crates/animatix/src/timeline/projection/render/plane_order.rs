@@ -246,16 +246,15 @@ fn topo_emit_order(
         // Prefer nodes with all guaranteed predecessors satisfied, breaking ties
         // by mean depth then declaration index. If a cyclic subset exists, pick
         // the remaining node with fewest unsatisfied predecessors.
-        let next = (0..n)
-            .filter(|&i| !done[i])
-            .min_by(|&a, &b| {
-                (in_degree[a] > 0)
-                    .cmp(&(in_degree[b] > 0))
-                    .then_with(|| in_degree[a].cmp(&in_degree[b]))
-                    .then_with(|| keys[a].0.total_cmp(&keys[b].0))
-                    .then_with(|| keys[a].1.cmp(&keys[b].1))
-            })
-            .unwrap();
+        let Some(next) = (0..n).filter(|&i| !done[i]).min_by(|&a, &b| {
+            (in_degree[a] > 0)
+                .cmp(&(in_degree[b] > 0))
+                .then_with(|| in_degree[a].cmp(&in_degree[b]))
+                .then_with(|| keys[a].0.total_cmp(&keys[b].0))
+                .then_with(|| keys[a].1.cmp(&keys[b].1))
+        }) else {
+            break;
+        };
         done[next] = true;
         order.push(next);
         for &succ in &adj[next] {

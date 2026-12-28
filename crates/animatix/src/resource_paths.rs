@@ -83,19 +83,37 @@ pub enum ResourceKind {
 /// Classify an actor property, or a scene/config setting when `actor` is None.
 pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind> {
     use ResourceKind::*;
-    Some(match (actor, property) {
-        (Some("Image"), "url" | "src") => Image,
-        (Some("Svg"), "url" | "src") => Svg,
-        (Some("Video"), "source") => Video,
-        (Some("Mesh3D"), "source") => Model,
-        (Some("Mesh3D"), "texture") => Image,
-        (Some("Audio"), "source") => Audio,
-        (Some("Audio" | "Captions"), "transcript") => Transcript,
-        (Some("FluentResources"), "source") => FluentResources,
-        (Some("Code"), "text_file" | "diff_file") => SourceText,
-        (None, "font_files") => FontList,
-        _ => return None,
-    })
+    use animatix_core::caps::{MediaKind, TextKind};
+    use animatix_core::spatial::SpatialRole;
+
+    let Some(actor_ty) = actor else {
+        return (property == "font_files").then_some(FontList);
+    };
+    if actor_ty == "FluentResources" && property == "source" {
+        return Some(FluentResources);
+    }
+    let caps = animatix_core::builtins::caps_for_type(actor_ty)?;
+    match property {
+        "url" | "src" => match caps.media {
+            Some(MediaKind::Image) => Some(Image),
+            Some(MediaKind::Svg) => Some(Svg),
+            _ => None,
+        },
+        "source" => match (caps.media, caps.spatial) {
+            (Some(MediaKind::Video), _) => Some(Video),
+            (Some(MediaKind::Audio), _) => Some(Audio),
+            (_, SpatialRole::Mesh) => Some(Model),
+            _ => None,
+        },
+        "texture" if caps.spatial == SpatialRole::Mesh => Some(Image),
+        "transcript" if caps.transcript => Some(Transcript),
+        "text_file" | "diff_file" if caps.text == Some(TextKind::Code) => Some(SourceText),
+        _ => None,
+    }
+}
+
+fn is_url_media_type(ty: &str) -> bool {
+    animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.is_url_media())
 }
 
 fn collect_url_actors(statements: &[Stmt]) -> HashSet<String> {
@@ -108,7 +126,7 @@ fn collect_url_actors(statements: &[Stmt]) -> HashSet<String> {
             ..
         } = stmt
         {
-            if matches!(ty.as_str(), "Image" | "Svg") {
+            if is_url_media_type(ty) {
                 url_actors.insert(label.clone());
             }
             collect_inline_url_actors(children, label, &mut url_actors);
@@ -120,7 +138,7 @@ fn collect_url_actors(statements: &[Stmt]) -> HashSet<String> {
 fn collect_inline_url_actors(items: &[InlineItem], parent: &str, url_actors: &mut HashSet<String>) {
     walk_inline_items(items, &mut |item| {
         if let InlineItem::Labeled { label, ty, .. } = item
-            && matches!(ty.as_str(), "Image" | "Svg")
+            && is_url_media_type(ty)
         {
             url_actors.insert(label.clone());
             url_actors.insert(format!("{parent}.{label}"));

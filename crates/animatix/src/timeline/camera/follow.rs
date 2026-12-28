@@ -158,7 +158,7 @@ impl Timeline {
             if self.camera_weight(id) == 0.0 {
                 return Err(invalid("camera.follow target is fixed to the viewport"));
             }
-            if self.world.actor_type(id) == "Anchor"
+            if self.world.spatial_role(id) == animatix_core::spatial::SpatialRole::Anchor
                 && point != ActorPoint::Bounds(super::super::SceneAnchor::Center)
             {
                 return Err(invalid("camera.follow expects .center on an Anchor"));

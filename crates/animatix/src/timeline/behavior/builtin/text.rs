@@ -872,7 +872,9 @@ pub fn build_extra_text_named(
             Diagnostic::error(
                 DiagnosticCode::InvalidModifierValue,
                 DiagnosticPhase::Build,
-                if ty == "Math" {
+                if animatix_core::builtins::caps_for_type(ty)
+                    .is_some_and(|c| c.text == Some(animatix_core::caps::TextKind::Math))
+                {
                     format!("Math '{label}': {e}")
                 } else {
                     format!("{e}")

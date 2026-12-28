@@ -299,7 +299,7 @@ fn actor_declaration_extent_ms(
     children: &[InlineItem],
     env: &Environment,
 ) -> Option<f64> {
-    if ty == "Audio" {
+    if animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.is_audio()) {
         return None;
     }
     let declaration_ms = modifier_span_ms(modifiers, env)?;

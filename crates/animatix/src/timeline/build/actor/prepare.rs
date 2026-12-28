@@ -306,8 +306,10 @@ impl Timeline {
         let props_reused = matches!(mapped_props, std::borrow::Cow::Borrowed(_));
         let props_ref: &[Property] = &mapped_props;
 
-        let defer_extract =
-            !primitive.is_graph_host() && ty == "Group" && has_component_body(children);
+        let defer_extract = !primitive.is_graph_host()
+            && animatix_core::spatial::role_for_type(ty)
+                == animatix_core::spatial::SpatialRole::Group
+            && has_component_body(children);
         if defer_extract {
             return Some(self.prepare_component_group_actor_build(
                 label,
@@ -385,7 +387,7 @@ impl Timeline {
         caps: animatix_core::caps::ActorCaps,
         primitive: &mut PrimitiveFamilyDescriptor,
     ) -> animatix_core::caps::ActorCaps {
-        if ty == "Filter"
+        if caps.child_processing == animatix_core::caps::ChildProcessingKind::Filter
             && let Some(id) = self.world.get_id(label)
             && self.world.actor_type(id) == ty
         {
@@ -458,7 +460,8 @@ fn has_component_body(items: &[InlineItem]) -> bool {
                 InlineItem::ComponentBody(_) => return true,
                 InlineItem::Labeled { ty, children, .. }
                 | InlineItem::Anonymous { ty, children, .. }
-                    if ty == "Group" =>
+                    if animatix_core::spatial::role_for_type(ty)
+                        == animatix_core::spatial::SpatialRole::Group =>
                 {
                     stack.push(children);
                 },

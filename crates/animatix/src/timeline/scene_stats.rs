@@ -291,7 +291,8 @@ fn eligible_stat_tracks(
             let mut in_space = false;
             let mut excluded = false;
             while let Some(actor) = cursor {
-                in_space |= timeline.world.actor_type(actor) == "Space3D";
+                in_space |= timeline.world.spatial_role(actor)
+                    == animatix_core::spatial::SpatialRole::Space;
                 excluded |= timeline
                     .world
                     .label(actor)

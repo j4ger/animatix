@@ -321,7 +321,8 @@ pub(crate) fn read_property_value_resolved(
         return Some(PropertyValue::F32(v[index] * scale as f32));
     }
     if schema.name == "radius"
-        && actor_type == "Ellipse"
+        && animatix_core::builtins::caps_for_type(actor_type)
+            .is_some_and(|c| c.shape == Some(animatix_core::caps::ShapeKind::Ellipse))
         && let PropertyValue::Vec2([rx, ry]) = pv
     {
         return Some(PropertyValue::F32(rx.min(ry)));

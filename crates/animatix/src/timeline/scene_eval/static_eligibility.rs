@@ -79,7 +79,7 @@ impl Timeline {
         if geom.isolate_opacity || geom.projection.as_ref().is_some_and(|g| g.is_space()) {
             return false;
         }
-        if self.world.actor_type(id) == "Boolean"
+        if self.world.spatial_role(id) == animatix_core::spatial::SpatialRole::Boolean
             || self.world.effects(id).is_some()
             || self.track_blend_mode(id, time_ms).is_some()
             || self.world.style(id).extras().is_some_and(|e| e.blend.is_some())
@@ -287,6 +287,6 @@ impl Timeline {
         !self.world.hierarchy(id).children.is_empty()
             || self.world.caps(id).text.is_some()
             || self.world.svg_payload(id).is_some()
-            || self.world.actor_type(id) == "Boolean"
+            || self.world.spatial_role(id) == animatix_core::spatial::SpatialRole::Boolean
     }
 }

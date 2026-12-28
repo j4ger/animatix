@@ -169,7 +169,7 @@ impl Timeline {
     ) {
         // An imported material starts with a neutral tint.
         if !has_explicit_color
-            && ty != "Mesh3D"
+            && caps.spatial != animatix_core::spatial::SpatialRole::Mesh
             && let Some(primitive) = self.primitive_registry.find(ty)
             && let Some(scheme_color) = self.get_default_color(primitive, caps, "color")
         {
@@ -824,7 +824,7 @@ impl Timeline {
         if caps.child_processing == animatix_core::caps::ChildProcessingKind::Mask {
             self.set_mask_clip(track_id, props, eval_env, diagnostics);
         }
-        if self.world.actor_type(track_id) == "Group" {
+        if self.world.spatial_role(track_id) == animatix_core::spatial::SpatialRole::Group {
             self.set_group_opacity_isolation(track_id, props, eval_env, diagnostics);
         }
         if !caps.is_shape

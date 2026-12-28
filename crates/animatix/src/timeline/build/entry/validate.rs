@@ -1036,11 +1036,11 @@ fn validate_spatial_degradations(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for (label, id) in world.tracks.iter() {
-        let actor_type = world.actor_type(id);
+        let role = world.spatial_role(id);
         let Some(proj) = world.geometry(id).projection.as_ref() else {
             continue;
         };
-        if actor_type == "Box3D" {
+        if role == animatix_core::spatial::SpatialRole::Box {
             let has_face_artwork = world
                 .hierarchy(id)
                 .children
@@ -1068,7 +1068,7 @@ fn validate_spatial_degradations(
                     );
                 }
             }
-        } else if actor_type == "Space3D" {
+        } else if role == animatix_core::spatial::SpatialRole::Space {
             let total = count_active_declarative_lights(world, id);
             if total > 4 {
                 diagnostics.push(

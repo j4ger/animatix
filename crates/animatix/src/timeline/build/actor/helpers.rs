@@ -260,7 +260,15 @@ impl Timeline {
         // process_plot_actor (without build-time path generation — vector/
         // heatmap/contour plots are re-sampled at frame time when dynamic or
         // transitioning).
-        if matches!(ty, "VectorField" | "Heatmap" | "ContourSet" | "NumberPlane") {
+        if matches!(
+            primitive.plot,
+            Some(
+                animatix_core::caps::PlotKind::VectorField
+                    | animatix_core::caps::PlotKind::Heatmap
+                    | animatix_core::caps::PlotKind::ContourSet
+                    | animatix_core::caps::PlotKind::NumberPlane
+            )
+        ) {
             return vec![];
         }
 

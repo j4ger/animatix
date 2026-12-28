@@ -141,7 +141,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     timeline.finalize_shared_graph_color_scales();
     // Validate Colorbar target actors after full hierarchy resolution.
     for (label, id) in timeline.world.tracks.iter() {
-        if timeline.world.actor_types.get(id).as_ref() == "Colorbar" {
+        if timeline.world.caps(id).colorbar {
             use crate::timeline::TrackAccessor;
             let target = timeline
                 .world

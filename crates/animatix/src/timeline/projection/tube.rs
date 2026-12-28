@@ -217,11 +217,10 @@ impl SweepBasis {
         if self.full.is_none() && (reused || progress >= 1.) {
             self.full = Some(self.full_sweep());
         }
-        if progress >= 1. {
-            return self
-                .full
-                .as_ref()
-                .unwrap()
+        if progress >= 1.
+            && let Some(full) = self.full.as_ref()
+        {
+            return full
                 .as_ref()
                 .map(|full| full.mesh.clone())
                 .map_err(Clone::clone);

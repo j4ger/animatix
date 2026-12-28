@@ -76,7 +76,7 @@ impl Timeline {
             let needs_text_ctx = def.caps.text.is_some()
                 || def.caps.callout
                 || def.caps.legend_host
-                || def.name.as_ref() == "Colorbar"
+                || def.caps.colorbar
                 || matches!(def.source, crate::timeline::behavior::BehaviorSource::Extension(_));
             let eval_result = if let Some(commands) = prebuilt_commands {
                 Ok(Some(commands))

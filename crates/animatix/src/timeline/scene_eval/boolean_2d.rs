@@ -74,7 +74,9 @@ impl Timeline {
                 self.local_clip_path_arc(child_id, time_ms, scene_dimensions, overrides)
             {
                 out.push((child_affine, path));
-            } else if self.world.actor_type(child_id) == "Group" {
+            } else if self.world.spatial_role(child_id)
+                == animatix_core::spatial::SpatialRole::Group
+            {
                 self.collect_2d_boolean_group_operands(
                     child_id,
                     child_affine,
@@ -113,7 +115,9 @@ impl Timeline {
             {
                 continue;
             }
-            if self.world.actor_type(child_id) == "Group" {
+            if self.world.spatial_role(child_id)
+                == animatix_core::spatial::SpatialRole::Group
+            {
                 let node = self.evaluate_node_transform(
                     child_id,
                     time_ms,

@@ -661,9 +661,9 @@ impl LayoutEngine {
                 || ov.contains_key("overflow")
                 || ov.contains_key("language"))
         {
-            let kind = match world.actor_type(child_id) {
-                "Math" => crate::renderer::text::TextKind::Math,
-                "Code" => crate::renderer::text::TextKind::Code,
+            let kind = match world.caps(child_id).text {
+                Some(animatix_core::caps::TextKind::Math) => crate::renderer::text::TextKind::Math,
+                Some(animatix_core::caps::TextKind::Code) => crate::renderer::text::TextKind::Code,
                 _ => crate::renderer::text::TextKind::Text,
             };
             let default_size = crate::renderer::text::default_font_size(kind);

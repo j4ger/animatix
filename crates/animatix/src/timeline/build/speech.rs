@@ -174,7 +174,9 @@ impl SpeechScan<'_> {
                     modifiers,
                     ..
                 } if has_transcript_property(ty, props) => {
-                    let start_ms = if ty == "Audio" {
+                    let is_audio =
+                        animatix_core::builtins::caps_for_type(ty).is_some_and(|c| c.is_audio());
+                    let start_ms = if is_audio {
                         let timing = crate::timeline::timing::parse_timing_modifiers(
                             modifiers,
                             crate::timeline::timing::ModifierHost::ActorDeclaration,
@@ -185,7 +187,7 @@ impl SpeechScan<'_> {
                     } else {
                         Some(0.0)
                     };
-                    self.load(label, props, env, start_ms, ty == "Audio");
+                    self.load(label, props, env, start_ms, is_audio);
                 },
                 Stmt::Keyframe { time, body, .. } if is_script_only(time, body) => {},
                 stmt if stmt.is_cue_only_keyframe() => {},

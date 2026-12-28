@@ -181,7 +181,7 @@ impl<'a> ModifierVmHost<'a> {
                         .or_else(|| world.resolve_path(prefix));
                     if let Some(space_label) = space_label
                         && let Some(id) = world.get_id(&space_label)
-                        && world.actor_type(id) == "Space3D"
+                        && world.spatial_role(id) == animatix_core::spatial::SpatialRole::Space
                     {
                         resolved_entity = Some(id);
                         effective_property = Cow::Owned(format!("view.{property}"));

@@ -167,7 +167,7 @@ impl Timeline {
         if self.world.caps(id).child_processing == ChildProcessingKind::Backdrop {
             return true;
         }
-        let message = if self.world.actor_type(id) != "Filter" {
+        let message = if self.world.caps(id).child_processing != ChildProcessingKind::Filter {
             "A backdrop effect requires a Filter scope"
         } else if self.world.meta(id).first_seen_ms != u64::MAX {
             "Declare a backdrop effect when first declaring this Filter to fix its input"

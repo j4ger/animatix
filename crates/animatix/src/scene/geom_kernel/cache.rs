@@ -170,14 +170,16 @@ impl BooleanMeshCache {
                 }
                 hashes.push(h);
             }
-            if all_cached {
+            if all_cached
+                && let Some(cached_operands) = operands
+                    .iter()
+                    .zip(hashes.iter())
+                    .map(|(o, h)| Some(((*h)?, o.transform.quantized_bits(), o.operand_id)))
+                    .collect::<Option<_>>()
+            {
                 let key = BooleanCacheKey {
                     op,
-                    operands: operands
-                        .iter()
-                        .zip(hashes.iter())
-                        .map(|(o, h)| (h.unwrap(), o.transform.quantized_bits(), o.operand_id))
-                        .collect(),
+                    operands: cached_operands,
                 };
                 let hit = guard.get(&key);
                 return (key, hit);

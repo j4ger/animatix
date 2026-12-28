@@ -135,7 +135,9 @@ pub(crate) fn build(
                                     .and_then(|path| timeline.world.get_id(&path))
                             })
                             .ok_or("unknown emitter origin")?;
-                        let point = if timeline.world.actor_type(origin_id) == "Anchor" {
+                        let point = if timeline.world.spatial_role(origin_id)
+                            == animatix_core::spatial::SpatialRole::Anchor
+                        {
                             ActorPoint::Bounds(crate::timeline::SceneAnchor::Center)
                         } else {
                             ActorPoint::Origin
