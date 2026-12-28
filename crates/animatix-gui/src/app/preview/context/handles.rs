@@ -23,20 +23,6 @@ impl PreviewContext<'_> {
                     egui::Stroke::new(1.0, theme.palette.accent.primary),
                     egui::StrokeKind::Outside,
                 );
-                if let Some((source_text, _)) = self.source {
-                    let _handles = crate::editor::viewport_gizmo::gizmo_handles_for_actor(
-                        source_text,
-                        scene.filter(|s| !s.is_empty()),
-                        label,
-                    );
-                    let _binding =
-                        crate::editor::viewport_gizmo::resolve_actor_gizmo_binding_in_scene(
-                            source_text,
-                            scene.filter(|s| !s.is_empty()),
-                            label,
-                            "pos",
-                        );
-                }
             }
         }
         self.render_marquee(&ui.painter().with_clip_rect(preview_rect), theme);
