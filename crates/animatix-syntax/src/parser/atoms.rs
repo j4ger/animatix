@@ -156,6 +156,7 @@ pub(super) fn atom_parsers<'src>(
     let full = choice((
         prop_ref.clone(),
         percent.clone(),
+        angle.clone(),
         duration.clone(),
         num.clone(),
         str_val.clone(),
@@ -177,6 +178,7 @@ pub(super) fn atom_parsers<'src>(
     dispatch_atoms(AtomParsers {
         prop_ref: prop_ref.boxed(),
         percent: percent.boxed(),
+        angle: angle.boxed(),
         duration: duration.boxed(),
         num: num.boxed(),
         str_val: str_val.boxed(),
@@ -200,6 +202,7 @@ pub(super) fn atom_parsers<'src>(
 struct AtomParsers<'src> {
     prop_ref: ExprParser<'src>,
     percent: ExprParser<'src>,
+    angle: ExprParser<'src>,
     duration: ExprParser<'src>,
     num: ExprParser<'src>,
     str_val: ExprParser<'src>,
@@ -226,6 +229,7 @@ fn dispatch_atoms<'src>(parsers: AtomParsers<'src>) -> ExprParser<'src> {
     let AtomParsers {
         prop_ref,
         percent,
+        angle,
         duration,
         num,
         str_val,
