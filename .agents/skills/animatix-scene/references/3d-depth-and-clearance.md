@@ -18,6 +18,18 @@ For arms, booms, buckets and pistons, inspect the swept arc at four poses: retra
 
 Check the outer canvas margins across the entire camera orbit and animation, not only the resting pose. Tilted baseplates, rotating arms, pins and swept linkages must never touch or clip a canvas edge; confirm no `actor.clipped` finding appears and inspect the widest projected poses at delivery size.
 
+## Assembly datum table for multi-part 3D machines
+
+Before authoring coordinates for any multi-part mechanism (e.g., gantries, printheads, conveyors, nozzles, robotic arms, stacked PCBs), write down a small **datum table** in your scratch notes or top-of-file comments so mating surfaces stay mathematically consistent across chapters:
+
+| Interface | Reference plane (Z or Y) | Part A contact face | Part B contact face | Clearance / overlap |
+| --- | --- | --- | --- | --- |
+| Base / conveyor rail | `z = rail_top` | Board bottom `z_center - h/2` | Rail top `rail_top` | `0` (flush) or `+0.02` |
+| Toolhead / gantry rail | `z = gantry_z` | Carriage top/center | Beam centerline | Explicit `±offset` |
+| End-effector / target | `z = target_top` | Nozzle tip `z_head - nozzle_len` | Component top `board_top + pkg_h` | `>= 0` (no penetration) |
+
+Check every animated stroke (`at_rest`, `mid_stroke`, `contact_peak`) against the datum table and render at least one mid-stroke frame—`@rest` frames alone will miss floating shafts, detached nozzles, or clipping travel paths.
+
 ## Fixed-time inspection
 
 Pick the peak and closest-pass times from the motion, then render each exact pose:

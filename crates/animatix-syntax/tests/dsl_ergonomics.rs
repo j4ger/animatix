@@ -302,3 +302,43 @@ let flag = true
         "expected TypeMismatch suggesting `baseline` for Union(Bool | Enum), got: {union_str_errors:?}"
     );
 }
+
+#[test]
+fn anonymous_underscore_label_parses_inside_child_blocks() {
+    let stmts = parse(
+        r#"#0s
+stage: Space3D, at: (640, 360) {
+    _: Box3D, xyz: (0, 0, 0), size: (80, 40, 10), color: #22c55e
+    sub: Group3D, xyz: (10, 0, 0) {
+        _: Cylinder, xyz: (0, 0, 5), radius: 4, height: 12, color: #94a3b8
+    }
+}
+hud: Col, at: (100, 100) {
+    _: Text("Step 1"), font_size: 20, color: #ffffff
+}
+"#,
+    );
+    assert!(!stmts.is_empty(), "expected parsed statements for _: inside child blocks");
+}
+
+#[test]
+fn parser_recovers_at_pub_component_after_broken_stmt() {
+    let parsed = animatix_syntax::parser::parse_source_complete(
+        r#"title: Text, text: "before"
+@@@ broken @@@
+pub component Badge(label: Str) {
+    t: Text(label), color: #ffffff
+}
+"#,
+    );
+    assert!(!parsed.errors.is_empty(), "expected syntax error on broken let");
+    let stmts = parsed
+        .ast
+        .unwrap_or_else(|| panic!("expected partial AST recovery; errors={:?}", parsed.errors));
+    assert!(
+        stmts
+            .iter()
+            .any(|s| matches!(s, Stmt::ComponentDef(def, _) if def.name == "Badge" && def.is_pub)),
+        "expected recovery to parse `pub component Badge`, got: {stmts:?}"
+    );
+}

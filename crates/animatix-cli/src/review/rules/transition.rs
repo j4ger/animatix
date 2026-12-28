@@ -58,8 +58,23 @@ fn visible_actor<'a>(
 /// simultaneously (where overlapping actors visibly collide). Spatially partitioned
 /// wipes (`wipe_*`, `iris`, `clock_wipe`), displacements (`push_*`), `dip`, and `cut` do
 /// not blend full-screen actor regions together.
-fn is_full_frame_blend_transition(transition_id: &str) -> bool {
+pub(super) fn is_full_frame_blend_transition(transition_id: &str) -> bool {
     matches!(transition_id, "fade" | "zoom_through")
+}
+
+pub(super) fn is_full_frame_blend_scene(facts: &ReviewFacts, frame_scene: &str) -> bool {
+    let Some((from_scene, _)) = frame_scene.split_once(" -> ") else {
+        return false;
+    };
+    let transition_id = facts
+        .target
+        .scenes
+        .iter()
+        .find(|scene| scene.name == from_scene)
+        .and_then(|scene| scene.transition.as_ref())
+        .map(|transition| transition.id.as_str())
+        .unwrap_or("fade");
+    is_full_frame_blend_transition(transition_id)
 }
 
 fn compact(bounds: Box2, canvas_width: f64) -> bool {

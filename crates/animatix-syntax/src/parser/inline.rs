@@ -146,8 +146,10 @@ pub(crate) fn parser<'src>(
                     )
                 },
             );
-        let anonymous = type_ident
-            .clone()
+        let anonymous = underscore()
+            .then_ignore(colon())
+            .or_not()
+            .ignore_then(type_ident.clone())
             .then(actor_args.clone())
             .then(modifiers.clone())
             .then(children_block.clone())
@@ -202,6 +204,7 @@ pub(crate) fn parser<'src>(
                 Some(TokenKind::Keyword(word)) if word == "for" => attempt!(for_item),
                 Some(TokenKind::Keyword(word)) if word == "let" => attempt!(let_item),
                 Some(TokenKind::LBrace) => attempt!(children),
+                Some(TokenKind::Underscore) => attempt!(anonymous),
                 Some(TokenKind::Ident(name)) => match inline_start(inp) {
                     Some(InlineStart::Labeled) => {
                         attempt!(labeled);

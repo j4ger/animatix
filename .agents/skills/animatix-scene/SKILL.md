@@ -43,7 +43,7 @@ Do not idle-run `animatix doctor`, `animatix --help`, create throwaway probe `.a
 3. **Visual QA:** Call `inspect_visual(path: "<scene.amx>", mode: "storyboard")` to check multi-beat progression, then `inspect_visual(path: "<scene.amx>", mode: "frame", time_sec: <key_t>, max_width: 1920)` on the climax/resting beat (and `t_mid` for transitions).
 
 ### CLI-only fallback (no MCP, or when `--run-dir` rollback snapshots / `crops/` are needed)
-Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Space3D`; pass `--run-dir <dir>` only when `storyboard.png`, `crops/`, or `best_round.source_snapshot` rollback snapshots are needed). Never open `receipt.json` or full `--format json` output. For multi-chapter scenes, start visual QA with a single chapter storyboard (`animatix storyboard <scene.amx> --max-frames <chapters> --cols 2 -o qa_storyboard.png` for resting frames, or `--max-frames <2*chapters>` to pair each chapter's mid-motion and resting beat in one sheet), then render targeted full-resolution frames (`animatix render <scene.amx> --at <key_t> -o <check.png>`) only where the storyboard or `audit` flags a visual defect.
+Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Space3D`; use `--tier fast` for quick structural/layout checks during iteration and reserve `--tier deep` for final verification; pass `--run-dir <dir>` only when `storyboard.png`, `crops/`, or `best_round.source_snapshot` rollback snapshots are needed). Never open `receipt.json` or full `--format json` output. For multi-chapter scenes, start visual QA with a chapter storyboard (`animatix storyboard <scene.amx> --max-frames <2*chapters> --cols 2 -o qa_storyboard.png` to pair each chapter's mid-motion and resting beat in one sheet, or `--max-frames <chapters>` for resting frames only—never rely on `@rest` alone for moving mechanisms, as mid-stroke collisions and detached parts only appear mid-action), then render targeted full-resolution frames (`animatix render <scene.amx> --at <key_t> -o <check.png>`) where the storyboard or `audit` flags a visual defect.
 
 ### 6-point visual & aesthetic QA self-check
 1. **Clearance:** Zero clipped, truncated, or overlapping text; clean connector padding.
@@ -57,7 +57,7 @@ Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Sp
 
 - **Bounded repair:** Track persistent findings by `(code, target)` and allow at most 2 focused fix rounds per issue. Once technical warnings are clean, allow 1 targeted aesthetic polish `apply_patch` if the visual self-check flags flat/cramped composition or weak motion contrast.
 - **Rollback on regression:** If `next_action` is `"rollback_best_round"` or defects worsen, restore `.amx` files from the `best_round.source_snapshot/` directory. Never insert `// layout: allow-*` waivers unless visually verified and explicitly approved.
-- **Blind review:** For key explanatory frames, follow `../animatix-explainer/references/internal-review.md`; if no isolated multimodal reviewer is available, report `blind review pass: skipped (no isolated multimodal reviewer)`.
+- **Blind review (mandatory when supported):** For complex or 3D scenes, delegate a zero-context multimodal reviewer subagent (pass only the rendered frames, never the `.amx` source or author intent) following `../animatix-explainer/references/internal-review.md`—author blindness routinely misses clipping, detached parts, and occlusion. If no isolated multimodal reviewer is available, report `blind review pass: skipped (no isolated multimodal reviewer)`.
 - **Exact frame verification:** Use `animatix audit <scene.amx> --verify-frames <plan.json> --run-dir <dir> --format brief` when frame-exact timing matters.
 
 ## Delivery
@@ -66,6 +66,6 @@ Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Sp
 - **Media export via CLI:** Format with `animatix fmt <scene.amx>`, then render:
   - **Still (PNG/WebP/JPG):** `animatix render <scene.amx> --at <rest_s> -o <out.png>` (always pass `--at <rest_s>`, not default `0s`).
   - **Animated GIF:** `animatix render <scene.amx> --preset article-gif --poster-time <rest_s> -o <out.gif>`.
-  - **Video (MP4/WebM/MOV):** `animatix render <scene.amx> -o <out.mp4>` (supports `--theme` / `--appearance` overrides and automatic incremental chapter caching).
+  - **Video (MP4/WebM/MOV):** `animatix render <scene.amx> -o <out.mp4>` (supports `--theme` / `--appearance` overrides and automatic incremental chapter caching). For CPU-bound multi-chapter 3D scenes, render chapters concurrently with `--scene <NAME>` (e.g. `animatix render <scene.amx> --scene <CH> -o ch.mp4`) and concatenate if wall-clock latency is tight.
 
 Report **audit pass**, **visual review pass**, and **blind review pass** separately (`skipped` if not run). Never dump intermediate logs.

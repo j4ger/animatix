@@ -392,3 +392,27 @@ fn trailing_no_op_keyframe_is_still_flagged_redundant() {
         "{report}"
     );
 }
+
+#[test]
+fn spatial_clearance_ignores_cross_scene_caption_during_transition() {
+    let source = r#"
+config { canvas_size: (640, 360) }
+# SceneA
+config { duration: 2 }
+#0s
+caption_a: Text, text: "Chapter A Title", at: (320, 180), font_size: 32, color: #ffffff
+play SceneB [wipe_left, 500ms]
+# SceneB
+config { duration: 2 }
+#0s
+rig_b: Space3D, at: (320, 180), view: ortho(0, 0) {
+  cube_b: Box3D, size: (220, 120, 100), color: #f0a020
+}
+"#;
+    let report = audit_json("p5-spatial-cross-scene-transition", source);
+    let conflicts = findings(&report, "spatial.clearance");
+    assert!(
+        conflicts.is_empty(),
+        "did not expect cross-scene spatial.clearance between SceneA caption and SceneB 3D actor: {report}"
+    );
+}

@@ -152,7 +152,7 @@ pub(crate) fn parser<'src>(
     // rest of the file from the analyzer.
     let statement_start = select! {
         TokenKind::Hash | TokenKind::Comment(_) => (),
-        TokenKind::Keyword(k) if k == "config" || k == "play" => (),
+        TokenKind::Keyword(k) if matches!(k.as_str(), "config" | "play" | "component" | "pub") => (),
         TokenKind::Ident(_) => (),
         TokenKind::LBrace => (),
         TokenKind::RBrace => (),
