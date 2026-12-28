@@ -477,6 +477,40 @@ impl RenderCommand {
             _ => None, // Other commands do not represent ordinary vector paths.
         }
     }
+
+    /// Sample world-space line segments for explicit vector path commands.
+    ///
+    /// Straight segments emit a single `(start, end)` pair; quadratic and cubic
+    /// curves are tessellated into 4 chords so audit geometry checks can test
+    /// real path-vs-box intersections instead of coarse AABB overlap.
+    pub fn world_path_segments(&self, transform: kurbo::Affine) -> Vec<([f64; 2], [f64; 2])> {
+        use kurbo::ParamCurve;
+
+        let Self::Paths { paths } = self else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for path in paths {
+            for seg in path.path.segments() {
+                match seg {
+                    kurbo::PathSeg::Line(line) => {
+                        let a = transform * line.p0;
+                        let b = transform * line.p1;
+                        out.push(([a.x, a.y], [b.x, b.y]));
+                    },
+                    kurbo::PathSeg::Quad(_) | kurbo::PathSeg::Cubic(_) => {
+                        let mut prev = transform * seg.eval(0.0);
+                        for step in 1..=4 {
+                            let next = transform * seg.eval(step as f64 / 4.0);
+                            out.push(([prev.x, prev.y], [next.x, next.y]));
+                            prev = next;
+                        }
+                    },
+                }
+            }
+        }
+        out
+    }
 }
 
 fn execute_raster_grid(

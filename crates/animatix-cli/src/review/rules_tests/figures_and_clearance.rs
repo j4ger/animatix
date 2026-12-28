@@ -415,3 +415,65 @@ fn connector_border_clearance_ignores_1px_touch_clear_gap_and_same_stack() {
         run.issues
     );
 }
+
+#[test]
+fn connector_border_clearance_uses_real_segments_and_ignores_backdrop_panels() {
+    let mut facts = base_facts();
+    facts.target.width = 600;
+    facts.target.height = 400;
+
+    let mut stage_panel = actor("stage_panel");
+    stage_panel.entity_index = 1;
+    stage_panel.max_effective_opacity = 1.0;
+
+    let mut corner_box = actor("corner_box");
+    corner_box.entity_index = 2;
+    corner_box.max_effective_opacity = 1.0;
+
+    let mut crossed_box = actor("crossed_box");
+    crossed_box.entity_index = 3;
+    crossed_box.max_effective_opacity = 1.0;
+
+    let mut diag_arrow = actor("diag_arrow");
+    diag_arrow.entity_index = 4;
+    diag_arrow.is_connector = true;
+    diag_arrow.max_effective_opacity = 1.0;
+
+    facts.actors = vec![stage_panel, corner_box, crossed_box, diag_arrow];
+
+    let mut arrow_frame = actor_frame("diag_arrow", 1.0, Some(Box2::new(60.0, 60.0, 360.0, 260.0)));
+    // Diagonal line from (60, 60) to (360, 260):
+    // - misses `corner_box` at (280..360, 60..120) even though it lies inside the AABB
+    // - crosses `crossed_box` at (170..250, 130..190)
+    arrow_frame.connector_segments = vec![([60.0, 60.0], [360.0, 260.0])];
+
+    let mut sample = frame(
+        0.5,
+        vec![
+            actor_frame("stage_panel", 1.0, Some(Box2::new(20.0, 20.0, 560.0, 360.0))),
+            actor_frame("corner_box", 1.0, Some(Box2::new(280.0, 60.0, 360.0, 120.0))),
+            actor_frame("crossed_box", 1.0, Some(Box2::new(170.0, 130.0, 250.0, 190.0))),
+            arrow_frame,
+        ],
+    );
+    sample.draw_order = vec![
+        ("main".into(), "stage_panel".into()),
+        ("main".into(), "corner_box".into()),
+        ("main".into(), "crossed_box".into()),
+        ("main".into(), "diag_arrow".into()),
+    ];
+    facts.frames = vec![sample];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    let clearance: Vec<_> = run
+        .issues
+        .iter()
+        .filter(|issue| issue.rule_id == "connector.border-clearance")
+        .collect();
+    assert_eq!(
+        clearance.len(),
+        1,
+        "only the actually crossed box should trigger clearance: {clearance:?}"
+    );
+    assert_eq!(clearance[0].evidence["target"], "crossed_box");
+}

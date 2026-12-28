@@ -102,6 +102,22 @@ fn empty_container_is_still_unused() {
 }
 
 #[test]
+fn labeled_children_inside_structural_containers_are_exempt_from_unused_label() {
+    let src = r#"
+card: Group {
+  bg: Rect((300, 120))
+  title: Text("Hello")
+}
+"#;
+    let stmts = parse(src);
+    let labels = unused_labels(&stmts);
+    assert!(
+        labels.is_empty(),
+        "structural container and its labeled children should not emit unused-label hints: {labels:?}"
+    );
+}
+
+#[test]
 fn seeded_scene_properties_are_not_reported_as_undefined_actor_labels() {
     let stmts = parse("scene.background_color = white\n");
     let diagnostics = diagnostics(&stmts, "");

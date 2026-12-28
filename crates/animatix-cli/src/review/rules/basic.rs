@@ -2,7 +2,7 @@ use crate::frame_source::Box2;
 use crate::review::facts::{FrameFact, ReviewFacts};
 use crate::review::rule_meta::rule_severity;
 use crate::review::rules::source_line;
-use crate::review::rules::structural::overlap_relation;
+use crate::review::rules::structural::{is_backdrop_panel_for, overlap_relation};
 use crate::review::types::{FixHint, Persistence, RenderStatus, RuleIssue};
 use animatix::timeline::ActorCategory;
 use std::collections::BTreeMap;
@@ -532,6 +532,91 @@ fn connector_border_intrusion(conn_bounds: Box2, other_bounds: Box2) -> Option<(
     (intrusion > MIN_INTRUSION_PX).then_some((intrusion, ix, iy))
 }
 
+fn clip_segment_to_box(p0: [f64; 2], p1: [f64; 2], rect: Box2) -> Option<([f64; 2], [f64; 2])> {
+    let dx = p1[0] - p0[0];
+    let dy = p1[1] - p0[1];
+    let mut t0 = 0.0_f64;
+    let mut t1 = 1.0_f64;
+
+    let clip = |p: f64, q: f64, t0: &mut f64, t1: &mut f64| -> bool {
+        if p.abs() <= f64::EPSILON {
+            return q >= 0.0;
+        }
+        let r = q / p;
+        if p < 0.0 {
+            if r > *t1 {
+                return false;
+            }
+            if r > *t0 {
+                *t0 = r;
+            }
+        } else {
+            if r < *t0 {
+                return false;
+            }
+            if r < *t1 {
+                *t1 = r;
+            }
+        }
+        true
+    };
+
+    if !clip(-dx, p0[0] - rect.x0, &mut t0, &mut t1)
+        || !clip(dx, rect.x1 - p0[0], &mut t0, &mut t1)
+        || !clip(-dy, p0[1] - rect.y0, &mut t0, &mut t1)
+        || !clip(dy, rect.y1 - p0[1], &mut t0, &mut t1)
+    {
+        return None;
+    }
+    if t1 <= t0 {
+        return None;
+    }
+    let a = [p0[0] + t0 * dx, p0[1] + t0 * dy];
+    let b = [p0[0] + t1 * dx, p0[1] + t1 * dy];
+    Some((a, b))
+}
+
+fn connector_border_intrusion_with_segments(
+    conn_bounds: Box2,
+    connector_segments: &[([f64; 2], [f64; 2])],
+    other_bounds: Box2,
+) -> Option<(f64, f64, f64)> {
+    const MIN_INTRUSION_PX: f64 = 4.0;
+    const MIN_TARGET_EXTENT_PX: f64 = 8.0;
+
+    let other_w = (other_bounds.x1 - other_bounds.x0).max(0.0);
+    let other_h = (other_bounds.y1 - other_bounds.y0).max(0.0);
+    if other_w < MIN_TARGET_EXTENT_PX || other_h < MIN_TARGET_EXTENT_PX {
+        return None;
+    }
+    if connector_segments.is_empty() {
+        return connector_border_intrusion(conn_bounds, other_bounds);
+    }
+
+    let mut total_len = 0.0_f64;
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+
+    for &(p0, p1) in connector_segments {
+        if let Some((a, b)) = clip_segment_to_box(p0, p1, other_bounds) {
+            total_len += (b[0] - a[0]).hypot(b[1] - a[1]);
+            min_x = min_x.min(a[0]).min(b[0]);
+            max_x = max_x.max(a[0]).max(b[0]);
+            min_y = min_y.min(a[1]).min(b[1]);
+            max_y = max_y.max(a[1]).max(b[1]);
+        }
+    }
+
+    if total_len <= MIN_INTRUSION_PX {
+        return None;
+    }
+    let overlap_x = (max_x - min_x).max(0.0);
+    let overlap_y = (max_y - min_y).max(0.0);
+    Some((total_len, overlap_x, overlap_y))
+}
+
 pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     struct ClearanceHit {
         time_s: f64,
@@ -563,7 +648,7 @@ pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec
                     && af.opacity.unwrap_or(0.0) > 0.01
                     && af.padded_on_frame_fraction > 0.0
                     && af.draw_commands != Some(0))
-                .then_some((actor, bounds))
+                .then_some((actor, bounds, af.connector_segments.as_slice()))
             })
             .collect();
         if connectors.is_empty() {
@@ -594,7 +679,7 @@ pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec
             })
             .collect();
 
-        for &(conn_actor, conn_bounds) in &connectors {
+        for &(conn_actor, conn_bounds, conn_segments) in &connectors {
             for &(other_actor, other_bounds) in &shapes {
                 if conn_actor.scene != other_actor.scene || conn_actor.label == other_actor.label {
                     continue;
@@ -602,8 +687,16 @@ pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec
                 if overlap_relation(conn_actor, other_actor, frame) != "independent" {
                     continue;
                 }
+                if is_backdrop_panel_for(other_actor, other_bounds, conn_actor, conn_bounds, frame)
+                {
+                    continue;
+                }
                 let Some((intrusion_px, overlap_x, overlap_y)) =
-                    connector_border_intrusion(conn_bounds, other_bounds)
+                    connector_border_intrusion_with_segments(
+                        conn_bounds,
+                        conn_segments,
+                        other_bounds,
+                    )
                 else {
                     continue;
                 };

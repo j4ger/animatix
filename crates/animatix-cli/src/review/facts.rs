@@ -113,6 +113,8 @@ pub(crate) struct ActorFrameFact {
     pub spatial_render: Option<SpatialRenderPathInfo>,
     /// Maximum fill alpha emitted by shape/surface commands, when known.
     pub fill_alpha: Option<f32>,
+    /// World-space path segments for connector actors (empty for non-connectors).
+    pub connector_segments: Vec<([f64; 2], [f64; 2])>,
 }
 
 /// Visible text bounds projected to a specific display width.
@@ -706,15 +708,29 @@ pub(super) fn evaluate_frame(
     for part in &program_frame.parts {
         let time_ms = animatix::time::sample_tick_millis(part.local_time_s);
         let mut draw_counts: BTreeMap<&str, (u32, u32, Option<usize>, f32)> = BTreeMap::new();
+        type Segment2D = ([f64; 2], [f64; 2]);
+        let mut connector_segments_by_label: BTreeMap<&str, Vec<Segment2D>> = BTreeMap::new();
         for item in &part.program.items {
             let entry = draw_counts.entry(item.label.as_str()).or_default();
             entry.0 += 1;
             entry.1 += item.draw_count() as u32;
+            let is_connector = actors
+                .iter()
+                .any(|a| a.scene == part.scene && a.label == item.label && a.is_connector);
             for command in &item.commands {
                 if let Some(count) = command.path_segment_count() {
                     *entry.2.get_or_insert(0) += count;
                 }
                 entry.3 = entry.3.max(command_fill_alpha(command));
+                if is_connector {
+                    let segs = command.world_path_segments(item.transform);
+                    if !segs.is_empty() {
+                        connector_segments_by_label
+                            .entry(item.label.as_str())
+                            .or_default()
+                            .extend(segs);
+                    }
+                }
             }
 
             let key = (part.scene.clone(), item.label.clone());
@@ -787,6 +803,10 @@ pub(super) fn evaluate_frame(
                     spatial: part.timeline.spatial_actor_box(&item.label, time_ms),
                     spatial_render: part.timeline.spatial_render_path(&item.label, time_ms),
                     fill_alpha,
+                    connector_segments: connector_segments_by_label
+                        .get(item.label.as_str())
+                        .cloned()
+                        .unwrap_or_default(),
                 },
             );
         }
@@ -828,6 +848,7 @@ pub(super) fn evaluate_frame(
                     spatial: part.timeline.spatial_actor_box(&actor.label, time_ms),
                     spatial_render: part.timeline.spatial_render_path(&actor.label, time_ms),
                     fill_alpha: None,
+                    connector_segments: Vec::new(),
                 },
             );
         }
