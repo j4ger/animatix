@@ -177,6 +177,7 @@ fade_in(title) [0.5s, out]
             allow_drop_narration: false,
             save_policy: SavePolicy::AutoIfClean,
             auto_seek: true,
+            expected_sha256: None,
         },
     );
     match bad_resp {
@@ -216,6 +217,7 @@ fade_in(title) [0.5s, out]
                 allow_drop_narration: false,
                 save_policy: SavePolicy::AutoIfClean,
                 auto_seek: true,
+                expected_sha256: None,
             },
         )
     });
@@ -263,6 +265,7 @@ fade_in(title) [0.5s, out]
                 allow_drop_narration: false,
                 save_policy: SavePolicy::AutoIfClean,
                 auto_seek: false,
+                expected_sha256: None,
             },
         )
     });

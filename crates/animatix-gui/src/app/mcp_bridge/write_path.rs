@@ -73,6 +73,7 @@ impl PendingBridgeCommand {
 
 /// Prepared edit result ready to commit on the UI thread, or an immediate
 /// structured error response if pre-validation / trial compilation failed.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_patch_edit(
     snap: &CompileSnapshot,
     requested_path: &str,
@@ -81,6 +82,7 @@ pub(crate) fn prepare_patch_edit(
     allow_drop_narration: bool,
     save_policy: SavePolicy,
     auto_seek: bool,
+    expected_sha256: Option<&str>,
 ) -> Result<PreparedEdit, BridgeResponse> {
     if !matches_active_file(snap, requested_path) {
         return Err(BridgeResponse::err(
@@ -89,6 +91,7 @@ pub(crate) fn prepare_patch_edit(
             None,
         ));
     }
+    check_expected_sha256(&snap.source_text, expected_sha256)?;
 
     let outcome = apply_hunks(&snap.source_text, hunks)
         .map_err(|err| BridgeResponse::err("PATCH_FAILED", err.to_string(), None))?;
@@ -106,6 +109,7 @@ pub(crate) fn prepare_patch_edit(
 }
 
 /// Prepared full-scene replacement ready to commit on the UI thread.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_replace_edit(
     snap: &CompileSnapshot,
     requested_path: &str,
@@ -114,6 +118,7 @@ pub(crate) fn prepare_replace_edit(
     allow_drop_narration: bool,
     save_policy: SavePolicy,
     auto_seek: bool,
+    expected_sha256: Option<&str>,
 ) -> Result<PreparedEdit, BridgeResponse> {
     if !matches_active_file(snap, requested_path) {
         return Err(BridgeResponse::err(
@@ -122,6 +127,7 @@ pub(crate) fn prepare_replace_edit(
             None,
         ));
     }
+    check_expected_sha256(&snap.source_text, expected_sha256)?;
 
     let normalized = normalize_lf(code);
     prepare_candidate_source(
@@ -744,4 +750,33 @@ fn split_diagnostics_json(diagnostics: &[Diagnostic]) -> (Vec<Value>, Vec<Value>
         }
     }
     (errors, warnings)
+}
+
+fn check_expected_sha256(
+    current_source: &str,
+    expected_sha256: Option<&str>,
+) -> Result<(), BridgeResponse> {
+    let Some(expected) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    use sha2::{Digest as _, Sha256};
+    let digest = Sha256::digest(current_source.as_bytes());
+    let mut current = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut current, "{byte:02x}");
+    }
+    if !current.eq_ignore_ascii_case(expected) {
+        return Err(BridgeResponse::err(
+            "STALE_SOURCE",
+            "active Studio buffer changed since expected_sha256 was captured",
+            Some(json!({
+                "ok": false,
+                "committed": false,
+                "expected_sha256": expected,
+                "current_sha256": current,
+            })),
+        ));
+    }
+    Ok(())
 }

@@ -110,6 +110,8 @@ pub enum BridgeRequest {
         save_policy: SavePolicy,
         #[serde(default = "default_true")]
         auto_seek: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_sha256: Option<String>,
     },
     ReplaceScene {
         path: String,
@@ -122,6 +124,8 @@ pub enum BridgeRequest {
         save_policy: SavePolicy,
         #[serde(default = "default_true")]
         auto_seek: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_sha256: Option<String>,
     },
     SeekPreview {
         #[serde(default)]

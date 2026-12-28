@@ -69,6 +69,29 @@ fn check_scene_tool() -> ToolDefinition {
                     "type": "boolean",
                     "default": false,
                     "description": "When `include_audit` is true, also surface Info-level 3D penetration and coplanar-face candidate findings."
+                },
+                "policy": {
+                    "type": "string",
+                    "enum": ["default", "site", "shorts"],
+                    "default": "default",
+                    "description": "Static audit policy profile (`default`, `site`, or portrait `shorts` safe-area checks)."
+                },
+                "times": {
+                    "type": "array",
+                    "items": { "type": "number", "minimum": 0.0 },
+                    "maxItems": 16,
+                    "description": "Optional exact timestamps in seconds to evaluate instead of the automatic sample grid."
+                },
+                "display_width": {
+                    "type": "integer",
+                    "minimum": 128,
+                    "maximum": 3840,
+                    "description": "Optional target display width in pixels to check readable text height at that viewport width."
+                },
+                "include_layout": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, include per-sample visible actor screen bounds, centers, sizes, and declaration line numbers (`layout`)."
                 }
             },
             "additionalProperties": false
@@ -127,6 +150,10 @@ fn apply_patch_tool() -> ToolDefinition {
                     "type": "boolean",
                     "default": true,
                     "description": "In `studio_live` mode, automatically seek the playhead to the earliest changed keyframe."
+                },
+                "expected_sha256": {
+                    "type": "string",
+                    "description": "Optional SHA-256 hex digest from a prior `check_scene` or edit response; rejects the write with `STALE_SOURCE` if the file or live Studio buffer changed."
                 }
             },
             "required": ["path", "hunks"],
@@ -176,6 +203,10 @@ fn replace_scene_tool() -> ToolDefinition {
                     "type": "boolean",
                     "default": true,
                     "description": "In `studio_live` mode, automatically seek the playhead to the earliest changed keyframe."
+                },
+                "expected_sha256": {
+                    "type": "string",
+                    "description": "Optional SHA-256 hex digest from a prior `check_scene` or edit response; rejects the write with `STALE_SOURCE` if the file or live Studio buffer changed."
                 }
             },
             "required": ["path", "code"],
@@ -241,6 +272,11 @@ fn inspect_visual_tool() -> ToolDefinition {
                 "output_path": {
                     "type": "string",
                     "description": "Optional workspace-relative path to also save the rendered image file."
+                },
+                "include_layout": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, include zero-GPU visible actor screen bounds, centers, sizes, and source lines (`layout`) for the rendered timestamp(s)."
                 }
             },
             "additionalProperties": false
