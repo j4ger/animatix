@@ -694,8 +694,8 @@ pub(super) fn evaluate_frame(
     for part in &program_frame.parts {
         let time_ms = animatix::time::sample_tick_millis(part.local_time_s);
         let mut draw_counts: BTreeMap<&str, (u32, u32, Option<usize>, f32)> = BTreeMap::new();
-        let mut connector_segments_by_label: BTreeMap<&str, Vec<([f64; 2], [f64; 2])>> =
-            BTreeMap::new();
+        type Segment2D = ([f64; 2], [f64; 2]);
+        let mut connector_segments_by_label: BTreeMap<&str, Vec<Segment2D>> = BTreeMap::new();
         for item in &part.program.items {
             let entry = draw_counts.entry(item.label.as_str()).or_default();
             entry.0 += 1;

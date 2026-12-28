@@ -475,5 +475,5 @@ fn connector_border_clearance_uses_real_segments_and_ignores_backdrop_panels() {
         1,
         "only the actually crossed box should trigger clearance: {clearance:?}"
     );
-    assert_eq!(clearance[0].evidence["other"], "crossed_box");
+    assert_eq!(clearance[0].evidence["target"], "crossed_box");
 }
