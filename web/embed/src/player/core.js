@@ -41,7 +41,7 @@ let lastT = 0;
 let pendingDt = 0;
 
 // Adaptive quality uses achieved rAF cadence, not CPU encode time:
-// queue.submit returns before GPU work (docs/performance_evaluation.md §3.7).
+// queue.submit returns before GPU work (docs/performance_evaluation.md §3.5).
 // Ignore scroll, hidden tabs and isolated stalls. Missed-vsync pressure
 // lowers page cadence and trials smaller full-canvas rasters at the floor.
 // A slow Space3D embed can reduce its local depth sampling before dropping below 30 Hz.
@@ -227,7 +227,7 @@ function pageRasterBudget() {
 }
 
 // A fixed full-target pass per embed limits concurrency even at small rasters
-// (docs/performance_evaluation.md §3.7). __amxMaxPlaying caps live embeds
+// (docs/performance_evaluation.md §3.5). __amxMaxPlaying caps live embeds
 // nearest viewport center; the scheduler parks and resumes the rest without a
 // play affordance or reload. Unset/zero preserves all visible playback.
 function maxPlaying() {

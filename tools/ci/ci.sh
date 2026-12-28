@@ -725,7 +725,7 @@ gate_content_sync() {
 }
 
 gate_structure() {
-  # Direct ceilings on file and function length (docs/ecs.md §8) plus
+  # Direct ceilings on file and function length (docs/ecs.md §7) plus
   # static analyzer/LSP architecture guardrails.
   bash tools/quality/structure.sh
   python3 tools/quality/analyzer-guardrails.py

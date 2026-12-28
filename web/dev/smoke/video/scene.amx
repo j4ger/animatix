@@ -1,0 +1,7 @@
+// Video probe: one Video actor over a dark backdrop, switching solid red (0..1s)
+// to solid blue (1..2s) so Web smoke tests verify both initial decode and seek.
+config { theme: "studio", canvas_size: (640, 360), duration: 2 }
+
+#0s
+  backdrop: Rect, size: (640, 360), color: hex_color("0d1520"), at: (320, 180)
+  clip: Video, source: "testsrc.webm", at: (320, 180), size: (320, 320), fit: contain, end_behavior: hold

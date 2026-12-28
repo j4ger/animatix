@@ -7,5 +7,7 @@ export function staticContentType(path) {
   if (path.endsWith('.json')) return 'application/json';
   if (path.endsWith('.amx')) return 'text/plain';
   if (path.endsWith('.png')) return 'image/png';
+  if (path.endsWith('.mp4')) return 'video/mp4';
+  if (path.endsWith('.webm')) return 'video/webm';
   return 'application/octet-stream';
 }
