@@ -13,6 +13,7 @@ mod context;
 mod debug;
 mod engine;
 mod frame;
+mod interaction;
 mod playback;
 mod prepared;
 mod readback;

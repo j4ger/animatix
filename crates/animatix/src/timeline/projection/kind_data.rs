@@ -34,6 +34,8 @@ pub(super) struct SpaceData {
     #[cfg_attr(feature = "serde", serde(default))]
     pub(super) dof: Option<lighting::DofTracks>,
     #[cfg_attr(feature = "serde", serde(default))]
+    pub(super) npr: Option<lighting::NprTracks>,
+    #[cfg_attr(feature = "serde", serde(default))]
     pub(super) section: Option<SectionTracks>,
     #[cfg_attr(feature = "serde", serde(default))]
     pub(super) space_source: Option<SpaceSource>,
@@ -56,6 +58,7 @@ impl SpaceData {
             visible: None,
             fog: None,
             dof: None,
+            npr: None,
             section: None,
             space_source: None,
         }
@@ -243,6 +246,7 @@ impl KindData {
                     || s.shadow_bias.as_ref().is_some_and(|t| t.keyframes.len() > 1)
                     || s.fog.as_ref().is_some_and(|fog| fog.has_keyframes())
                     || s.dof.as_ref().is_some_and(|dof| dof.has_keyframes())
+                    || s.npr.as_ref().is_some_and(|npr| npr.has_keyframes())
                     || s.section.as_ref().is_some_and(SectionTracks::animated)
             },
             Self::Group(g) => {
@@ -306,6 +310,9 @@ impl KindData {
                 }
                 if let Some(dof) = &mut s.dof {
                     dof.freeze(t);
+                }
+                if let Some(npr) = &mut s.npr {
+                    npr.freeze(t);
                 }
                 if let Some(sec) = &mut s.section {
                     sec.freeze(t);
@@ -380,6 +387,7 @@ impl KindData {
                 s.shadow_bias.as_ref().and_then(PropertyTrack::last_keyframe_time),
                 s.fog.as_ref().and_then(lighting::FogTracks::latest),
                 s.dof.as_ref().and_then(lighting::DofTracks::latest),
+                s.npr.as_ref().and_then(lighting::NprTracks::latest),
                 s.section.as_ref().and_then(SectionTracks::latest),
             ]
             .into_iter()

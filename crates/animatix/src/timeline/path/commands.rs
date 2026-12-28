@@ -12,6 +12,8 @@ pub(crate) fn register(env: &mut Environment) {
     super::super::value_parser::register_gradient_functions(env);
     env.set("path_map", Value::NativeFn(Arc::new(map::path_map)));
     env.set("path_subdivide", Value::NativeFn(Arc::new(path_subdivide)));
+    env.set("path_point", Value::NativeFn(Arc::new(path_point)));
+    env.set("path_angle", Value::NativeFn(Arc::new(path_angle)));
     env.set("polyline", Value::NativeFn(Arc::new(polyline)));
     for (name, arity) in [
         ("move_to", 2),
@@ -125,6 +127,49 @@ pub(crate) fn to_path(value: &Value) -> Result<kurbo::BezPath, EvalError> {
         path.push(el);
     }
     Ok(path)
+}
+
+fn resolve_path_and_affine(
+    value: &Value,
+    env: &Environment,
+) -> Result<(kurbo::BezPath, kurbo::Affine), EvalError> {
+    match value {
+        Value::ActorRef(actor) => {
+            if let Some((path, affine)) = env.actor_path(actor.label()) {
+                Ok((path.clone(), *affine))
+            } else {
+                Err(EvalError::TypeMismatch(format!(
+                    "actor `{}` does not have a resolvable path geometry",
+                    actor.label()
+                )))
+            }
+        },
+        other => Ok((to_path(other)?, kurbo::Affine::IDENTITY)),
+    }
+}
+
+fn path_point(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
+    let [path_val, u_val] = args else {
+        return Err(EvalError::TypeMismatch("path_point expects (path, u)".into()));
+    };
+    let Value::Num(u) = u_val else {
+        return Err(EvalError::TypeMismatch("path_point u must be a number".into()));
+    };
+    let (path, affine) = resolve_path_and_affine(path_val, env)?;
+    let (pt, _) = super::along::AlongPath::sample_transformed(&path, affine, *u, false);
+    Ok(Value::Vec2(pt))
+}
+
+fn path_angle(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
+    let [path_val, u_val] = args else {
+        return Err(EvalError::TypeMismatch("path_angle expects (path, u)".into()));
+    };
+    let Value::Num(u) = u_val else {
+        return Err(EvalError::TypeMismatch("path_angle u must be a number".into()));
+    };
+    let (path, affine) = resolve_path_and_affine(path_val, env)?;
+    let (_, angle_deg) = super::along::AlongPath::sample_transformed(&path, affine, *u, false);
+    Ok(Value::Num(angle_deg))
 }
 
 fn path_subdivide(args: &[Value], _env: &Environment) -> Result<Value, EvalError> {

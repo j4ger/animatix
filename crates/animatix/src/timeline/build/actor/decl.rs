@@ -463,6 +463,7 @@ impl Timeline {
         }
 
         self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
+        self.sync_along_and_actor_path(track_id, label, props, time_ms, &eval_env, diagnostics);
         self.finalize_actor_container(label, ty, props, time_ms, parent_label, diagnostics);
     }
 

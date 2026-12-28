@@ -75,8 +75,11 @@ pub(crate) fn tween_formula(
         let old = group(&from_glyphs, &from.ranges, old_index);
         if let Some(index) = to.names.iter().position(|next| next == name) {
             let new = group(&to_glyphs, &to.ranges, index);
-            let offset = center(old).zip(center(new)).map_or(Vec2::ZERO, |(a, b)| b - a);
-            let same = !old.is_empty()
+            let old_center = center(old);
+            let new_center = center(new);
+            let offset = old_center.zip(new_center).map_or(Vec2::ZERO, |(a, b)| b - a);
+            let sim_scale = group_similarity_scale(old, new);
+            let same_translate = !old.is_empty()
                 && old.len() == new.len()
                 && old.iter().zip(new).all(|(a, b)| {
                     a.clips.is_empty()
@@ -84,8 +87,26 @@ pub(crate) fn tween_formula(
                         && a.color == b.color
                         && a.outline_matches(b, Affine::translate(offset), 0.01)
                 });
-            if same {
+            let same_similarity = !same_translate
+                && !old.is_empty()
+                && old.len() == new.len()
+                && (sim_scale - 1.0).abs() > 1e-3
+                && old_center.zip(new_center).is_some_and(|(oc, nc)| {
+                    let xform = Affine::translate(nc.to_vec2())
+                        * Affine::scale(sim_scale)
+                        * Affine::translate(-oc.to_vec2());
+                    old.iter().zip(new).all(|(a, b)| {
+                        a.clips.is_empty()
+                            && b.clips.is_empty()
+                            && a.color == b.color
+                            && a.outline_matches(b, xform, 0.05)
+                    })
+                });
+            if same_translate {
                 append(&mut out, old, offset * progress, 1.0);
+            } else if same_similarity {
+                let s = 1.0 + (sim_scale - 1.0) * progress;
+                append_scaled(&mut out, old, old_center, offset * progress, s, 1.0);
             } else {
                 append(&mut out, old, offset * progress, fade_out);
                 append(&mut out, new, -offset * (1.0 - progress), fade_in);
@@ -206,6 +227,44 @@ fn append(out: &mut Vec<TextPath>, group: &[TextPath], offset: Vec2, opacity: f6
             glyph
         }));
     }
+}
+
+/// Compute the uniform similarity scale ratio between two math groups using the
+/// geometric mean `(sx * sy).sqrt()`, clamped to `0.25..=4.0`.
+pub(crate) fn group_similarity_scale(old: &[TextPath], new: &[TextPath]) -> f64 {
+    let old_box = old.iter().map(|g| g.bounds).reduce(|a, b| a.union(b));
+    let new_box = new.iter().map(|g| g.bounds).reduce(|a, b| a.union(b));
+    let (Some(a), Some(b)) = (old_box, new_box) else {
+        return 1.0;
+    };
+    let (aw, ah) = (a.width(), a.height());
+    let (bw, bh) = (b.width(), b.height());
+    if aw <= 1e-6 || ah <= 1e-6 || bw <= 1e-6 || bh <= 1e-6 {
+        return 1.0;
+    }
+    let sx = bw / aw;
+    let sy = bh / ah;
+    (sx * sy).sqrt().clamp(0.25, 4.0)
+}
+
+fn append_scaled(
+    out: &mut Vec<TextPath>,
+    group: &[TextPath],
+    pivot: Option<kurbo::Point>,
+    offset: Vec2,
+    scale: f64,
+    opacity: f64,
+) {
+    if opacity <= 0.0 {
+        return;
+    }
+    let p = pivot.unwrap_or(kurbo::Point::ZERO).to_vec2();
+    let xform = Affine::translate(p + offset) * Affine::scale(scale) * Affine::translate(-p);
+    out.extend(group.iter().cloned().map(|mut glyph| {
+        glyph.transform(xform);
+        glyph.opacity *= opacity as f32;
+        glyph
+    }));
 }
 
 #[cfg(test)]

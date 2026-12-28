@@ -238,6 +238,7 @@ impl Timeline {
             look_at: [0.; 3],
             viewport_size: None,
             radius: 1.,
+            npr: Default::default(),
             height: 1.,
             top_radius: None,
             tube_radius: 18.,
@@ -279,6 +280,7 @@ impl Timeline {
                     .map_or(DEFAULT_SHADOW_BIAS, |tr| tr.evaluate(t).clamp(0.0, 0.05));
                 s.fog = sp.fog.as_ref().map_or_else(Default::default, |f| f.evaluate(t));
                 s.dof = sp.dof.as_ref().map_or_else(Default::default, |d| d.evaluate(t));
+                s.npr = sp.npr.as_ref().map_or_else(Default::default, |n| n.evaluate(t));
             },
             KindData::Group(gr) => {
                 s.scale = gr.scale.evaluate(t);

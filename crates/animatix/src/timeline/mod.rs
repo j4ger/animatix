@@ -16,6 +16,7 @@ pub mod actor_caps;
 /// Asset loading and caching.
 pub mod assets;
 mod assignments;
+pub mod audio_analysis;
 pub mod behavior;
 pub use behavior::{BehaviorDef, BehaviorId, BehaviorRegistry};
 mod build;
@@ -74,6 +75,7 @@ pub use runtime_inputs::{RuntimeInputError, RuntimeInputs};
 /// Image loading utilities.
 pub mod image;
 pub mod inline_keyframes;
+pub mod interaction;
 pub mod kurbo_shapes;
 pub(crate) mod layout;
 mod media;
@@ -106,6 +108,7 @@ pub mod property_track;
 pub(crate) mod relative_layout;
 pub(crate) mod scene_stats;
 pub(crate) mod taffy_layout;
+pub mod text_subunits_runtime;
 pub(crate) mod value_parser;
 pub mod vm;
 pub use vm::CompiledProgramCache;
@@ -202,7 +205,7 @@ pub use shapes::{
     parse_path_commands_expr, shape_type_for_actor, vector_shape_uses_custom_path,
 };
 #[cfg(feature = "svg")]
-pub use svg::parse_svg;
+pub use svg::{ParsedSvgNode, parse_svg, parse_svg_node};
 #[cfg(feature = "svg")]
 pub use svg_import::{SvgImportError, import_svg};
 pub(crate) use timing::{
@@ -338,6 +341,12 @@ pub struct Timeline {
     pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
     /// Actor labels whose layout-affecting sizing/text/counter properties are written by `always`.
     pub(crate) modifier_layout_targets: std::sync::Arc<std::collections::HashSet<String>>,
+    /// Contextual `pose` state machine definitions declared in this timeline.
+    pub(crate) pose_defs: Vec<interaction::PoseDef>,
+    /// Actor labels targeted by any `pose` variant override.
+    pub(crate) pose_targets: std::collections::HashSet<String>,
+    /// Contextual `on <event>(target) { ... }` handlers declared in this timeline.
+    pub(crate) on_events: Vec<interaction::OnEventDef>,
     colorscheme: ResolvedColorscheme,
     style_preset: build::StylePreset,
     pub(crate) theme_catalog: Option<Arc<ThemeCatalog>>,
@@ -415,6 +424,10 @@ pub struct Timeline {
     /// Precomputed flag: whether any `always` statement writes the `solo` flag,
     /// so frame evaluation must rescan solo state even without an authored flag.
     pub(crate) modifiers_write_solo: bool,
+    /// Precomputed flag: whether `self.modifiers` reads `pointer` / `pointer.*`.
+    pub(crate) modifiers_read_pointer: bool,
+    /// Precomputed flag: whether `self.modifiers` reads `t`.
+    pub(crate) modifiers_read_time: bool,
     /// Keyframe-scoped variable tracks: `let` inside keyframes becomes a
     /// piecewise-constant function of time injected into the frame environment.
     pub(crate) variable_tracks: Arc<BTreeMap<String, VariableTrack>>,
@@ -587,6 +600,8 @@ pub(crate) struct EvalCaches {
     scene_buffer: std::cell::RefCell<Option<crate::scene::Scene>>,
     /// Per-frame hit regions by entity id; [`Timeline::hit_regions`] materializes the label view.
     hit_regions: std::cell::RefCell<Vec<HitRegion<EntityId>>>,
+    /// Dual-clock interaction state (`tau_ms`, pointer, active pose transitions).
+    pub(crate) interaction: std::cell::RefCell<interaction::InteractionState>,
     /// Precise world-space bounds for the current frame, indexed directly by
     /// `EntityId.index()` (flat `Vec` stores, no string keys).
     precise_bounds: std::cell::RefCell<BoundsTable>,

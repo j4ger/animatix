@@ -95,6 +95,34 @@ pub(crate) fn evaluate_call_arguments(
     if let Some(state) = env.baked_signal(func) {
         return evaluate_baked_signal_call(func, state, arg_values);
     }
+    if unqualified == "audio_band" {
+        let args = reject_named_args(
+            &arg_values,
+            "audio_band expects positional arguments (audio_target, band)".to_string(),
+        )?;
+        if args.len() != 2 {
+            return Err(EvalError::TypeMismatch(
+                "audio_band(audio_target, band) expects exactly 2 arguments".to_string(),
+            ));
+        }
+        let target = match &args[0] {
+            Value::Str(s) => s.as_str(),
+            Value::ActorRef(name) => name.label(),
+            other => {
+                return Err(EvalError::TypeMismatch(format!(
+                    "audio_band target must be an Audio actor ref or string, got {other:?}"
+                )));
+            },
+        };
+        let band =
+            crate::timeline::audio_analysis::parse_band_index(&args[1]).ok_or_else(|| {
+                EvalError::TypeMismatch(format!(
+                    "audio_band band must be 'bass'/'mid'/'high' or 0/1/2, got {:?}",
+                    args[1]
+                ))
+            })?;
+        return Ok(Value::Num(env.sample_audio_band(target, band)));
+    }
     if let Some(value) = &function
         && !matches!(value, Value::NativeFn(_))
     {

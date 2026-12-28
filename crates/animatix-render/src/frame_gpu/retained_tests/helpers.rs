@@ -67,6 +67,7 @@ pub(super) fn spatial_quad_draw() -> Draw {
         point_lights: Default::default(),
         fog: Default::default(),
         dof: Default::default(),
+        npr: Default::default(),
     };
     Draw::Spatial {
         layer: Arc::new(layer),

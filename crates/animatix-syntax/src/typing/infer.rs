@@ -401,6 +401,7 @@ fn infer_binary_expr(left: &Expr, op: &BinaryOp, right: &Expr, env: &TypeEnv) ->
             (Type::Vec4, Type::Vec4) | (Type::Vec4, Type::Num) | (Type::Num, Type::Vec4) => {
                 Type::Vec4
             },
+            (Type::Duration, Type::Duration) if *op == BinaryOp::Div => Type::Num,
             (Type::Duration, Type::Duration)
             | (Type::Duration, Type::Num)
             | (Type::Num, Type::Duration) => Type::Duration,

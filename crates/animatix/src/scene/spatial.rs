@@ -405,6 +405,38 @@ impl SpatialDof {
     }
 }
 
+/// Optional pre-DoF NPR technical contour pass configuration for a `Space3D` layer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialNpr {
+    /// Contour stroke color in straight sRGB `[r, g, b, a]` (alpha == 0 disables).
+    pub stroke: [f32; 4],
+    /// Contour width in pixels (`<= 0` disables).
+    pub width: f32,
+    /// Dihedral crease threshold in degrees (default `35.0`).
+    pub crease_deg: f32,
+}
+
+impl Default for SpatialNpr {
+    fn default() -> Self {
+        Self {
+            stroke: [0.0; 4],
+            width: 0.0,
+            crease_deg: 35.0,
+        }
+    }
+}
+
+impl SpatialNpr {
+    /// Returns true when NPR contour rendering is active.
+    #[inline]
+    pub fn is_active(self) -> bool {
+        self.width.is_finite()
+            && self.width > 0.0
+            && self.stroke[3].is_finite()
+            && self.stroke[3] > 0.0
+    }
+}
+
 /// Lightweight atmospheric fog packed into the shared 256-byte local-lights/fog GPU uniform.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialFog {
@@ -1025,6 +1057,8 @@ pub struct SpatialLayer {
     pub fog: SpatialFog,
     /// Optional depth-of-field post-pass configuration.
     pub dof: SpatialDof,
+    /// Optional non-photorealistic rendering (toon shading + outline) configuration.
+    pub npr: SpatialNpr,
 }
 
 impl Scene {

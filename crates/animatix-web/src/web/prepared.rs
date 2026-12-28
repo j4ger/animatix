@@ -149,6 +149,10 @@ impl WasmPreparedProgram {
             if !supplied.insert(id.clone()) {
                 return Err(JsError::new("duplicate prepared asset id"));
             }
+            if id.ends_with(".spectrum.json") {
+                insert_audio_spectrum(&mut cache, &id, &payload)?;
+                continue;
+            }
             let requirement =
                 self.program.analysis.assets.iter().find(|asset| asset.id == id).ok_or_else(
                     || JsError::new(&format!("asset is outside this prepared snapshot: {id}")),
@@ -156,6 +160,7 @@ impl WasmPreparedProgram {
             match requirement.kind.as_str() {
                 "svg" => insert_svg(&mut cache, &id, &payload)?,
                 "image" => insert_image(&mut cache, &id, &payload)?,
+                "audio-spectrum" => insert_audio_spectrum(&mut cache, &id, &payload)?,
                 "model" => {
                     let bytes = payload
                         .dyn_ref::<Uint8Array>()
@@ -276,4 +281,17 @@ pub(super) fn insert_image(
         let _ = (cache, id, payload);
         Err(JsError::new("image capability is unavailable"))
     }
+}
+
+pub(super) fn insert_audio_spectrum(
+    cache: &mut AssetCache,
+    id: &str,
+    payload: &JsValue,
+) -> Result<(), JsError> {
+    let text = payload
+        .as_string()
+        .ok_or_else(|| JsError::new("audio spectrum payload must be text"))?;
+    cache
+        .insert_audio_spectrum_json(id, &text)
+        .map_err(|error| JsError::new(&format!("{id}: {error}")))
 }

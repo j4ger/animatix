@@ -6,9 +6,57 @@ import { documentMethods } from "./document.js";
 import { loadMethods } from "./load.js";
 
 export const inputMethods = {
+  _mapPointerToScene(clientX, clientY) {
+    const rect = this._canvas.getBoundingClientRect();
+    const sceneW = this._player?.width?.() || this._sceneWidth || rect.width || 1;
+    const sceneH = this._player?.height?.() || this._sceneHeight || rect.height || 1;
+    const canvasW = rect.width || 1;
+    const canvasH = rect.height || 1;
+    const scale = Math.min(canvasW / sceneW, canvasH / sceneH);
+    const drawW = sceneW * scale;
+    const drawH = sceneH * scale;
+    const offsetX = (canvasW - drawW) * 0.5;
+    const offsetY = (canvasH - drawH) * 0.5;
+    const x = Math.max(0, Math.min(sceneW, (clientX - rect.left - offsetX) / scale));
+    const y = Math.max(0, Math.min(sceneH, (clientY - rect.top - offsetY) / scale));
+    return { x, y };
+  },
+
+  _forwardPointer(eventName, e, down) {
+    if (!this._player?.dispatch_pointer_event || this._state !== "ready") return false;
+    const { x, y } = this._mapPointerToScene(e.clientX, e.clientY);
+    const changed = this._player.dispatch_pointer_event(this._time || 0, eventName, x, y, down);
+    if (changed || (this._player.frame_deps_bits?.(this._time || 0) & 1)) {
+      this._renderCurrentFrame?.();
+      if (this._player.has_active_pose_transitions?.(this._time || 0)) {
+        instances.add(this);
+        ensureLoop();
+      }
+    }
+    return changed;
+  },
+
   _setupGestures() {
     this._canvas.tabIndex = 0;
+    this._pointerDown = false;
+    this._canvas.addEventListener("pointermove", (e) => {
+      if (!this._player?.dispatch_pointer_event) return;
+      this._forwardPointer("pointermove", e, this._pointerDown);
+    });
+    this._canvas.addEventListener("pointerup", (e) => {
+      this._pointerDown = false;
+      this._forwardPointer("pointerup", e, false);
+    });
+    this._canvas.addEventListener("pointerleave", (e) => {
+      this._pointerDown = false;
+      this._forwardPointer("pointer_leave", e, false);
+    });
     this._canvas.addEventListener("pointerdown", (e) => {
+      this._pointerDown = true;
+      if (this._forwardPointer("click", e, true)) {
+        e.preventDefault();
+        return;
+      }
       if (!this._controls && !this.hasAttribute("controls") && this._isSealed()) return;
       this._canvas.focus({ preventScroll: true });
 

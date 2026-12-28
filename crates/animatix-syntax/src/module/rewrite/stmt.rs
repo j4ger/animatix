@@ -274,6 +274,46 @@ impl AstFolder for ModuleRewriter<'_> {
                 body,
                 span,
             } => self.fold_evolve(modifiers, body, span),
+            Stmt::PoseDecl {
+                name,
+                initial,
+                variants,
+                span,
+            } => {
+                let rewritten_name = match self.bindings.get(&name) {
+                    Some(Expr::Ident(hygienic)) => hygienic.clone(),
+                    _ => rewrite_label(&name, self.prefix, self.root_label, self.known_labels),
+                };
+                Stmt::PoseDecl {
+                    name: rewritten_name,
+                    initial,
+                    variants: variants
+                        .into_iter()
+                        .map(|mut v| {
+                            v.body = v.body.into_iter().map(|s| self.fold_stmt(s)).collect();
+                            v
+                        })
+                        .collect(),
+                    span,
+                }
+            },
+            Stmt::OnEvent {
+                event,
+                target,
+                body,
+                span,
+            } => Stmt::OnEvent {
+                event,
+                target: rewrite_label_path(
+                    &target,
+                    self.prefix,
+                    self.root_label,
+                    self.known_labels,
+                    self.bindings,
+                ),
+                body: body.into_iter().map(|s| self.fold_stmt(s)).collect(),
+                span,
+            },
             other => walk_fold_stmt(self, other),
         }
     }

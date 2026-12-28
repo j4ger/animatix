@@ -55,11 +55,16 @@ pub struct AssetCache {
     document_dir: Option<PathBuf>,
     workspace_root: Option<PathBuf>,
     svg_paths: HashMap<String, Vec<VelloPath>>,
+    #[cfg(feature = "svg")]
+    svg_sources: HashMap<String, Arc<str>>,
+    #[cfg(feature = "svg")]
+    svg_nodes: HashMap<(String, String), crate::timeline::svg::ParsedSvgNode>,
     images: HashMap<String, SceneImage>,
     models: HashMap<String, Arc<ModelAsset>>,
     videos: HashMap<String, Arc<dyn super::video::VideoAsset>>,
     video_loader: Option<Arc<dyn super::video::VideoLoader>>,
     transcripts: HashMap<String, Arc<str>>,
+    audio_spectra: HashMap<String, Arc<crate::timeline::audio_analysis::AudioSpectrum>>,
     font_files: HashMap<String, Arc<[u8]>>,
     project_dir: Option<PathBuf>,
     usage: HashMap<String, BTreeSet<String>>,
@@ -280,6 +285,52 @@ impl AssetCache {
         Ok((key, asset))
     }
 
+    /// Load a named node (`id`) from an SVG file with two-level pivot extraction.
+    ///
+    /// Returns cached node paths and `part_offset` when previously loaded.
+    #[cfg(feature = "svg")]
+    pub fn load_svg_node_for(
+        &mut self,
+        path: &str,
+        node_id: &str,
+        actor_label: &str,
+    ) -> Result<crate::timeline::svg::ParsedSvgNode, String> {
+        let key = self.normalize_asset_url(path);
+        let cache_key = (key.clone(), node_id.to_string());
+        self.observe_disk_read(&key, self.svg_nodes.contains_key(&cache_key));
+        let node = if let Some(cached) = self.svg_nodes.get(&cache_key) {
+            cached.clone()
+        } else {
+            let parsed = if let Some(source) = self.svg_sources.get(&key) {
+                crate::timeline::svg::parse_svg_node(source, node_id)?
+            } else {
+                let svg_content = std::fs::read_to_string(&key)
+                    .map_err(|error| format!("Failed to read SVG file '{key}': {error}"))?;
+                self.finish_disk_read(&key);
+                self.record_file_metadata(&key);
+                let parsed = crate::timeline::svg::parse_svg_node(&svg_content, node_id)?;
+                self.svg_sources.insert(key.clone(), Arc::from(svg_content));
+                parsed
+            };
+            self.svg_nodes.insert(cache_key, parsed.clone());
+            parsed
+        };
+        self.record_usage(&key, actor_label);
+        Ok(node)
+    }
+
+    /// Load a named node from an SVG file (stub when `svg` feature is disabled).
+    #[cfg(not(feature = "svg"))]
+    pub fn load_svg_node_for(
+        &mut self,
+        path: &str,
+        node_id: &str,
+        actor_label: &str,
+    ) -> Result<(), String> {
+        let _ = (path, node_id, actor_label);
+        Err("SVG assets require the 'svg' feature (disabled in this build)".to_string())
+    }
+
     /// Pre-register an SVG source for `url` so a later `load_svg_for(url)` hits
     /// the cache instead of the filesystem. An embedder that already holds the
     /// bytes (the web player fetches them) hands them over here and the build
@@ -288,7 +339,8 @@ impl AssetCache {
     pub fn insert_svg_source(&mut self, url: &str, source: &str) -> Result<(), String> {
         let key = self.normalize_asset_url(url);
         let paths = crate::timeline::svg::parse_svg(source)?;
-        self.svg_paths.insert(key, paths);
+        self.svg_paths.insert(key.clone(), paths);
+        self.svg_sources.insert(key, Arc::from(source));
         Ok(())
     }
 
@@ -306,6 +358,34 @@ impl AssetCache {
         let key = self.normalize_asset_url(url);
         self.models.insert(key, decode_model(url, bytes)?);
         Ok(())
+    }
+
+    /// Pre-register a `<stem>.spectrum.json` sidecar for an audio URL (used by web/wasm builds).
+    pub fn insert_audio_spectrum_json(&mut self, url: &str, json: &str) -> Result<(), String> {
+        let key = self.normalize_asset_url(url);
+        let spectrum = crate::timeline::audio_analysis::AudioSpectrum::from_spectrum_json(json)?;
+        self.audio_spectra.insert(key, Arc::new(spectrum));
+        Ok(())
+    }
+
+    /// Load or analyze the 60 Hz 3-band spectrum for an audio asset.
+    pub fn load_audio_spectrum_for(
+        &mut self,
+        path: &str,
+        actor_label: &str,
+    ) -> Result<Arc<crate::timeline::audio_analysis::AudioSpectrum>, String> {
+        let key = self.normalize_asset_url(path);
+        let spectrum = if let Some(cached) = self.audio_spectra.get(&key) {
+            Arc::clone(cached)
+        } else {
+            let loaded = Arc::new(crate::timeline::audio_analysis::AudioSpectrum::load_for_path(
+                Path::new(&key),
+            )?);
+            self.audio_spectra.insert(key.clone(), Arc::clone(&loaded));
+            loaded
+        };
+        self.record_usage(&key, actor_label);
+        Ok(spectrum)
     }
 
     pub(super) fn load_model_for(
@@ -507,6 +587,11 @@ impl AssetCache {
 
     fn drop_asset(&mut self, path: &str) {
         self.svg_paths.remove(path);
+        #[cfg(feature = "svg")]
+        {
+            self.svg_sources.remove(path);
+            self.svg_nodes.retain(|(p, _), _| p != path);
+        }
         self.images.remove(path);
         self.models.remove(path);
         self.videos.remove(path);

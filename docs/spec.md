@@ -4115,6 +4115,45 @@ Semantics that are easy to miss:
 
 ---
 
+## 21. Interactive Poses & Dual-Clock `τ` Semantics (Track C)
+
+Contextual interaction statements keep `pose` and `on` as contextual keywords
+(usable as normal identifiers elsewhere):
+
+```amx
+pose mode = idle {
+    idle { card.opacity = 0.6 }
+    active { card.opacity = 1.0 }
+}
+
+on click(card) {
+    if mode == idle {
+        mode = active [200ms]
+    } else {
+        mode = idle [200ms]
+    }
+}
+```
+
+- **Supported `on` events:** `click`, `pointer_enter`, `pointer_leave`.
+- **Dual-clock (`t` vs `τ`):** The timeline clock `t` drives scripted keyframes
+  and playback; the independent interaction clock `τ` (`tau_ms`) drives smooth
+  `pose` transitions even while `t` is paused. Rapid mid-transition retargeting
+  (`A -> B -> C` or `A -> B -> A`) blends from normalized `from_weights` with
+  zero visual snap.
+- **Layer 6.5 evaluation:** Pose overrides apply after Layer 6 (`always`)
+  modifiers. Scenes with `pose` declarations set `NEEDS_FRAME_ENV` even when no
+  `always` block is present.
+- **Pointer input (`pointer.{x,y,down}`):** Injected into the frame environment
+  only when no user actor is named `pointer`.
+- **Component hygiene:** `pose` names and `on` targets/bodies are rewritten
+  during component expansion so multiple instances stay isolated.
+- **0-`rAF` idle settling:** `FrameDeps` tracks `READS_POINTER`, `HAS_POSE`,
+  `HAS_TIME_EXPR`, and `IS_IDLE_WHEN_PAUSED`; `<amx-player>` stops scheduling
+  `requestAnimationFrame` when paused and idle.
+
+---
+
 ## Appendix A: Source Formatting Specification
 
 > Scope: serializer output (`animatix::to_source`), including retained semantic source-edit APIs. The workbench does not expose inspector write-back.

@@ -846,6 +846,12 @@ pub(crate) fn parser<'src>(
             ctx.modifiers.clone(),
             ctx.source.clone(),
         );
+        let pose_decl = super::interaction::pose_decl_parser(ctx.stmt.clone(), ctx.source.clone());
+        let on_event = super::interaction::on_event_parser(
+            ctx.stmt.clone(),
+            ctx.expr.clone(),
+            ctx.source.clone(),
+        );
         let type_alias = type_alias_parser(ctx.type_annotation.clone());
         let import = import_stmt_parser();
         let public_prop = public_prop_parser(&ctx);
@@ -872,7 +878,7 @@ pub(crate) fn parser<'src>(
             ctx.let_decl.clone(),
             state_decl.clone(),
             evolve.clone(),
-            type_alias.clone(),
+            choice((pose_decl.clone(), on_event.clone(), type_alias.clone())).boxed(),
             import.clone(),
             public_prop.clone(),
             assignment.clone(),
@@ -939,40 +945,47 @@ pub(crate) fn parser<'src>(
                     },
                     _ => {},
                 },
-                Some(TokenKind::Ident(_)) => match after_ident(inp) {
-                    AfterIdent::Colon => match after_colon(inp) {
-                        ColonStart::Svg => {
-                            attempt!(svg);
-                            attempt!(actor);
+                Some(TokenKind::Ident(ident)) => {
+                    if ident == "pose" {
+                        attempt!(pose_decl);
+                    } else if ident == "on" {
+                        attempt!(on_event);
+                    }
+                    match after_ident(inp) {
+                        AfterIdent::Colon => match after_colon(inp) {
+                            ColonStart::Svg => {
+                                attempt!(svg);
+                                attempt!(actor);
+                            },
+                            ColonStart::Image => {
+                                attempt!(image);
+                                attempt!(actor);
+                            },
+                            ColonStart::Callout => {
+                                attempt!(callout);
+                                attempt!(actor);
+                            },
+                            ColonStart::Math => {
+                                attempt!(math);
+                                attempt!(actor);
+                            },
+                            ColonStart::Text => {
+                                attempt!(text);
+                                attempt!(actor);
+                            },
+                            ColonStart::Actor => {
+                                attempt!(svg);
+                                attempt!(image);
+                                attempt!(callout);
+                                attempt!(actor);
+                            },
                         },
-                        ColonStart::Image => {
-                            attempt!(image);
-                            attempt!(actor);
-                        },
-                        ColonStart::Callout => {
-                            attempt!(callout);
-                            attempt!(actor);
-                        },
-                        ColonStart::Math => {
-                            attempt!(math);
-                            attempt!(actor);
-                        },
-                        ColonStart::Text => {
-                            attempt!(text);
-                            attempt!(actor);
-                        },
-                        ColonStart::Actor => {
-                            attempt!(svg);
-                            attempt!(image);
-                            attempt!(callout);
-                            attempt!(actor);
-                        },
-                    },
-                    AfterIdent::Assign => attempt!(assignment),
-                    AfterIdent::Reactive => attempt!(reactive),
-                    AfterIdent::LParen => attempt!(expr_stmt),
-                    AfterIdent::Dot | AfterIdent::Index => attempt!(target_choice),
-                    AfterIdent::Other => attempt!(expr_stmt),
+                        AfterIdent::Assign => attempt!(assignment),
+                        AfterIdent::Reactive => attempt!(reactive),
+                        AfterIdent::LParen => attempt!(expr_stmt),
+                        AfterIdent::Dot | AfterIdent::Index => attempt!(target_choice),
+                        AfterIdent::Other => attempt!(expr_stmt),
+                    }
                 },
                 _ => {},
             }

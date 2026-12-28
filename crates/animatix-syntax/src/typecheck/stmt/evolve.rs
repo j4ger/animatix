@@ -608,6 +608,8 @@ fn stmt_span(stmt: &Stmt) -> Option<Span> {
         | Stmt::StateDecl { span, .. }
         | Stmt::Evolve { span, .. }
         | Stmt::Integrate { span, .. }
+        | Stmt::PoseDecl { span, .. }
+        | Stmt::OnEvent { span, .. }
         | Stmt::TypeAlias { span, .. }
         | Stmt::Import { span, .. }
         | Stmt::Keyframe { span, .. }

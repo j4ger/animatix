@@ -200,10 +200,28 @@ impl Timeline {
             geo.motion_offset.get(time_ms, [0.0, 0.0])
         };
 
-        let inputs = if !self.world.has_custom_property_plan(id) {
+        let mut inputs = if !self.world.has_custom_property_plan(id) {
             self.sample_transform_inputs_soa(id, geo, time_ms, node_overrides)
         } else {
             self.sample_transform_inputs_with_plan(id, time_ms, node_overrides)
+        };
+
+        let base_position = if self.world.along_paths.get(id).is_some() {
+            let progress_ov =
+                node_overrides.and_then(|ov| ov.get("progress")).and_then(|v| match v {
+                    Value::Num(n) => Some(*n),
+                    _ => None, // Non-numeric override ignored.
+                });
+            if let Some((pt, angle_deg, orient)) = self.eval_along_path(id, time_ms, progress_ov) {
+                if orient {
+                    inputs.rotation += angle_deg.to_radians();
+                }
+                [pt[0] as f32, pt[1] as f32]
+            } else {
+                base_position
+            }
+        } else {
+            base_position
         };
 
         let sx = inputs.scale * inputs.scale_x;

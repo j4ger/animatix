@@ -43,6 +43,7 @@ wrap(x, lo, hi)
 angle_between(a: Any, b: Any)
 arc_lengths(points: List<Any>) -> List<Num>
 as_seconds(value: Duration)
+audio_band(audio_target: Any, band: Any)
 close() -> Any
 contact(receiver: Actor, footprint: Vec2, point?: Vec2 | Vec3, fade_height?) -> Any
 cross(a: Vec3, b: Vec3) -> Vec3
@@ -83,7 +84,9 @@ milliseconds(value) -> Duration
 move_to(x, y) -> Any
 normalize(v: Any) -> Any
 ortho(azimuth_deg?, pitch_deg?) -> Vec2
+path_angle(path: Any, u)
 path_map(commands: List<Any>, function: Fn(Vec2) => Vec2, handle_scale?) -> List<Any>
+path_point(path: Any, u) -> Vec2
 path_subdivide(commands: List<Any>, segments) -> List<Any>
 perspective(azimuth_deg?, pitch_deg?, distance) -> Vec3
 polyline(points: List<Any>) -> List<Any>
@@ -128,7 +131,7 @@ emit_pulse(target: Actor, count, period: Duration | Num, groups, jitter?: Durati
 fit_duration(animation: Timeline, duration: Duration)
 grow_in(from?: Vec2 | Enum(center, left, right, top, bottom), ...)
 handoff(target: Actor, from: Actor, to: Actor, duration?: Duration, ease?: Easing, delay?: Duration)
-highlight(color?: Color, blend?: Enum(normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity), padding?, radius?, outline?, opacity?, term?: Str, ...)
+highlight(color?: Color, blend?: Enum(normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity), padding?, radius?, outline?, opacity?, term?: Str, sub?: Str, nth?, ...)
 move(to?: Vec2, along?: List<Any>, orient?: Bool, anticipate?: Duration, ...)
 pulse(intensity?, ...)
 reorder(order: List<Actor>, ...)
@@ -142,7 +145,7 @@ shrink_out(to?: Vec2 | Enum(center, left, right, top, bottom), ...)
 stagger_each(list: List<Any>, interval: Duration, function: Any)
 stretch(animation: Timeline, factor)
 swap(a: Actor, b: Actor, duration?: Duration, ease?: Easing, delay?: Duration)
-unhighlight(term?: Str, ...)
+unhighlight(term?: Str, sub?: Str, nth?, ...)
 wipe_in(direction?: Enum(left, right, top, bottom), ...)
 wipe_out(direction?: Enum(left, right, top, bottom), ...)
 

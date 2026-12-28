@@ -328,6 +328,24 @@ impl ProjectedGeometry {
                     write(&mut dof.range, r, start, end, e);
                 }
             },
+            ProjectionProp::SilhouetteStroke(c) => {
+                if let Some(space) = self.space_mut() {
+                    let npr = space.npr.get_or_insert_with(lighting::NprTracks::new);
+                    write(&mut npr.stroke, c, start, end, e);
+                }
+            },
+            ProjectionProp::SilhouetteWidth(w) => {
+                if let Some(space) = self.space_mut() {
+                    let npr = space.npr.get_or_insert_with(lighting::NprTracks::new);
+                    write(&mut npr.width, w, start, end, e);
+                }
+            },
+            ProjectionProp::CreaseDeg(deg) => {
+                if let Some(space) = self.space_mut() {
+                    let npr = space.npr.get_or_insert_with(lighting::NprTracks::new);
+                    write(&mut npr.crease_deg, deg, start, end, e);
+                }
+            },
             ProjectionProp::SpotDir(d) => {
                 if let KindData::Light(l) = &mut self.data {
                     write(&mut l.tracks.direction, d, start, end, e);

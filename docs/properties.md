@@ -119,6 +119,10 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `dof_range` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `hide` | `List<Actor(Actor)>` | `BuildTimeOnly` | — | — | `Space3D` |
 | `visible` | `Bool` | `Bool` | — | ✓ | `Space3D` |
+| `along` | `Any` | `BuildTimeOnly` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `Light`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
+| `progress` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `Light`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
+| `orient` | `Bool` | `Bool` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `Light`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
+| `loop_path` | `Bool` | `Bool` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Group3D`, `Light`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 <!-- generated-property-table:geometry:end -->
 
 ## Style
@@ -445,7 +449,7 @@ They are marked `Applicable::Never` (rejected in authored scenes) and remain in
 | `crop` | `Vec4` | `Vec4` | — | — | `Image`, `Video` |
 | `end_behavior` | `Enum(hide, hold)` | `Enum<hide, hold>` | — | — | `Video` |
 | `texture` | `Str` | `BuildTimeOnly` | — | — | `Mesh3D` |
-| `node` | `Str` | `BuildTimeOnly` | — | — | `Mesh3D` |
+| `node` | `Str` | `BuildTimeOnly` | — | — | `Svg`, `Mesh3D` |
 | `relative_to` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot` |
 | `loop` | `Bool` | `Bool` | — | — | `Audio` |
 | `fade_in` | `Duration` | `F32` | — | — | `Audio` |
@@ -621,6 +625,9 @@ width.
 | `fog_density` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `fog_near` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 | `fog_far` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `silhouette_stroke` | `Color` | `Color` | ✓ | ✓ | `Space3D` |
+| `silhouette_width` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
+| `crease_deg` | `Num` | `F32` | ✓ | ✓ | `Space3D` |
 <!-- generated-property-table:3d-lighting:end -->
 
 ## Scene

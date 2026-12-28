@@ -68,6 +68,10 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `dof_range`: `Num` [AS] — Space3D
 - `hide`: `List<Actor(Actor)>` [I] — Space3D
 - `visible`: `Bool` [S] — Space3D
+- `along`: `Any` [I] — all except Anchor
+- `progress`: `Num` [AS] — all except Anchor
+- `orient`: `Bool` [AS] — all except Anchor
+- `loop_path`: `Bool` [AS] — all except Anchor
 
 ## Style & Appearance
 
@@ -241,7 +245,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `crop`: `Vec4` [I] — Image, Video
 - `end_behavior`: `Enum(hide, hold)` [I] — Video
 - `texture`: `Str` [I] — Mesh3D
-- `node`: `Str` [I] — Mesh3D
+- `node`: `Str` [I] — Svg, Mesh3D
 - `relative_to`: `Actor(Actor)` [I] — Snapshot
 - `loop`: `Bool` [I] — Audio
 - `fade_in`: `Duration` [I] — Audio
@@ -358,6 +362,9 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `fog_density`: `Num` [AS] — Space3D
 - `fog_near`: `Num` [AS] — Space3D
 - `fog_far`: `Num` [AS] — Space3D
+- `silhouette_stroke`: `Color` [AS] — Space3D
+- `silhouette_width`: `Num` [AS] — Space3D
+- `crease_deg`: `Num` [AS] — Space3D
 
 ## Scene & Camera
 

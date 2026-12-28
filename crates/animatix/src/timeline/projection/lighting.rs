@@ -116,6 +116,58 @@ impl DofTracks {
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) struct NprTracks {
+    pub stroke: PropertyTrack<[f32; 4]>,
+    pub width: PropertyTrack<f32>,
+    pub crease_deg: PropertyTrack<f32>,
+}
+
+impl NprTracks {
+    pub(super) fn new() -> Self {
+        Self {
+            stroke: track([0.0; 4]),
+            width: track(0.0),
+            crease_deg: track(35.0),
+        }
+    }
+
+    pub(super) fn freeze(&mut self, t: u64) {
+        let s = self.stroke.evaluate(t);
+        let w = self.width.evaluate(t);
+        let c = self.crease_deg.evaluate(t);
+        self.stroke = track(s);
+        self.width = track(w);
+        self.crease_deg = track(c);
+    }
+
+    pub(super) fn evaluate(&self, t: u64) -> crate::scene::SpatialNpr {
+        crate::scene::SpatialNpr {
+            stroke: self.stroke.evaluate(t),
+            width: self.width.evaluate(t).max(0.0),
+            crease_deg: self.crease_deg.evaluate(t).clamp(0.0, 180.0),
+        }
+    }
+
+    pub(super) fn has_keyframes(&self) -> bool {
+        self.stroke.keyframes.len() > 1
+            || self.width.keyframes.len() > 1
+            || self.crease_deg.keyframes.len() > 1
+    }
+
+    pub(super) fn latest(&self) -> Option<u64> {
+        [
+            self.stroke.last_keyframe_time(),
+            self.width.last_keyframe_time(),
+            self.crease_deg.last_keyframe_time(),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct LocalLightTracks {
     pub direction: PropertyTrack<[f32; 3]>,
     pub cone_deg: PropertyTrack<f32>,
