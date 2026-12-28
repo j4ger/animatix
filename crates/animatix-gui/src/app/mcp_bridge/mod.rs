@@ -41,6 +41,7 @@ pub(crate) struct StudioBridge {
     write_tx: Sender<PendingBridgeCommand>,
     write_rx: Receiver<PendingBridgeCommand>,
     listener: Option<ListenerHandle>,
+    bridge_dir_override: Option<PathBuf>,
     last_workspace_root: PathBuf,
     last_active_file: PathBuf,
 }
@@ -69,6 +70,7 @@ impl StudioBridge {
                 write_tx.clone(),
                 &workspace_root,
                 &active_file,
+                None,
             ) {
                 Ok(handle) => Some(handle),
                 Err(err) => {
@@ -85,6 +87,7 @@ impl StudioBridge {
             write_tx,
             write_rx,
             listener,
+            bridge_dir_override: None,
             last_workspace_root: workspace_root,
             last_active_file: active_file,
         }
@@ -105,6 +108,7 @@ impl StudioBridge {
                 self.write_tx.clone(),
                 &self.last_workspace_root,
                 &self.last_active_file,
+                self.bridge_dir_override.as_deref(),
             ) {
                 Ok(handle) => self.listener = Some(handle),
                 Err(err) => tracing::warn!("Failed to start Live Studio MCP bridge: {err}"),
@@ -126,6 +130,11 @@ impl StudioBridge {
         if let Some(handle) = self.listener.take() {
             handle.stop();
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_bridge_dir_override(&mut self, dir: PathBuf) {
+        self.bridge_dir_override = Some(dir);
     }
 
     #[cfg(test)]

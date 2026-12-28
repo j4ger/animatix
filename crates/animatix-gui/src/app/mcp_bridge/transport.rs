@@ -95,8 +95,15 @@ pub(crate) fn start_listener(
     write_tx: Sender<PendingBridgeCommand>,
     workspace_root: &Path,
     active_file: &Path,
+    dir_override: Option<&Path>,
 ) -> io::Result<ListenerHandle> {
-    let dir = ensure_bridge_dir()?;
+    let dir = match dir_override {
+        Some(custom) => {
+            std::fs::create_dir_all(custom)?;
+            custom.to_path_buf()
+        },
+        None => ensure_bridge_dir()?,
+    };
     let pid = std::process::id();
     let token = generate_session_token()?;
     let started_at_ms = now_epoch_ms();
