@@ -153,7 +153,16 @@ fn can_declare_child(
 ) -> bool {
     use animatix_core::spatial::Domain;
 
-    matches!(parent, Some("Captions" | "Space3D" | "Group" | "Plane"))
+    parent.is_some_and(|p| {
+        animatix_core::builtins::caps_for_type(p)
+            .is_some_and(|c| c.is_captions() || c.is_group_like())
+            || matches!(
+                animatix_core::spatial::role_for_type(p),
+                animatix_core::spatial::SpatialRole::Space
+                    | animatix_core::spatial::SpatialRole::Group
+                    | animatix_core::spatial::SpatialRole::Plane
+            )
+    })
         || matches!(
             super::spatial::CursorSpace::at(tokens, byte, symbols, None).domain,
             Some(Domain::Model | Domain::Surface)

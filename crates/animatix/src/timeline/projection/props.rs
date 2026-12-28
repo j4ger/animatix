@@ -92,23 +92,88 @@ impl PropError {
     }
 }
 
+mod prop_ids {
+    use animatix_core::property::{PropertyId, const_descriptor_id};
+
+    pub const XYZ: PropertyId = const_descriptor_id("xyz");
+    pub const ROTATE_DEG: PropertyId = const_descriptor_id("rotate_deg");
+    pub const SIZE: PropertyId = const_descriptor_id("size");
+    pub const RADIUS: PropertyId = const_descriptor_id("radius");
+    pub const HEIGHT: PropertyId = const_descriptor_id("height");
+    pub const TOP_RADIUS: PropertyId = const_descriptor_id("top_radius");
+    pub const TUBE_RADIUS: PropertyId = const_descriptor_id("tube_radius");
+    pub const SEGMENTS: PropertyId = const_descriptor_id("segments");
+    pub const DEPTH: PropertyId = const_descriptor_id("depth");
+    pub const BEVEL: PropertyId = const_descriptor_id("bevel");
+    pub const SWEEP_DEG: PropertyId = const_descriptor_id("sweep_deg");
+    pub const VIEW: PropertyId = const_descriptor_id("view");
+    pub const LOOK_AT: PropertyId = const_descriptor_id("look_at");
+    pub const LIGHT_DIR: PropertyId = const_descriptor_id("light_dir");
+    pub const LIGHTING: PropertyId = const_descriptor_id("lighting");
+    pub const SECTION_NORMAL: PropertyId = const_descriptor_id("section_normal");
+    pub const SECTION_OFFSET: PropertyId = const_descriptor_id("section_offset");
+    pub const SECTION_CAP_COLOR: PropertyId = const_descriptor_id("section_cap_color");
+    pub const SECTION_HATCH: PropertyId = const_descriptor_id("section_hatch");
+    pub const METALLIC: PropertyId = const_descriptor_id("metallic");
+    pub const ROUGHNESS: PropertyId = const_descriptor_id("roughness");
+    pub const RIM: PropertyId = const_descriptor_id("rim");
+    pub const EMISSIVE: PropertyId = const_descriptor_id("emissive");
+    pub const PATTERN_PHASE: PropertyId = const_descriptor_id("pattern_phase");
+    pub const PATTERN_SPEED: PropertyId = const_descriptor_id("pattern_speed");
+    pub const TAPER: PropertyId = const_descriptor_id("taper");
+    pub const SURFACE_PATTERN: PropertyId = const_descriptor_id("surface_pattern");
+    pub const SCALE: PropertyId = const_descriptor_id("scale");
+    pub const ANCHOR_Z: PropertyId = const_descriptor_id("anchor_z");
+    pub const MOUNT: PropertyId = const_descriptor_id("mount");
+    pub const DOUBLE_SIDED: PropertyId = const_descriptor_id("double_sided");
+    pub const CLIP_VIEWPORT: PropertyId = const_descriptor_id("clip_viewport");
+    pub const VISIBLE: PropertyId = const_descriptor_id("visible");
+}
+
 impl<'a> ProjectionProp<'a> {
     pub(super) fn parse(kind: Kind, key: &str, value: &'a Value) -> Result<Self, PropError> {
         const INVALID_OVERRIDE: PropError = PropError::Apply("invalid spatial override");
-        match key {
-            "xyz" => match value {
+        if let Some(sub) = key.strip_prefix("view.") {
+            if kind != Kind::Space {
+                return Err(INVALID_OVERRIDE);
+            }
+            return match sub {
+                "azimuth_deg" => match value {
+                    Value::Num(a) if finite_f32(*a) => Ok(Self::ViewAzimuthDeg(*a as f32)),
+                    _ => Err(PropError::Both("azimuth_deg must be a finite number")),
+                },
+                "pitch_deg" => match value {
+                    Value::Num(p) if finite_f32(*p) && p.abs() <= 90. => {
+                        Ok(Self::ViewPitchDeg(*p as f32))
+                    },
+                    _ => Err(PropError::Both("pitch_deg must be a finite number within -90..90")),
+                },
+                "distance" => match value {
+                    Value::Num(d) => view::inverse_distance(*d)
+                        .map(Self::ViewDistance)
+                        .ok_or(PropError::Both("perspective distance must be positive and finite")),
+                    _ => Err(PropError::Both("perspective distance must be positive and finite")),
+                },
+                _ => Err(INVALID_OVERRIDE),
+            };
+        }
+        let Some(prop_id) = animatix_core::property::descriptor_id(key) else {
+            return Err(PropError::IgnoreApply);
+        };
+        match prop_id {
+            prop_ids::XYZ => match value {
                 Value::Vec3(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
                     Ok(Self::Xyz(*a))
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            "rotate_deg" => match value {
+            prop_ids::ROTATE_DEG => match value {
                 Value::Vec3(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
                     Ok(Self::RotateDeg(*a))
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            "size" => match (kind, value) {
+            prop_ids::SIZE => match (kind, value) {
                 (Kind::Box, Value::Vec3(a)) if a.iter().all(|v| positive_length(*v)) => {
                     Ok(Self::BoxSize(a.map(|v| v as f32)))
                 },
@@ -124,21 +189,21 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "radius" => match value {
+            prop_ids::RADIUS => match value {
                 Value::Num(r) if valid_radius(kind, *r) => Ok(Self::Radius(*r as f32)),
                 _ => Err(INVALID_OVERRIDE),
             },
-            "height" => match (kind, value) {
+            prop_ids::HEIGHT => match (kind, value) {
                 (Kind::Cylinder, Value::Num(h)) if positive_length(*h) => {
                     Ok(Self::Height(*h as f32))
                 },
                 (Kind::Cylinder, _) => Err(PropError::Apply("expected positive finite height")),
                 _ => Err(PropError::IgnoreApply),
             },
-            "top_radius" | "tube_radius" | "segments" | "depth" | "bevel" | "sweep_deg" => {
+            prop_ids::TOP_RADIUS | prop_ids::TUBE_RADIUS | prop_ids::SEGMENTS | prop_ids::DEPTH | prop_ids::BEVEL | prop_ids::SWEEP_DEG => {
                 Self::parse_procedural(kind, key, value)
             },
-            "view" if kind == Kind::Space => {
+            prop_ids::VIEW if kind == Kind::Space => {
                 let (view, inverse) = view_value(value).map_err(PropError::Both)?;
                 Ok(Self::View {
                     view,
@@ -146,32 +211,14 @@ impl<'a> ProjectionProp<'a> {
                     preset: matches!(value, Value::Str(_)),
                 })
             },
-            "view.azimuth_deg" if kind == Kind::Space => match value {
-                Value::Num(a) if finite_f32(*a) => Ok(Self::ViewAzimuthDeg(*a as f32)),
-                _ => Err(PropError::Both("azimuth_deg must be a finite number")),
-            },
-            "view.pitch_deg" if kind == Kind::Space => match value {
-                Value::Num(p) if finite_f32(*p) && p.abs() <= 90. => {
-                    Ok(Self::ViewPitchDeg(*p as f32))
-                },
-                _ => Err(PropError::Both("pitch_deg must be a finite number within -90..90")),
-            },
-            "view.distance" if kind == Kind::Space => match value {
-                Value::Num(d) => view::inverse_distance(*d)
-                    .map(Self::ViewDistance)
-                    .ok_or(PropError::Both("perspective distance must be positive and finite")),
-                _ => Err(PropError::Both("perspective distance must be positive and finite")),
-            },
-            "view" | "view.azimuth_deg" | "view.pitch_deg" | "view.distance" => {
-                Err(INVALID_OVERRIDE)
-            },
-            "look_at" => match value {
+            prop_ids::VIEW => Err(INVALID_OVERRIDE),
+            prop_ids::LOOK_AT => match value {
                 Value::Vec3(a) if kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) => {
                     Ok(Self::LookAt(*a))
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            "light_dir" => match value {
+            prop_ids::LIGHT_DIR => match value {
                 Value::Vec3(a)
                     if kind == Kind::Space
                         && math::dot(*a, *a).is_finite()
@@ -181,7 +228,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            "lighting" => match value {
+            prop_ids::LIGHTING => match value {
                 Value::Str(s) if kind == Kind::Space => {
                     crate::scene::SpatialLightingPreset::from_str_opt(s)
                         .map(Self::Lighting)
@@ -192,7 +239,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "section_normal" => match value {
+            prop_ids::SECTION_NORMAL => match value {
                 Value::Vec3(a)
                     if matches!(kind, Kind::Space | Kind::Group)
                         && a.iter().all(|n| n.is_finite())
@@ -205,7 +252,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            "section_offset" => match value {
+            prop_ids::SECTION_OFFSET => match value {
                 Value::Num(offset)
                     if matches!(kind, Kind::Space | Kind::Group) && finite_f32(*offset) =>
                 {
@@ -213,7 +260,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            "section_cap_color" => match value {
+            prop_ids::SECTION_CAP_COLOR => match value {
                 Value::Color(c)
                     if matches!(kind, Kind::Space | Kind::Group)
                         && c.iter().all(|v| v.is_finite()) =>
@@ -231,7 +278,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "section_hatch" => match value {
+            prop_ids::SECTION_HATCH => match value {
                 Value::Bool(b) if matches!(kind, Kind::Space | Kind::Group) => {
                     Ok(Self::SectionHatch(*b))
                 },
@@ -240,29 +287,29 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "pattern_speed" | "taper" => {
+            prop_ids::METALLIC | prop_ids::ROUGHNESS | prop_ids::RIM | prop_ids::EMISSIVE | prop_ids::PATTERN_PHASE | prop_ids::PATTERN_SPEED | prop_ids::TAPER => {
                 match value {
                     Value::Num(val)
-                        if (key != "taper" || kind == Kind::Tube)
+                        if (prop_id != prop_ids::TAPER || kind == Kind::Tube)
                             && kind.is_shaded_solid()
                             && finite_f32(*val) =>
                     {
                         let v = *val as f32;
-                        Ok(match key {
-                            "metallic" => Self::Metallic(v.clamp(0.0, 1.0)),
-                            "roughness" => Self::Roughness(v.clamp(0.0, 1.0)),
-                            "rim" => Self::Rim(v.clamp(0.0, 2.0)),
-                            "emissive" => Self::Emissive(v.clamp(0.0, 3.0)),
-                            "pattern_phase" => Self::PatternPhase(v),
-                            "pattern_speed" => Self::PatternSpeed(v),
-                            "taper" => Self::Taper(v.clamp(0.0, 1.0)),
+                        Ok(match prop_id {
+                            prop_ids::METALLIC => Self::Metallic(v.clamp(0.0, 1.0)),
+                            prop_ids::ROUGHNESS => Self::Roughness(v.clamp(0.0, 1.0)),
+                            prop_ids::RIM => Self::Rim(v.clamp(0.0, 2.0)),
+                            prop_ids::EMISSIVE => Self::Emissive(v.clamp(0.0, 3.0)),
+                            prop_ids::PATTERN_PHASE => Self::PatternPhase(v),
+                            prop_ids::PATTERN_SPEED => Self::PatternSpeed(v),
+                            prop_ids::TAPER => Self::Taper(v.clamp(0.0, 1.0)),
                             _ => unreachable!(),
                         })
                     },
                     _ => Err(PropError::IgnoreApply),
                 }
             },
-            "surface_pattern" => match value {
+            prop_ids::SURFACE_PATTERN => match value {
                 Value::Str(s) if kind.is_shaded_solid() => crate::scene::SpatialPattern::parse(s)
                     .map(Self::SurfacePattern)
                     .ok_or(PropError::Split {
@@ -271,12 +318,12 @@ impl<'a> ProjectionProp<'a> {
                     }),
                 _ => Err(PropError::IgnoreApply),
             },
-            "scale" => match (kind, value) {
+            prop_ids::SCALE => match (kind, value) {
                 (Kind::Group, Value::Num(s)) if positive_length(*s) => Ok(Self::Scale(*s as f32)),
                 (Kind::Group, _) => Err(PropError::Both("Group scale in Space3D must be finite and positive")),
                 _ => Err(PropError::IgnoreApply),
             },
-            "anchor_z" => match value {
+            prop_ids::ANCHOR_Z => match value {
                 Value::Str(s) if kind.supports_anchor_z() => {
                     AnchorZ::parse(s).map(Self::AnchorZ).ok_or(PropError::Split {
                         set: "anchor_z must be one of center, bottom, or top",
@@ -285,7 +332,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "mount" => match value {
+            prop_ids::MOUNT => match value {
                 Value::Str(s)
                     if kind == Kind::Plane && (s == "camera" || Pose::face(s).is_some()) =>
                 {
@@ -293,15 +340,15 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "double_sided" => match value {
+            prop_ids::DOUBLE_SIDED => match value {
                 Value::Bool(b) if kind == Kind::Plane => Ok(Self::DoubleSided(*b)),
                 _ => Err(PropError::IgnoreApply),
             },
-            "clip_viewport" => match value {
+            prop_ids::CLIP_VIEWPORT => match value {
                 Value::Bool(b) if kind == Kind::Space => Ok(Self::ClipViewport(*b)),
                 _ => Err(PropError::IgnoreApply),
             },
-            "visible" => match value {
+            prop_ids::VISIBLE => match value {
                 Value::Bool(b) if kind == Kind::Space => Ok(Self::Visible(*b)),
                 _ if kind == Kind::Space => Err(PropError::Both("visible must be a boolean")),
                 _ => Err(PropError::IgnoreApply),

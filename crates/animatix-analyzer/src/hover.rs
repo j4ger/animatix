@@ -68,7 +68,8 @@ pub fn hover_at(
         };
         let inferred_ty = info.inferred_type.as_ref().map(|t| t.to_string());
         let ty = info.ty.as_deref().or(inferred_ty.as_deref()).unwrap_or("unknown");
-        let placement = if ty == "Group" || symbols.inline_child_type(text) == Some("Group") {
+        let is_spatial_group = |t: &str| animatix_core::spatial::role_for_type(t) == animatix_core::spatial::SpatialRole::Group;
+        let placement = if is_spatial_group(ty) || symbols.inline_child_type(text).is_some_and(is_spatial_group) {
             let cursor = crate::completer::spatial::CursorSpace::at(
                 tokens,
                 token.span.end,

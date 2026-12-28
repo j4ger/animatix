@@ -277,7 +277,8 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
         match stmt {
             Stmt::ActorDecl {
                 ty, props, span, ..
-            } if ty == "Path" => {
+            } if animatix_core::caps::ShapeKind::from_type_name(ty)
+                == Some(animatix_core::caps::ShapeKind::Path) => {
                 self.check_icon_props(props, span.as_ref());
             },
             Stmt::Keyframe { body, .. }
@@ -293,12 +294,16 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
 
     fn visit_inline_item(&mut self, item: &'ast InlineItem) {
         match item {
-            InlineItem::Anonymous { ty, props, .. } if ty == "Path" => {
+            InlineItem::Anonymous { ty, props, .. }
+                if animatix_core::caps::ShapeKind::from_type_name(ty)
+                    == Some(animatix_core::caps::ShapeKind::Path) =>
+            {
                 self.check_icon_props(props, None);
             },
             InlineItem::Labeled {
                 ty, props, span, ..
-            } if ty == "Path" => {
+            } if animatix_core::caps::ShapeKind::from_type_name(ty)
+                == Some(animatix_core::caps::ShapeKind::Path) => {
                 self.check_icon_props(props, span.as_ref());
             },
             _ => {},
@@ -308,7 +313,9 @@ impl<'ast> AstVisitor<'ast> for MotionLintVisitor<'_> {
 
     fn visit_expr(&mut self, expr: &'ast Expr) {
         match expr {
-            Expr::Construct(ty, props) if ty == "Path" => {
+            Expr::Construct(ty, props)
+                if animatix_core::caps::ShapeKind::from_type_name(ty)
+                    == Some(animatix_core::caps::ShapeKind::Path) => {
                 self.check_icon_props(props, None);
             },
             Expr::Call(callee, args) => {

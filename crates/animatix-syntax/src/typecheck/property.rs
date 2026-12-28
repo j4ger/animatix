@@ -6,7 +6,6 @@ use super::TypeEnv;
 use super::expr::expr_summary;
 use crate::ast::{ByteSpan, ComponentDef, Expr, ParamDef, Property, TargetSegment};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
-use crate::module::expand::INSTANCE_FORWARDED_PROPS;
 use crate::typing;
 
 impl<'a> TypeEnv<'a> {
@@ -472,7 +471,7 @@ impl<'a> TypeEnv<'a> {
         // effect.
         for prop in props {
             if !param_map.contains_key(prop.name.as_str())
-                && !INSTANCE_FORWARDED_PROPS.contains(&prop.name.as_str())
+                && !animatix_core::property::is_instance_forwarded_property(prop.name.as_str())
             {
                 diagnostics.push(
                     Diagnostic::warning(
