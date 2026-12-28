@@ -95,6 +95,7 @@ pub(super) fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> Ac
         spatial: None,
         spatial_render: None,
         fill_alpha: None,
+        connector_segments: Vec::new(),
     }
 }
 

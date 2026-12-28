@@ -565,6 +565,7 @@ mod tests {
             }),
             spatial_render: None,
             fill_alpha: None,
+            connector_segments: Vec::new(),
         }
     }
 

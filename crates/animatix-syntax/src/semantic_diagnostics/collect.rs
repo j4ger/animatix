@@ -235,6 +235,14 @@ impl<'ast> AstVisitor<'ast> for DiagnosticVisitor<'_> {
     }
 }
 
+fn collect_nested_labeled_children(items: &[InlineItem], out: &mut HashSet<String>) {
+    crate::walk::walk_inline_items(items, &mut |item| {
+        if let InlineItem::Labeled { label, .. } = item {
+            out.insert(label.clone());
+        }
+    });
+}
+
 fn collect_structural_container_labels(stmts: &[Stmt]) -> HashSet<String> {
     let mut structural = HashSet::new();
     crate::walk::walk_stmts(stmts, &mut |stmt| {
@@ -247,6 +255,7 @@ fn collect_structural_container_labels(stmts: &[Stmt]) -> HashSet<String> {
         {
             if !children.is_empty() && is_structural_container_type(ty) {
                 structural.insert(label.clone());
+                collect_nested_labeled_children(children, &mut structural);
             }
             crate::walk::walk_inline_items(children, &mut |item| {
                 if let InlineItem::Labeled {
@@ -259,6 +268,7 @@ fn collect_structural_container_labels(stmts: &[Stmt]) -> HashSet<String> {
                     && is_structural_container_type(ty)
                 {
                     structural.insert(label.clone());
+                    collect_nested_labeled_children(children, &mut structural);
                 }
             });
         }

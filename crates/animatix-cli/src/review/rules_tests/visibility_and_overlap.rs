@@ -162,6 +162,45 @@ fn overlap_rule_flags_independent_content() {
 }
 
 #[test]
+fn overlap_rule_classifies_enclosing_lower_z_panel_as_backdrop_panel() {
+    let mut facts = base_facts();
+    facts.target.width = 800;
+    facts.target.height = 500;
+
+    let mut panel = actor("card_panel");
+    panel.entity_index = 1;
+    let mut chip = actor("badge_chip");
+    chip.entity_index = 2;
+    facts.actors = vec![panel, chip];
+
+    let mut sample = frame(
+        0.5,
+        vec![
+            actor_frame("card_panel", 1.0, Some(Box2::new(40.0, 40.0, 440.0, 300.0))),
+            actor_frame("badge_chip", 1.0, Some(Box2::new(80.0, 80.0, 200.0, 130.0))),
+        ],
+    );
+    sample.draw_order = vec![
+        ("main".into(), "card_panel".into()),
+        ("main".into(), "badge_chip".into()),
+    ];
+    facts.frames = vec![sample];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
+    assert!(
+        !run.issues.iter().any(|issue| issue.rule_id == "overlap.undeclared"),
+        "enclosing lower-z panel should not flag overlap.undeclared: {:?}",
+        run.issues
+    );
+    let explained = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "overlap.explained")
+        .expect("enclosing panel overlap should be classified as overlap.explained");
+    assert_eq!(explained.evidence["relation"], "backdrop_panel");
+}
+
+#[test]
 fn text_overflow_rule_uses_max_width_and_overflow_mode() {
     let mut facts = base_facts();
     let mut text = actor("title");

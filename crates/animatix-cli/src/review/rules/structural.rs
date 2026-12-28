@@ -423,7 +423,13 @@ fn collect_overlap_candidates(
                 if ratio_a.max(ratio_b) <= OVERLAP_RATIO_FLOOR {
                     continue;
                 }
-                let relation = overlap_relation(actor_a, actor_b, frame);
+                let mut relation = overlap_relation(actor_a, actor_b, frame);
+                if relation == "independent"
+                    && (is_backdrop_panel_for(actor_a, bounds_a, actor_b, bounds_b, frame)
+                        || is_backdrop_panel_for(actor_b, bounds_b, actor_a, bounds_a, frame))
+                {
+                    relation = "backdrop_panel";
+                }
                 let (label_a, label_b) = if a.label <= b.label {
                     (&a.label, &b.label)
                 } else {
@@ -641,6 +647,85 @@ pub(crate) fn overlap_relation(a: &ActorFact, b: &ActorFact, frame: &FrameFact) 
         return "generated_batch";
     }
     "independent"
+}
+
+fn is_painted_before(host: &ActorFact, guest: &ActorFact, frame: &FrameFact) -> bool {
+    if !frame.draw_order.is_empty() {
+        let host_pos = frame
+            .draw_order
+            .iter()
+            .position(|(scene, label)| scene == &host.scene && label == &host.label);
+        let guest_pos = frame
+            .draw_order
+            .iter()
+            .position(|(scene, label)| scene == &guest.scene && label == &guest.label);
+        if let (Some(h), Some(g)) = (host_pos, guest_pos) {
+            return h < g;
+        }
+    }
+    if host.entity_index != guest.entity_index {
+        return host.entity_index < guest.entity_index;
+    }
+    let host_pos = frame
+        .actors
+        .iter()
+        .position(|af| af.scene == host.scene && af.label == host.label);
+    let guest_pos = frame
+        .actors
+        .iter()
+        .position(|af| af.scene == guest.scene && af.label == guest.label);
+    matches!((host_pos, guest_pos), (Some(h), Some(g)) if h < g)
+}
+
+fn nonzero_extent_box(bounds: Box2) -> Box2 {
+    let (x0, x1) = if (bounds.x1 - bounds.x0).abs() < 1.0 {
+        let mid = (bounds.x0 + bounds.x1) * 0.5;
+        (mid - 0.5, mid + 0.5)
+    } else {
+        (bounds.x0, bounds.x1)
+    };
+    let (y0, y1) = if (bounds.y1 - bounds.y0).abs() < 1.0 {
+        let mid = (bounds.y0 + bounds.y1) * 0.5;
+        (mid - 0.5, mid + 0.5)
+    } else {
+        (bounds.y0, bounds.y1)
+    };
+    Box2::new(x0, y0, x1, y1)
+}
+
+/// Returns `true` when `host` is a lower-z-order panel/card backdrop enclosing `guest`.
+pub(crate) fn is_backdrop_panel_for(
+    host: &ActorFact,
+    host_bounds: Box2,
+    guest: &ActorFact,
+    guest_bounds: Box2,
+    frame: &FrameFact,
+) -> bool {
+    const MIN_PANEL_AREA_PX2: f64 = 10_000.0;
+    const MIN_AREA_RATIO: f64 = 2.5;
+    const MIN_CONTAINMENT_RATIO: f64 = 0.85;
+
+    if !matches!(host.category, ActorCategory::Shape | ActorCategory::Container)
+        || host.is_text
+        || host.is_connector
+        || host.is_plot
+    {
+        return false;
+    }
+    let host_area = box_area(host_bounds);
+    let eff_guest = nonzero_extent_box(guest_bounds);
+    let guest_area = box_area(eff_guest);
+    if host_area < MIN_PANEL_AREA_PX2
+        || guest_area <= f64::EPSILON
+        || host_area < guest_area * MIN_AREA_RATIO
+    {
+        return false;
+    }
+    let overlap = box_intersection_area(host_bounds, eff_guest);
+    if overlap / guest_area < MIN_CONTAINMENT_RATIO {
+        return false;
+    }
+    is_painted_before(host, guest, frame)
 }
 
 pub(crate) fn box_area(bounds: Box2) -> f64 {
