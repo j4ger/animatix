@@ -74,6 +74,31 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 - **Multi-target calls:** pass an actor list (`fade_in({a, b}) [0.5s]`); user timeline functions whose first parameter is `Actor` auto-lift the same way.
 - **Built-ins & constructors:** prefer `w`, `h`, `center`, `%` coordinates `(50%, 85%)`, `Circle(5%)` / `Rect((16%, 9%))`, positional constructors (`Text("...")`, `Rect((w, h))`, `Line(a, b)`, `Image("a.png")`), `with_alpha(color, 0)`, double-quoted interpolation `"{expr:.1}"`, and `above`/`below`/`left_of`/`right_of` + `gap`.
 
+## Path tracking (`along:`), `audio_band` & Space3D NPR outlines
+- **Declarative path tracking:** bind any 2D actor to a `Path` actor or path-command list via `along: track, progress: 0.5, orient: true` (add `loop_path: true` to wrap progress modulo `1.0`). Animate `dot.progress = 1.0 [2s, in_out]`, or sample coordinates in expressions with `path_point(cmds, u)` and `path_angle(cmds, u)`.
+- **Audio-reactive energy (`audio_band`):** sample deterministic 60 Hz 3-band energy in `[0, 1]` from an `Audio` actor using `audio_band(track, "bass" | "mid" | "high")` (or band indices `0` / `1` / `2`), e.g. `opacity: audio_band(track, "bass")` or inside `always`.
+- **Space3D NPR silhouette & crease outlines:** set `silhouette_stroke: #112233`, `silhouette_width: 2.5`, and `crease_deg: 42.0` on `Space3D` to draw crisp depth-discontinuity and normal-crease ink lines over 3D solids.
+
+## Interactive `pose` state machines & `on` events
+`pose` and `on` are contextual keywords (usable as normal identifiers elsewhere):
+```animatix
+pose mode = idle {
+  idle { card.opacity = 0.6 }
+  active { card.opacity = 1.0 }
+}
+
+on click(card) {
+  if mode == idle {
+    mode = active [200ms]
+  } else {
+    mode = idle [200ms]
+  }
+}
+```
+- **Supported `on` events:** `click`, `pointer_enter`, `pointer_leave`.
+- **Dual-clock (`t` vs `τ`):** `pose` transitions run on the independent interaction clock `τ` even while timeline `t` is paused, blending smoothly across mid-transition retargets with zero snap and 0-`rAF` idle settlement in `<amx-player>`.
+- **Pointer input:** `pointer.x`, `pointer.y`, and `pointer.down` are available in expressions when no user actor is named `pointer`.
+
 ## Readouts & external imagery
 - Keep a value and unit in one text run when they can move together. If the unit must stay fixed as digits change, reserve room for the widest formatted value, anchor the unit at that boundary, and check both widest and narrowest poses on actual frames.
 - For small delivery views, inspect the downsized render and simplify labels before shrinking font sizes.

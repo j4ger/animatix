@@ -45,7 +45,7 @@ For every action, state the valid start state, visible result and timing. Expose
 
 ## Verify from a minimal caller
 Write the smallest runnable caller that exercises each public control, import and anchor.
-- **MCP path (default when connected):** Write/edit both files with `replace_scene` / `apply_patch`, verify via `check_scene(path: "<component.amx>", entry_path: "<caller.amx>")`, and visually inspect with `inspect_visual(path: "<caller.amx>", mode: "storyboard")` plus a full-res `frame` check on the active state.
+- **MCP path (default when connected):** Write/edit both files with `replace_scene` / `apply_patch` (passing `expected_sha256` on follow-up edits in `studio_live` mode), verify via `check_scene(path: "<component.amx>", entry_path: "<caller.amx>", include_layout: true)`, and visually inspect with `inspect_visual(path: "<caller.amx>", mode: "storyboard")` plus a full-res `frame` check (`include_layout: true`) on the active state.
 - **CLI-only fallback (or when `--run-dir` rollback snapshots / `crops/` are needed):** Run `animatix check <caller.amx>` and `animatix audit <caller.amx> --format brief --run-dir <dir>` and inspect evidence at planned sizes.
 
 For a mechanism, check that its construction invariant holds and its action makes the promised visible change. For multiple instances, change one beside a stationary copy. For an external attachment, move the object and inspect the connection.
