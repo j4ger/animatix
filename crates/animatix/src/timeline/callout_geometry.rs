@@ -61,7 +61,7 @@ pub trait TargetResolver {
         None
     }
 
-    /// Resolve a frame-local [`crate::timeline::particles::VectorFieldSampler`] for
+    /// Resolve a frame-local `VectorFieldSampler` for
     /// a target `VectorField` actor at the current frame time.
     fn vector_field_sampler(
         &self,
