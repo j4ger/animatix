@@ -393,6 +393,7 @@ fn dispatch_request(
             allow_drop_narration,
             save_policy,
             auto_seek,
+            expected_sha256,
         } => {
             if let Some(err) = check_write_preconditions(shared) {
                 return err;
@@ -411,6 +412,7 @@ fn dispatch_request(
                 allow_drop_narration,
                 save_policy,
                 auto_seek,
+                expected_sha256.as_deref(),
             ) {
                 Ok(p) => p,
                 Err(resp) => return resp,
@@ -442,6 +444,7 @@ fn dispatch_request(
             allow_drop_narration,
             save_policy,
             auto_seek,
+            expected_sha256,
         } => {
             if let Some(err) = check_write_preconditions(shared) {
                 return err;
@@ -460,6 +463,7 @@ fn dispatch_request(
                 allow_drop_narration,
                 save_policy,
                 auto_seek,
+                expected_sha256.as_deref(),
             ) {
                 Ok(p) => p,
                 Err(resp) => return resp,

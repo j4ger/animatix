@@ -51,6 +51,14 @@ struct CheckSceneArgs {
     scene: Option<String>,
     #[serde(default)]
     candidates: bool,
+    #[serde(default)]
+    policy: Option<String>,
+    #[serde(default)]
+    times: Option<Vec<f64>>,
+    #[serde(default)]
+    display_width: Option<u32>,
+    #[serde(default)]
+    include_layout: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,6 +74,8 @@ struct ApplyPatchArgs {
     save_policy: SavePolicy,
     #[serde(default = "default_true")]
     auto_seek: bool,
+    #[serde(default)]
+    expected_sha256: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,6 +91,8 @@ struct ReplaceSceneArgs {
     save_policy: SavePolicy,
     #[serde(default = "default_true")]
     auto_seek: bool,
+    #[serde(default)]
+    expected_sha256: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -321,28 +333,48 @@ impl McpBackend for HeadlessBackend {
                 },
             };
 
+        let policy = parse_audit_policy(args.policy.as_deref())?;
+        let times = validate_audit_times(args.times.as_deref())?;
+        let display_width = validate_display_width(args.display_width)?;
+
         let report = compile_source(&resolved, &source);
-        let audit_json = if args.include_audit {
+        let need_review = args.include_audit || args.include_layout;
+        let (audit_json, layout_json) = if need_review {
             if !report.ok {
-                Some(json!({
-                    "skipped": true,
-                    "reason": "static audit skipped because scene compilation reported errors"
-                }))
+                let skipped = args.include_audit.then(|| {
+                    json!({
+                        "skipped": true,
+                        "reason": "static audit skipped because scene compilation reported errors"
+                    })
+                });
+                (skipped, None)
             } else {
-                Some(run_fast_audit(
+                let audit_report = run_fast_audit_report(
                     &resolved,
                     Some(&source),
                     args.scene.as_deref(),
                     args.candidates,
-                )?)
+                    policy,
+                    times,
+                    display_width,
+                )?;
+                let audit_val =
+                    args.include_audit.then(|| audit_report.to_brief_json(10, args.candidates));
+                let layout_val = args
+                    .include_layout
+                    .then(|| serialize_layout_frames(&audit_report, report.target.as_ref()));
+                (audit_val, layout_val)
             }
         } else {
-            None
+            (None, None)
         };
 
         let mut payload =
             compile_report_json(&self.guard, &resolved, &report, audit_json, Some(&source));
         if let Some(obj) = payload.as_object_mut() {
+            if let Some(layout) = layout_json {
+                obj.insert("layout".into(), json!(layout));
+            }
             obj.insert(
                 "mode".into(),
                 json!(if from_live_buffer {
@@ -382,6 +414,7 @@ impl McpBackend for HeadlessBackend {
             allow_drop_narration: args.allow_drop_narration,
             save_policy: args.save_policy,
             auto_seek: args.auto_seek,
+            expected_sha256: args.expected_sha256.clone(),
         };
         if let Some(resp) = self.call_bridge(&bridge_req)? {
             match resp {
@@ -414,6 +447,7 @@ impl McpBackend for HeadlessBackend {
         let before = std::fs::read_to_string(&resolved).map_err(|err| {
             BackendError::ToolError(format!("cannot read '{}': {err}", args.path))
         })?;
+        check_expected_sha256_headless(&before, args.expected_sha256.as_deref())?;
 
         let patch_outcome = apply_hunks(&before, &args.hunks)
             .map_err(|err| BackendError::ToolError(err.to_string()))?;
@@ -488,6 +522,7 @@ impl McpBackend for HeadlessBackend {
             allow_drop_narration: args.allow_drop_narration,
             save_policy: args.save_policy,
             auto_seek: args.auto_seek,
+            expected_sha256: args.expected_sha256.clone(),
         };
         if let Some(resp) = self.call_bridge(&bridge_req)? {
             match resp {
@@ -513,11 +548,14 @@ impl McpBackend for HeadlessBackend {
 
         let normalized = normalize_lf(&args.code);
         let existed = std::fs::symlink_metadata(&resolved).is_ok();
-        if existed && !args.allow_drop_narration {
+        if existed && (args.expected_sha256.is_some() || !args.allow_drop_narration) {
             let before = std::fs::read_to_string(&resolved).map_err(|err| {
                 BackendError::ToolError(format!("cannot read existing '{}': {err}", args.path))
             })?;
-            if let Err(violation) = check_narration_preservation(&before, &normalized) {
+            check_expected_sha256_headless(&before, args.expected_sha256.as_deref())?;
+            if !args.allow_drop_narration
+                && let Err(violation) = check_narration_preservation(&before, &normalized)
+            {
                 return Err(BackendError::ToolErrorJson(json!({
                     "ok": false,
                     "committed": false,
@@ -525,6 +563,18 @@ impl McpBackend for HeadlessBackend {
                     "narration_violation": violation,
                 })));
             }
+        } else if !existed
+            && let Some(expected) =
+                args.expected_sha256.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        {
+            return Err(BackendError::ToolErrorJson(json!({
+                "ok": false,
+                "committed": false,
+                "code": "STALE_SOURCE",
+                "error": "target file does not exist yet, so expected_sha256 cannot match",
+                "expected_sha256": expected,
+                "current_sha256": Value::Null,
+            })));
         }
         let report = compile_source(&resolved, &normalized);
         if !report.ok && !args.allow_diagnostics {
@@ -777,24 +827,91 @@ fn hint_for_parse_error_line(line: &str) -> Option<&'static str> {
     None
 }
 
-fn run_fast_audit(
+fn parse_audit_policy(raw: Option<&str>) -> Result<Policy, BackendError> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None | Some("default") => Ok(Policy::Default),
+        Some("site") => Ok(Policy::Site),
+        Some("shorts") => Ok(Policy::Shorts),
+        Some(other) => Err(BackendError::InvalidParams(format!(
+            "unsupported policy '{other}'; expected 'default', 'site', or 'shorts'"
+        ))),
+    }
+}
+
+fn validate_audit_times(raw: Option<&[f64]>) -> Result<Option<Vec<f64>>, BackendError> {
+    let Some(times) = raw else {
+        return Ok(None);
+    };
+    if times.is_empty() {
+        return Ok(None);
+    }
+    if times.len() > 16 {
+        return Err(BackendError::InvalidParams("`times` accepts at most 16 timestamps".into()));
+    }
+    for &t in times {
+        if !t.is_finite() || t < 0.0 {
+            return Err(BackendError::InvalidParams(
+                "`times` entries must be finite non-negative numbers".into(),
+            ));
+        }
+    }
+    Ok(Some(times.to_vec()))
+}
+
+fn validate_display_width(raw: Option<u32>) -> Result<Option<u32>, BackendError> {
+    let Some(w) = raw else {
+        return Ok(None);
+    };
+    if !(128..=3840).contains(&w) {
+        return Err(BackendError::InvalidParams(
+            "`display_width` must be between 128 and 3840 pixels".into(),
+        ));
+    }
+    Ok(Some(w))
+}
+
+fn check_expected_sha256_headless(
+    current_source: &str,
+    expected_sha256: Option<&str>,
+) -> Result<(), BackendError> {
+    let Some(expected) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    let current = sha256_hex(current_source);
+    if !current.eq_ignore_ascii_case(expected) {
+        return Err(BackendError::ToolErrorJson(json!({
+            "ok": false,
+            "committed": false,
+            "code": "STALE_SOURCE",
+            "error": "file contents changed since expected_sha256 was captured (disk untouched)",
+            "expected_sha256": expected,
+            "current_sha256": current,
+        })));
+    }
+    Ok(())
+}
+
+pub(super) fn run_fast_audit_report(
     resolved: &Path,
     source_override: Option<&str>,
     scene: Option<&str>,
     candidates: bool,
-) -> Result<Value, BackendError> {
+    policy: Policy,
+    times: Option<Vec<f64>>,
+    display_width: Option<u32>,
+) -> Result<crate::review::report::AuditReport, BackendError> {
     const BRIEF_ANCHORS_LIMIT: usize = 10;
     let options = ReviewOptions {
         scene: scene.map(str::to_string),
-        policy: Policy::Default,
+        policy,
         samples: SampleSpec::Auto,
         max_frames: 8,
         tier: AuditTier::Fast,
         facts_only: false,
         detail: Detail::Summary,
         fail_on: FailOn::Never,
-        times: None,
-        display_width: None,
+        times,
+        display_width,
         min_text_height: None,
         anchors: BRIEF_ANCHORS_LIMIT,
         candidates,
@@ -805,7 +922,7 @@ fn run_fast_audit(
         run_dir: None,
         verify_frames: None,
     };
-    let report = run_review_with_source(
+    run_review_with_source(
         resolved,
         source_override,
         &crate::build::BuildOverrides::default(),
@@ -813,7 +930,118 @@ fn run_fast_audit(
         "audit",
         None,
     )
-    .map_err(|err| BackendError::ToolError(format!("fast audit failed: {err}")))?;
+    .map_err(|err| BackendError::ToolError(format!("fast audit failed: {err}")))
+}
+
+fn round1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+pub(super) fn serialize_layout_frames(
+    report: &crate::review::report::AuditReport,
+    target: Option<&animatix::composition::BuildTarget>,
+) -> Vec<Value> {
+    let mut line_by_actor: std::collections::HashMap<(String, String), usize> =
+        std::collections::HashMap::new();
+    if let Some(target) = target {
+        match target {
+            animatix::composition::BuildTarget::SingleScene(timeline) => {
+                let world = timeline.world();
+                for label in timeline.actor_labels() {
+                    if let Some(id) = world.get_id(label)
+                        && let Some(span) = world.decl_span(id)
+                        && span.start_line > 0
+                    {
+                        line_by_actor
+                            .insert(("main".to_string(), label.to_string()), span.start_line);
+                    }
+                }
+            },
+            animatix::composition::BuildTarget::MultiScene(comp) => {
+                for (scene_name, scene) in &comp.scenes {
+                    let world = scene.timeline.world();
+                    for label in scene.timeline.actor_labels() {
+                        if let Some(id) = world.get_id(label)
+                            && let Some(span) = world.decl_span(id)
+                            && span.start_line > 0
+                        {
+                            line_by_actor
+                                .insert((scene_name.clone(), label.to_string()), span.start_line);
+                        }
+                    }
+                }
+            },
+        }
+    }
+    report
+        .frames
+        .iter()
+        .map(|frame| {
+            let actors: Vec<Value> = frame
+                .actors
+                .iter()
+                .filter_map(|actor| {
+                    let bounds = actor.bounds?;
+                    let opacity = actor.opacity.unwrap_or(1.0);
+                    if opacity <= 0.0 {
+                        return None;
+                    }
+                    let w = (bounds.x1 - bounds.x0).max(0.0);
+                    let h = (bounds.y1 - bounds.y0).max(0.0);
+                    let cx = 0.5 * (bounds.x0 + bounds.x1);
+                    let cy = 0.5 * (bounds.y0 + bounds.y1);
+                    let mut entry = serde_json::Map::new();
+                    entry.insert("label".into(), json!(actor.label));
+                    entry.insert("actor_type".into(), json!(actor.actor_type));
+                    if let Some(&line) =
+                        line_by_actor.get(&(actor.scene.clone(), actor.label.clone()))
+                    {
+                        entry.insert("source_line".into(), json!(line));
+                    }
+                    entry.insert(
+                        "bounds".into(),
+                        json!([
+                            round1(bounds.x0),
+                            round1(bounds.y0),
+                            round1(bounds.x1),
+                            round1(bounds.y1)
+                        ]),
+                    );
+                    entry.insert("center".into(), json!([round1(cx), round1(cy)]));
+                    entry.insert("size".into(), json!([round1(w), round1(h)]));
+                    entry.insert("opacity".into(), json!(round1(opacity as f64)));
+                    entry.insert(
+                        "on_frame_fraction".into(),
+                        json!((actor.on_frame_fraction * 1000.0).round() / 1000.0),
+                    );
+                    Some(Value::Object(entry))
+                })
+                .collect();
+            json!({
+                "time_sec": (frame.time_s * 1000.0).round() / 1000.0,
+                "scene": frame.scene,
+                "actors": actors,
+            })
+        })
+        .collect()
+}
+
+fn run_fast_audit(
+    resolved: &Path,
+    source_override: Option<&str>,
+    scene: Option<&str>,
+    candidates: bool,
+) -> Result<Value, BackendError> {
+    const BRIEF_ANCHORS_LIMIT: usize = 10;
+    let report = run_fast_audit_report(
+        resolved,
+        source_override,
+        scene,
+        candidates,
+        Policy::Default,
+        None,
+        None,
+    )?;
     Ok(report.to_brief_json(BRIEF_ANCHORS_LIMIT, candidates))
 }
 

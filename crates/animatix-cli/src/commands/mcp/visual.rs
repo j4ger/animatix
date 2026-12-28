@@ -41,6 +41,8 @@ struct InspectVisualArgs {
     format: Option<String>,
     #[serde(default)]
     output_path: Option<String>,
+    #[serde(default)]
+    include_layout: bool,
 }
 
 fn default_mode() -> String {
@@ -164,7 +166,7 @@ impl VisualEngine {
         };
 
         let b64 = base64::engine::general_purpose::STANDARD.encode(&encoded);
-        let meta = json!({
+        let mut meta = json!({
             "ok": true,
             "path": guard.relative_display(&resolved),
             "mode": args.mode,
@@ -176,6 +178,23 @@ impl VisualEngine {
             "bytes": encoded.len(),
             "saved_to": saved_to,
         });
+        if args.include_layout {
+            let audit_report = super::backend::run_fast_audit_report(
+                &resolved,
+                Some(&source),
+                None,
+                false,
+                crate::review::Policy::Default,
+                Some(sampled_times.clone()),
+                None,
+            )?;
+            if let Some(obj) = meta.as_object_mut() {
+                obj.insert(
+                    "layout".into(),
+                    json!(super::backend::serialize_layout_frames(&audit_report, Some(target))),
+                );
+            }
+        }
 
         Ok(CallToolResult {
             content: vec![

@@ -304,3 +304,126 @@ fn compacts_commit_audit_while_preserving_actionable_fields() {
     assert!(compact.get("source_sha256").is_none());
     assert!(compact.get("suppressed_count").is_none());
 }
+
+#[test]
+fn check_scene_supports_policy_times_display_width_and_structured_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene_path = dir.path().join("layout.amx");
+    std::fs::write(
+        &scene_path,
+        "config { canvas: (800, 600) }\n#0s\ncard: Rect, at: (400, 300), size: (200, 100), color: #3b82f6\n#2s\ncard.at = (500, 300)\n",
+    )
+    .unwrap();
+
+    let mut backend =
+        HeadlessBackend::with_mode(dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+    let res = animatix_mcp::McpBackend::check_scene(
+        &mut backend,
+        json!({
+            "path": "layout.amx",
+            "policy": "default",
+            "times": [0.0, 2.0],
+            "display_width": 640,
+            "include_layout": true
+        }),
+    )
+    .expect("check_scene succeeds");
+    let payload = parse_text_json(&res);
+    assert_eq!(payload["ok"], true);
+    let layout = payload["layout"].as_array().expect("layout frames present");
+    assert_eq!(layout.len(), 2);
+    let find_card = |frame: &serde_json::Value| {
+        frame["actors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["label"] == "card")
+            .cloned()
+            .expect("card actor in layout")
+    };
+    let c0 = find_card(&layout[0]);
+    let c1 = find_card(&layout[1]);
+    assert_eq!(c0["actor_type"], "Rect");
+    assert_eq!(c0["source_line"], 3);
+    assert!((c0["center"][0].as_f64().unwrap() - 400.0).abs() < 1.0);
+    assert!((c1["center"][0].as_f64().unwrap() - 500.0).abs() < 1.0);
+    assert!((c0["size"][0].as_f64().unwrap() - 200.0).abs() < 1.0);
+
+    // Invalid policy and negative times are rejected cleanly.
+    let bad_policy = animatix_mcp::McpBackend::check_scene(
+        &mut backend,
+        json!({ "path": "layout.amx", "policy": "unknown" }),
+    );
+    assert!(bad_policy.is_err());
+    let bad_times = animatix_mcp::McpBackend::check_scene(
+        &mut backend,
+        json!({ "path": "layout.amx", "times": [-1.0] }),
+    );
+    assert!(bad_times.is_err());
+}
+
+#[test]
+fn apply_patch_and_replace_scene_enforce_expected_sha256_optimistic_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene_path = dir.path().join("guarded.amx");
+    let initial = "#0s\nbox: Rect, at: (200, 200), size: (80, 80), color: #3b82f6\n";
+    std::fs::write(&scene_path, initial).unwrap();
+
+    let mut backend =
+        HeadlessBackend::with_mode(dir.path(), "0.1.0", BackendMode::Headless).unwrap();
+    let check = animatix_mcp::McpBackend::check_scene(
+        &mut backend,
+        json!({ "path": "guarded.amx", "include_audit": false }),
+    )
+    .unwrap();
+    let check_json = parse_text_json(&check);
+    let sha1 = check_json["source_sha256"].as_str().unwrap().to_owned();
+
+    // Stale expected_sha256 rejects apply_patch without touching disk.
+    let stale_err = animatix_mcp::McpBackend::apply_patch(
+        &mut backend,
+        json!({
+            "path": "guarded.amx",
+            "hunks": [{ "search": "#3b82f6", "replace": "#ef4444" }],
+            "expected_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }),
+    )
+    .unwrap_err();
+    let animatix_mcp::BackendError::ToolErrorJson(err_val) = stale_err else {
+        panic!("expected ToolErrorJson");
+    };
+    assert_eq!(err_val["code"], "STALE_SOURCE");
+    assert_eq!(err_val["current_sha256"], sha1);
+    assert_eq!(std::fs::read_to_string(&scene_path).unwrap(), initial);
+
+    // Matching expected_sha256 commits cleanly and returns updated source_sha256.
+    let ok_res = animatix_mcp::McpBackend::apply_patch(
+        &mut backend,
+        json!({
+            "path": "guarded.amx",
+            "hunks": [{ "search": "#3b82f6", "replace": "#10b981" }],
+            "expected_sha256": sha1
+        }),
+    )
+    .expect("matching sha commits");
+    let ok_json = parse_text_json(&ok_res);
+    assert_eq!(ok_json["committed"], true);
+    let sha2 = ok_json["source_sha256"].as_str().unwrap().to_owned();
+    assert_ne!(sha1, sha2);
+
+    // Reusing old sha1 on replace_scene is rejected.
+    let stale_replace = animatix_mcp::McpBackend::replace_scene(
+        &mut backend,
+        json!({
+            "path": "guarded.amx",
+            "code": "#0s\nbox: Rect, at: (300, 300), size: (80, 80), color: #f59e0b\n",
+            "expected_sha256": sha1
+        }),
+    )
+    .unwrap_err();
+    let animatix_mcp::BackendError::ToolErrorJson(rep_err) = stale_replace else {
+        panic!("expected ToolErrorJson");
+    };
+    assert_eq!(rep_err["code"], "STALE_SOURCE");
+    assert_eq!(rep_err["current_sha256"], sha2);
+}
