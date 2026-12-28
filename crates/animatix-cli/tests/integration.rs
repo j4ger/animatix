@@ -9,6 +9,7 @@ mod doctor_cli;
 mod export_build_errors;
 mod gpu_budget_gate;
 mod messages_cli;
+mod onboarding_ux;
 mod project_templates;
 mod public_scenes_invariants;
 mod relative_keyframe;
