@@ -24,9 +24,7 @@ impl Timeline {
             .world
             .get_id(label)
             .and_then(|id| self.world.geometry(id).projection.as_deref());
-        if animatix_core::spatial::role_for_type(ty)
-            == animatix_core::spatial::SpatialRole::Group
-        {
+        if animatix_core::spatial::role_for_type(ty) == animatix_core::spatial::SpatialRole::Group {
             for p in props {
                 let tip = match p.name.as_str() {
                     "pitch_deg" => {

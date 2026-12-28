@@ -505,8 +505,7 @@ impl Timeline {
             .is_some_and(|p| p.is_space() && !p.is_visible_at(time_ms));
         let primitive_dispatch = if space_hidden {
             None
-        } else if self.world.spatial_role(node_id)
-            == animatix_core::spatial::SpatialRole::Boolean
+        } else if self.world.spatial_role(node_id) == animatix_core::spatial::SpatialRole::Boolean
             && self.world.geometry(node_id).projection.is_none()
         {
             Some(super::actor_behavior::EvaluatedNodeDraw::Commands {

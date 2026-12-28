@@ -115,9 +115,7 @@ impl Timeline {
             {
                 continue;
             }
-            if self.world.spatial_role(child_id)
-                == animatix_core::spatial::SpatialRole::Group
-            {
+            if self.world.spatial_role(child_id) == animatix_core::spatial::SpatialRole::Group {
                 let node = self.evaluate_node_transform(
                     child_id,
                     time_ms,

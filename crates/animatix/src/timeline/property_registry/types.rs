@@ -567,8 +567,7 @@ impl PropertySchema {
             ActorField::TextMaxWidth
         } else if self.name == "overflow" && caps.text.is_none() {
             ActorField::Tagged("overflow")
-        } else if self.name == "language"
-            && caps.text != Some(animatix_core::caps::TextKind::Code)
+        } else if self.name == "language" && caps.text != Some(animatix_core::caps::TextKind::Code)
         {
             ActorField::Tagged("language")
         } else if self.name == "source" && caps.is_captions() {

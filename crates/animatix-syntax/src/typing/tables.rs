@@ -72,7 +72,8 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
         for spec in property_specs() {
             for actor_type in spec.actor_types {
                 let role = animatix_core::spatial::role_for_type(actor_type);
-                let ty = if role == animatix_core::spatial::SpatialRole::Box && spec.name == "size" {
+                let ty = if role == animatix_core::spatial::SpatialRole::Box && spec.name == "size"
+                {
                     Type::Vec3
                 } else if role == animatix_core::spatial::SpatialRole::Tube && spec.name == "points"
                 {

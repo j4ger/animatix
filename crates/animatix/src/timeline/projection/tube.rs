@@ -220,10 +220,7 @@ impl SweepBasis {
         if progress >= 1.
             && let Some(full) = self.full.as_ref()
         {
-            return full
-                .as_ref()
-                .map(|full| full.mesh.clone())
-                .map_err(Clone::clone);
+            return full.as_ref().map(|full| full.mesh.clone()).map_err(Clone::clone);
         }
 
         if let Some(Ok(full)) = &self.full

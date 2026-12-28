@@ -538,8 +538,7 @@ impl Timeline {
             return [None, None];
         };
         let parent_role = self.world.spatial_role(parent_id);
-        if parent_role == animatix_core::spatial::SpatialRole::Space || parent_role.model_only()
-        {
+        if parent_role == animatix_core::spatial::SpatialRole::Space || parent_role.model_only() {
             return [None, None];
         }
         let parent_geom = self.world.geometry(parent_id);
