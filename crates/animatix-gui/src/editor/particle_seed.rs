@@ -21,7 +21,10 @@ impl EditorBuffer {
             else {
                 return;
             };
-            if ty != "Emitter" || !(span.start_line..=span.end_line).contains(&(line + 1)) {
+            if !animatix_core::builtins::catalog::caps_for_type(ty)
+                .is_some_and(|c| c.is_particle_emitter())
+                || !(span.start_line..=span.end_line).contains(&(line + 1))
+            {
                 return;
             }
             if let Some(seed) = props.iter().find(|p| p.name == "seed") {
@@ -47,7 +50,7 @@ impl EditorBuffer {
             let mut after_colon = false;
             for tok in tokens {
                 let spelling = &decl[tok.span.start..tok.span.end];
-                if after_colon && spelling == "Emitter" {
+                if after_colon && spelling == ty {
                     let insert = start + tok.span.end;
                     edit = Some((insert..insert, true));
                     break;

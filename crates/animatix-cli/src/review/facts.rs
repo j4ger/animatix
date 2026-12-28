@@ -649,13 +649,21 @@ fn infer_generated_by(
     ancestor_types: &[(String, String)],
 ) -> Option<String> {
     if label.contains("_bar_label_")
-        || (source_line.is_none() && ancestor_types.iter().any(|(_, ty)| ty == "BarChart"))
+        || (source_line.is_none()
+            && ancestor_types.iter().any(|(_, ty)| {
+                animatix_core::builtins::catalog::catalog_lookup(ty).is_some_and(|info| {
+                    info.archetype.plot_kind() == Some(animatix_core::caps::PlotKind::BarChart)
+                })
+            }))
     {
         return Some("BarChart".to_string());
     }
     if label.contains("_tick_")
         || label.contains("_grid_")
-        || (source_line.is_none() && ancestor_types.iter().any(|(_, ty)| ty == "Graph"))
+        || (source_line.is_none()
+            && ancestor_types.iter().any(|(_, ty)| {
+                animatix_core::builtins::catalog::caps_for_type(ty).is_some_and(|c| c.plot_host)
+            }))
     {
         return Some("Graph".to_string());
     }

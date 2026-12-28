@@ -474,7 +474,9 @@ fn member_completions(
             .collect();
     }
     let (names, additional, detail, detail_message) = match ty {
-        Type::Actor(actor) if actor == "Anchor" => (
+        Type::Actor(actor)
+            if animatix_core::spatial::role_for_type(actor)
+                == animatix_core::spatial::SpatialRole::Anchor => (
             ANCHOR_POINT_MEMBERS,
             &[][..],
             "Vec2 · read-only anchor point",

@@ -80,8 +80,6 @@ enum PendingFrameKind {
     },
     Reused {
         render_id: u64,
-        #[allow(dead_code)]
-        dims: SceneDimensions,
     },
 }
 
@@ -95,9 +93,9 @@ impl PendingFrame {
         }
     }
 
-    fn reused(render_id: u64, dims: SceneDimensions) -> Self {
+    fn reused(render_id: u64) -> Self {
         Self {
-            kind: PendingFrameKind::Reused { render_id, dims },
+            kind: PendingFrameKind::Reused { render_id },
         }
     }
 

@@ -89,8 +89,6 @@ struct ScratchSet {
 
 #[derive(Clone)]
 struct Target {
-    #[allow(dead_code)]
-    texture: wgpu::Texture,
     view: wgpu::TextureView,
 }
 

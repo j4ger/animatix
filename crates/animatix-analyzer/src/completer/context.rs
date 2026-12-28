@@ -29,7 +29,9 @@ impl CompletionContext {
                 if super::spatial::CursorSpace::at(tokens, byte, symbols, None)
                     .owner
                     .is_some_and(|ty| {
-                        ty == "Mask"
+                        animatix_core::builtins::catalog::caps_for_type(ty).is_some_and(|c| {
+                            c.child_processing == animatix_core::caps::ChildProcessingKind::Mask
+                        })
                             || !animatix_core::spatial::role_for_type(ty).face_slots().is_empty()
                     }) =>
             {

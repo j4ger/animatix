@@ -546,7 +546,7 @@ impl OffscreenRenderer {
                     probe_eval_ms,
                 );
             }
-            return Ok(PendingFrame::reused(render_id, mapping.output));
+            return Ok(PendingFrame::reused(render_id));
         }
 
         let output_view = self.canvas_views(mapping)?.output.clone();
