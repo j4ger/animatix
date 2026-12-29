@@ -103,18 +103,10 @@ jobs:
           if-no-files-found: error
 
   macos:
-    name: Dist macOS ${{ matrix.arch }} (CLI+LSP + .dmg)
+    name: Dist macOS aarch64 + x86_64 (CLI+LSP + .dmg)
     if: inputs.platforms == 'all'
     runs-on: macos-15
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: aarch64
-            target: aarch64-apple-darwin
-          - arch: x86_64
-            target: x86_64-apple-darwin
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
@@ -122,23 +114,36 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
-          key: dist-macos-${{ matrix.arch }}
+          key: dist-macos-universal
           cache-on-failure: true
 
-      - name: Build and package CLI, LSP, and GUI .dmg
+      - name: Build and package macOS aarch64 (CLI, LSP, and GUI .dmg)
         env:
           ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
           LABEL: ${{ inputs.release_label }}
-          TARGET: ${{ matrix.target }}
+          TARGET: aarch64-apple-darwin
         run: tools/ci/ci.sh gate dist-sidecar-macos
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-macos-${{ matrix.arch }}
-          path: dist/*
+          name: dist-macos-aarch64
+          path: dist/*aarch64-apple-darwin*
+          if-no-files-found: error
+
+      - name: Build and package macOS x86_64 (CLI, LSP, and GUI .dmg)
+        env:
+          ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
+          LABEL: ${{ inputs.release_label }}
+          TARGET: x86_64-apple-darwin
+        run: tools/ci/ci.sh gate dist-sidecar-macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-x86_64
+          path: dist/*x86_64-apple-darwin*
           if-no-files-found: error
 
   windows-x86_64:
@@ -172,7 +177,7 @@ jobs:
 
   checksums:
     name: Assemble SHA256SUMS.txt
-    if: always() && (needs.linux-x86_64.result == 'success') && (needs.linux-aarch64.result == 'success') && (needs.macos.result == 'success' || needs.macos.result == 'skipped' || (inputs.allow_partial_macos && (needs.macos.result == 'failure' || needs.macos.result == 'cancelled'))) && (needs.windows-x86_64.result == 'success' || needs.windows-x86_64.result == 'skipped')
+    if: always() && needs.linux-x86_64.result == 'success' && needs.linux-aarch64.result == 'success' && (needs.windows-x86_64.result == 'success' || needs.windows-x86_64.result == 'skipped') && (inputs.allow_partial_macos || needs.macos.result == 'success' || needs.macos.result == 'skipped')
     needs: [linux-x86_64, linux-aarch64, macos, windows-x86_64]
     runs-on: ubuntu-latest
     steps:

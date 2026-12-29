@@ -183,8 +183,8 @@ APPRUN
 
     python3 tools/release/native-package-check.py macos "target/${target}/dist"
 
+    rm -rf stage-cli "stage-dmg/Animatix Studio.app" "stage-dmg/Applications"
     mkdir -p dist stage-cli stage-dmg
-    rm -rf "stage-dmg/Animatix Studio.app" "stage-dmg/Applications"
     cp "target/${target}/dist/animatix" "target/${target}/dist/animatix-lsp" stage-cli/
     tar -C stage-cli -czf "dist/animatix-${label}-${target}.tar.gz" animatix animatix-lsp
 
