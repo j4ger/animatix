@@ -15,14 +15,17 @@ const copyLabel = t('web-install-copy');
 const copiedLabel = t('web-install-copied');
 const releasesUrl = `${github}/releases`;
 
-const quickWriteCmd = `# New project: scaffold template + Agent Skills + MCP config in one step
+const quickWriteCmd = `# New project: scaffold template + Agent Skills + portable MCP config in one step
 animatix init my-video --skills --with-mcp --agent claude
 
-# Existing project: non-destructively merge MCP config for your client
-animatix mcp --write --client claude   # or: cursor | vscode | windsurf | gemini | codex`;
+# Existing project: write portable project config ("command": "animatix", "--workspace", ".")
+animatix mcp --write --client claude   # or: cursor | vscode | windsurf | gemini | codex
+
+# User-wide global config: auto-pins binary path for GUI apps and omits --workspace
+animatix mcp --write --global --client cursor`;
 
 const printConfigCmd = `animatix mcp --print-config
-animatix mcp --print-config --client vscode
+animatix mcp --print-config --global --client vscode
 animatix mcp --print-config --format toml`;
 
 const universalJson = `{
@@ -43,9 +46,9 @@ const claudeCliCmd = `claude mcp add --transport stdio animatix -- animatix mcp 
 const builtinSkillsCmd = `# Install all 3 built-in skills (.agents/skills + .claude/skills) — zero Node.js required
 animatix skills install
 
-# Install globally (~/.agents/skills + ~/.claude/skills) or pair with MCP config
-animatix skills install --global
-animatix skills install --with-mcp --client cursor
+# Install globally (~/.agents/skills + ~/.claude/skills), optionally paired with global MCP
+animatix skills install --global --with-mcp --client cursor
+animatix skills install --with-mcp --client vscode
 
 # Verify installed skill versions and SHA-256 local-edit integrity
 animatix skills check`;
@@ -79,7 +82,7 @@ const clientPaths = [
     client: 'VS Code Copilot',
     flag: 'vscode',
     project: '.vscode/mcp.json',
-    global: '~/.copilot/mcp-config.json',
+    global: 'Code/User/mcp.json',
     format: 'JSON (servers, type: "stdio")',
   },
   {
@@ -166,13 +169,13 @@ const mcpTools = [
     <section id="setup" aria-labelledby="setup-title">
       <h2 id="setup-title">{en ? '1. Universal MCP setup' : '1. 通用 MCP 接入配置'}</h2>
       <p>{en
-        ? <>The MCP server is built directly into the <code>animatix</code> CLI — no Node.js runtime or separate daemon is required. Write or merge the portable project configuration non-destructively in one command (existing MCP servers and TOML comments are preserved):</>
-        : <>MCP 服务端直接内置在 <code>animatix</code> CLI 二进制中，无需额外安装 Node.js 或后台服务。用一行命令即可无损写入或合并可移植的项目级配置（保留已有其他 MCP 服务与 TOML 注释）：</>}</p>
+        ? <>The MCP server is built directly into the <code>animatix</code> CLI — no Node.js runtime or separate daemon is required. Write or merge a portable project configuration (or pass <code>--global</code> to configure your editor once user-wide) non-destructively in one command — existing MCP servers and TOML comments are preserved:</>
+        : <>MCP 服务端直接内置在 <code>animatix</code> CLI 二进制中，无需额外安装 Node.js 或后台服务。用一行命令即可无损写入或合并可移植的项目级配置（或加 <code>--global</code> 一次性写入当前用户全局配置，自动保留已有其他 MCP 服务与 TOML 注释）：</>}</p>
 
       <CodeBlock
         code={quickWriteCmd}
         lang="bash"
-        label={en ? 'One-step project & MCP setup' : '一键写入项目与 MCP 配置'}
+        label={en ? 'One-step project or global MCP setup' : '一键写入项目级或全局 MCP 配置'}
         {copyLabel}
         {copiedLabel}
       />
@@ -190,8 +193,8 @@ const mcpTools = [
       />
 
       <p>{en
-        ? <>Most MCP clients share the <code>mcpServers</code> JSON shape (VS Code uses <code>servers</code> with <code>"type": "stdio"</code>). Portable project configs use <code>"animatix"</code> on <code>PATH</code> and relative workspace root <code>"."</code>:</>
-        : <>多数客户端共享 <code>mcpServers</code> JSON 结构（VS Code 使用带 <code>"type": "stdio"</code> 的 <code>servers</code>）。项目级配置统一使用 <code>PATH</code> 中的 <code>"animatix"</code> 与相对工作区 <code>"."</code>，便于提交团队仓库共享：</>}</p>
+        ? <>Most MCP clients share the <code>mcpServers</code> JSON shape (VS Code uses <code>servers</code> with <code>"type": "stdio"</code>). Project-scoped <code>--write</code> uses portable <code>"animatix"</code> on <code>PATH</code> and relative workspace root <code>"."</code> so configs can be committed cleanly to Git (pass <code>--pin-exe</code> if a GUI host does not inherit your shell <code>PATH</code>). Global <code>--write --global</code> pins the resolved executable path automatically and omits <code>--workspace</code> so each window binds to its open folder:</>
+        : <>多数客户端共享 <code>mcpServers</code> JSON 结构（VS Code 使用带 <code>"type": "stdio"</code> 的 <code>servers</code>）。项目级 <code>--write</code> 默认写入可移植的 <code>"animatix"</code> 与相对工作区 <code>"."</code>，便于直接提交 Git 团队共享（若桌面 GUI 未继承终端 <code>PATH</code>，可加 <code>--pin-exe</code> 锁定绝对路径）；全局 <code>--write --global</code> 则会自动锁定二进制绝对路径并省略 <code>--workspace</code>，使每个窗口自动绑定各自打开的项目目录：</>}</p>
 
       <CodeBlock
         code={universalJson}
@@ -208,7 +211,7 @@ const mcpTools = [
               <th>{en ? 'Client' : '客户端'}</th>
               <th><code>--client</code></th>
               <th>{en ? 'Project config' : '项目级配置'}</th>
-              <th>{en ? 'User / global config' : '全局配置'}</th>
+              <th>{en ? 'User / global config (--global)' : '全局配置 (--global)'}</th>
               <th>{en ? 'Format' : '格式'}</th>
             </tr>
           </thead>
@@ -228,8 +231,8 @@ const mcpTools = [
 
       <h3>{en ? 'Two client-specific shortcuts' : '两个客户端特例'}</h3>
       <p>{en
-        ? <><strong>Codex CLI</strong> uses TOML in <code>.codex/config.toml</code> (or <code>~/.codex/config.toml</code>) — write it in place via <code>animatix mcp --write --client codex</code> or print via <code>animatix mcp --print-config --format toml</code>:</>
-        : <><strong>Codex CLI</strong> 在 <code>.codex/config.toml</code>（或 <code>~/.codex/config.toml</code>）中使用 TOML 格式，可直接用 <code>animatix mcp --write --client codex</code> 无损合并，或用 <code>animatix mcp --print-config --format toml</code> 打印：</>}</p>
+        ? <><strong>Codex CLI</strong> uses TOML in <code>.codex/config.toml</code> (or <code>~/.codex/config.toml</code>) — write it in place via <code>animatix mcp --write --client codex</code> (add <code>--global</code> for user-wide setup) or print via <code>animatix mcp --print-config --format toml</code>:</>
+        : <><strong>Codex CLI</strong> 在 <code>.codex/config.toml</code>（或 <code>~/.codex/config.toml</code>）中使用 TOML 格式，可直接用 <code>animatix mcp --write --client codex</code>（全局配置加 <code>--global</code>）无损合并，或用 <code>animatix mcp --print-config --format toml</code> 打印：</>}</p>
 
       <CodeBlock
         code={codexToml}

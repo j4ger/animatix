@@ -32,11 +32,12 @@ cargo run --bin animatix -- render examples/learn/first-move.amx -o demo.gif
 [Releases](https://github.com/j4ger/animatix/releases) publish prebuilt
 `animatix` + `animatix-lsp` CLI archives for Linux (`x86_64`, `aarch64`),
 macOS (`aarch64`, `x86_64`), and Windows (`x86_64`), plus Studio packages
-(Linux AppImage, macOS `.app`, Windows `.zip`). Install the CLI via
-`https://amx.j4ger.dev/install.sh` / `https://amx.j4ger.dev/install.ps1`
+(Linux `.AppImage`, macOS `.dmg`, Windows portable single-file `.exe`). Install
+the CLI via `https://amx.j4ger.dev/install.sh` / `https://amx.j4ger.dev/install.ps1`
 (canonical sources in `tools/release/install.sh` and `tools/release/install.ps1`,
 mirrored to `web/app/public/install.sh` and `web/app/public/install.ps1` and
-checked by `tools/content/content-sync.sh`), or `cargo binstall animatix animatix-lsp`.
+checked by `tools/content/content-sync.sh`; falls back automatically to rolling
+`nightly` when no stable `v*` release is published yet).
 Video export uses a sidecar `ffmpeg` binary (`animatix doctor` checks GPU, text
 shaping, and encoders; `animatix doctor --install` downloads a managed `ffmpeg`
 and optional sibling `ffprobe` when available).
@@ -107,7 +108,8 @@ block export audio). Native releases are built by
 [reusable-dist.yml](../.github/workflows/reusable-dist.yml) via
 `tools/release/sidecar-dist.sh` (pure-Sidecar: zero bundled FFmpeg; users run
 `animatix doctor --install` or host `ffmpeg`), alongside one-line installers
-(`tools/release/install.sh`, `tools/release/install.ps1`) and `cargo binstall`.
+(`tools/release/install.sh`, `tools/release/install.ps1`) and prebuilt Agent Skills
+archives (`animatix-skills-*.tar.gz`).
 
 ### Video export
 
