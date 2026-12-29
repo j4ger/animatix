@@ -30,7 +30,7 @@ Prefer the built-in standard library (`import "std/layout"`, `"std/diagram"`, `"
 
 **Pre-draft read budget (avoid spec sprawl):**
 - **MCP connected (default):** Call `get_studio_state` and `lookup_spec()` **once** (defaults to `syntax-card`), read **at most 1** matching template from `assets/templates/` plus **at most 1–2** craft guides (`motion-and-aesthetics.md` and, if 3D/math/chart/transition, its matching guide), then draft immediately via `replace_scene`. Query other `lookup_spec` topics (`actors`, `properties`, `components`, `effects`, `stdlib`, `colors`, `engine`) with a targeted `filter` only on demand; never bulk-read extra `assets/*.amx` files.
-- **CLI-only (no MCP):** Run `animatix spec` **once** (defaults to `syntax-card`; query other topics on demand with `animatix spec <topic> --filter <q>` or `animatix spec --list`), read **at most 1** matching template from `assets/templates/` plus **at most 1–2** craft guides, then draft immediately.
+- **CLI-only (no MCP):** Run `animatix spec` **once** (defaults to `syntax-card`; search any symbol/module/topic on demand with `animatix spec <query>`, `animatix spec <topic> <query>`, or `animatix spec --list [topic]`), read **at most 1** matching template from `assets/templates/` plus **at most 1–2** craft guides, then draft immediately.
 - **Craft guides (`references/`, on demand):** `motion-and-aesthetics.md` (depth, hierarchy, choreography), `geometry-and-clearance.md` (attachments, flat clearance), `3d-depth-and-clearance.md` (z separation, orbit-safe captions), `math-notation.md` (AsciiMath and `@term{...}`), `transition-overlap.md` (dissolve midpoints), `layout-data-qa.md` (charts, readouts), `acceptance-card.md` (fragile claims).
 
 ## Stage 0–2 — zero-probe draft, audit & visual QA
@@ -51,7 +51,7 @@ Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Sp
 3. **Theme & contrast:** Consistent `theme.color.*` tokens and bare `roles::*` enums, quiet inactive borders (`line_subtle`), unmistakable active highlights.
 4. **3D framing (`Space3D`):** Grounded lighting (`studio_pbr` / `cyber_rim`), no penetration or z-fighting, and 2D captions/HUDs declared *after* `Space3D` and clear of the 3D silhouette across the whole orbit.
 5. **Choreography:** Distinct semantic entrances (`reveal_in`, `draw_in`, `wipe_in`, spring settle, progressive spotlighting) and crisp staggered beats rather than uniform plain `fade_in`.
-6. **Resting-frame poster quality:** Atmospheric depth (`std/fx` declared first inside `#0s`), crisp alignment, standalone hero graphic at `t = rest_s`.
+6. **Resting-frame poster quality:** Atmospheric depth (`std/fx` `Backdrop` / `Atmosphere` declared first at the very top of the scene before any pre-`#0s` delayed actors), crisp alignment, standalone hero graphic at `t = rest_s`.
 
 ## Stage 3 — repair, rollback & blind review
 

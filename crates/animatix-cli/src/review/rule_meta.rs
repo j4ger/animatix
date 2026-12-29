@@ -64,6 +64,13 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         policy: None,
     },
     RuleMeta {
+        id: "build.occluded-by-backdrop",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
         id: "scene.duration",
         default_severity: Severity::Error,
         tier: AuditTier::Fast,
@@ -439,6 +446,7 @@ mod tests {
     fn non_waivable_rules_are_registered_as_such() {
         for id in [
             "build.never-revealed",
+            "build.occluded-by-backdrop",
             "scene.duration",
             "actor.draw-missing",
             "frame.blank",

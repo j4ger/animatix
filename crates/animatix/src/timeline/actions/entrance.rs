@@ -152,10 +152,12 @@ impl BuiltinAction for FadeIn {
             // including hidden descendants such as Graph-hosted PlotCurves (probe 010).
             let was_hidden = timeline.world.meta(target_id).hidden_by_default;
             let root_target_opacity = to_opacity.unwrap_or(1.0);
-            if timeline.world.geometry(target_id).projection.is_some() {
-                // A projected actor or Space3D supplies one opacity ramp for
-                // its composed contents. Reveal seeded descendants at the
-                // start so their local opacity does not multiply that ramp.
+            if timeline.world.geometry(target_id).projection.is_some()
+                || super::container_has_own_backdrop(timeline, target_id)
+            {
+                // A projected actor, Space3D, or `backdrop: true` layout container
+                // supplies one opacity ramp for its composed contents. Reveal seeded
+                // descendants at the start so their local opacity does not multiply that ramp.
                 let children: Vec<_> =
                     timeline.child_labels(&resolved).map(str::to_owned).collect();
                 for child in children {

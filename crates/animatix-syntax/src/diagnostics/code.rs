@@ -52,6 +52,7 @@ impl DiagnosticCode {
             DiagnosticCode::PlayInsideKeyframe => "play-inside-keyframe",
             DiagnosticCode::PlayMarkerOutsideSceneEnd => "play-marker-outside-scene-end",
             DiagnosticCode::NeverRevealed => "never-revealed",
+            DiagnosticCode::OccludedByBackdrop => "occluded-by-backdrop",
             DiagnosticCode::DurationShorterThanContent => "duration-shorter-than-content",
             DiagnosticCode::LoopNotSeamless => "loop-not-seamless",
             DiagnosticCode::UnknownConfigKey => "unknown-config-key",

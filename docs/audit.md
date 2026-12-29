@@ -120,6 +120,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Error** | `actor.ink-missing` | 否 | deep |
 | **Error** | `baseline.mismatch` | 否（gate） | - |
 | **Warning** | `build.never-revealed` | 否 | fast |
+| **Warning** | `build.occluded-by-backdrop` | 否 | fast |
 | **Warning** | `actor.opacity-never-positive` | 是 | fast |
 | **Warning** | `actor.never-on-frame` | 是 | fast |
 | **Warning** | `transition.overlap` | 是 | fast |

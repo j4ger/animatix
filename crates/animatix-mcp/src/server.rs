@@ -9,7 +9,7 @@ use crate::protocol::{
     CallToolResult, JsonRpcRequest, JsonRpcResponse, ResourceContents, error_codes,
     is_valid_request_id, negotiate_protocol_version,
 };
-use crate::spec::{find_topic, query_spec};
+use crate::spec::find_topic;
 use crate::tools::{resource_definitions, tool_definitions};
 
 /// Backend error distinguishing JSON-RPC protocol errors from tool-level errors.
@@ -398,7 +398,7 @@ fn validate_empty_object(arguments: &Value) -> Result<(), BackendError> {
 fn handle_lookup_spec(arguments: Value) -> Result<CallToolResult, BackendError> {
     let args: LookupSpecArgs = serde_json::from_value(arguments)
         .map_err(|err| BackendError::InvalidParams(format!("invalid arguments: {err}")))?;
-    match query_spec(&args.topic, args.filter.as_deref()) {
+    match crate::spec::lookup_spec_mcp(&args.topic, args.filter.as_deref()) {
         Ok(text) => Ok(CallToolResult::text(text)),
         Err(msg) => Err(BackendError::ToolError(msg)),
     }

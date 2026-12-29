@@ -58,16 +58,21 @@ fn std_fx_backdrop_and_atmosphere_before_first_keyframe_do_not_warn_never_reveal
 import "std/fx"
 config { canvas: (1280, 720), theme: "studio", appearance: dark }
 
-_: Backdrop("dot_grid"), opacity: 0.2
+_: Backdrop(dot_grid), opacity: 0.2
 _: Atmosphere(glow_color: theme.color.accent, glow_strength: 0.14)
 
 #0s
 title: Text("Hello"), at: (50%, 50%), color: theme.color.ink
 "#;
     let mut graph = ModuleGraph::new();
-    let program = graph
+    let mut program = graph
         .load_program_with_source(Path::new("std-fx-backdrop.amx"), Some(source))
         .unwrap();
+    let type_diags = program.typecheck();
+    assert!(
+        type_diags.iter().all(|d| !d.is_error()),
+        "std/fx Backdrop(dot_grid) + Atmosphere must typecheck cleanly, got: {type_diags:?}"
+    );
     let expanded = program.expand_components().unwrap();
     let report = Timeline::build_with_options(
         &expanded.statements,
@@ -84,6 +89,14 @@ title: Text("Hello"), at: (50%, 50%), color: theme.color.ink
     assert!(
         never_revealed.is_empty(),
         "Backdrop/Atmosphere floor must not emit never-revealed warnings, got: {never_revealed:?}"
+    );
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .all(|d| d.code != DiagnosticCode::OccludedByBackdrop && !d.is_error()),
+        "Backdrop + Atmosphere at top of scene must not emit errors or occlusion warnings: {:?}",
+        report.diagnostics
     );
 }
 
@@ -717,5 +730,117 @@ fn linux_xdg_runtime_fallback_pins_mcp_bridge_dir_and_respects_existing_dirs() {
         ),
         Some((Some(PathBuf::from("/tmp/amx-1000")), PathBuf::from("/tmp"))),
         "relative XDG_RUNTIME_DIR must trigger fallback"
+    );
+}
+
+#[test]
+fn syntax_card_fenced_examples_typecheck_and_build_cleanly() {
+    use animatix::timeline::BuildOptions;
+    use animatix_syntax::module::ModuleGraph;
+
+    let syntax_card = animatix_mcp::spec::find_topic("syntax-card")
+        .expect("embedded syntax-card")
+        .content;
+
+    let mut blocks = Vec::new();
+    let mut in_amx = false;
+    let mut current = String::new();
+    for line in syntax_card.lines() {
+        let trimmed = line.trim_start();
+        if !in_amx && trimmed.starts_with("```animatix") {
+            in_amx = true;
+            current.clear();
+            continue;
+        }
+        if in_amx && trimmed.starts_with("```") {
+            in_amx = false;
+            blocks.push(std::mem::take(&mut current));
+            continue;
+        }
+        if in_amx {
+            current.push_str(line);
+            current.push('\n');
+        }
+    }
+
+    assert!(
+        blocks.len() >= 2,
+        "expected at least 2 ```animatix fenced examples in syntax-card.md, found {}",
+        blocks.len()
+    );
+
+    for (idx, block) in blocks.iter().enumerate() {
+        let vpath = PathBuf::from(format!("syntax-card-example-{idx}.amx"));
+        let mut graph = ModuleGraph::new();
+        let mut program = graph.load_program_with_source(&vpath, Some(block)).unwrap_or_else(|e| {
+            panic!(
+                "syntax-card block #{idx} failed to parse/load: {e:?}
+{block}"
+            )
+        });
+        let type_diags = program.typecheck();
+        assert!(
+            type_diags.iter().all(|d| !d.is_error()),
+            "syntax-card block #{idx} failed typecheck: {type_diags:?}
+{block}"
+        );
+        let expanded = program
+            .expand_components()
+            .unwrap_or_else(|e| panic!("syntax-card block #{idx} failed expansion: {e:?}"));
+        let report = BuildTarget::build_with_options(
+            &expanded.statements,
+            &program.namespaces,
+            Some(vpath.as_path()),
+            BuildOptions::default()
+                .with_function_context(&program.function_context)
+                .with_expanded(&expanded),
+        );
+        assert!(
+            report.diagnostics.is_empty(),
+            "syntax-card block #{idx} emitted build diagnostics: {:?}
+{block}",
+            report.diagnostics
+        );
+    }
+}
+
+#[test]
+fn std_fx_backdrop_after_pre_keyframe_actor_emits_occluded_by_backdrop() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+import "std/fx"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+card: Rect((360, 120)), at: (50%, 50%), color: theme.color.surface
+
+#0s
+bg: Backdrop(dot_grid), opacity: 0.2
+title: Text("Title"), at: (50%, 25%), color: theme.color.ink
+
+#0.8s
+fade_in(card) [0.4s]
+"#;
+    let mut graph = ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(Path::new("backdrop-occludes-pre0s.amx"), Some(source))
+        .unwrap();
+    assert!(program.typecheck().iter().all(|d| !d.is_error()));
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.code == DiagnosticCode::OccludedByBackdrop && d.message.contains("`card`")),
+        "expected OccludedByBackdrop warning when Backdrop(dot_grid) is declared after pre-#0s `card`, got: {:?}",
+        report.diagnostics
     );
 }

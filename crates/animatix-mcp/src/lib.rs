@@ -34,5 +34,8 @@ pub use protocol::{
     ToolAnnotations, ToolDefinition, error_codes,
 };
 pub use server::{BackendError, McpBackend, McpServer};
-pub use spec::{MAX_SPEC_RESPONSE_BYTES, SPEC_TOPICS, SpecTopic, find_topic, query_spec};
+pub use spec::{
+    MAX_SPEC_RESPONSE_BYTES, SPEC_TOPICS, SpecSurface, SpecTopic, find_topic, lookup_spec_mcp,
+    query_spec, query_spec_cli,
+};
 pub use tools::{resource_definitions, tool_definitions};

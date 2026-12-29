@@ -328,22 +328,21 @@ fn seek_preview_tool() -> ToolDefinition {
 }
 
 fn lookup_spec_tool() -> ToolDefinition {
-    let topics: Vec<serde_json::Value> = topic_slugs().into_iter().map(Into::into).collect();
+    let topic_list = topic_slugs().join(", ");
     ToolDefinition {
         name: "lookup_spec".into(),
-        description: "Read the binary-embedded Animatix DSL specification cheatsheets (always in sync with the installed version). Start with default `syntax-card` once—it covers most scenes. Only query other topics with a targeted `filter` (multi-keyword supported, ranked by relevance, with cross-topic fallback) when you need an unfamiliar actor/property or hit a compile error; avoid dumping all topics up front.".into(),
+        description: "Read or search the binary-embedded Animatix DSL specification cheatsheets (always in sync with the installed version). Start with default `syntax-card` once—it covers most scenes. Query other topics (`actors`, `properties`, `stdlib`, `effects`, `components`, `engine`, `colors`), `std/*` modules (`std/fx`, `std/layout`, `std/diagram`, `std/media`), or direct symbol names with a targeted `filter` (`|` OR alternation and multi-keyword supported, definition-ranked across topics) on demand; avoid dumping all topics up front.".into(),
         input_schema: json!({
             "type": "object",
             "properties": {
                 "topic": {
                     "type": "string",
-                    "enum": topics,
                     "default": "syntax-card",
-                    "description": "Specification topic slug to retrieve (defaults to `syntax-card`)."
+                    "description": format!("Specification topic slug ({topic_list}), `std/*` module (`std/fx`, `std/layout`, `std/diagram`, `std/media`), or direct symbol query (defaults to `syntax-card`).")
                 },
                 "filter": {
                     "type": "string",
-                    "description": "Optional case-insensitive keyword filter (single term or space/comma-separated keywords like `shadow, opacity` or `fade_in`; automatically searches other topics if not found in `topic`)."
+                    "description": "Optional case-insensitive keyword filter (supports `a | b` OR alternation and space/comma-separated keywords like `shadow, opacity` or `fade_in`; automatically searches across topics if not found in `topic`)."
                 }
             },
             "additionalProperties": false

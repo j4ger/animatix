@@ -332,16 +332,40 @@ fn run_scale_preset(
             continue;
         }
 
-        // Grow-in is an entrance: it may lift the build-time hidden seed, but
-        // it must leave an actor that is already visible at its authored
-        // opacity alone (a pure scale entrance never fades a visible actor).
-        if direction == Direction::Grow {
-            super::lift_hidden_by_default_subtree(timeline, target, t_start_ms, t_end_ms, easing);
-        }
-
         let Some(id) = timeline.world.get_id(target) else {
             continue;
         };
+
+        // Grow-in is an entrance: it lifts the build-time hidden seed (or an
+        // explicit `opacity: 0` start-hidden seed), while leaving any actor
+        // already visible at its authored non-zero opacity untouched.
+        if direction == Direction::Grow {
+            let was_hidden = timeline.world.meta(id).hidden_by_default;
+            if super::container_has_own_backdrop(timeline, id) {
+                let children: Vec<_> = timeline.child_labels(target).map(str::to_owned).collect();
+                for child in children {
+                    super::lift_hidden_by_default_subtree(
+                        timeline,
+                        &child,
+                        t_start_ms,
+                        t_start_ms,
+                        Easing::Linear,
+                    );
+                }
+                let world = std::sync::Arc::make_mut(&mut timeline.world);
+                let style = world.style.get_mut(id);
+                let meta = world.meta.get_mut(id);
+                super::lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
+            } else {
+                super::lift_hidden_by_default_subtree(
+                    timeline, target, t_start_ms, t_end_ms, easing,
+                );
+            }
+            if !was_hidden {
+                let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(id);
+                super::reveal_authored_zero_opacity(style, t_start_ms, t_end_ms, easing);
+            }
+        }
         let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id);
         let authored = authored_scale(geometry, t_start_ms);
         let half = half_extents(geometry, t_start_ms);

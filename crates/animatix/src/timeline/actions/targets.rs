@@ -63,11 +63,14 @@ pub(crate) fn expand_group_targets(
             // not replace the root actor in the action target list.
             let projected_actor = timeline.world.geometry(id).projection.is_some();
             let overall_model_fade = matches!(verb, "fade_in" | "fade_out") && projected_actor;
-            // Layout containers with `backdrop: true` paint their own surface and shadow.
-            // Fading the container directly fades its backdrop and propagates `parent_opacity`
-            // linearly to all descendants without leaving ghost backdrops or double-fading.
-            let backdrop_fade_out = verb == "fade_out" && container_has_own_backdrop(timeline, id);
-            if is_space_root(timeline, id) || overall_model_fade || backdrop_fade_out {
+            // Layout containers with `backdrop: true` paint their own surface, border, and shadow.
+            // Targeting the container directly animates its backdrop and propagates `parent_opacity`
+            // / transform linearly as a single unit without leaving ghost backdrops or `$t^2$` double-fading.
+            let backdrop_unit_action = matches!(
+                verb,
+                "fade_in" | "fade_out" | "pop_in" | "settle_in" | "grow_in" | "shrink_out"
+            ) && container_has_own_backdrop(timeline, id);
+            if is_space_root(timeline, id) || overall_model_fade || backdrop_unit_action {
                 result.push(resolved);
                 continue;
             }
@@ -98,16 +101,14 @@ pub(crate) fn expand_group_targets(
 
 /// Returns true if the container enables its own `backdrop` surface at any point
 /// in its timeline (default value or any keyframe).
-fn container_has_own_backdrop(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
-    static ID: std::sync::OnceLock<animatix_core::property::PropertyId> =
-        std::sync::OnceLock::new();
-    let prop_id = *ID.get_or_init(|| {
-        crate::timeline::property_id("backdrop").expect("built-in backdrop property")
-    });
+pub(crate) fn container_has_own_backdrop(
+    timeline: &Timeline,
+    id: crate::timeline::EntityId,
+) -> bool {
     timeline
         .world
         .property_plan(id)
-        .get(prop_id)
+        .get(animatix_core::property::keys::BACKDROP.id)
         .is_some_and(|slot| match &slot.track {
             crate::timeline::plan::DynTrack::Bool(Some(track)) => {
                 track.default_value || track.keyframes.values().any(|kf| kf.0)
@@ -199,12 +200,19 @@ pub(crate) fn ensure_vector_reveal_target(
 pub(super) fn lift_container_and_intermediate_containers(
     timeline: &mut Timeline,
     label: &str,
+    expanded_targets: &[String],
     t_start_ms: u64,
     t_end_ms: u64,
     easing: Easing,
 ) {
     use crate::timeline::property_track::TrackAccessor;
     let resolved = resolve_action_target(timeline, label).unwrap_or_else(|| label.to_string());
+    // When target expansion stopped at `resolved` (e.g. `Space3D`, `Graph`, or a
+    // `backdrop: true` layout container), the action handler itself already executed
+    // directly on `resolved` and managed its subtree's hidden-by-default seeds.
+    if expanded_targets.iter().any(|target| target == &resolved) {
+        return;
+    }
     let children: Vec<String> = timeline.child_labels(&resolved).map(str::to_string).collect();
     if !children.is_empty() {
         if let Some(id) = timeline.world.get_id(&resolved) {
@@ -222,7 +230,12 @@ pub(super) fn lift_container_and_intermediate_containers(
         }
         for child in children {
             lift_container_and_intermediate_containers(
-                timeline, &child, t_start_ms, t_end_ms, easing,
+                timeline,
+                &child,
+                expanded_targets,
+                t_start_ms,
+                t_end_ms,
+                easing,
             );
         }
     }

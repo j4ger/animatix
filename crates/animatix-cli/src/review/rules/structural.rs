@@ -6,6 +6,61 @@ use crate::review::types::{FixHint, Persistence, RuleIssue, Severity};
 use animatix::timeline::ActorCategory;
 use std::collections::BTreeMap;
 
+pub(crate) fn rule_build_occluded_by_backdrop(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
+    for diagnostic in &facts.build_diagnostics {
+        if diagnostic.code
+            != animatix_syntax::diagnostics::DiagnosticCode::OccludedByBackdrop.as_str()
+        {
+            continue;
+        }
+        let scene = diagnostic.scene.clone().or_else(|| {
+            let label = diagnostic.actor.as_deref()?;
+            let mut scenes = facts
+                .actors
+                .iter()
+                .filter(|actor| actor.label == label)
+                .map(|actor| actor.scene.clone());
+            let first = scenes.next()?;
+            scenes.next().is_none().then_some(first)
+        });
+        let line = diagnostic.source_line.or_else(|| {
+            diagnostic.actor.as_deref().and_then(|label| {
+                facts
+                    .actors
+                    .iter()
+                    .find(|actor| {
+                        actor.label == label
+                            && scene.as_deref().is_none_or(|scene| actor.scene == scene)
+                    })
+                    .and_then(|actor| actor.source_line)
+            })
+        });
+        out.push(RuleIssue {
+            rule_id: "build.occluded-by-backdrop",
+            severity: rule_severity("build.occluded-by-backdrop"),
+            persistence: Persistence::Held,
+            fix_hint: None,
+            waived_by: None,
+            scene,
+            time_s: None,
+            actor: diagnostic.actor.clone(),
+            source_line: line,
+            message: diagnostic.message.clone(),
+            evidence: serde_json::json!({
+                "diagnostic_code": diagnostic.code,
+                "diagnostic_severity": diagnostic.severity.as_str(),
+            }),
+            suggestion: concat!(
+                "Declare full-canvas backdrops (`Backdrop`, `Atmosphere`, or full-viewport ",
+                "`Rect` floors) at the very top of the scene before any pre-`#0s` or foreground ",
+                "actor declarations, or assign `z_index: -1` (needed when actors are carried via `persist`)."
+            )
+            .to_string(),
+            baseline_state: None,
+        });
+    }
+}
+
 pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     for diagnostic in &facts.build_diagnostics {
         if diagnostic.code != animatix_syntax::diagnostics::DiagnosticCode::NeverRevealed.as_str() {
