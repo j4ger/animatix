@@ -2,7 +2,9 @@
 """Explicit release preparation and verified publication; never commit or tag."""
 import argparse
 import json
+import os
 from pathlib import Path, PurePosixPath
+import posixpath
 import re
 import shutil
 import subprocess
@@ -15,6 +17,12 @@ TAG_PATTERN = rf"^v{SEMVER}$"
 PLACEHOLDER_RE = re.compile(
     r"(?im)^\s*(?:<!--\s*)?(?:[>#*+\-]\s*|\d+[.)]\s*|\[ ?\]\s*)*(?:TODO|TBD|PLACEHOLDER|DRAFT)\b"
 )
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+INLINE_OR_LINK_RE = re.compile(
+    r"(?P<code>`+[^`]*`+)"
+    r"|(?P<bang>!?)\[(?P<label>(?:`+[^`]*`+|[^\[\]])+)\]\((?P<target>[^)]+)\)"
+)
+REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
 def version(value):
@@ -46,6 +54,66 @@ def validate_notes_text(text):
     substantive = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     if not substantive or PLACEHOLDER_RE.search(text):
         raise ValueError("committed release notes are empty or contain a placeholder")
+
+
+def rewrite_release_notes_links(text, notes_path, tag, repo_slug, commit, root):
+    if not REPO_SLUG_RE.fullmatch(repo_slug):
+        raise ValueError(f"invalid GitHub repository slug: {repo_slug}")
+    notes_dir = PurePosixPath(notes_path).parent.as_posix()
+    if notes_dir == ".":
+        notes_dir = ""
+
+    def replace_match(match):
+        if match.group("code") is not None:
+            return match.group("code")
+        bang = match.group("bang")
+        label = match.group("label")
+        raw_target = match.group("target").strip()
+        target = raw_target[1:-1].strip() if (raw_target.startswith("<") and raw_target.endswith(">")) else raw_target
+        if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+            return match.group(0)
+        if target.startswith("/"):
+            raise ValueError(f"release notes relative link must not start with '/': {raw_target}")
+        path_part, sep, frag = target.partition("#")
+        anchor = f"#{frag}" if sep else ""
+        if not path_part:
+            return match.group(0)
+        joined = posixpath.join(notes_dir, path_part) if notes_dir else path_part
+        resolved = posixpath.normpath(joined)
+        if resolved == ".." or resolved.startswith("../"):
+            raise ValueError(f"release notes relative link escapes repository root: {raw_target}")
+        if resolved == ".":
+            url = f"https://github.com/{repo_slug}/tree/{tag}{anchor}"
+            return f"{bang}[{label}]({url})"
+        try:
+            obj_type = git(root, "cat-file", "-t", f"{commit}:{resolved}")
+        except subprocess.CalledProcessError as err:
+            raise ValueError(f"release notes relative link target not found at {commit}: {resolved}") from err
+        if bang == "!" and obj_type == "blob":
+            url = f"https://raw.githubusercontent.com/{repo_slug}/{tag}/{resolved}{anchor}"
+        elif obj_type in ("blob", "tree"):
+            url = f"https://github.com/{repo_slug}/{obj_type}/{tag}/{resolved}{anchor}"
+        else:
+            raise ValueError(f"unsupported git object type '{obj_type}' for link target: {resolved}")
+        return f"{bang}[{label}]({url})"
+
+    out_lines = []
+    active_fence = None
+    for line in text.splitlines(keepends=True):
+        fence_match = FENCE_RE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if active_fence is None:
+                active_fence = (marker[0], len(marker))
+            elif marker[0] == active_fence[0] and len(marker) >= active_fence[1]:
+                active_fence = None
+            out_lines.append(line)
+            continue
+        if active_fence is not None:
+            out_lines.append(line)
+            continue
+        out_lines.append(INLINE_OR_LINK_RE.sub(replace_match, line))
+    return "".join(out_lines)
 
 
 def resolve_base_tag(root, base_tag=None):
@@ -235,6 +303,10 @@ def main():
         item.add_argument("--notes-path")
         if name == "notes":
             item.add_argument("--output", type=Path, required=True)
+            item.add_argument(
+                "--repo-slug",
+                default=os.environ.get("GITHUB_REPOSITORY") or "j4ger/animatix",
+            )
     args = parser.parse_args()
     try:
         if args.command == "validate-version":
@@ -252,8 +324,17 @@ def main():
                     for key in ("version", "commit", "tag_object"):
                         stream.write(f"{key}={result[key]}\n")
             if args.command == "notes":
+                raw_notes = committed(args.repo, result["commit"], result["notes_path"]).decode("utf-8")
+                rendered = rewrite_release_notes_links(
+                    raw_notes,
+                    result["notes_path"],
+                    result["tag"],
+                    args.repo_slug,
+                    result["commit"],
+                    args.repo,
+                )
                 args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_bytes(committed(args.repo, result["commit"], result["notes_path"]))
+                args.output.write_text(rendered, encoding="utf-8")
         print(json.dumps(result, sort_keys=True))
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"release: {error}\n")

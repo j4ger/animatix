@@ -131,15 +131,16 @@ jobs:
         with:
           components: rustfmt
       - name: Rust cache
-        if: matrix.shell != 'none' && matrix.id != 'security-audit'
+        if: matrix.shell != 'none' && matrix.id != 'security-audit' && matrix.id != 'fast-checks'
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.id }}
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Web npm cache
         if: matrix.id == 'fast-checks' || matrix.id == 'web-build'
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             web/app/node_modules
@@ -151,7 +152,7 @@ jobs:
         env:
           JOB_ID: ${{ matrix.id }}
           FREE_DISK_ELIGIBLE: ${{ runner.os == 'Linux' && matrix.shell != 'none' && matrix.id != 'security-audit' }}
-          RUST_CACHE_ELIGIBLE: ${{ matrix.shell != 'none' && matrix.id != 'security-audit' }}
+          RUST_CACHE_ELIGIBLE: ${{ matrix.shell != 'none' && matrix.id != 'security-audit' && matrix.id != 'fast-checks' }}
           NIX_ELIGIBLE: ${{ matrix.shell == 'nix' || matrix.shell == 'web' || matrix.shell == 'web-ci' }}
         run: |
           {
@@ -196,7 +197,7 @@ jobs:
 
       - name: Upload web runtime
         if: contains(matrix.gate, 'web-build')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: web-runtime
           path: target/web-runtime-artifact/
@@ -205,7 +206,7 @@ jobs:
       # Retain synthetic transaction frames on failure without weakening checks.
       - name: Upload web transaction failure evidence
         if: failure() && contains(matrix.gate, 'web-transactions')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: web-transaction-failure
           path: target/perf/distribution-refactor/web-transactions/
@@ -214,7 +215,7 @@ jobs:
 
       - name: Upload browser smoke evidence
         if: always() && contains(matrix.gate, 'web-smoke')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: web-smoke-evidence
           path: target/web-smoke/
@@ -223,16 +224,15 @@ jobs:
 
       - name: Upload dependency security evidence
         if: always() && matrix.id == 'security-audit'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: security-audit-${{ github.run_attempt }}
           path: target/ci/security-audit/summary.json
           if-no-files-found: error
           retention-days: 14
 
-  # Advisory macOS eparts check: GitHub hosted macOS arm64 runners can time out
-  # on runner acquisition during capacity outages, so keep it off the required
-  # deploy-blocking matrix while still exercising macOS on main pushes.
+  # Advisory macOS eparts check on macos-15-intel: kept off the required
+  # deploy-blocking PR matrix while continuously exercising macOS on main pushes.
   eparts_macos:
     name: eparts (macos-15-intel, advisory)
     needs: plan
@@ -253,6 +253,7 @@ jobs:
         with:
           key: eparts-macos
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Provision
         shell: bash
         run: tools/ci/ci.sh setup rust-stable
