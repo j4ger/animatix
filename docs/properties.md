@@ -455,7 +455,7 @@ They are marked `Applicable::Never` (rejected in authored scenes) and remain in
 | `fade_in` | `Duration` | `F32` | — | — | `Audio` |
 | `fade_out` | `Duration` | `F32` | — | — | `Audio` |
 | `playback_rate` | `Num` | `F32` | — | — | `Audio`, `Video` |
-| `duck_under` | `Str` | `String` | — | — | `Audio` |
+| `duck_under` | `Actor(Actor) \| Str` | `String` | — | — | `Audio` |
 | `duck_gain` | `Num` | `F32` | — | — | `Audio` |
 <!-- generated-property-table:media:end -->
 

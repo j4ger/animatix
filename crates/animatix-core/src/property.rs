@@ -150,6 +150,8 @@ pub enum AuthoredTypeHint {
     Vec4,
     /// A reference to an actor.
     Actor,
+    /// A reference to an actor or a string label (e.g. `Audio.duck_under`).
+    ActorOrStr,
     /// List of actor references.
     ActorList,
     /// Time duration such as `250ms` or `3s`.
@@ -782,7 +784,7 @@ declare_property_descriptors! {
     "fade_in" => (Applicable::Actors(&["Audio"]), F32, Duration) @ "media",
     "fade_out" => (Applicable::Actors(&["Audio"]), F32, Duration) @ "media",
     "playback_rate" => (Applicable::Actors(&["Audio", "Video"]), F32) @ "media",
-    "duck_under" => (Applicable::Actors(&["Audio"]), String) @ "media",
+    "duck_under" => (Applicable::Actors(&["Audio"]), String, ActorOrStr) @ "media",
     "duck_gain" => (Applicable::Actors(&["Audio"]), F32) @ "media",
     "invert" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,
     "keep_clip" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,

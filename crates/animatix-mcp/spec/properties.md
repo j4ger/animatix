@@ -251,7 +251,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `fade_in`: `Duration` [I] — Audio
 - `fade_out`: `Duration` [I] — Audio
 - `playback_rate`: `Num` [I] — Audio, Video
-- `duck_under`: `Str` [I] — Audio
+- `duck_under`: `Actor(Actor) | Str` [I] — Audio
 - `duck_gain`: `Num` [I] — Audio
 
 ## Particles

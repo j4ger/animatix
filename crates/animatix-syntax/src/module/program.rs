@@ -35,22 +35,19 @@ impl LoadedProgram {
     /// Failure contains all structured diagnostics and no partial program.
     pub fn expand_components(&self) -> Result<super::ExpandedProgram, super::ExpansionError> {
         let mut diagnostics = Vec::new();
-        let component_scopes: std::collections::HashMap<_, _> = self
-            .function_context
-            .modules
-            .iter()
-            .map(|(path, module)| (path.clone(), std::sync::Arc::clone(&module.components)))
-            .collect();
-        let component_scopes = std::sync::Arc::new(component_scopes);
-        let mut expanded = super::expand::expand_statements_with_component_scopes(
+        let component_scopes = self.function_context.component_scopes();
+        let type_alias_scopes = self.function_context.type_alias_scopes();
+        let mut expanded = super::expand::expand_statements_with_scopes(
             &self.statements,
             &self.components,
             std::sync::Arc::clone(&component_scopes),
+            std::sync::Arc::clone(&type_alias_scopes),
             &mut diagnostics,
         );
         expanded.expanded_function_context = Some(super::expand::expand_function_context(
             &self.function_context,
             component_scopes,
+            type_alias_scopes,
             &mut diagnostics,
         ));
         super::expand::finish_expansion(expanded, diagnostics)

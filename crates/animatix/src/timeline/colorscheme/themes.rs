@@ -115,7 +115,7 @@ impl BuiltInTheme {
             "paper" => Some(Self::Paper),
             "chalk" => Some(Self::Chalk),
             "blueprint" => Some(Self::Blueprint),
-            "print-neutral" => Some(Self::PrintNeutral),
+            "print-neutral" | "print_neutral" => Some(Self::PrintNeutral),
             _ => None,
         }
     }

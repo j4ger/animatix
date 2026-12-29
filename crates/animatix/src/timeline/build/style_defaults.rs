@@ -120,7 +120,7 @@ impl Timeline {
         };
         let kind = match name {
             "default" => StylePresetKind::Default,
-            "math-explainer" => StylePresetKind::MathExplainer,
+            "math_explainer" | "math-explainer" => StylePresetKind::MathExplainer,
             "editorial" => StylePresetKind::Editorial,
             "compact" => StylePresetKind::Compact,
             _ => {
@@ -128,7 +128,7 @@ impl Timeline {
                     Diagnostic::warning(
                         DiagnosticCode::InvalidConfigValue,
                         DiagnosticPhase::Build,
-                        "Config 'style' expects 'default', 'editorial', 'compact', or 'math-explainer'.",
+                        "Config 'style' expects 'default', 'editorial', 'compact', or 'math_explainer'.",
                     )
                     .with_subject("style"),
                 );

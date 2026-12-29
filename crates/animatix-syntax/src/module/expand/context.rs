@@ -1,5 +1,5 @@
 use super::stmt::{expand_embedded_plans_in_stmts, expand_expr, has_embedded_plans};
-use crate::ast::Stmt;
+use crate::ast::{Stmt, TypeAnnotation};
 use crate::module::{ComponentEntry, FnTemplate, FunctionContext, Namespace};
 use animatix_core::spatial::Domain;
 use std::collections::HashMap;
@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub(super) type ComponentScopeMap = HashMap<PathBuf, Arc<HashMap<String, ComponentEntry>>>;
+pub(super) type TypeAliasScopeMap = HashMap<PathBuf, Arc<HashMap<String, TypeAnnotation>>>;
 
 /// Maximum active component invocations before reporting a resource-limit error.
 pub(super) const MAX_EXPANSION_DEPTH: usize = 64;
@@ -22,6 +23,10 @@ pub(super) struct ExpansionCtx {
     pub(super) diagnostics: Vec<crate::diagnostics::Diagnostic>,
     /// Per-source component maps used when expanding imported definitions.
     component_scopes: Arc<ComponentScopeMap>,
+    /// Per-source type alias maps used when normalizing enum comparisons in components.
+    type_alias_scopes: Arc<TypeAliasScopeMap>,
+    /// Fallback type aliases collected from bare statement slices (e.g. unit tests without module scopes).
+    fallback_type_aliases: Arc<HashMap<String, TypeAnnotation>>,
     /// Recorded template origins for component instances expanded in the current scope.
     pub(super) component_origins: crate::module::ComponentOriginRegistry,
 }
@@ -35,15 +40,30 @@ impl ExpansionCtx {
             active: Vec::new(),
             diagnostics: Vec::new(),
             component_scopes: Arc::new(HashMap::new()),
+            type_alias_scopes: Arc::new(HashMap::new()),
+            fallback_type_aliases: Arc::new(HashMap::new()),
             component_origins: HashMap::new(),
         }
     }
 
-    pub(super) fn with_component_scopes(component_scopes: Arc<ComponentScopeMap>) -> Self {
+    pub(super) fn with_scopes(
+        component_scopes: Arc<ComponentScopeMap>,
+        type_alias_scopes: Arc<TypeAliasScopeMap>,
+    ) -> Self {
         Self {
             component_scopes,
+            type_alias_scopes,
             ..Self::new()
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_fallback_type_aliases(
+        mut self,
+        aliases: HashMap<String, TypeAnnotation>,
+    ) -> Self {
+        self.fallback_type_aliases = Arc::new(aliases);
+        self
     }
 
     pub(super) fn in_domain<T>(&mut self, domain: Domain, f: impl FnOnce(&mut Self) -> T) -> T {
@@ -60,6 +80,15 @@ impl ExpansionCtx {
         self.component_scopes.get(path).cloned()
     }
 
+    pub(super) fn type_alias_scope(
+        &self,
+        path: &Path,
+    ) -> Option<Arc<HashMap<String, TypeAnnotation>>> {
+        self.type_alias_scopes.get(path).cloned().or_else(|| {
+            (!self.fallback_type_aliases.is_empty()).then(|| Arc::clone(&self.fallback_type_aliases))
+        })
+    }
+
     /// Generate a unique label for an anonymous component instance.
     pub(super) fn next_anon_label(&mut self) -> String {
         let label = format!("__anon_{}", self.anon_counter);
@@ -72,6 +101,7 @@ impl ExpansionCtx {
 pub(in crate::module) fn expand_function_context(
     context: &FunctionContext,
     scopes: Arc<ComponentScopeMap>,
+    type_aliases: Arc<TypeAliasScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) -> FunctionContext {
     let mut expanded_templates: HashMap<(PathBuf, String), FnTemplate> = HashMap::new();
@@ -80,7 +110,7 @@ pub(in crate::module) fn expand_function_context(
             let key = (template.definition_path.clone(), name.clone());
             expanded_templates.entry(key).or_insert_with(|| {
                 let mut cloned = template.clone();
-                expand_template(&mut cloned, &scopes, diagnostics);
+                expand_template(&mut cloned, &scopes, &type_aliases, diagnostics);
                 cloned
             });
         }
@@ -89,7 +119,7 @@ pub(in crate::module) fn expand_function_context(
     let mut new_modules = HashMap::with_capacity(context.modules.len());
     for (path, module) in context.modules.iter() {
         let mut statements = if has_embedded_plans(&module.statements) {
-            let mut ctx = ExpansionCtx::with_component_scopes(Arc::clone(&scopes));
+            let mut ctx = ExpansionCtx::with_scopes(Arc::clone(&scopes), Arc::clone(&type_aliases));
             let statements =
                 expand_embedded_plans_in_stmts(&module.statements, &module.components, &mut ctx);
             diagnostics.extend(ctx.diagnostics);
@@ -112,12 +142,14 @@ pub(in crate::module) fn expand_function_context(
             &module.functions,
             &mut expanded_templates,
             &scopes,
+            &type_aliases,
             diagnostics,
         );
         let visible_functions = resolve_expanded_templates(
             &module.visible_functions,
             &mut expanded_templates,
             &scopes,
+            &type_aliases,
             diagnostics,
         );
         let namespaces = module
@@ -125,7 +157,13 @@ pub(in crate::module) fn expand_function_context(
             .iter()
             .map(|(alias, namespace)| {
                 let mut cloned = namespace.clone();
-                expand_namespace(&mut cloned, &mut expanded_templates, &scopes, diagnostics);
+                expand_namespace(
+                    &mut cloned,
+                    &mut expanded_templates,
+                    &scopes,
+                    &type_aliases,
+                    diagnostics,
+                );
                 (alias.clone(), cloned)
             })
             .collect();
@@ -145,12 +183,18 @@ pub(in crate::module) fn expand_function_context(
                 visible_lets,
                 namespaces,
                 components: Arc::clone(&module.components),
+                type_aliases: Arc::clone(&module.type_aliases),
             },
         );
     }
 
-    let new_visible =
-        resolve_expanded_templates(&context.visible, &mut expanded_templates, &scopes, diagnostics);
+    let new_visible = resolve_expanded_templates(
+        &context.visible,
+        &mut expanded_templates,
+        &scopes,
+        &type_aliases,
+        diagnostics,
+    );
 
     FunctionContext {
         source_files: Arc::clone(&context.source_files),
@@ -164,6 +208,7 @@ fn resolve_expanded_templates(
     templates: &HashMap<String, FnTemplate>,
     cache: &mut HashMap<(PathBuf, String), FnTemplate>,
     scopes: &Arc<ComponentScopeMap>,
+    type_aliases: &Arc<TypeAliasScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) -> HashMap<String, FnTemplate> {
     let mut resolved = HashMap::with_capacity(templates.len());
@@ -173,7 +218,7 @@ fn resolve_expanded_templates(
             .entry(key)
             .or_insert_with(|| {
                 let mut cloned = template.clone();
-                expand_template(&mut cloned, scopes, diagnostics);
+                expand_template(&mut cloned, scopes, type_aliases, diagnostics);
                 cloned
             })
             .clone();
@@ -185,12 +230,13 @@ fn resolve_expanded_templates(
 fn expand_template(
     template: &mut FnTemplate,
     scopes: &Arc<ComponentScopeMap>,
+    type_aliases: &Arc<TypeAliasScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) {
     let Some(components) = scopes.get(&template.definition_path) else {
         return;
     };
-    let mut ctx = ExpansionCtx::with_component_scopes(Arc::clone(scopes));
+    let mut ctx = ExpansionCtx::with_scopes(Arc::clone(scopes), Arc::clone(type_aliases));
     for param in &mut template.params {
         param.default = param.default.take().map(|expr| expand_expr(&expr, components, &mut ctx));
     }
@@ -207,10 +253,11 @@ fn expand_namespace(
     namespace: &mut Namespace,
     cache: &mut HashMap<(PathBuf, String), FnTemplate>,
     scopes: &Arc<ComponentScopeMap>,
+    type_aliases: &Arc<TypeAliasScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) {
     if let Some(components) = scopes.get(&namespace.definition_path) {
-        let mut ctx = ExpansionCtx::with_component_scopes(Arc::clone(scopes));
+        let mut ctx = ExpansionCtx::with_scopes(Arc::clone(scopes), Arc::clone(type_aliases));
         for export in namespace.exports.values_mut() {
             use crate::visit::AstFolder;
             if crate::module::resource_markers::has_markers_in_expr(export) {
@@ -222,10 +269,15 @@ fn expand_namespace(
         }
         diagnostics.extend(ctx.diagnostics);
     }
-    namespace.function_exports =
-        resolve_expanded_templates(&namespace.function_exports, cache, scopes, diagnostics);
+    namespace.function_exports = resolve_expanded_templates(
+        &namespace.function_exports,
+        cache,
+        scopes,
+        type_aliases,
+        diagnostics,
+    );
     for nested in namespace.namespaces.values_mut() {
-        expand_namespace(nested, cache, scopes, diagnostics);
+        expand_namespace(nested, cache, scopes, type_aliases, diagnostics);
     }
 }
 
@@ -236,7 +288,25 @@ pub(crate) fn expand_statements_in_domain(
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
     domain: Domain,
 ) -> crate::module::ExpandedProgram {
-    let mut ctx = ExpansionCtx::with_component_scopes(scopes);
+    expand_statements_in_domain_with_type_aliases(
+        statements,
+        components,
+        scopes,
+        Arc::new(HashMap::new()),
+        diagnostics,
+        domain,
+    )
+}
+
+pub(crate) fn expand_statements_in_domain_with_type_aliases(
+    statements: &[Stmt],
+    components: &HashMap<String, ComponentEntry>,
+    scopes: Arc<ComponentScopeMap>,
+    type_aliases: Arc<TypeAliasScopeMap>,
+    diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
+    domain: Domain,
+) -> crate::module::ExpandedProgram {
+    let mut ctx = ExpansionCtx::with_scopes(scopes, type_aliases);
     ctx.domain = domain;
     super::expand_statements_in_context(statements, components, ctx, diagnostics)
 }

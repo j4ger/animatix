@@ -54,16 +54,16 @@ impl WorkInputType {
     /// Resolve a canonical DSL type keyword into [`WorkInputType`].
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
-            "num" => Some(Self::Num),
-            "int" => Some(Self::Int),
-            "bool" => Some(Self::Bool),
-            "str" => Some(Self::Str),
-            "color" => Some(Self::Color),
-            "enum" => Some(Self::Enum),
-            "vec2" => Some(Self::Vec2),
-            "vec3" => Some(Self::Vec3),
-            "list" => Some(Self::List),
-            "object" => Some(Self::Object),
+            "num" | "Num" => Some(Self::Num),
+            "int" | "Int" => Some(Self::Int),
+            "bool" | "Bool" => Some(Self::Bool),
+            "str" | "Str" => Some(Self::Str),
+            "color" | "Color" => Some(Self::Color),
+            "enum" | "Enum" => Some(Self::Enum),
+            "vec2" | "Vec2" => Some(Self::Vec2),
+            "vec3" | "Vec3" => Some(Self::Vec3),
+            "list" | "List" => Some(Self::List),
+            "object" | "Object" => Some(Self::Object),
             _ => None,
         }
     }
@@ -100,6 +100,17 @@ pub struct ParsedWorkInputDecl {
     pub options: Vec<String>,
     /// Optional human-readable description for CLI/GUI/Web tooling.
     pub description: Option<String>,
+}
+
+impl ParsedWorkInputDecl {
+    /// Static expression type for this input, preserving declared enum variants.
+    pub fn static_type(&self) -> Type {
+        if self.ty == WorkInputType::Enum && !self.options.is_empty() {
+            Type::Enum(self.options.clone())
+        } else {
+            self.ty.to_static_type()
+        }
+    }
 }
 
 /// Check whether `name` is an ASCII identifier `[A-Za-z_][A-Za-z0-9_]*`.

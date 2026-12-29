@@ -6828,7 +6828,7 @@
         },
         {
           "name": "name",
-          "ty": "Str",
+          "ty": "Enum(front, back, left, right, top, bottom) | Str",
           "optional": false,
           "variadic": false,
           "default": null,
@@ -13280,7 +13280,7 @@
         },
         {
           "name": "duck_under",
-          "authored_type": "Str",
+          "authored_type": "Actor(Actor) | Str",
           "runtime_kind": "String",
           "animated": false,
           "assignable": false,

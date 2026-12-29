@@ -1064,6 +1064,7 @@ pub(crate) fn context_from_ast_at(
         visible_functions: functions.clone(),
         visible_lets: Default::default(),
         components: Default::default(),
+        type_aliases: Default::default(),
         namespaces: namespaces.clone(),
     };
     let context = crate::module::FunctionContext {

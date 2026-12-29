@@ -19,7 +19,7 @@ const DOC_HINT: &str = "docs/audit.md";
 fn brief_rule_priority(rule_id: &str) -> u8 {
     match rule_id {
         "spatial.clearance" | "text.occluded" | "text.occluded-full" | "text.overflow"
-        | "actor.clipped" => 0,
+        | "entrance.orphan-text" | "actor.clipped" => 0,
         "overlap.undeclared"
         | "overlap.cluster"
         | "connector.border-clearance"
@@ -373,7 +373,10 @@ impl AuditReport {
             .findings
             .iter()
             .filter(|issue| {
-                include_candidates || issue.severity != Severity::Info || issue.waived_by.is_some()
+                include_candidates
+                    || issue.severity != Severity::Info
+                    || issue.waived_by.is_some()
+                    || super::rule_meta::is_surface_by_default(issue.rule_id)
             })
             .collect();
         sorted.sort_by(|a, b| {
@@ -428,16 +431,30 @@ impl AuditReport {
             source_sha256: &self.source_sha256,
             imports_sha256: &self.imports_sha256,
             best_round: self.run.as_ref().map(|run| best_round_json(&run.best_round)),
-            summary: serde_json::json!({
-                "errors": self.summary.errors,
-                "warnings": self.summary.warnings,
-                "infos": self.summary.infos,
-                "candidates": self.summary.candidates,
-                "skipped": self.skipped,
-                "waived": self.summary.waived,
-                "suppressed": self.suppressed.len(),
-                "new_since_prev": self.delta.as_ref().map_or(0, |delta| delta.new),
-            }),
+            summary: {
+                let mut info_counts: BTreeMap<&str, usize> = BTreeMap::new();
+                for issue in &self.findings {
+                    if issue.severity == Severity::Info && issue.waived_by.is_none() {
+                        *info_counts.entry(issue.rule_id).or_default() += 1;
+                    }
+                }
+                let mut map = serde_json::Map::new();
+                map.insert("errors".into(), serde_json::json!(self.summary.errors));
+                map.insert("warnings".into(), serde_json::json!(self.summary.warnings));
+                map.insert("infos".into(), serde_json::json!(self.summary.infos));
+                map.insert("candidates".into(), serde_json::json!(self.summary.candidates));
+                map.insert("skipped".into(), serde_json::json!(self.skipped));
+                map.insert("waived".into(), serde_json::json!(self.summary.waived));
+                map.insert("suppressed".into(), serde_json::json!(self.suppressed.len()));
+                map.insert(
+                    "new_since_prev".into(),
+                    serde_json::json!(self.delta.as_ref().map_or(0, |delta| delta.new)),
+                );
+                if !info_counts.is_empty() {
+                    map.insert("info_counts".into(), serde_json::json!(info_counts));
+                }
+                serde_json::Value::Object(map)
+            },
             storyboard: self.storyboard.as_ref().map(|path| path.display().to_string()),
             anchors,
             omitted: total.saturating_sub(anchors_limit),
@@ -546,7 +563,10 @@ impl AuditReport {
             return;
         }
         for finding in &self.findings {
-            if !include_candidates && finding.severity == Severity::Info {
+            if !include_candidates
+                && finding.severity == Severity::Info
+                && !super::rule_meta::is_surface_by_default(finding.rule_id)
+            {
                 continue;
             }
             let time = finding

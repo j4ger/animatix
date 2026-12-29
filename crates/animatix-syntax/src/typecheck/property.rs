@@ -436,6 +436,21 @@ impl<'a> TypeEnv<'a> {
                 .get(prop.name.as_str())
                 .and_then(|param| param.param_type.as_ref())
                 .map(|ann| self.typed.resolve_annotation(ann));
+            if let Some(expected_ty @ typing::Type::Enum(_)) = expected.as_ref() {
+                let label = format!("Parameter '{}' of component '{}'", prop.name, component_name);
+                let subject = format!("{}.{}", component_name, prop.name);
+                if self.check_enum_expr(
+                    &label,
+                    &subject,
+                    &prop.value,
+                    prop.value_span,
+                    expected_ty,
+                    DiagnosticCode::TypeMismatch,
+                    diagnostics,
+                ) {
+                    continue;
+                }
+            }
             let actual = self.check_spanned_expr_with_expected(
                 &prop.value,
                 expected.as_ref(),

@@ -12,10 +12,13 @@ impl TypeEnv<'_> {
         name: &Expr,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let (TypedType::Actor(ty), Expr::Str(name)) =
-            (typing::infer_expr_type(receiver, &self.typed), name)
-        else {
+        let TypedType::Actor(ty) = typing::infer_expr_type(receiver, &self.typed) else {
             return;
+        };
+        let name = match name {
+            Expr::Str(name) => name,
+            Expr::Ident(name) if self.typed.lookup_ident(name).is_none() => name,
+            _ => return,
         };
         let slots = animatix_core::spatial::role_for_type(&ty).face_slots();
         if !slots.is_empty() {

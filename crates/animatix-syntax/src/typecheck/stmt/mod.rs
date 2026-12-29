@@ -188,7 +188,7 @@ impl<'a> TypeEnv<'a> {
                             "inputs",
                             &mut ignored,
                         ) {
-                            let ty = decl.ty.to_static_type();
+                            let ty = decl.static_type();
                             self.typed.bind(&decl.name, ty.clone());
                             self.record_symbol_type(&decl.name, ty);
                             self.work_input_names.insert(decl.name.clone());

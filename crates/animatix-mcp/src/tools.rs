@@ -68,7 +68,7 @@ fn check_scene_tool() -> ToolDefinition {
                 "candidates": {
                     "type": "boolean",
                     "default": false,
-                    "description": "When `include_audit` is true, also surface Info-level 3D penetration and coplanar-face candidate findings."
+                    "description": "When `include_audit` is true, also surface candidate-tier Info findings (`overlap.*`, `spatial.clearance`, `connector.border-clearance`, `keyframe.redundant`, `beat.static*`) and 3D penetration/coplanar-face checks. High-signal Info findings (`entrance.orphan-text`, `text.small-at-display`, `text.low-opacity`, `actor.clipped`, `plot.empty-path`, `layout.marker-unused`) surface by default."
                 },
                 "policy": {
                     "type": "string",

@@ -844,3 +844,99 @@ fade_in(card) [0.4s]
         report.diagnostics
     );
 }
+
+#[test]
+fn quoted_enum_on_component_param_emits_actionable_enum_hint() {
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+import "std/fx"
+#0s
+_: Backdrop("dot_grid")
+"#;
+    let mut graph = ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(Path::new("quoted-backdrop.amx"), Some(source))
+        .unwrap();
+    let diags = program.typecheck();
+    let msg = diags.iter().map(|d| d.message.as_str()).collect::<Vec<_>>().join(" | ");
+    assert!(
+        msg.contains("expects an enum literal") && msg.contains("write `dot_grid` instead of `\"dot_grid\"`"),
+        "expected actionable enum hint on component param, got: {msg}"
+    );
+}
+
+#[test]
+fn backdrop_defaults_to_negative_z_index_behind_foreground_actors() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+import "std/fx"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+title: Text("Front"), at: (50%, 50%), color: theme.color.ink
+_: Backdrop(solid)
+"#;
+    let mut graph = ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(Path::new("backdrop-z.amx"), Some(source))
+        .unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default().with_function_context(expanded.expanded_function_context.clone()),
+    );
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    let state = report.timeline.sample_at(0.5);
+    let floor_z = state
+        .actors
+        .iter()
+        .find(|(k, _)| k.ends_with(".floor"))
+        .map(|(_, a)| a.z_index)
+        .expect("backdrop floor actor");
+    let title_z = state.actors.get("title").map(|a| a.z_index).expect("title actor");
+    assert!(floor_z < title_z, "expected Backdrop z_index ({floor_z}) < title z_index ({title_z})");
+}
+
+#[test]
+fn work_inputs_accept_capitalized_types_and_preserve_enum_variants() {
+    use animatix_syntax::work_inputs::{WorkInputType, parse_work_input_decls};
+    use animatix_syntax::typing::Type;
+
+    assert_eq!(WorkInputType::from_name("Num"), Some(WorkInputType::Num));
+    assert_eq!(WorkInputType::from_name("Enum"), Some(WorkInputType::Enum));
+    assert_eq!(WorkInputType::from_name("Str"), Some(WorkInputType::Str));
+
+    let source = r#"
+config {
+  inputs: {
+    mode: Enum = "fast", options: {"fast", "slow"},
+    count: Num = 3
+  }
+}
+#0s
+t: Text(format("{}", mode)), at: (50%, 50%)
+"#;
+    let (stmts, errs) = animatix_syntax::parser::parse_source(source);
+    assert!(errs.is_empty(), "{errs:?}");
+    let stmts = stmts.unwrap();
+    let mut diags = Vec::new();
+    if let animatix_syntax::ast::Stmt::Config { settings, .. } = &stmts[0] {
+        let decls = parse_work_input_decls(&settings[0].value, true, "inputs", &mut diags);
+        assert!(diags.is_empty(), "{:?}", diags);
+        assert_eq!(decls[0].static_type(), Type::Enum(vec!["fast".into(), "slow".into()]));
+        assert_eq!(decls[1].static_type(), Type::Num);
+    } else {
+        panic!("expected Config stmt");
+    }
+}
+
+#[test]
+fn surface_by_default_shows_high_signal_info_and_populates_info_counts() {
+    assert!(crate::review::rule_meta::is_surface_by_default("entrance.orphan-text"));
+    assert!(crate::review::rule_meta::is_surface_by_default("text.small-at-display"));
+    assert!(!crate::review::rule_meta::is_surface_by_default("overlap.undeclared"));
+    assert!(!crate::review::rule_meta::is_surface_by_default("beat.static-structural"));
+}

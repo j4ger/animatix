@@ -189,7 +189,8 @@ fn init_from_chinese_markdown_script_compiles_cleanly_and_blocks_overwrite() {
     assert!(proj.join("chapters/scene_02.json").is_file());
     let main_src = fs::read_to_string(proj.join("main.amx")).unwrap();
     assert!(main_src.contains("# Scene01"), "{main_src}");
-    assert!(main_src.contains("play Scene02 [fade, 350ms]"), "{main_src}");
+    assert!(main_src.contains("transition: dip"), "{main_src}");
+    assert!(main_src.contains("play Scene02"), "{main_src}");
     assert!(main_src.contains("title: \"开场介绍\""), "{main_src}");
 
     let check = run(root.path(), &["check", "zh-proj", "--format", "json"]);

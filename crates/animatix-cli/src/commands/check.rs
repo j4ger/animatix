@@ -8,8 +8,8 @@ use tracing::error;
 
 use crate::build::SetArgs;
 use crate::diagnostics::{
-    OutputFormat, diagnostic_to_json, fold_hints, module_error_diagnostics,
-    resolve_build_diagnostic_positions, semantic_diagnostic_to_json,
+    OutputFormat, attach_diagnostic_hint, diagnostic_hint, diagnostic_to_json, fold_hints,
+    module_error_diagnostics, resolve_build_diagnostic_positions, semantic_diagnostic_to_json,
 };
 use animatix_syntax::diagnostics::format_diagnostic_with_source;
 
@@ -467,6 +467,12 @@ fn emit_json(outcomes: &[FileOutcome], passed: bool, lint_only: bool) {
                     .entry("file")
                     .or_insert_with(|| serde_json::Value::String(outcome.label.clone()));
             }
+            let same_file = !diag
+                .location
+                .path
+                .as_deref()
+                .is_some_and(|path| path != Path::new(&outcome.label));
+            attach_diagnostic_hint(&mut value, same_file.then_some(outcome.source.as_str()));
             errors.push(value);
         }
         for diag in &outcome.semantic {
@@ -575,6 +581,19 @@ fn emit_text(
                 format_diagnostic_with_source(diag, &outcome.source)
             };
             println!("{formatted}");
+            let same_file = !diag
+                .location
+                .path
+                .as_deref()
+                .is_some_and(|path| path != Path::new(&outcome.label));
+            if let Some(hint) = diagnostic_hint(
+                &diag.code.to_string(),
+                &diag.message,
+                diag.location.line,
+                same_file.then_some(outcome.source.as_str()),
+            ) {
+                println!("  hint: {hint}");
+            }
         }
         let (shown, folded) = fold_hints(&outcome.semantic);
         for diag in shown {
