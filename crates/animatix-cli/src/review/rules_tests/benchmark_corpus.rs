@@ -78,9 +78,9 @@ fn amx11_good_events_sampling_emits_caps_and_skip_reasons() {
         reasons.get("frame.blank").and_then(|v| v.as_str()),
         Some("requires_tier:visual")
     );
-    assert_eq!(
-        reasons.get("text.small-at-display").and_then(|v| v.as_str()),
-        Some("missing_display_width")
+    assert!(
+        !reasons.contains_key("text.small-at-display"),
+        "text.small-at-display should run by default at DEFAULT_DISPLAY_WIDTH: {reasons:?}"
     );
 }
 

@@ -233,12 +233,14 @@ fn run_review_after_build(
         None
     };
     let sample_plan = plan_base_samples(target, options)?;
+    let effective_display_width =
+        options.display_width.or(Some(crate::review::types::DEFAULT_DISPLAY_WIDTH));
     let mut facts = collect_facts(
         target,
         dimensions,
         sample_plan.times.clone(),
         diagnostics,
-        options.display_width,
+        effective_display_width,
     )?;
     apply_base_sample_caps(&mut facts.sampling_caps, &sample_plan);
     pipeline.timeline_evals = 1;

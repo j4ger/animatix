@@ -1046,3 +1046,32 @@ let project = (x, y, shear) => (x + shear * y, y)
     let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "local closure should shadow builtin `project`: {errors:?}");
 }
+
+#[test]
+fn work_input_actor_label_shadowing_reports_early_without_cascading_format_error() {
+    let source = r#"
+config {
+  inputs: {
+    title(type: str, default: "Hello")
+  }
+}
+#0s
+  title: Text(format("{}", title))
+"#;
+    let (diagnostics, typed) = typecheck_source_typed(source);
+    assert!(typed.has_errors);
+    let collision = diagnostics
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::InvalidConfigValue)
+        .collect::<Vec<_>>();
+    assert_eq!(collision.len(), 1, "expected 1 collision diagnostic, got: {diagnostics:?}");
+    assert!(
+        collision[0].message.contains("conflicts with work input 'title'"),
+        "unexpected message: {}",
+        collision[0].message
+    );
+    assert!(
+        diagnostics.iter().all(|d| !d.message.contains("format")),
+        "must not cascade bogus format() type error: {diagnostics:?}"
+    );
+}

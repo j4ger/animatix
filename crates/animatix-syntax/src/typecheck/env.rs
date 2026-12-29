@@ -97,6 +97,7 @@ impl<'a> TypeEnv<'a> {
             function_aliases: HashMap::new(),
             labels: HashMap::new(),
             local_vars: HashSet::new(),
+            work_input_names: HashSet::new(),
             readonly_vars: HashSet::new(),
             in_evolve: false,
             evolve_states: HashSet::new(),

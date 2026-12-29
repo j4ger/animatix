@@ -261,6 +261,10 @@ pub(crate) struct RenderFacts {
     pub deep_probes_budget: usize,
 }
 
+/// Default reference display width (in px) used by `text.small-at-display` when
+/// `--display-width` is not explicitly specified.
+pub(crate) const DEFAULT_DISPLAY_WIDTH: u32 = 960;
+
 /// Everything the command layer needs to know about a review run.
 #[derive(Clone, Debug)]
 pub(crate) struct ReviewOptions {

@@ -64,7 +64,7 @@ Do **not** interrogate the user with a long questionnaire, and do **not** silent
 When speech drives timing, lock the spoken script and audio **before** polishing visuals:
 
 1. **Scaffold project & script:**
-   - Initialize from a Markdown script with `animatix init <dir> --from <SCRIPT.md>` (generates `chapters/*.json` + `main.amx` with `Audio, source: ...`), or use `animatix init <dir> --template narrated` / `--template launch`.
+   - Initialize from a Markdown script with `animatix init <dir> --from <SCRIPT.md>` (generates `chapters/*.json` + `main.amx` with `Audio, source: ...`), or use `animatix init <dir> --template narrated` / `--template launch`. When Animatix MCP is connected, switch immediately back to MCP `check_scene(path: "<dir>/main.amx")` → `apply_patch` (`allow_drop_narration: false`) for all edits to `main.amx`.
    - Refine per-chapter JSON manifests with sentence IDs, spoken text, and markers.
 2. **Native narration pipeline (`animatix narration` + flat `render`):**
    - `animatix narration voices --filter en-US` — list available voices from the active TTS provider (configured in `animatix.toml` `[narration]`).
@@ -94,6 +94,6 @@ When a project contains **2 or more figures or chapters**, establish a **Shared 
 - Prefer built-in `import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"` (eject with `animatix eject std/<module>` when customizing).
 - Put shared color tokens or reusable widgets in `shared/theme.amx` (via `animatix-component`).
 
-Send `animatix-scene` the approved cards (or `auto-proceeded (unapproved)` cards under fast-track), Shared Style Bible, publish target/canvas constraints, and component ownership. When `animatix` MCP is connected, `animatix-scene` and `animatix-component` run their authoring, audit, and visual QA loops directly inside MCP, while Mode C narration (`animatix narration`), `animatix storyboard --mode animatic`, and final multi-chapter MP4/GIF exports (`animatix render`) stay on CLI. Preserve approved claims; report blockers instead of substituting a different story.
+Send `animatix-scene` the approved cards (or `auto-proceeded (unapproved)` cards under fast-track), Shared Style Bible, publish target/canvas constraints, and component ownership. When `animatix` MCP is connected, `animatix-scene` and `animatix-component` run their authoring, audit, and visual QA loops directly inside MCP, while project scaffolding (`animatix init`), Mode C narration (`animatix narration`), `animatix storyboard --mode animatic`, and final multi-chapter MP4/GIF exports (`animatix render`) stay on CLI. Preserve approved claims; report blockers instead of substituting a different story.
 
 For fragile inferences, run the First-look check in `references/internal-review.md`. If the runtime cannot spawn an isolated multimodal reviewer, report `blind review pass: skipped (no isolated multimodal reviewer)` instead of claiming a pass.

@@ -72,11 +72,11 @@ pub struct AuditArgs {
     /// Precise sample times (comma-separated, e.g. `0,1.5s,400ms`, overrides --samples)
     #[arg(long, value_delimiter = ',', value_parser = parse_time_literal)]
     pub at: Option<Vec<f64>>,
-    /// Intended display width in pixels, using the authored frame aspect ratio
+    /// Intended display width in pixels, using the authored frame aspect ratio (default: 960)
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     pub display_width: Option<u32>,
     /// Flag visible text bounds shorter than this at --display-width (default: 8, notes: 6)
-    #[arg(long, requires = "display_width", value_parser = crate::review::types::parse_positive_text_height)]
+    #[arg(long, value_parser = crate::review::types::parse_positive_text_height)]
     pub min_text_height: Option<f64>,
     /// Path to a previous audit JSON for delta analysis
     #[arg(long)]
