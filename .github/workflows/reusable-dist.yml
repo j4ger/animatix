@@ -103,9 +103,12 @@ jobs:
           if-no-files-found: error
 
   macos:
-    name: Dist macOS aarch64 + x86_64 (CLI+LSP + .dmg)
+    name: Dist macOS x86_64 + aarch64 (CLI+LSP + .dmg)
     if: inputs.platforms == 'all'
-    runs-on: macos-15
+    # Use `macos-15-intel` to avoid hosted Apple Silicon arm64 runner pool exhaustion
+    # while building native x86_64-apple-darwin (with live smoke check) and
+    # cross-compiling aarch64-apple-darwin against Xcode's universal macOS SDK.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -114,24 +117,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
-          key: dist-macos-universal
+          key: dist-macos-intel-universal
           cache-on-failure: true
-
-      - name: Build and package macOS aarch64 (CLI, LSP, and GUI .dmg)
-        env:
-          ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
-          LABEL: ${{ inputs.release_label }}
-          TARGET: aarch64-apple-darwin
-        run: tools/ci/ci.sh gate dist-sidecar-macos
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-macos-aarch64
-          path: dist/*aarch64-apple-darwin*
-          if-no-files-found: error
 
       - name: Build and package macOS x86_64 (CLI, LSP, and GUI .dmg)
         env:
@@ -144,6 +134,19 @@ jobs:
         with:
           name: dist-macos-x86_64
           path: dist/*x86_64-apple-darwin*
+          if-no-files-found: error
+
+      - name: Build and package macOS aarch64 (CLI, LSP, and GUI .dmg)
+        env:
+          ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
+          LABEL: ${{ inputs.release_label }}
+          TARGET: aarch64-apple-darwin
+        run: tools/ci/ci.sh gate dist-sidecar-macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-aarch64
+          path: dist/*aarch64-apple-darwin*
           if-no-files-found: error
 
   windows-x86_64:
