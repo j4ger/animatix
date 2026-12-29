@@ -97,6 +97,7 @@ cloudflare-pages-publish|none|ubuntu-latest|none|control
 cloudflare-pages-build|none|ubuntu-latest|none|control
 cloudflare-pages-release|none|ubuntu-latest|none|control
 cloudflare-pages-initialize|none|ubuntu-latest|none|control
+cloudflare-pages-prune|none|ubuntu-latest|none|control
 text-visual-parity|web-ci|ubuntu-latest|nix|site
 web-performance|web-ci|ubuntu-latest|nix|site
 native-windows-render|native|windows-latest|rust-stable|control
@@ -491,6 +492,10 @@ gate_cloudflare_pages_initialize() {
 
 gate_cloudflare_pages_release() {
   python3 web/tools/deploy/cloudflare-pages-release.py
+}
+
+gate_cloudflare_pages_prune() {
+  bash tools/release/cleanup-cf-pages-tags.sh --keep "${ANIMATIX_CF_PAGES_KEEP:-3}" --apply
 }
 
 gate_cloudflare_pages_build() {

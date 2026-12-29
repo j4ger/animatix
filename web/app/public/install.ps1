@@ -29,9 +29,14 @@ $IsNightly = [bool]$Nightly -or ($env:ANIMATIX_CHANNEL -eq "nightly") -or ($Vers
 if ($Version -eq "nightly") {
     $Version = ""
 }
+$ExplicitVersion = [bool]$Version
 
 function Write-Info($Message) {
     Write-Host "animatix: $Message"
+}
+
+function Write-Note($Message) {
+    [Console]::Error.WriteLine("animatix: note: $Message")
 }
 
 if ([Environment]::Is64BitOperatingSystem -eq $false) {
@@ -52,42 +57,71 @@ if ($Version -and -not $Version.StartsWith("v")) {
 }
 
 $InstallDir = $InstallDir.TrimEnd("\", "/")
-
-if ($BaseUrlOverride) {
-    $BaseUrl = $BaseUrlOverride.TrimEnd("/")
-    if ($IsNightly) {
-        $Label = "nightly"
-    } elseif ($Version) {
-        $Label = $Version
-    } else {
-        throw "-Version or -Nightly is required when ANIMATIX_INSTALL_BASE_URL is set."
-    }
-} elseif ($IsNightly) {
-    $Label = "nightly"
-    $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
-} else {
-    if (-not $Version) {
-        $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "animatix-installer" }
-        $Version = $Release.tag_name
-        if (-not $Version) {
-            throw "Failed to resolve latest release tag for $Repo. Set `$env:ANIMATIX_VERSION or pass -Nightly."
-        }
-    }
-    $Label = $Version
-    $BaseUrl = "https://github.com/$Repo/releases/download/$Version"
-}
-
-$Archive = "animatix-$Label-$Target.zip"
 $TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("animatix-install-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
 
 try {
+    $SumsPath = Join-Path $TmpDir "SHA256SUMS.txt"
+    $SumsFetched = $false
+
+    if ($BaseUrlOverride) {
+        $BaseUrl = $BaseUrlOverride.TrimEnd("/")
+        if ($IsNightly) {
+            $Label = "nightly"
+        } elseif ($Version) {
+            $Label = $Version
+        } else {
+            throw "-Version or -Nightly is required when ANIMATIX_INSTALL_BASE_URL is set."
+        }
+    } elseif ($IsNightly) {
+        $Label = "nightly"
+        $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
+    } elseif ($ExplicitVersion) {
+        $Label = $Version
+        $BaseUrl = "https://github.com/$Repo/releases/download/$Version"
+    } else {
+        $LatestTag = ""
+        try {
+            $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "animatix-installer" }
+            if ($Release -and $Release.tag_name) {
+                $LatestTag = [string]$Release.tag_name
+            }
+        } catch {
+            $LatestTag = ""
+        }
+
+        if ($LatestTag -and $LatestTag.StartsWith("v")) {
+            $CandidateUrl = "https://github.com/$Repo/releases/download/$LatestTag"
+            try {
+                Invoke-WebRequest -Uri "$CandidateUrl/SHA256SUMS.txt" -OutFile $SumsPath -UseBasicParsing
+                $Label = $LatestTag
+                $BaseUrl = $CandidateUrl
+                $SumsFetched = $true
+            } catch {
+                Write-Note "release '$LatestTag' has no SHA256SUMS.txt; falling back to rolling 'nightly' channel"
+                $Label = "nightly"
+                $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
+            }
+        } else {
+            $ShownTag = if ($LatestTag) { $LatestTag } else { "none" }
+            Write-Note "no stable v* release published yet (latest=$ShownTag); falling back to rolling 'nightly' channel"
+            $Label = "nightly"
+            $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
+        }
+    }
+
+    $Archive = "animatix-$Label-$Target.zip"
     Write-Info "installing Animatix ($Label) for $Target..."
     $ArchivePath = Join-Path $TmpDir $Archive
-    $SumsPath = Join-Path $TmpDir "SHA256SUMS.txt"
+    $ReleaseTagUrl = "https://github.com/$Repo/releases/tag/$Label"
 
-    Invoke-WebRequest -Uri "$BaseUrl/$Archive" -OutFile $ArchivePath -UseBasicParsing
-    Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $SumsPath -UseBasicParsing
+    if (-not $SumsFetched) {
+        try {
+            Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $SumsPath -UseBasicParsing
+        } catch {
+            throw "Failed to download SHA256SUMS.txt from $BaseUrl (see $ReleaseTagUrl)."
+        }
+    }
 
     $Expected = $null
     foreach ($Line in Get-Content -Path $SumsPath) {
@@ -100,7 +134,13 @@ try {
         }
     }
     if (-not $Expected) {
-        throw "$Archive not found in SHA256SUMS.txt."
+        throw "Prebuilt archive '$Archive' is not available in release '$Label' for target '$Target' (see $ReleaseTagUrl)."
+    }
+
+    try {
+        Invoke-WebRequest -Uri "$BaseUrl/$Archive" -OutFile $ArchivePath -UseBasicParsing
+    } catch {
+        throw "Failed to download '$Archive' from $BaseUrl (see $ReleaseTagUrl)."
     }
 
     $Actual = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
