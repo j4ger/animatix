@@ -334,34 +334,38 @@ Choose the version and tag explicitly on clean `main`; never infer a bump from
 commit messages.
 
 ```bash
-# 1. Optional git-cliff draft (inside nix develop; add --base-tag v<prev> if needed).
-#    Does not choose a version, commit, tag, or publish.
-python3 tools/release/release.py draft 0.1.0 --output /tmp/animatix-v0.1.0-draft.md
-# 2. Review and rewrite for users, then save as docs/releases/v0.1.0.md.
-# 3. Bump workspace version only if it differs from the chosen version:
-tools/release/bump-version.sh 0.1.0
-# 4. Run validation gates (including meta-version), then commit:
+# 1. Scaffold docs/releases/v<version>.md (and bump Cargo.toml + Cargo.lock if needed).
+#    Does not stage, commit, tag, or publish.
+python3 tools/release/release.py prepare 0.1.0
+#    (Optional raw changelog export: python3 tools/release/release.py draft 0.1.0 --output /tmp/animatix-v0.1.0-draft.md)
+# 2. Curate user-facing highlights in docs/releases/v0.1.0.md and remove any reference comment block.
+# 3. Run validation gates (including doc-links and meta-version), then commit via PR:
 git add Cargo.toml Cargo.lock docs/releases/v0.1.0.md
 git commit -m "Prepare release v0.1.0"
 ```
 
-Without `--base-tag`, `draft` starts after the nearest reachable SemVer tag
-(nightly and Cloudflare deployment tags are never release boundaries). After
-reviewing the commit and obtaining authorization, tag and publish:
+`prepare` (and `draft` without `--base-tag`) automatically starts after the
+nearest reachable SemVer `v*` tag (`nightly` and Cloudflare deployment tags are
+never release boundaries) and skips `tools/release/bump-version.sh` when
+`Cargo.toml` already matches the target version (`flake.nix` derives its
+package version directly from `Cargo.toml`). After merging the release-prep PR
+and obtaining authorization, tag the merged commit:
 
 ```bash
 git tag -a v0.1.0 <exact-reviewed-commit> -F docs/releases/v0.1.0.md
 python3 tools/release/release.py resolve v0.1.0
 # Only when authorized:
-git push origin main
 git push origin v0.1.0
 ```
 
-- **Tag & publish separation:** Pushing a `v*` tag triggers the versioned
-  release workflow (`release.yml`), which builds all platforms via
-  `reusable-dist.yml`, bundles `install.sh` / `install.ps1` and unified
-  `SHA256SUMS.txt`, validates `docs/releases/<tag>.md` into
-  `target/release-notes.md`, and publishes the GitHub Release.
+- **Draft-first tag verification:** Pushing a `v*` tag triggers `release.yml`
+  with `publish_mode=draft`, which runs full validation gates, builds all
+  native platforms via `reusable-dist.yml`, bundles `install.sh` /
+  `install.ps1` and unified `SHA256SUMS.txt`, extracts `docs/releases/<tag>.md`,
+  and creates a **Draft GitHub Release** (`prerelease=false` for non-hyphenated
+  `vX.Y.Z`). Verify the uploaded artifacts and release notes on GitHub, then
+  click **Publish release** to promote it to `Latest` (or dispatch `release.yml`
+  manually with `publish_mode=publish` or `dry-run`).
 - **Nightly:** The scheduled/manual `nightly.yml` workflow updates the rolling
   `nightly` prerelease across all platforms via `reusable-dist.yml` (skipping
   unchanged `main`).

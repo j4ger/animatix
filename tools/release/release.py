@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import subprocess
 import tomllib
 
@@ -11,6 +12,9 @@ NUMBER = r"(?:0|[1-9][0-9]*)"
 IDENT = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 SEMVER = rf"{NUMBER}\.{NUMBER}\.{NUMBER}(?:-{IDENT}(?:\.{IDENT})*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 TAG_PATTERN = rf"^v{SEMVER}$"
+PLACEHOLDER_RE = re.compile(
+    r"(?im)^\s*(?:<!--\s*)?(?:[>#*+\-]\s*|\d+[.)]\s*|\[ ?\]\s*)*(?:TODO|TBD|PLACEHOLDER|DRAFT)\b"
+)
 
 
 def version(value):
@@ -38,6 +42,45 @@ def committed(root, commit, path):
                                    stderr=subprocess.PIPE)
 
 
+def validate_notes_text(text):
+    substantive = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    if not substantive or PLACEHOLDER_RE.search(text):
+        raise ValueError("committed release notes are empty or contain a placeholder")
+
+
+def resolve_base_tag(root, base_tag=None):
+    candidates = [name for name in git(root, "tag", "--merged", "HEAD").splitlines()
+                  if re.fullmatch(TAG_PATTERN, name, flags=re.ASCII)]
+    if base_tag:
+        tag_name(base_tag)
+        if base_tag not in candidates:
+            raise ValueError("base tag must be a reachable semantic-version release")
+        return base_tag
+    if candidates:
+        # Nearest ancestor, independent of nightly/Cloudflare tag timestamps.
+        return min(candidates, key=lambda name: (int(git(root, "rev-list", "--count", f"{name}..HEAD")), name))
+    return None
+
+
+def sanitize_commit_subject(subject):
+    cleaned = re.sub(r"^(?:TODO|TBD|PLACEHOLDER|DRAFT)\b[:\s-]*", "", subject.strip(), flags=re.IGNORECASE)
+    return cleaned or "commit"
+
+
+def recent_commit_summary(root, base_tag=None, limit=30):
+    rev_range = f"{base_tag}..HEAD" if base_tag else "HEAD"
+    total = int(git(root, "rev-list", "--count", "--no-merges", rev_range) or "0")
+    raw = git(root, "log", "--no-merges", f"-n{limit}", "--pretty=format:%h %s", rev_range)
+    lines = []
+    for row in raw.splitlines():
+        row = row.strip()
+        if not row:
+            continue
+        sha, _, subject = row.partition(" ")
+        lines.append(f"  * {sha} {sanitize_commit_subject(subject)}")
+    return total, lines
+
+
 def resolve(root, tag, expected_commit=None, remote=None, notes_path=None, expected_tag_object=None):
     tag_name(tag)
     ref = f"refs/tags/{tag}"
@@ -61,11 +104,7 @@ def resolve(root, tag, expected_commit=None, remote=None, notes_path=None, expec
         raise ValueError("release tag does not match committed workspace version")
     path = notes_path or f"docs/releases/{tag}.md"
     notes = committed(root, commit, path)
-    text = notes.decode("utf-8")
-    substantive = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
-    placeholder = re.compile(r"(?im)^\s*(?:<!--\s*)?(?:[>#*+\-]\s*|\d+[.)]\s*|\[ ?\]\s*)*(?:TODO|TBD|PLACEHOLDER|DRAFT)\b")
-    if not substantive or placeholder.search(text):
-        raise ValueError("committed release notes are empty or contain a placeholder")
+    validate_notes_text(notes.decode("utf-8"))
     return {"tag": tag, "version": tag, "package_version": tag[1:], "commit": commit,
             "tag_object": oid, "notes_path": path}
 
@@ -74,30 +113,100 @@ def draft(root, new_version, output, base_tag=None):
     version(new_version)
     tag = "v" + new_version
     # Do not replace an already-finalized release's notes by generating a draft.
-    tags = git(root, "tag", "--list").splitlines()
-    if tag in tags:
+    if tag in git(root, "tag", "--list").splitlines():
         raise ValueError("this release tag already exists")
-    candidates = [name for name in git(root, "tag", "--merged", "HEAD").splitlines()
-                  if re.fullmatch(TAG_PATTERN, name, flags=re.ASCII)]
-    if base_tag:
-        tag_name(base_tag)
-        if base_tag not in candidates:
-            raise ValueError("base tag must be a reachable semantic-version release")
-    elif candidates:
-        # Nearest ancestor, independent of nightly/Cloudflare tag timestamps.
-        base_tag = min(candidates, key=lambda name: (int(git(root, "rev-list", "--count", f"{name}..HEAD")), name))
+    resolved_base = resolve_base_tag(root, base_tag)
     destination = Path(output)
     if not destination.is_absolute():
         destination = Path(root) / destination
     if destination.exists():
         raise ValueError("draft output already exists; choose a new file or edit it manually")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    command = ["git-cliff", "--config", str(Path(root) / "tools/release/cliff.toml"), "--tag-pattern", TAG_PATTERN,
-               "--tag", tag, "--output", str(destination)]
-    if base_tag:
-        command.append(f"{base_tag}..HEAD")
-    subprocess.run(command, cwd=root, check=True)
-    return {"tag": tag, "base_tag": base_tag, "output": str(destination)}
+    cliff = shutil.which("git-cliff")
+    if cliff:
+        command = [cliff, "--config", str(Path(root) / "tools/release/cliff.toml"),
+                   "--tag-pattern", TAG_PATTERN, "--tag", tag, "--output", str(destination)]
+        if resolved_base:
+            command.append(f"{resolved_base}..HEAD")
+        subprocess.run(command, cwd=root, check=True)
+    else:
+        limit = 80 if resolved_base else 30
+        total, lines = recent_commit_summary(root, resolved_base, limit=limit)
+        scope = f"since {resolved_base}" if resolved_base else "since initial commit"
+        body = [
+            f"# Animatix {tag}",
+            "",
+            f"Summary of user-facing changes {scope} ({total} non-merge commits):",
+            "",
+            *[line.strip().replace("* ", "- ", 1) for line in lines],
+            "",
+        ]
+        destination.write_text("\n".join(body), encoding="utf-8")
+    return {"tag": tag, "base_tag": resolved_base, "output": str(destination)}
+
+
+def prepare(root, raw_version, output=None, base_tag=None, skip_bump=False):
+    root_path = Path(root).resolve()
+    clean_version = version(raw_version[1:] if raw_version.startswith("v") else raw_version)
+    tag = f"v{clean_version}"
+    if tag in git(root_path, "tag", "--list").splitlines():
+        raise ValueError(f"release tag {tag} already exists")
+    resolved_base = resolve_base_tag(root_path, base_tag)
+    cargo_toml = root_path / "Cargo.toml"
+    manifest = tomllib.loads(cargo_toml.read_text(encoding="utf-8"))
+    current_version = manifest["workspace"]["package"]["version"]
+    bumped = False
+    if current_version != clean_version and not skip_bump:
+        bump_script = root_path / "tools/release/bump-version.sh"
+        subprocess.run(["bash", str(bump_script), clean_version], cwd=root_path, check=True)
+        bumped = True
+
+    rel_notes = output or f"docs/releases/{tag}.md"
+    notes_file = Path(rel_notes) if Path(rel_notes).is_absolute() else (root_path / rel_notes)
+    notes_created = False
+    if notes_file.exists():
+        validate_notes_text(notes_file.read_text(encoding="utf-8"))
+    else:
+        notes_file.parent.mkdir(parents=True, exist_ok=True)
+        limit = 80 if resolved_base else 30
+        total, lines = recent_commit_summary(root_path, resolved_base, limit=limit)
+        scope = f"since {resolved_base}" if resolved_base else "since initial repository creation"
+        commit_block = "\n".join(lines) if lines else "  * (no commits found)"
+        scaffold = (
+            f"# Animatix {tag}\n\n"
+            f"Animatix `{tag}` delivers native cross-platform CLI/LSP tools, Animatix Studio desktop bundles, "
+            f"AI Agent Skills & MCP workflows, and the browser WebAssembly runtime.\n\n"
+            f"## Highlights\n\n"
+            f"- Summarize the primary language, engine, Studio, Web SDK, and tooling improvements in `{tag}`.\n\n"
+            f"## Installation & Quickstart\n\n"
+            f"- **macOS / Linux CLI & LSP:** `curl -LsSf https://amx.j4ger.dev/install.sh | sh`\n"
+            f"- **Windows PowerShell CLI & LSP:** `irm https://amx.j4ger.dev/install.ps1 | iex`\n"
+            f"- **Animatix Studio (Desktop GUI):** Download `Animatix-Studio-{tag}-aarch64-apple-darwin.dmg`, "
+            f"`Animatix-Studio-{tag}-x86_64-apple-darwin.dmg`, `Animatix-Studio-{tag}-x86_64.AppImage`, or "
+            f"`Animatix-Studio-{tag}-x86_64.exe` from the release assets below.\n"
+            f"- **AI Agent Skills & MCP:** Run `animatix skills install --global` and `animatix mcp --write`.\n\n"
+            f"## Compatibility & Verification\n\n"
+            f"- Verify downloaded archives against `SHA256SUMS.txt`.\n"
+            f"- Run `animatix doctor --install` if you need a managed FFmpeg binary for MP4/WebM/MOV video export.\n\n"
+            f"<!-- Reference commits {scope} (showing latest {len(lines)} of {total} non-merge commits;\n"
+            f"     curate user-facing highlights above and remove this comment block before committing):\n"
+            f"{commit_block}\n"
+            f"-->\n"
+        )
+        validate_notes_text(scaffold)
+        notes_file.write_text(scaffold, encoding="utf-8")
+        notes_created = True
+
+    shown_notes = str(notes_file.relative_to(root_path)) if notes_file.is_relative_to(root_path) else str(notes_file)
+    return {
+        "base_tag": resolved_base,
+        "bumped": bumped,
+        "notes_created": notes_created,
+        "notes_path": shown_notes,
+        "package_version": clean_version,
+        "previous_version": current_version,
+        "tag": tag,
+    }
 
 
 def main():
@@ -110,6 +219,11 @@ def main():
     drafting.add_argument("version")
     drafting.add_argument("--output", required=True)
     drafting.add_argument("--base-tag")
+    preparing = sub.add_parser("prepare")
+    preparing.add_argument("version")
+    preparing.add_argument("--output")
+    preparing.add_argument("--base-tag")
+    preparing.add_argument("--skip-bump", action="store_true")
     for name in ("resolve", "verify", "notes"):
         item = sub.add_parser(name)
         item.add_argument("tag")
@@ -128,6 +242,8 @@ def main():
             return
         if args.command == "draft":
             result = draft(args.repo, args.version, args.output, args.base_tag)
+        elif args.command == "prepare":
+            result = prepare(args.repo, args.version, args.output, args.base_tag, args.skip_bump)
         else:
             result = resolve(args.repo, args.tag, args.expected_commit, args.remote, args.notes_path,
                              args.expected_tag_object)

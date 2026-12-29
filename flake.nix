@@ -84,9 +84,10 @@
         # Wraps `animatix` with `ANIMATIX_NIX_FFMPEG` and `--suffix PATH` so:
         #   - Host system `ffmpeg` on PATH (with host VAAPI/NVENC) still wins on non-NixOS Linux.
         #   - NixOS and pure `nix run` / `nix profile` environments seamlessly fall back to `pkgs.ffmpeg`.
+        workspaceManifest = builtins.fromTOML (builtins.readFile ./Cargo.toml);
         animatixPackage = animatixRustPlatform.buildRustPackage {
           pname = "animatix";
-          version = "0.1.0";
+          version = workspaceManifest.workspace.package.version;
           src = self;
           cargoLock.lockFile = ./Cargo.lock;
           cargoBuildFlags = [ "-p" "animatix-cli" "--bin" "animatix" ];

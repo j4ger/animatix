@@ -114,7 +114,7 @@ jobs:
   publish:
     name: Publish rolling nightly pre-release
     needs: [check, dist]
-    if: always() && needs.check.outputs.should_build == 'true' && (needs.dist.result == 'success' || needs.dist.result == 'failure')
+    if: always() && needs.check.outputs.should_build == 'true' && (needs.dist.result == 'success' || needs.dist.result == 'failure' || needs.dist.result == 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - name: Download assembled dist-bundle
@@ -139,9 +139,9 @@ jobs:
         run: |
           echo "title=Nightly Build ($(date -u +'%Y-%m-%d %H:%M UTC'))" >> "$GITHUB_OUTPUT"
           notes_file="$(mktemp)"
-          if [ "$REQUESTED_PLATFORMS" = "all" ] && ! compgen -G "dist/*apple-darwin*" >/dev/null; then
+          if [ "$REQUESTED_PLATFORMS" = "all" ] && { ! compgen -G "dist/*aarch64-apple-darwin*" >/dev/null || ! compgen -G "dist/*x86_64-apple-darwin*" >/dev/null; }; then
             cat > "$notes_file" <<'EOF'
-          > **Note:** GitHub-hosted `macos-15` runners timed out during runner acquisition for this scheduled build. Linux and Windows nightly artifacts are up to date; macOS artifacts will refresh on the next scheduled or manual dispatch.
+          > **Note:** GitHub-hosted `macos-15` runners timed out or partially failed during this scheduled build. Linux and Windows nightly artifacts are up to date; missing macOS artifacts will refresh on the next scheduled or manual dispatch.
           EOF
           fi
           echo "notes_path=$notes_file" >> "$GITHUB_OUTPUT"

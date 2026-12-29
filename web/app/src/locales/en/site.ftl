@@ -138,3 +138,7 @@ web-install-copied = Copied
 web-final-cta-heading = Open the playground and tweak a scene.
 web-final-cta-docs = Tutorials
 web-open-in-playground = Open in Playground
+web-github-issues = Issues
+web-license-mit = MIT License
+web-hero-preview-eyebrow = Public Preview
+web-hero-preview-version = v0.1.0 · MIT
