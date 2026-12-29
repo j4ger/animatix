@@ -400,6 +400,7 @@ gate_ci_policy_tests() {
   python3 web/tools/dev/test-serve-web-base.py
   python3 tools/ci/test-pr-job-filter.py
   python3 tools/ci/test-run-workspace-tests.py
+  python3 tools/release/test-release.py
 }
 
 gate_ci_plan() {

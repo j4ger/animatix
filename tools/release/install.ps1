@@ -22,6 +22,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Repo = if ($env:ANIMATIX_REPO) { $env:ANIMATIX_REPO } else { "j4ger/animatix" }
+$GitHubUrl = (if ($env:ANIMATIX_GITHUB_URL) { $env:ANIMATIX_GITHUB_URL } else { "https://github.com" }).TrimEnd("/")
+$GitHubApiUrl = (if ($env:ANIMATIX_GITHUB_API_URL) { $env:ANIMATIX_GITHUB_API_URL } else { "https://api.github.com" }).TrimEnd("/")
 $Target = "x86_64-pc-windows-msvc"
 $SkipPath = $NoModifyPath -or ($env:ANIMATIX_NO_MODIFY_PATH -eq "1")
 $BaseUrlOverride = if ($env:ANIMATIX_INSTALL_BASE_URL) { $env:ANIMATIX_INSTALL_BASE_URL } else { $env:ANIMATIX_RELEASE_BASE_URL }
@@ -37,6 +39,47 @@ function Write-Info($Message) {
 
 function Write-Note($Message) {
     [Console]::Error.WriteLine("animatix: note: $Message")
+}
+
+function Resolve-LatestReleaseTag {
+    # Fast path: resolve GitHub's HTTP 302 redirect via HttpWebRequest (compatible
+    # across Windows PowerShell 5.1 and PowerShell 7+ without api.github.com rate limits).
+    # When zero stable releases exist, GitHub redirects to `/releases` (no `/releases/tag/v*`).
+    $Resp = $null
+    try {
+        $Req = [System.Net.HttpWebRequest]::Create("$GitHubUrl/$Repo/releases/latest")
+        $Req.Method = "HEAD"
+        $Req.AllowAutoRedirect = $false
+        $Req.UserAgent = "animatix-installer"
+        $Req.Timeout = 15000
+        try {
+            $Resp = [System.Net.HttpWebResponse]$Req.GetResponse()
+        } catch [System.Net.WebException] {
+            $Resp = [System.Net.HttpWebResponse]$_.Exception.Response
+        }
+        if ($Resp) {
+            $Location = [string]$Resp.Headers["Location"]
+            if ($Location -match '/releases/tag/(v[^/?#\s]+)') {
+                return [string]$Matches[1]
+            }
+        }
+    } catch {
+        # Fall through to GitHub REST API below.
+    } finally {
+        if ($Resp) {
+            $Resp.Close()
+        }
+    }
+
+    try {
+        $Release = Invoke-RestMethod -Uri "$GitHubApiUrl/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "animatix-installer" }
+        if ($Release -and $Release.tag_name) {
+            return [string]$Release.tag_name
+        }
+    } catch {
+        return ""
+    }
+    return ""
 }
 
 if ([Environment]::Is64BitOperatingSystem -eq $false) {
@@ -75,23 +118,15 @@ try {
         }
     } elseif ($IsNightly) {
         $Label = "nightly"
-        $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
+        $BaseUrl = "$GitHubUrl/$Repo/releases/download/nightly"
     } elseif ($ExplicitVersion) {
         $Label = $Version
-        $BaseUrl = "https://github.com/$Repo/releases/download/$Version"
+        $BaseUrl = "$GitHubUrl/$Repo/releases/download/$Version"
     } else {
-        $LatestTag = ""
-        try {
-            $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "animatix-installer" }
-            if ($Release -and $Release.tag_name) {
-                $LatestTag = [string]$Release.tag_name
-            }
-        } catch {
-            $LatestTag = ""
-        }
+        $LatestTag = Resolve-LatestReleaseTag
 
         if ($LatestTag -and $LatestTag.StartsWith("v")) {
-            $CandidateUrl = "https://github.com/$Repo/releases/download/$LatestTag"
+            $CandidateUrl = "$GitHubUrl/$Repo/releases/download/$LatestTag"
             try {
                 Invoke-WebRequest -Uri "$CandidateUrl/SHA256SUMS.txt" -OutFile $SumsPath -UseBasicParsing
                 $Label = $LatestTag
@@ -100,20 +135,20 @@ try {
             } catch {
                 Write-Note "release '$LatestTag' has no SHA256SUMS.txt; falling back to rolling 'nightly' channel"
                 $Label = "nightly"
-                $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
+                $BaseUrl = "$GitHubUrl/$Repo/releases/download/nightly"
             }
         } else {
             $ShownTag = if ($LatestTag) { $LatestTag } else { "none" }
             Write-Note "no stable v* release published yet (latest=$ShownTag); falling back to rolling 'nightly' channel"
             $Label = "nightly"
-            $BaseUrl = "https://github.com/$Repo/releases/download/nightly"
+            $BaseUrl = "$GitHubUrl/$Repo/releases/download/nightly"
         }
     }
 
     $Archive = "animatix-$Label-$Target.zip"
     Write-Info "installing Animatix ($Label) for $Target..."
     $ArchivePath = Join-Path $TmpDir $Archive
-    $ReleaseTagUrl = "https://github.com/$Repo/releases/tag/$Label"
+    $ReleaseTagUrl = "$GitHubUrl/$Repo/releases/tag/$Label"
 
     if (-not $SumsFetched) {
         try {
