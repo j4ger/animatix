@@ -137,3 +137,4 @@ web-install-copy = Copy
 web-install-copied = Copied
 web-final-cta-heading = Open the playground and tweak a scene.
 web-final-cta-docs = Tutorials
+web-open-in-playground = Open in Playground

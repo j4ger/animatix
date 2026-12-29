@@ -19,6 +19,7 @@ interface Props {
   project?: boolean;
   duration?: number;
   download?: boolean;
+  playgroundHref?: string;
   workspace?: boolean;
   deferred?: boolean;
   sourceOpen?: boolean;
@@ -27,7 +28,7 @@ interface Props {
 const {
   id, title, source, posterAlt = '', posterPath = `content/posters/${id}.png`,
   width = 1280, height = 720, autoplay = false,
-  project = false, duration, download = false, workspace = false, deferred = false, sourceOpen = false, bare = false,
+  project = false, duration, download = false, playgroundHref, workspace = false, deferred = false, sourceOpen = false, bare = false,
 } = Astro.props;
 const openSource = workspace || sourceOpen;
 const sourcePanel = `${id}-source`;
@@ -41,14 +42,19 @@ const poster = url(posterPath);
   <figcaption>
     <div class="sample-file"><span class="file-icon" aria-hidden="true"></span><span data-scene-filename>{id}.amx</span></div>
     <slot name="chooser"/>
-    {download && (workspace ? <div class="sample-downloads">
+    {workspace && download ? <div class="sample-downloads">
       <a class="sample-download" data-source-download download={`${id}.amx`}>{t('web-client-export-current')}</a>
       <span class="sample-project-download-wrap" data-project-download-tip>
         <button class="sample-project-download" data-project-download type="button" disabled
           aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
       </span>
-    </div> : <a class="sample-download" data-source-download href={sourceUrl}
-      download={`${id}.amx`}><span>{t('web-download-amx')}</span><span aria-hidden="true">↓</span></a>)}
+    </div> : (playgroundHref || download) && <div class="sample-downloads">
+      {playgroundHref && <a class="sample-download" data-open-playground href={playgroundHref}>
+        <span>{t('web-open-in-playground')}</span><span aria-hidden="true">↗</span>
+      </a>}
+      {download && <a class="sample-download" data-source-download href={sourceUrl}
+        download={`${id}.amx`}><span>{t('web-download-amx')}</span><span aria-hidden="true">↓</span></a>}
+    </div>}
   </figcaption>
   {(workspace && download || project) && <div class="sample-export" hidden data-source-export>
     <p id={downloadNote} data-source-export-note></p>
@@ -113,7 +119,7 @@ const poster = url(posterPath);
       <ol class="diagnostic-list"></ol>
     </details>
   </div>
-  {!download && <noscript><a href={sourceUrl}>{t('web-scene-view-file', {file: `${id}.amx`})} →</a></noscript>}
+  <noscript><a href={sourceUrl}>{t('web-scene-view-file', {file: `${id}.amx`})} →</a></noscript>
 </figure>
 <script>
   import {editableScene} from '../scripts/editable-scene';

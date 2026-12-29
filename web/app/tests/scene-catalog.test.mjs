@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -20,6 +20,7 @@ registerHooks({
   },
 });
 
+const {catalogSpecimens} = await import('../src/lib/catalog.ts');
 const {playgroundSceneGroups, playgroundScenes} = await import('../src/lib/scene-catalog.ts');
 
 const examplesRoot = new URL('../../../examples/', import.meta.url);
@@ -28,17 +29,20 @@ const diskScenes = manifest.entries
   .filter(entry => entry.public_scene)
   .map(entry => entry.id)
   .sort();
+const catalogIds = catalogSpecimens.map(specimen => specimen.id).sort();
+const expectedAllIds = [...diskScenes, ...catalogIds].sort();
 
-test('playgroundSceneGroups covers all 53 public AMX scenes cleanly in EN and ZH', () => {
+test('playgroundSceneGroups covers all 53 public AMX scenes plus 16 visual catalog specimens in EN and ZH', () => {
   assert.equal(diskScenes.length, 53);
+  assert.equal(catalogIds.length, 16);
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');
 
-  assert.equal(enGroups.length, 6);
-  assert.equal(zhGroups.length, 6);
+  assert.equal(enGroups.length, 7);
+  assert.equal(zhGroups.length, 7);
   assert.deepEqual(
     enGroups.map(group => group.id),
-    ['getting-started', 'physics', 'math', 'spatial', 'interactive', 'comparisons'],
+    ['getting-started', 'physics', 'math', 'spatial', 'interactive', 'comparisons', 'catalog'],
   );
 
   for (let i = 0; i < enGroups.length; i++) {
@@ -53,11 +57,22 @@ test('playgroundSceneGroups covers all 53 public AMX scenes cleanly in EN and ZH
     for (const scene of zhGroups[i].scenes) assert.ok(scene.title.trim().length > 0);
   }
 
+  const catalogGroup = enGroups.find(group => group.id === 'catalog');
+  assert.ok(catalogGroup);
+  for (const scene of catalogGroup.scenes) {
+    assert.ok(scene.sourcePath?.startsWith('content/catalog/'), `expected catalog sourcePath on ${scene.id}`);
+    const file = scene.sourcePath.slice('content/catalog/'.length);
+    assert.ok(
+      existsSync(new URL(`reference/${file}`, examplesRoot)),
+      `missing catalog source examples/reference/${file}`,
+    );
+  }
+
   const enIds = enGroups.flatMap(group => group.scenes.map(scene => scene.id));
   const zhIds = zhGroups.flatMap(group => group.scenes.map(scene => scene.id));
-  assert.equal(new Set(enIds).size, diskScenes.length, 'must have zero duplicate scene IDs');
-  assert.deepEqual([...enIds].sort(), diskScenes);
-  assert.deepEqual([...zhIds].sort(), diskScenes);
+  assert.equal(new Set(enIds).size, expectedAllIds.length, 'must have zero duplicate scene IDs');
+  assert.deepEqual([...enIds].sort(), expectedAllIds);
+  assert.deepEqual([...zhIds].sort(), expectedAllIds);
   assert.deepEqual(playgroundScenes('en').map(scene => scene.id), enIds);
   assert.deepEqual(playgroundScenes('zh').map(scene => scene.id), zhIds);
 });
