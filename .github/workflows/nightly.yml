@@ -141,7 +141,7 @@ jobs:
           notes_file="$(mktemp)"
           if [ "$REQUESTED_PLATFORMS" = "all" ] && { ! compgen -G "dist/*aarch64-apple-darwin*" >/dev/null || ! compgen -G "dist/*x86_64-apple-darwin*" >/dev/null; }; then
             cat > "$notes_file" <<'EOF'
-          > **Note:** GitHub-hosted `macos-15` runners timed out or partially failed during this scheduled build. Linux and Windows nightly artifacts are up to date; missing macOS artifacts will refresh on the next scheduled or manual dispatch.
+          > **Note:** GitHub-hosted `macos-15-intel` runners timed out or partially failed during this scheduled build. Linux and Windows nightly artifacts are up to date; missing macOS artifacts will refresh on the next scheduled or manual dispatch.
           EOF
           fi
           echo "notes_path=$notes_file" >> "$GITHUB_OUTPUT"

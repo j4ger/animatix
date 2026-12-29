@@ -234,10 +234,10 @@ jobs:
   # on runner acquisition during capacity outages, so keep it off the required
   # deploy-blocking matrix while still exercising macOS on main pushes.
   eparts_macos:
-    name: eparts (macos-latest, advisory)
+    name: eparts (macos-15-intel, advisory)
     needs: plan
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     continue-on-error: true
     steps:
       - uses: actions/checkout@v5
