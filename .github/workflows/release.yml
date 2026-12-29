@@ -103,14 +103,14 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@v3
       - name: Web npm cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             web/app/node_modules
             web/tools/node_modules
           key: web-npm-${{ runner.os }}-${{ hashFiles('web/app/package-lock.json', 'web/tools/package-lock.json') }}
       - name: Download tested SDK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: web-runtime
           path: web/runtime
@@ -121,7 +121,7 @@ jobs:
         # entering `.#web-ci` or re-running Chromium smoke a second time.
         run: nix develop --command tools/ci/ci.sh gate web-artifact-verify dist-site dist-web-sdk dist-npm-sdk
       - name: Upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: artifact-site
           path: dist/
@@ -138,12 +138,12 @@ jobs:
           fetch-depth: 0
           ref: ${{ needs.version.outputs.commit }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: dist-bundle
           path: out
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: artifact-site
           path: out
@@ -184,11 +184,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
-      - uses: actions/download-artifact@v4
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
         with:
           name: artifact-site
           path: out

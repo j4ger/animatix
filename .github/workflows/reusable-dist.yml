@@ -57,6 +57,7 @@ jobs:
         with:
           key: dist-linux-x86_64
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and package CLI, LSP, and GUI AppImage
         env:
@@ -64,7 +65,7 @@ jobs:
           LABEL: ${{ inputs.release_label }}
         run: tools/ci/ci.sh gate dist-sidecar-linux-x86_64
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-linux-x86_64
           path: dist/*
@@ -89,6 +90,7 @@ jobs:
         with:
           key: dist-linux-aarch64
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and package CLI and LSP
         env:
@@ -96,7 +98,7 @@ jobs:
           LABEL: ${{ inputs.release_label }}
         run: tools/ci/ci.sh gate dist-sidecar-linux-aarch64
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-linux-aarch64
           path: dist/*
@@ -122,6 +124,7 @@ jobs:
         with:
           key: dist-macos-intel-universal
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and package macOS x86_64 (CLI, LSP, and GUI .dmg)
         env:
@@ -130,7 +133,7 @@ jobs:
           TARGET: x86_64-apple-darwin
         run: tools/ci/ci.sh gate dist-sidecar-macos
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-macos-x86_64
           path: dist/*x86_64-apple-darwin*
@@ -143,7 +146,7 @@ jobs:
           TARGET: aarch64-apple-darwin
         run: tools/ci/ci.sh gate dist-sidecar-macos
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-macos-aarch64
           path: dist/*aarch64-apple-darwin*
@@ -164,6 +167,7 @@ jobs:
         with:
           key: dist-windows-x86_64
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build, package, and verify CLI, LSP, and single-file GUI .exe
         shell: bash
@@ -172,7 +176,7 @@ jobs:
           LABEL: ${{ inputs.release_label }}
         run: tools/ci/ci.sh gate dist-sidecar-windows
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-windows-x86_64
           path: dist/*
@@ -188,7 +192,7 @@ jobs:
         with:
           ref: ${{ inputs.commit_sha }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: dist-*
           path: bundle
@@ -200,7 +204,7 @@ jobs:
           LABEL: ${{ inputs.release_label }}
         run: tools/ci/ci.sh gate dist-bundle-checksums
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-bundle
           path: bundle/*

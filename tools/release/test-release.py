@@ -6,7 +6,6 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import io
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -115,6 +114,72 @@ class ReleasePyTests(unittest.TestCase):
             self.assertEqual(info["tag"], "v0.1.0")
             self.assertTrue(out_path.is_file())
             self.assertIn("initial workspace setup", out_path.read_text(encoding="utf-8"))
+
+    def test_rewrite_release_notes_links_handles_code_labels_fences_and_escapes(self):
+        with tempfile.TemporaryDirectory() as raw:
+            repo = self.make_repo(Path(raw))
+            (repo / "LICENSE").write_text("MIT\n", encoding="utf-8")
+            (repo / "docs/releases").mkdir(parents=True)
+            (repo / "docs/assets").mkdir(parents=True)
+            (repo / "docs/primitives.md").write_text("# Primitives\n", encoding="utf-8")
+            (repo / "docs/spec.md").write_text("# Spec\n", encoding="utf-8")
+            (repo / "docs/assets/logo.png").write_bytes(b"png")
+            notes_md = (
+                "# Animatix v0.1.0\n\n"
+                "See [`primitives.md`](../primitives.md), [Spec](../spec.md#actors), "
+                "[Assets](../assets/), [MIT License](../../LICENSE), "
+                "[Site](https://amx.j4ger.dev), [Sec](#top), and `[fake](../nope.md)`.\n\n"
+                "![Logo](../assets/logo.png)\n\n"
+                "```markdown\n"
+                "[ignored](../missing.md)\n"
+                "```\n"
+                "~~~\n"
+                "[ignored-tilde](../../missing2.md)\n"
+                "~~~\n"
+            )
+            (repo / "docs/releases/v0.1.0.md").write_text(notes_md, encoding="utf-8")
+            git_run(repo, "add", ".")
+            git_run(repo, "commit", "-m", "docs: add release notes with relative links")
+            commit = git_run(repo, "rev-parse", "HEAD")
+
+            rewritten = release.rewrite_release_notes_links(
+                notes_md, "docs/releases/v0.1.0.md", "v0.1.0", "j4ger/animatix", commit, repo
+            )
+            self.assertIn(
+                "[`primitives.md`](https://github.com/j4ger/animatix/blob/v0.1.0/docs/primitives.md)",
+                rewritten,
+            )
+            self.assertIn(
+                "[Spec](https://github.com/j4ger/animatix/blob/v0.1.0/docs/spec.md#actors)",
+                rewritten,
+            )
+            self.assertIn(
+                "[Assets](https://github.com/j4ger/animatix/tree/v0.1.0/docs/assets)",
+                rewritten,
+            )
+            self.assertIn(
+                "[MIT License](https://github.com/j4ger/animatix/blob/v0.1.0/LICENSE)",
+                rewritten,
+            )
+            self.assertIn(
+                "![Logo](https://raw.githubusercontent.com/j4ger/animatix/v0.1.0/docs/assets/logo.png)",
+                rewritten,
+            )
+            self.assertIn("[Site](https://amx.j4ger.dev)", rewritten)
+            self.assertIn("[Sec](#top)", rewritten)
+            self.assertIn("`[fake](../nope.md)`", rewritten)
+            self.assertIn("[ignored](../missing.md)", rewritten)
+            self.assertIn("[ignored-tilde](../../missing2.md)", rewritten)
+
+            # Repo-root escape and missing target must fail loudly.
+            for bad in (
+                "# Animatix v0.1.0\n\n[Escape](../../../etc/passwd)\n",
+                "# Animatix v0.1.0\n\n[Missing](../does-not-exist.md)\n",
+            ):
+                with self.assertRaises(ValueError):
+                    release.rewrite_release_notes_links(
+                        bad, "docs/releases/v0.1.0.md", "v0.1.0", "j4ger/animatix", commit, repo
+                    )
 
 
 def build_fake_cli_tarball(version_str: str) -> bytes:
