@@ -1,5 +1,6 @@
-//! End-to-end onboarding UX tests: `animatix skills`, `animatix mcp --write`,
-//! `animatix init --agent`, and non-ASCII `init --from` safety.
+//! End-to-end onboarding UX tests: `animatix skills`, `animatix mcp --write`
+//! (project portable vs `--pin-exe` vs `--global`), `animatix init --agent`,
+//! self-contained `render -o dist/embed.html` bundling, and non-ASCII `init --from` safety.
 
 use std::fs;
 use std::path::Path;
@@ -29,8 +30,21 @@ fn skills_list_install_check_and_mcp_write_roundtrip() {
     let pre_check = run(root.path(), &["skills", "check", "--format", "json"]);
     assert!(!pre_check.status.success());
 
-    // Install with MCP config for VS Code.
-    let install_out = run(root.path(), &["skills", "install", "--with-mcp", "--client", "vscode"]);
+    // Install with MCP config for VS Code and explicit `--agent vscode --agent windsurf`.
+    let install_out = run(
+        root.path(),
+        &[
+            "skills",
+            "install",
+            "--agent",
+            "vscode",
+            "--agent",
+            "windsurf",
+            "--with-mcp",
+            "--client",
+            "vscode",
+        ],
+    );
     assert!(install_out.status.success(), "{install_out:?}");
     assert!(root.path().join(".agents/skills/animatix-scene/SKILL.md").is_file());
     assert!(root.path().join(".vscode/mcp.json").is_file());
@@ -38,6 +52,32 @@ fn skills_list_install_check_and_mcp_write_roundtrip() {
     let vscode_cfg: Value =
         serde_json::from_slice(&fs::read(root.path().join(".vscode/mcp.json")).unwrap()).unwrap();
     assert_eq!(vscode_cfg["servers"]["animatix"]["type"], "stdio");
+    assert_eq!(vscode_cfg["servers"]["animatix"]["command"], "animatix");
+
+    // `--pin-exe` writes the absolute binary path when explicitly requested.
+    let pinned = run(root.path(), &["mcp", "--write", "--pin-exe", "--client", "cursor"]);
+    assert!(pinned.status.success(), "{pinned:?}");
+    let cursor_cfg: Value =
+        serde_json::from_slice(&fs::read(root.path().join(".cursor/mcp.json")).unwrap()).unwrap();
+    assert_ne!(cursor_cfg["mcpServers"]["animatix"]["command"], "animatix");
+
+    // `--global` writes to HOME without `--workspace`.
+    let fake_home = root.path().join("fake-home");
+    fs::create_dir_all(&fake_home).unwrap();
+    let global_write = Command::new(env!("CARGO_BIN_EXE_animatix"))
+        .current_dir(root.path())
+        .env("HOME", &fake_home)
+        .env("USERPROFILE", &fake_home)
+        .env("XDG_CONFIG_HOME", fake_home.join(".config"))
+        .args(["mcp", "--write", "--global", "--client", "windsurf"])
+        .output()
+        .expect("launch animatix mcp --write --global");
+    assert!(global_write.status.success(), "{global_write:?}");
+    let global_windsurf: Value = serde_json::from_slice(
+        &fs::read(fake_home.join(".codeium/windsurf/mcp_config.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(global_windsurf["mcpServers"]["animatix"]["args"], serde_json::json!(["mcp"]));
 
     // Check succeeds after install.
     let post_check = run(root.path(), &["skills", "check", "--format", "json"]);
@@ -45,7 +85,7 @@ fn skills_list_install_check_and_mcp_write_roundtrip() {
     let post_json: Value = serde_json::from_slice(&post_check.stdout).unwrap();
     assert_eq!(post_json["ok"], true);
 
-    // Codex TOML --write merges cleanly alongside existing settings.
+    // Codex TOML --write merges cleanly alongside existing settings with portable command.
     fs::create_dir_all(root.path().join(".codex")).unwrap();
     fs::write(root.path().join(".codex/config.toml"), "# keep comment\nmodel = \"o3\"\n").unwrap();
     let codex_write = run(root.path(), &["mcp", "--write", "--client", "codex"]);
@@ -53,6 +93,54 @@ fn skills_list_install_check_and_mcp_write_roundtrip() {
     let codex_raw = fs::read_to_string(root.path().join(".codex/config.toml")).unwrap();
     assert!(codex_raw.contains("# keep comment"), "{codex_raw}");
     assert!(codex_raw.contains("[mcp_servers.animatix]"), "{codex_raw}");
+    assert!(codex_raw.contains("command = \"animatix\""), "{codex_raw}");
+}
+
+#[test]
+fn render_html_into_dist_bundles_imported_modules_and_supports_runtime_url_alias() {
+    let root = tempfile::tempdir().unwrap();
+    let init = run(root.path(), &["init", "article-proj", "--template", "article"]);
+    assert!(init.status.success(), "{init:?}");
+
+    let proj = root.path().join("article-proj");
+    let embed = run(
+        &proj,
+        &[
+            "render",
+            "scenes/fig1_example.amx",
+            "--runtime-url",
+            "/self-hosted/amx-player.js",
+            "-o",
+            "dist/embed.html",
+        ],
+    );
+    assert!(embed.status.success(), "{embed:?}");
+
+    let dist = proj.join("dist");
+    assert!(dist.join("embed.html").is_file());
+    assert!(dist.join("scenes/fig1_example.amx").is_file());
+    assert!(dist.join("shared/theme.amx").is_file());
+
+    let html = fs::read_to_string(dist.join("embed.html")).unwrap();
+    assert!(html.contains("src=\"./scenes/fig1_example.amx\""), "{html}");
+    assert!(html.contains("src=\"/self-hosted/amx-player.js\""), "{html}");
+    assert!(!html.contains("id=\"amx-"), "{html}");
+
+    // `--no-bundle` preserves direct parent-relative href without copying files.
+    let unbundled = run(
+        &proj,
+        &[
+            "render",
+            "scenes/fig1_example.amx",
+            "--no-bundle",
+            "-o",
+            "raw-out/embed.html",
+        ],
+    );
+    assert!(unbundled.status.success(), "{unbundled:?}");
+    assert!(!proj.join("raw-out/scenes/fig1_example.amx").exists());
+    let raw_html = fs::read_to_string(proj.join("raw-out/embed.html")).unwrap();
+    assert!(raw_html.contains("src=\"../scenes/fig1_example.amx\""), "{raw_html}");
 }
 
 #[test]

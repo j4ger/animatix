@@ -339,4 +339,10 @@ jobs:
           CLOUDFLARE_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
           NEEDS_PAGES_SIGN_RESULT: ${{ needs.cloudflare_pages.result }}
         run: tools/ci/ci.sh gate cloudflare-pages-release
+      - name: Prune superseded Pages candidate releases
+        if: ${{ success() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/ci.sh gate cloudflare-pages-prune
 

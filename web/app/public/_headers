@@ -7,6 +7,13 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
+/runtime/*
+  Access-Control-Allow-Origin: *
+
+/runtime/*.wasm
+  Access-Control-Allow-Origin: *
+  Content-Type: application/wasm
+
 /runtime/fonts/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
@@ -21,7 +28,7 @@
 
 /runtime/amx-player.js
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: public, max-age=60, stale-while-revalidate=300
 
 /runtime/runtime-manifest.json
   Access-Control-Allow-Origin: *

@@ -1,3 +1,4 @@
+import {catalogSpecimens} from './catalog';
 import {lessonCopy, techniqueCopy} from './catalog-zh';
 import {comparisons} from './comparisons';
 import {lessons} from './content';
@@ -13,6 +14,7 @@ export const firstSceneId = lessons[0].file;
 export interface SceneChoice {
   id: string;
   title: string;
+  sourcePath?: string;
 }
 
 export interface SceneGroup {
@@ -70,6 +72,15 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
       id: 'comparisons',
       label: title('Comparisons', '竞品对比'),
       scenes: comparisons.map(entry => ({id: entry.id, title: entry.title[language]})),
+    },
+    {
+      id: 'catalog',
+      label: title('Visual catalog', '图元与动效目录'),
+      scenes: catalogSpecimens.map(s => ({
+        id: s.id,
+        title: s.title[language],
+        sourcePath: `content/catalog/${s.file}`,
+      })),
     },
   ];
 }

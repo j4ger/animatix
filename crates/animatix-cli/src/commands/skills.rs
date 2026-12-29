@@ -57,6 +57,10 @@ pub enum SkillAgentTarget {
     Codex,
     /// Alias for `agents` (`.agents/skills/`).
     Gemini,
+    /// Alias for `agents` (`.agents/skills/`).
+    Vscode,
+    /// Alias for `agents` (`.agents/skills/`).
+    Windsurf,
     /// Install into both `.agents/skills/` and `.claude/skills/`.
     All,
 }
@@ -93,7 +97,7 @@ pub enum SkillsCommand {
         agents: Vec<SkillAgentTarget>,
 
         /// Install into user-wide global directories (`~/.agents/skills` and/or `~/.claude/skills`).
-        #[arg(long, short = 'g', conflicts_with_all = ["dir", "with_mcp"])]
+        #[arg(long, short = 'g', conflicts_with = "dir")]
         global: bool,
 
         /// Project root directory (defaults to current working directory).
@@ -195,8 +199,23 @@ pub fn run(args: SkillsArgs, cli_version: &str) -> Result<(), String> {
                 println!("{line}");
             }
             if with_mcp {
-                let cfg_path = mcp_stdio::write_client_config(&root, client, false, false)?;
-                println!("Configured {} MCP server in {}", client.label(), cfg_path.display());
+                let cfg_path = mcp_stdio::write_client_config_scoped(
+                    &root,
+                    client,
+                    mcp_stdio::WriteConfigScope {
+                        global,
+                        pin_exe: false,
+                        studio_only: false,
+                        headless: false,
+                        home_override: global.then_some(root.as_path()),
+                    },
+                )?;
+                let scope_label = if global { "global " } else { "" };
+                println!(
+                    "Configured {scope_label}{} MCP server in {}",
+                    client.label(),
+                    cfg_path.display()
+                );
             }
             Ok(())
         },
@@ -350,7 +369,9 @@ fn resolve_layouts(
                 SkillAgentTarget::Agents
                 | SkillAgentTarget::Cursor
                 | SkillAgentTarget::Codex
-                | SkillAgentTarget::Gemini => layouts.push(SkillDirLayout::Agents),
+                | SkillAgentTarget::Gemini
+                | SkillAgentTarget::Vscode
+                | SkillAgentTarget::Windsurf => layouts.push(SkillDirLayout::Agents),
                 SkillAgentTarget::Claude => layouts.push(SkillDirLayout::Claude),
                 SkillAgentTarget::All => {
                     layouts.push(SkillDirLayout::Agents);

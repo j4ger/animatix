@@ -46,6 +46,48 @@ export function relocatedProjectEntry(sourceUrl: string) {
   return relocation(new URL(sourceUrl));
 }
 
+function buildProjectReadme(entry: string): string {
+  return `# Animatix Exported Project
+
+Entry scene: \`${entry}\`
+
+## 1. Install Animatix CLI
+
+macOS / Linux:
+\`\`\`sh
+curl -LsSf https://amx.j4ger.dev/install.sh | sh
+\`\`\`
+
+Windows (PowerShell):
+\`\`\`powershell
+irm https://amx.j4ger.dev/install.ps1 | iex
+\`\`\`
+
+## 2. Check & Render Locally
+
+\`\`\`sh
+# Typecheck and validate the scene
+animatix check ${entry}
+
+# Render a still frame or MP4 video (downloads managed FFmpeg if needed)
+animatix render ${entry} --at 0 -o poster.png
+animatix doctor --install
+animatix render ${entry} -o output.mp4
+
+# Export a self-contained HTML embed directory and preview over HTTP
+animatix render ${entry} -o dist/index.html
+python3 -m http.server 8000 -d dist
+\`\`\`
+
+## 3. Continue with an AI Coding Agent (Optional)
+
+\`\`\`sh
+animatix skills install
+animatix mcp --write --client claude   # or: cursor | vscode | windsurf | gemini | codex
+\`\`\`
+`;
+}
+
 export async function projectFiles(source: string, sourceUrl: string, project: SourceProject, signal: AbortSignal) {
   const base = new URL(sourceUrl);
   const files: Record<string, Uint8Array<ArrayBuffer>> = Object.create(null);
@@ -118,6 +160,12 @@ export async function projectFiles(source: string, sourceUrl: string, project: S
   for (const {path, data} of pending.values()) {
     signal.throwIfAborted();
     if (data) write(path, data.copyBytes());
+  }
+  if (!paths.has('readme.md')) {
+    const readmeBytes = encoded.encode(buildProjectReadme(entry));
+    if (paths.size < maxFiles && total + readmeBytes.byteLength <= maxBytes) {
+      add('README.md', readmeBytes);
+    }
   }
   return files;
 }

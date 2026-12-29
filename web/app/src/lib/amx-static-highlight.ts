@@ -57,7 +57,7 @@ const ENUM_LITERALS = new Set([
 ]);
 
 const TOKEN_RE =
-  /\/\/[^\n]*|"(?:\\.|[^"\\])*"|#[a-zA-Z_][\w-]*(?::[\w.-]+)?|#>?-?\d+(?:\.\d+)?(?:ms|s)\b|#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:ms|s|deg|%)?\b|\b[A-Za-z_]\w*\b/g;
+  /\/\/[^\n]*|"(?:\\.|[^"\\])*"|#[a-zA-Z_][\w-]*(?::[\w.-]+)?|#>?-?\d+(?:\.\d+)?(?:ms|s|b)\b|#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:ms|s|b|deg|%)?\b|\b[A-Za-z_]\w*\b/g;
 
 export function tokenizeAmx(source: string): AmxToken[] {
   const tokens: AmxToken[] = [];
@@ -81,7 +81,7 @@ export function tokenizeAmx(source: string): AmxToken[] {
     } else if (text.startsWith('#')) {
       if (/^#[0-9a-fA-F]{3,8}$/.test(text)) {
         role = 'number';
-      } else if (/^#-?\d+(?:\.\d+)?(?:ms|s)$/.test(text)) {
+      } else if (/^#-?\d+(?:\.\d+)?(?:ms|s|b)$/.test(text)) {
         role = 'keyframe';
       } else {
         role = 'cue';

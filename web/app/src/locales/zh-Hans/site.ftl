@@ -137,3 +137,4 @@ web-install-copy = 复制
 web-install-copied = 已复制
 web-final-cta-heading = 打开在线编辑器，开始第一个场景。
 web-final-cta-docs = 阅读教程
+web-open-in-playground = 在在线编辑器中打开

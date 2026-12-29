@@ -1,6 +1,6 @@
 //! `animatix mcp` subcommand: dual-mode Model Context Protocol (MCP) stdio server
 //! supporting both Live Studio Bridge and standalone Headless operation, plus
-//! client configuration printing and non-destructive project config writing.
+//! client configuration printing and non-destructive project/global config writing.
 
 mod backend;
 mod bridge_client;
@@ -11,7 +11,7 @@ pub mod stdio;
 mod visual;
 
 use std::io::{BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use animatix_mcp::McpServer;
 use clap::{Args as ClapArgs, ValueEnum};
@@ -31,18 +31,18 @@ pub enum ConfigFormat {
 /// Target coding agent client for `--write` or client-specific `--print-config`.
 #[derive(ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum McpClient {
-    /// Claude Code (`.mcp.json` with `mcpServers`).
+    /// Claude Code (`.mcp.json` project / `~/.claude.json` global with `mcpServers`).
     #[default]
     Claude,
-    /// Cursor (`.cursor/mcp.json` with `mcpServers`).
+    /// Cursor (`.cursor/mcp.json` project / `~/.cursor/mcp.json` global with `mcpServers`).
     Cursor,
-    /// VS Code GitHub Copilot (`.vscode/mcp.json` with `servers` and `"type": "stdio"`).
+    /// VS Code GitHub Copilot (`.vscode/mcp.json` project / OS user `Code/User/mcp.json` global with `servers`).
     Vscode,
-    /// Windsurf (`.windsurf/mcp.json` with `mcpServers`).
+    /// Windsurf (`.windsurf/mcp.json` project / `~/.codeium/windsurf/mcp_config.json` global with `mcpServers`).
     Windsurf,
-    /// Gemini CLI (`.gemini/settings.json` with `mcpServers`).
+    /// Gemini CLI (`.gemini/settings.json` project / `~/.gemini/settings.json` global with `mcpServers`).
     Gemini,
-    /// OpenAI Codex CLI (`.codex/config.toml` with `[mcp_servers.animatix]`).
+    /// OpenAI Codex CLI (`.codex/config.toml` project / `~/.codex/config.toml` global with `[mcp_servers.animatix]`).
     Codex,
 }
 
@@ -68,6 +68,40 @@ impl McpClient {
             Self::Codex => ".codex/config.toml",
         }
     }
+
+    pub fn global_config_path(self, home: &Path) -> PathBuf {
+        match self {
+            Self::Claude => home.join(".claude.json"),
+            Self::Cursor => home.join(".cursor/mcp.json"),
+            Self::Vscode => vscode_global_mcp_path(home),
+            Self::Windsurf => home.join(".codeium/windsurf/mcp_config.json"),
+            Self::Gemini => home.join(".gemini/settings.json"),
+            Self::Codex => home.join(".codex/config.toml"),
+        }
+    }
+}
+
+fn vscode_global_mcp_path(home: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        home.join("Library/Application Support/Code/User/mcp.json")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let appdata = std::env::var_os("APPDATA")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Roaming"));
+        appdata.join("Code/User/mcp.json")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let cfg_root = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"));
+        cfg_root.join("Code/User/mcp.json")
+    }
 }
 
 /// CLI arguments for `animatix mcp`.
@@ -89,9 +123,17 @@ pub struct McpArgs {
     #[arg(long, conflicts_with = "write")]
     pub print_config: bool,
 
-    /// Write or non-destructively merge the Animatix MCP entry into the project config file for `--client` and exit.
+    /// Write or non-destructively merge the Animatix MCP entry into the config file for `--client` and exit.
     #[arg(long, conflicts_with = "print_config")]
     pub write: bool,
+
+    /// Target user-level global MCP configuration instead of project-scoped config when using `--write` or `--print-config`.
+    #[arg(long, short = 'g')]
+    pub global: bool,
+
+    /// Pin the resolved absolute `animatix` executable path instead of portable `"animatix"` in project-scoped `--write` configs.
+    #[arg(long)]
+    pub pin_exe: bool,
 
     /// Target MCP client when using `--write` (or `--print-config`).
     #[arg(long, value_enum)]
@@ -107,22 +149,38 @@ pub fn run(args: McpArgs, version: &str, writer: Box<dyn Write + Send>) -> Resul
     if args.write {
         let mut out = writer;
         let client = args.client.unwrap_or_default();
-        let dest =
-            stdio::write_client_config(&args.workspace, client, args.studio_only, args.headless)?;
-        writeln!(out, "Configured {} MCP server in {}", client.label(), dest.display())
-            .and_then(|()| out.flush())
-            .map_err(|err| format!("failed to write confirmation: {err}"))?;
+        let dest = stdio::write_client_config_scoped(
+            &args.workspace,
+            client,
+            stdio::WriteConfigScope {
+                global: args.global,
+                pin_exe: args.pin_exe,
+                studio_only: args.studio_only,
+                headless: args.headless,
+                home_override: None,
+            },
+        )?;
+        let scope_label = if args.global { "global " } else { "" };
+        writeln!(
+            out,
+            "Configured {scope_label}{} MCP server in {}",
+            client.label(),
+            dest.display()
+        )
+        .and_then(|()| out.flush())
+        .map_err(|err| format!("failed to write confirmation: {err}"))?;
         return Ok(());
     }
 
     if args.print_config {
         let mut out = writer;
-        let snippet = stdio::format_client_config_for(
+        let snippet = stdio::format_client_config_scoped(
             &args.workspace,
             args.studio_only,
             args.headless,
             args.format,
             args.client,
+            args.global,
         );
         out.write_all(snippet.as_bytes())
             .and_then(|()| out.write_all(b"\n"))

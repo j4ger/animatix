@@ -1,7 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import EditableScene from '../components/EditableScene.astro';
-import {pageUrl, sceneUrl} from '../lib/content';
+import {pageUrl, sceneUrl, url} from '../lib/content';
 import {firstSceneId, playgroundSceneGroups} from '../lib/scene-catalog';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
@@ -49,7 +49,7 @@ const description = choose(
         {t('web-scene')}
         <select id="scene-choice" data-testid="playground-scene-select" disabled>{groups.map(group =>
           <optgroup label={group.label}>{group.scenes.map(x =>
-            <option value={x.id} data-source={sceneUrl(x.id)} selected={x.id === firstSceneId}>{x.title}</option>
+            <option value={x.id} data-source={x.sourcePath ? url(x.sourcePath) : sceneUrl(x.id)} selected={x.id === firstSceneId}>{x.title}</option>
           )}</optgroup>
         )}</select>
       </label>

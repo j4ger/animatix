@@ -1,17 +1,18 @@
 # Nightly — automated rolling pre-release of main (pure-Sidecar cross-platform).
 #
-# - Runs daily at 02:00 UTC and on manual dispatch.
+# - Runs daily at 06:17 UTC (off-peak for hosted macOS arm64 runners) and on manual dispatch.
 # - Skips builds when main has no new commits OR when commits only touch docs/web
 #   files that do not affect native binaries.
 # - Runs daily dependency security audit independently so new advisories are
 #   caught even on quiet days.
 # - Calls `reusable-dist.yml` so nightly continuously exercises the exact same
-#   cross-platform packaging pipeline as formal releases.
+#   cross-platform packaging pipeline as formal releases, while allowing Linux +
+#   Windows nightly artifacts to publish if hosted macOS runners time out on acquisition.
 name: Nightly
 
 on:
   schedule:
-    - cron: '0 2 * * *'
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       force:
@@ -108,21 +109,42 @@ jobs:
       release_label: nightly
       commit_sha: ${{ github.sha }}
       platforms: ${{ needs.check.outputs.platforms }}
+      allow_partial_macos: true
 
   publish:
     name: Publish rolling nightly pre-release
     needs: [check, dist]
-    if: needs.check.outputs.should_build == 'true'
+    if: always() && needs.check.outputs.should_build == 'true' && (needs.dist.result == 'success' || needs.dist.result == 'failure')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download assembled dist-bundle
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
         with:
           name: dist-bundle
           path: dist
 
+      - name: Verify dist-bundle presence
+        run: |
+          if [ "${{ steps.download.outcome }}" != "success" ] || [ ! -f dist/SHA256SUMS.txt ]; then
+            echo "error: dist-bundle was not assembled (required Linux/Windows build failed)" >&2
+            exit 1
+          fi
+
       - name: Release details
         id: details
-        run: echo "title=Nightly Build ($(date -u +'%Y-%m-%d %H:%M UTC'))" >> "$GITHUB_OUTPUT"
+        env:
+          REQUESTED_PLATFORMS: ${{ needs.check.outputs.platforms }}
+        run: |
+          echo "title=Nightly Build ($(date -u +'%Y-%m-%d %H:%M UTC'))" >> "$GITHUB_OUTPUT"
+          notes_file="$(mktemp)"
+          if [ "$REQUESTED_PLATFORMS" = "all" ] && ! compgen -G "dist/*apple-darwin*" >/dev/null; then
+            cat > "$notes_file" <<'EOF'
+          > **Note:** GitHub-hosted `macos-15` runners timed out during runner acquisition for this scheduled build. Linux and Windows nightly artifacts are up to date; macOS artifacts will refresh on the next scheduled or manual dispatch.
+          EOF
+          fi
+          echo "notes_path=$notes_file" >> "$GITHUB_OUTPUT"
 
       - name: Prune previous nightly releases
         env:
@@ -144,6 +166,7 @@ jobs:
           tag_name: nightly
           target_commitish: ${{ github.sha }}
           name: ${{ steps.details.outputs.title }}
+          body_path: ${{ steps.details.outputs.notes_path }}
           prerelease: true
           files: dist/*
           generate_release_notes: true

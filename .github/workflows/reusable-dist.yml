@@ -24,6 +24,11 @@ on:
         required: false
         type: string
         default: "all"
+      allow_partial_macos:
+        description: "Assemble bundle from Linux + Windows even if hosted macOS runners fail/time out (nightly only; formal releases keep false)"
+        required: false
+        type: boolean
+        default: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -167,7 +172,7 @@ jobs:
 
   checksums:
     name: Assemble SHA256SUMS.txt
-    if: always() && (needs.linux-x86_64.result == 'success') && (needs.linux-aarch64.result == 'success') && (needs.macos.result == 'success' || needs.macos.result == 'skipped') && (needs.windows-x86_64.result == 'success' || needs.windows-x86_64.result == 'skipped')
+    if: always() && (needs.linux-x86_64.result == 'success') && (needs.linux-aarch64.result == 'success') && (needs.macos.result == 'success' || needs.macos.result == 'skipped' || (inputs.allow_partial_macos && (needs.macos.result == 'failure' || needs.macos.result == 'cancelled'))) && (needs.windows-x86_64.result == 'success' || needs.windows-x86_64.result == 'skipped')
     needs: [linux-x86_64, linux-aarch64, macos, windows-x86_64]
     runs-on: ubuntu-latest
     steps:

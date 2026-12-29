@@ -22,11 +22,14 @@ VERSION="${ANIMATIX_VERSION:-}"
 NO_MODIFY_PATH="${ANIMATIX_NO_MODIFY_PATH:-0}"
 BASE_URL_OVERRIDE="${ANIMATIX_INSTALL_BASE_URL:-${ANIMATIX_RELEASE_BASE_URL:-}}"
 NIGHTLY=0
+EXPLICIT_VERSION=0
 if [ "$CHANNEL" = "nightly" ] || [ "$VERSION" = "nightly" ]; then
   NIGHTLY=1
   if [ "$VERSION" = "nightly" ]; then
     VERSION=""
   fi
+elif [ -n "$VERSION" ]; then
+  EXPLICIT_VERSION=1
 fi
 
 while [ "$#" -gt 0 ]; do
@@ -34,10 +37,22 @@ while [ "$#" -gt 0 ]; do
     --version)
       [ "$#" -ge 2 ] || { echo "animatix: error: --version requires an argument" >&2; exit 2; }
       VERSION="$2"
+      if [ "$VERSION" = "nightly" ]; then
+        NIGHTLY=1
+        VERSION=""
+      else
+        EXPLICIT_VERSION=1
+      fi
       shift 2
       ;;
     --version=*)
       VERSION="${1#*=}"
+      if [ "$VERSION" = "nightly" ]; then
+        NIGHTLY=1
+        VERSION=""
+      else
+        EXPLICIT_VERSION=1
+      fi
       shift
       ;;
     --nightly)
@@ -115,26 +130,26 @@ sha256_file() {
   fi
 }
 
-fetch() {
+try_fetch() {
   url="$1"
   dest="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 2 --connect-timeout 15 -o "$dest" "$url"
+    curl -fsSL --retry 2 --connect-timeout 15 -o "$dest" "$url" 2>/dev/null
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$dest" "$url"
+    wget -qO "$dest" "$url" 2>/dev/null
   else
     err "neither curl nor wget is available"
   fi
 }
 
-resolve_latest_tag() {
+try_resolve_latest_tag() {
   api="https://api.github.com/repos/${REPO}/releases/latest"
   tmp_json="$1"
-  fetch "$api" "$tmp_json"
-  tag="$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$tmp_json" | head -n 1)"
-  if [ -z "$tag" ]; then
-    err "failed to resolve latest release tag from $api (set ANIMATIX_VERSION or pass --nightly)"
+  if ! try_fetch "$api" "$tmp_json"; then
+    return 1
   fi
+  tag="$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$tmp_json" | head -n 1)"
+  [ -n "$tag" ] || return 1
   printf '%s' "$tag"
 }
 
@@ -196,6 +211,7 @@ TARGET="$(detect_target)"
 TMPDIR_WORK="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR_WORK"' EXIT INT TERM
 
+SUMS_FETCHED=0
 if [ -n "$BASE_URL_OVERRIDE" ]; then
   BASE_URL="${BASE_URL_OVERRIDE%/}"
   if [ "$NIGHTLY" -eq 1 ]; then
@@ -209,24 +225,50 @@ if [ -n "$BASE_URL_OVERRIDE" ]; then
 elif [ "$NIGHTLY" -eq 1 ]; then
   LABEL="nightly"
   BASE_URL="https://github.com/${REPO}/releases/download/nightly"
-else
-  if [ -z "$VERSION" ]; then
-    VERSION="$(resolve_latest_tag "$TMPDIR_WORK/latest.json")"
-  fi
+elif [ "$EXPLICIT_VERSION" -eq 1 ]; then
   LABEL="$VERSION"
   BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+else
+  LATEST_TAG="$(try_resolve_latest_tag "$TMPDIR_WORK/latest.json" || true)"
+  case "$LATEST_TAG" in
+    v*)
+      CANDIDATE_URL="https://github.com/${REPO}/releases/download/${LATEST_TAG}"
+      if try_fetch "${CANDIDATE_URL}/SHA256SUMS.txt" "${TMPDIR_WORK}/SHA256SUMS.txt"; then
+        LABEL="$LATEST_TAG"
+        BASE_URL="$CANDIDATE_URL"
+        SUMS_FETCHED=1
+      else
+        printf "animatix: note: release '%s' has no SHA256SUMS.txt; falling back to rolling 'nightly' channel\n" "$LATEST_TAG" >&2
+        LABEL="nightly"
+        BASE_URL="https://github.com/${REPO}/releases/download/nightly"
+      fi
+      ;;
+    *)
+      printf "animatix: note: no stable v* release published yet (latest=%s); falling back to rolling 'nightly' channel\n" "${LATEST_TAG:-none}" >&2
+      LABEL="nightly"
+      BASE_URL="https://github.com/${REPO}/releases/download/nightly"
+      ;;
+  esac
 fi
 
 ARCHIVE="animatix-${LABEL}-${TARGET}.tar.gz"
 say "installing Animatix (${LABEL}) for ${TARGET}..."
 
-fetch "${BASE_URL}/${ARCHIVE}" "${TMPDIR_WORK}/${ARCHIVE}"
-fetch "${BASE_URL}/SHA256SUMS.txt" "${TMPDIR_WORK}/SHA256SUMS.txt"
+if [ "$SUMS_FETCHED" -eq 0 ]; then
+  if ! try_fetch "${BASE_URL}/SHA256SUMS.txt" "${TMPDIR_WORK}/SHA256SUMS.txt"; then
+    err "failed to download SHA256SUMS.txt from ${BASE_URL} (see https://github.com/${REPO}/releases/tag/${LABEL})"
+  fi
+fi
 
 EXPECTED="$(awk -v file="$ARCHIVE" '{ f = $2; sub(/^\*/, "", f); if (f == file) { print $1; exit } }' "${TMPDIR_WORK}/SHA256SUMS.txt")"
 if [ -z "$EXPECTED" ]; then
-  err "${ARCHIVE} not found in SHA256SUMS.txt"
+  err "prebuilt archive '${ARCHIVE}' is not available in release '${LABEL}' for target '${TARGET}' (see https://github.com/${REPO}/releases/tag/${LABEL})"
 fi
+
+if ! try_fetch "${BASE_URL}/${ARCHIVE}" "${TMPDIR_WORK}/${ARCHIVE}"; then
+  err "failed to download '${ARCHIVE}' from ${BASE_URL} (see https://github.com/${REPO}/releases/tag/${LABEL})"
+fi
+
 ACTUAL="$(sha256_file "${TMPDIR_WORK}/${ARCHIVE}")"
 if [ "$ACTUAL" != "$EXPECTED" ]; then
   echo "animatix: error: SHA-256 mismatch for ${ARCHIVE}" >&2

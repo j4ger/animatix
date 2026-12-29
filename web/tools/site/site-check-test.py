@@ -194,6 +194,12 @@ class SiteCheckTests(unittest.TestCase):
         priv.write_text('#0s')
         entries.append({'id': 'private', 'public_scene': False, 'entry': 'reference/private.amx'})
         (examples / 'manifest.json').write_text(json.dumps({'entries': entries}))
+        for pg_rel in ('playground/index.html', 'zh/playground/index.html'):
+            pg = self.root / pg_rel
+            pg.write_text(pg.read_text().replace(
+                '</select>',
+                '<option value="data-chart" data-source="/content/catalog/data-chart.amx"></option></select>',
+            ))
         (self.root / 'index.html').write_text(
             '<a href="/content/scenes/scene0.amx">scene</a>'
             '<a href="/content/catalog/data-chart.amx">cat</a>'

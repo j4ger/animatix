@@ -1,11 +1,19 @@
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use animatix::composition::BuildTarget;
-use animatix::timeline::SubtitleTrack;
+use animatix::resource_paths::{ResourceKind, resource_kind};
+use animatix::timeline::{SubtitleTrack, Timeline};
+use animatix_syntax::ast::{Expr, InlineItem, PositionalArg, Property, Stmt};
+use animatix_syntax::module::{ModuleGraph, std_modules};
+use animatix_syntax::visit::{
+    AstVisitor, walk_expr as visit_walk_expr, walk_inline_item, walk_stmt,
+};
+use animatix_syntax::walk::walk_expr;
 use serde::Serialize;
 use tracing::info;
 
-use crate::build::{BuildOverrides, load_and_build_for_export};
+use crate::build::{BuildOverrides, load_and_build_for_export_with_graph};
 use crate::io_paths::emit_summary;
 
 pub const DEFAULT_SDK_URL: &str = "https://amx.j4ger.dev/runtime/amx-player.js";
@@ -26,6 +34,7 @@ pub struct EmbedOptions {
     pub no_cues: bool,
     pub no_loop: bool,
     pub no_subtitles: bool,
+    pub no_bundle: bool,
 }
 
 #[derive(Serialize)]
@@ -61,7 +70,7 @@ impl From<&SubtitleTrack> for EmbedSubtitleTrackJson {
 }
 
 pub fn run_embed(args: EmbedOptions) {
-    let target = load_and_build_for_export(&args.input, &args.overrides);
+    let (target, graph) = load_and_build_for_export_with_graph(&args.input, &args.overrides);
 
     let output_path = args.output;
     if let Some(parent) = output_path.parent().filter(|p| !p.as_os_str().is_empty())
@@ -73,7 +82,18 @@ pub fn run_embed(args: EmbedOptions) {
 
     let (width, height) = target_dimensions(&target);
     let aspect = format_aspect(width, height);
-    let src_url = args.src_url.unwrap_or_else(|| relative_href(&output_path, &args.input));
+    let src_url = match args.src_url {
+        Some(explicit) => explicit,
+        None if args.no_bundle => relative_href(&output_path, &args.input),
+        None => match bundle_local_project_assets(&args.input, &output_path, &target, &graph) {
+            Ok(Some(bundled_src)) => bundled_src,
+            Ok(None) => relative_href(&output_path, &args.input),
+            Err(err) => {
+                eprintln!("error: failed to bundle scene assets into output directory: {err}");
+                std::process::exit(1);
+            },
+        },
+    };
     let title = args.title.unwrap_or_else(|| {
         args.input
             .file_stem()
@@ -114,6 +134,263 @@ pub fn run_embed(args: EmbedOptions) {
         aspect,
         fallback_media.unwrap_or("none")
     ));
+}
+
+fn is_remote_or_data_uri(raw: &str) -> bool {
+    raw.starts_with("http://") || raw.starts_with("https://") || raw.starts_with("data:")
+}
+
+struct StaticAssetCollector<'a> {
+    module_dir: &'a Path,
+    entry_dir: &'a Path,
+    files: &'a mut BTreeSet<PathBuf>,
+}
+
+impl StaticAssetCollector<'_> {
+    fn try_record_literal(&mut self, literal: &str, project_relative: bool) {
+        if literal.is_empty() || is_remote_or_data_uri(literal) {
+            return;
+        }
+        let base = if project_relative {
+            self.entry_dir
+        } else {
+            self.module_dir
+        };
+        let candidate = base.join(literal);
+        if let Ok(canon) = candidate.canonicalize()
+            && canon.is_file()
+        {
+            self.files.insert(canon);
+        }
+    }
+
+    fn record_expr(&mut self, expr: &Expr, project_relative: bool) {
+        walk_expr(expr, &mut |sub| {
+            if let Expr::Str(lit) = sub {
+                self.try_record_literal(lit, project_relative);
+            }
+        });
+    }
+
+    fn inspect_single(&mut self, actor_ty: Option<&str>, prop_name: &str, value: &Expr) {
+        if let Some(kind) = resource_kind(actor_ty, prop_name) {
+            let project_rel = matches!(kind, ResourceKind::SourceText | ResourceKind::FontList);
+            self.record_expr(value, project_rel);
+        }
+    }
+
+    fn inspect_props(&mut self, actor_ty: Option<&str>, props: &[Property]) {
+        for prop in props {
+            self.inspect_single(actor_ty, &prop.name, &prop.value);
+        }
+    }
+
+    fn inspect_decl(&mut self, ty: &str, positional: &[PositionalArg], props: &[Property]) {
+        if let Some(keys) = animatix_core::builtins::positional_keys_for_type(ty) {
+            for (idx, arg) in positional.iter().enumerate() {
+                if let Some(&key) = keys.get(idx) {
+                    self.inspect_single(Some(ty), key, &arg.value);
+                }
+            }
+        }
+        self.inspect_props(Some(ty), props);
+    }
+}
+
+impl<'ast> AstVisitor<'ast> for StaticAssetCollector<'_> {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        match stmt {
+            Stmt::ActorDecl {
+                ty,
+                positional_args,
+                props,
+                ..
+            } => self.inspect_decl(ty, positional_args, props),
+            Stmt::Config { settings, .. }
+            | Stmt::Scene {
+                config: settings, ..
+            } => self.inspect_props(None, settings),
+            Stmt::Assignment {
+                property, value, ..
+            } if matches!(property.as_str(), "url" | "src" | "transcript") => {
+                self.record_expr(value, false);
+            },
+            _ => {},
+        }
+        walk_stmt(self, stmt);
+    }
+
+    fn visit_inline_item(&mut self, item: &'ast InlineItem) {
+        if let InlineItem::Labeled {
+            ty,
+            positional_args,
+            props,
+            ..
+        }
+        | InlineItem::Anonymous {
+            ty,
+            positional_args,
+            props,
+            ..
+        } = item
+        {
+            self.inspect_decl(ty, positional_args, props);
+        }
+        walk_inline_item(self, item);
+    }
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if let Expr::Construct(ty, props) = expr {
+            self.inspect_props(Some(ty), props);
+        }
+        visit_walk_expr(self, expr);
+    }
+}
+
+fn record_timeline_assets(timeline: &Timeline, files: &mut BTreeSet<PathBuf>) {
+    for (asset_path, _) in timeline.asset_usage() {
+        if !is_remote_or_data_uri(asset_path)
+            && let Ok(canon) = Path::new(asset_path).canonicalize()
+            && canon.is_file()
+        {
+            files.insert(canon);
+        }
+    }
+}
+
+fn collect_local_project_files(
+    canon_input: &Path,
+    target: &BuildTarget,
+    graph: &ModuleGraph,
+) -> BTreeSet<PathBuf> {
+    let mut files = BTreeSet::from([canon_input.to_path_buf()]);
+    let entry_dir = canon_input.parent().unwrap_or_else(|| Path::new("."));
+
+    for module_path in graph.loaded_paths() {
+        if std_modules::is_std_virtual_path(module_path) {
+            continue;
+        }
+        let Ok(canon_mod) = module_path.canonicalize() else {
+            continue;
+        };
+        if canon_mod.is_file() {
+            files.insert(canon_mod.clone());
+        }
+        if let Some(stmts) = graph.file_ast(module_path) {
+            let mod_dir = canon_mod.parent().unwrap_or(entry_dir);
+            let mut collector = StaticAssetCollector {
+                module_dir: mod_dir,
+                entry_dir,
+                files: &mut files,
+            };
+            for stmt in stmts {
+                collector.visit_stmt(stmt);
+            }
+        }
+    }
+
+    match target {
+        BuildTarget::SingleScene(timeline) => record_timeline_assets(timeline, &mut files),
+        BuildTarget::MultiScene(comp) => {
+            for scene in comp.scenes.values() {
+                record_timeline_assets(&scene.timeline, &mut files);
+            }
+        },
+    }
+
+    for seg in target.audio_segments() {
+        if !is_remote_or_data_uri(&seg.source)
+            && let Ok(canon) = Path::new(&seg.source).canonicalize()
+            && canon.is_file()
+        {
+            files.insert(canon);
+        }
+    }
+
+    files
+}
+
+fn common_ancestor_dir(files: &BTreeSet<PathBuf>) -> Option<PathBuf> {
+    let mut iter = files.iter();
+    let first = iter.next()?.parent()?.to_path_buf();
+    let mut prefix: Vec<_> = first.components().collect();
+    for path in iter {
+        let dir = path.parent()?;
+        let comps: Vec<_> = dir.components().collect();
+        let shared = prefix.iter().zip(comps.iter()).take_while(|(a, b)| a == b).count();
+        prefix.truncate(shared);
+    }
+    if prefix.is_empty() {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for comp in prefix {
+        out.push(comp.as_os_str());
+    }
+    Some(out)
+}
+
+/// When `output_html` lives in a directory that does not already enclose every
+/// local `.amx` module and static asset required by `input`, copy those files
+/// into `output_dir` preserving their relative directory tree so serving
+/// `output_dir` over HTTP works with zero 404s.
+fn bundle_local_project_assets(
+    input: &Path,
+    output_html: &Path,
+    target: &BuildTarget,
+    graph: &ModuleGraph,
+) -> Result<Option<String>, String> {
+    let canon_input = input
+        .canonicalize()
+        .map_err(|e| format!("cannot resolve '{}': {e}", input.display()))?;
+    let out_parent = match output_html.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let canon_out_dir = out_parent
+        .canonicalize()
+        .map_err(|e| format!("cannot resolve '{}': {e}", out_parent.display()))?;
+
+    let files = collect_local_project_files(&canon_input, target, graph);
+    if files.iter().all(|f| f.starts_with(&canon_out_dir)) {
+        return Ok(None);
+    }
+
+    let root = common_ancestor_dir(&files)
+        .ok_or_else(|| "referenced scene files do not share a common root directory".to_string())?;
+    let abs_out_html = canon_out_dir.join(
+        output_html
+            .file_name()
+            .ok_or_else(|| "invalid HTML output filename".to_string())?,
+    );
+
+    for src in &files {
+        let rel = src
+            .strip_prefix(&root)
+            .map_err(|_| format!("cannot relativize '{}'", src.display()))?;
+        let dest = canon_out_dir.join(rel);
+        if dest == *src || dest == abs_out_html {
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create '{}': {e}", parent.display()))?;
+        }
+        std::fs::copy(src, &dest)
+            .map_err(|e| format!("cannot copy '{}' -> '{}': {e}", src.display(), dest.display()))?;
+    }
+
+    let rel_entry = canon_input
+        .strip_prefix(&root)
+        .map_err(|_| format!("cannot relativize entry '{}'", canon_input.display()))?;
+    let rel_parts: Vec<String> = rel_entry
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
+    Ok(Some(format!("./{}", rel_parts.join("/"))))
 }
 
 struct EmbedHtmlSpec<'a> {
@@ -233,6 +510,7 @@ fn render_subtitle_embed_sections(tracks: &[SubtitleTrack]) -> (String, String, 
         "\n    }",
         "\n    .amx-caption-overlay[hidden] { display: none; }",
         "\n    .amx-track-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }",
+        "\n    .amx-track-bar label { display: inline-flex; align-items: center; gap: 8px; }",
         "\n    .amx-track-bar select { padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; }",
     )
     .to_string();
@@ -257,7 +535,7 @@ fn render_subtitle_embed_sections(tracks: &[SubtitleTrack]) -> (String, String, 
         ));
     }
     let markup = format!(
-        "  <div class=\"amx-track-bar\" id=\"amx-track-bar\">\n    <label for=\"amx-subtitle-select\">Subtitles</label>\n    <select id=\"amx-subtitle-select\" aria-label=\"Subtitles\">{options_html}</select>\n  </div>\n"
+        "  <div class=\"amx-track-bar\" data-amx-track-bar>\n    <label><span>Subtitles</span><select data-amx-subtitle-select aria-label=\"Subtitles\">{options_html}</select></label>\n  </div>\n"
     );
 
     let json_tracks: Vec<EmbedSubtitleTrackJson> =
@@ -266,8 +544,8 @@ fn render_subtitle_embed_sections(tracks: &[SubtitleTrack]) -> (String, String, 
     let script = format!(
         r#"
   const subtitleTracks = {tracks_json};
-  const subtitleSelect = document.getElementById('amx-subtitle-select');
-  const captionOverlay = document.getElementById('amx-caption-overlay');
+  const subtitleSelect = figure.querySelector('[data-amx-subtitle-select]');
+  const captionOverlay = figure.querySelector('[data-amx-caption-overlay]');
   let activeTrackIdx = -1;
   let subtitleRaf = 0;
 
@@ -283,9 +561,11 @@ fn render_subtitle_embed_sections(tracks: &[SubtitleTrack]) -> (String, String, 
   }};
 
   const syncSubtitleOverlay = () => {{
-    if (activeTrackIdx < 0 || !subtitleTracks[activeTrackIdx]) {{
-      captionOverlay.hidden = true;
-      captionOverlay.textContent = '';
+    if (!captionOverlay || activeTrackIdx < 0 || !subtitleTracks[activeTrackIdx]) {{
+      if (captionOverlay) {{
+        captionOverlay.hidden = true;
+        captionOverlay.textContent = '';
+      }}
       subtitleRaf = 0;
       return;
     }}
@@ -329,11 +609,11 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
     let (sub_css, sub_bar_html, sub_script) = render_subtitle_embed_sections(spec.subtitle_tracks);
     let player_block = if spec.subtitle_tracks.is_empty() {
         format!(
-            "  <amx-player id=\"amx-player\" src=\"{src_url}\" title=\"{title}\" controls{loop_attr} aspect=\"{aspect}\"></amx-player>"
+            "  <amx-player data-amx-player src=\"{src_url}\" title=\"{title}\" controls{loop_attr} aspect=\"{aspect}\"></amx-player>"
         )
     } else {
         format!(
-            "  <div class=\"amx-stage\">\n    <amx-player id=\"amx-player\" src=\"{src_url}\" title=\"{title}\" controls{loop_attr} aspect=\"{aspect}\"></amx-player>\n    <div class=\"amx-caption-overlay\" id=\"amx-caption-overlay\" role=\"region\" aria-live=\"polite\" hidden></div>\n  </div>"
+            "  <div class=\"amx-stage\">\n    <amx-player data-amx-player src=\"{src_url}\" title=\"{title}\" controls{loop_attr} aspect=\"{aspect}\"></amx-player>\n    <div class=\"amx-caption-overlay\" data-amx-caption-overlay role=\"region\" aria-live=\"polite\" hidden></div>\n  </div>"
         )
     };
 
@@ -341,6 +621,8 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
     let theme_json = json_for_inline_script(&spec.theme, "null");
     let appearance_json = json_for_inline_script(&spec.appearance, "null");
     let title_json = json_for_inline_script(&spec.title, "\"\"");
+    let sdk_json = json_for_inline_script(&spec.sdk_url, "\"\"");
+    let src_json = json_for_inline_script(&spec.src_url, "\"\"");
 
     format!(
         r#"<!doctype html>
@@ -349,7 +631,7 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title}</title>
-  <script type="module" src="{sdk_url}"></script>
+  <script type="module" src="{sdk_url}" onerror="window.__amxSdkLoadError=true;window.dispatchEvent(new Event('amxsdkerror'))"></script>
   <style>
     :root {{ color-scheme: light dark; }}
     body {{ margin: 0; font-family: system-ui, -apple-system, sans-serif; }}
@@ -357,29 +639,91 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
     .amx-article-embed amx-player {{ display: block; width: 100%; border-radius: 10px; overflow: hidden; }}
     .amx-cues {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }}
     .amx-cues[hidden] {{ display: none; }}
-    .amx-cues button {{
+    .amx-cues button, .amx-retry {{
       padding: 5px 12px; border-radius: 999px; border: 1px solid currentColor;
       background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer;
     }}
     .amx-cues button[aria-current="true"] {{ font-weight: 600; outline: 2px solid currentColor; }}
+    .amx-notice {{
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 10px; padding: 10px 14px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.45); font-size: 13px; line-height: 1.45;
+    }}
+    .amx-notice[hidden] {{ display: none; }}
     .amx-fallback {{ display: block; width: 100%; height: auto; border-radius: 10px; }}{sub_css}
   </style>
 </head>
 <body>
-<figure class="amx-article-embed" id="amx-figure">
+<figure class="amx-article-embed" data-amx-figure>
 {player_block}
-{sub_bar_html}  <div class="amx-cues" id="amx-cues" hidden aria-label="Scene chapters"></div>
+{sub_bar_html}  <div class="amx-cues" data-amx-cues hidden aria-label="Scene chapters"></div>
+  <div class="amx-notice" data-amx-notice role="alert" hidden></div>
 {noscript_block}</figure>
 <script>
-  const player = document.getElementById('amx-player');
-  const cuesBar = document.getElementById('amx-cues');
-  const figure = document.getElementById('amx-figure');
+(() => {{
+  const figure = document.currentScript?.previousElementSibling;
+  if (!figure) return;
+  const player = figure.querySelector('[data-amx-player]');
+  const cuesBar = figure.querySelector('[data-amx-cues]');
+  const trackBar = figure.querySelector('[data-amx-track-bar]');
+  const notice = figure.querySelector('[data-amx-notice]');
+  if (!player) return;
+
   const autoTheme = {auto_theme};
   const showCues = {show_cues};
   const activeTheme = {theme_json};
   const activeAppearance = {appearance_json};
   const fallbackMedia = {fallback_json};
   const figureTitle = {title_json};
+  const sdkUrl = {sdk_json};
+  const sceneSrc = {src_json};
+
+  const revealFallbackImage = () => {{
+    if (!fallbackMedia || figure.querySelector('img.amx-fallback')) return;
+    player.hidden = true;
+    if (cuesBar) cuesBar.hidden = true;
+    if (trackBar) trackBar.hidden = true;
+    const img = document.createElement('img');
+    img.className = 'amx-fallback';
+    img.src = fallbackMedia;
+    img.alt = figureTitle;
+    figure.appendChild(img);
+  }};
+
+  const showNotice = (message, retryAction) => {{
+    revealFallbackImage();
+    if (!notice) return;
+    notice.textContent = '';
+    const span = document.createElement('span');
+    span.textContent = message;
+    notice.appendChild(span);
+    if (retryAction) {{
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'amx-retry';
+      btn.textContent = 'Retry';
+      btn.addEventListener('click', retryAction);
+      notice.appendChild(btn);
+    }}
+    notice.hidden = false;
+  }};
+
+  if (window.location.protocol === 'file:') {{
+    showNotice(
+      'Browsers block WebAssembly and .amx module fetches over file://. Serve this directory over HTTP (for example: python3 -m http.server 8000) and open http://127.0.0.1:8000/.',
+      null
+    );
+    return;
+  }}
+
+  const onSdkError = () => {{
+    showNotice(
+      'Unable to load the Animatix Web SDK (' + sdkUrl + '). Check your network connection or self-host the runtime with --sdk-url.',
+      () => window.location.reload()
+    );
+  }};
+  if (window.__amxSdkLoadError) onSdkError();
+  else window.addEventListener('amxsdkerror', onSdkError, {{ once: true }});
 
   const applyVars = (vars) => {{
     if (typeof player.setVars === 'function') {{
@@ -408,7 +752,7 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
     applyVars(vars);
   }}
 
-  if (showCues) {{
+  if (showCues && cuesBar) {{
     const cueButtons = new Map();
     const highlight = (cue) => {{
       for (const [id, btn] of cueButtons) {{
@@ -417,6 +761,7 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
       }}
     }};
     player.addEventListener('amxready', () => {{
+      if (notice) notice.hidden = true;
       const cues = (player.timelineMarkers || []).filter((m) => m.kind === 'cue');
       if (!cues.length) return;
       cuesBar.innerHTML = '';
@@ -438,18 +783,18 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
     player.addEventListener('amxcuechange', ({{ detail }}) => highlight(detail?.cue));
   }}{sub_script}
 
-  player.addEventListener('amxerror', () => {{
-    if (!fallbackMedia || figure.querySelector('img.amx-fallback')) return;
-    player.hidden = true;
-    cuesBar.hidden = true;
-    const trackBar = document.getElementById('amx-track-bar');
-    if (trackBar) trackBar.hidden = true;
-    const img = document.createElement('img');
-    img.className = 'amx-fallback';
-    img.src = fallbackMedia;
-    img.alt = figureTitle;
-    figure.appendChild(img);
+  player.addEventListener('amxerror', (ev) => {{
+    const msg = ev?.detail?.message || 'Failed to load or compile scene (' + sceneSrc + ').';
+    showNotice(msg, () => {{
+      if (notice) notice.hidden = true;
+      const fallbackImg = figure.querySelector('img.amx-fallback');
+      if (fallbackImg) fallbackImg.remove();
+      player.hidden = false;
+      player.removeAttribute('src');
+      player.setAttribute('src', sceneSrc);
+    }});
   }});
+}})();
 </script>
 </body>
 </html>
@@ -484,10 +829,10 @@ mod tests {
     }
 
     #[test]
-    fn renders_three_state_embed_with_cues_theme_and_fallback() {
+    fn renders_scoped_embed_without_duplicate_dom_ids_and_includes_file_protocol_guard() {
         let html = render_embed_html(&EmbedHtmlSpec {
             title: "Bloom <Filter> & \"Bits\"",
-            src_url: "../scenes/fig1.amx",
+            src_url: "./scenes/fig1.amx",
             sdk_url: DEFAULT_SDK_URL,
             aspect: "16:9",
             fallback_media: Some("./fig1.gif"),
@@ -498,7 +843,15 @@ mod tests {
             loop_playback: true,
             subtitle_tracks: &[],
         });
-        assert!(html.contains("<amx-player id=\"amx-player\" src=\"../scenes/fig1.amx\""));
+        assert!(html.contains("<amx-player data-amx-player src=\"./scenes/fig1.amx\""));
+        assert!(
+            !html.contains("id=\"amx-"),
+            "embed must not emit global id=\"amx-*\" collisions"
+        );
+        assert!(html.contains("document.currentScript?.previousElementSibling"));
+        assert!(html.contains("window.location.protocol === 'file:'"));
+        assert!(html.contains("python3 -m http.server"));
+        assert!(html.contains("amxsdkerror"));
         assert!(html.contains("title=\"Bloom &lt;Filter&gt; &amp; &quot;Bits&quot;\""));
         assert!(html.contains("aspect=\"16:9\""));
         assert!(html.contains("<noscript>"));
@@ -506,7 +859,7 @@ mod tests {
         assert!(html.contains("prefers-color-scheme: dark"));
         assert!(html.contains("amxcuechange"));
         assert!(html.contains(": { appearance: mq.matches ? 'dark' : 'light' };"));
-        assert!(!html.contains("amx-subtitle-select"));
+        assert!(!html.contains("data-amx-subtitle-select"));
     }
 
     #[test]
@@ -544,10 +897,11 @@ mod tests {
             loop_playback: true,
             subtitle_tracks: &tracks,
         });
-        assert!(html.contains("id=\"amx-subtitle-select\""));
+        assert!(html.contains("data-amx-subtitle-select"));
         assert!(html.contains("data-srclang=\"en\""));
         assert!(html.contains("data-srclang=\"zh\""));
-        assert!(html.contains("id=\"amx-caption-overlay\""));
+        assert!(html.contains("data-amx-caption-overlay"));
+        assert!(!html.contains("id=\"amx-"));
         assert!(!html.contains("Hello </script>"));
         assert!(html.contains(r"Hello \u003c/script\u003e world"));
     }

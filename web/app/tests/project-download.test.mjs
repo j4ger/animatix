@@ -9,7 +9,7 @@ const signal = AbortSignal.timeout(3000);
 const decode = bytes => new TextDecoder().decode(bytes);
 const data = bytes => ({byteLength: bytes.byteLength, copyBytes: () => bytes.slice()});
 
-test('archive keeps entry, transitive modules and both same-named assets in their directories', async () => {
+test('archive keeps entry, transitive modules, README.md and both same-named assets in their directories', async () => {
   const source = 'import "../parts/a.amx"\n#0s';
   const a = '../parts/first/icon.svg', b = '../parts/second/icon.svg';
   const bytesA = new Uint8Array([239, 187, 191, 65]), bytesB = new Uint8Array([66]);
@@ -33,7 +33,8 @@ test('archive keeps entry, transitive modules and both same-named assets in thei
   assert.equal(decode(unpacked['content/parts/second/b.amx']), 'pub let color = 1');
   assert.deepEqual(unpacked['content/parts/first/icon.svg'], bytesA);
   assert.deepEqual(unpacked['content/parts/second/icon.svg'], bytesB);
-  assert.equal(Object.keys(unpacked).length, 6);
+  assert.match(decode(unpacked['README.md']), /animatix render content\/scenes\/scene\.amx/);
+  assert.equal(Object.keys(unpacked).length, 7);
 });
 
 test('does not claim a ZIP when a dependency is absolute, ambiguous or outside the portable tree', async () => {
