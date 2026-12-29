@@ -125,7 +125,9 @@ pub(crate) fn reveal_authored_zero_opacity(
     t_end_ms: u64,
     easing: Easing,
 ) {
-    if style.opacity.get(t_start_ms, 1.0) != 0.0 {
+    if style.opacity.get(t_start_ms, 1.0) != 0.0
+        || (t_end_ms > t_start_ms && style.opacity.get(t_end_ms, 1.0) > 0.0)
+    {
         return;
     }
     if t_end_ms == t_start_ms && t_start_ms > 0 {

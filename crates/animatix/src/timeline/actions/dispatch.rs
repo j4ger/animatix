@@ -199,6 +199,7 @@ pub(super) fn execute_action<H: BuiltinAction + ?Sized>(
             lift_container_and_intermediate_containers(
                 timeline,
                 orig_target,
+                &expanded_action.targets,
                 t_start_ms,
                 t_end_ms,
                 easing,

@@ -108,6 +108,9 @@ pub enum DiagnosticCode {
     /// An actor is seeded hidden (pre-keyframe) and no entrance action ever
     /// lifted it — it will never be visible.
     NeverRevealed,
+    /// A permanently opaque full-canvas backdrop is declared after earlier
+    /// foreground or pre-`#0s` actors, permanently covering them in paint order.
+    OccludedByBackdrop,
     /// `config { duration: N }` is shorter than the last keyframe, so the
     /// timeline ends before that animation is reached.
     DurationShorterThanContent,

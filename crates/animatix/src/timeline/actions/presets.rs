@@ -81,7 +81,26 @@ fn run_preset(
         // actor is revealed through the subtree-aware path and an authored
         // `opacity: 0` seed is lifted past rather than settled on.
         let was_hidden = timeline.world.meta(track_id).hidden_by_default;
-        super::lift_hidden_by_default_subtree(timeline, &resolved, t_start_ms, t_end_ms, easing);
+        if super::container_has_own_backdrop(timeline, track_id) {
+            let children: Vec<_> = timeline.child_labels(&resolved).map(str::to_owned).collect();
+            for child in children {
+                super::lift_hidden_by_default_subtree(
+                    timeline,
+                    &child,
+                    t_start_ms,
+                    t_start_ms,
+                    Easing::Linear,
+                );
+            }
+            let world = std::sync::Arc::make_mut(&mut timeline.world);
+            let style = world.style.get_mut(track_id);
+            let meta = world.meta.get_mut(track_id);
+            super::lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
+        } else {
+            super::lift_hidden_by_default_subtree(
+                timeline, &resolved, t_start_ms, t_end_ms, easing,
+            );
+        }
         if !was_hidden {
             let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(track_id);
             super::apply_fade_in_opacity(style, t_start_ms, t_end_ms, easing);

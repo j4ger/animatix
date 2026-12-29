@@ -69,6 +69,7 @@ pub(crate) fn evaluate(
     let checked = active_rules.len() - skipped;
 
     rule_build_never_revealed(facts, &mut issues);
+    rule_build_occluded_by_backdrop(facts, &mut issues);
     rule_opacity_never_positive(facts, &mut issues);
     rule_never_on_frame(facts, &mut issues);
     rule_clipped(facts, &mut issues);

@@ -130,6 +130,32 @@ impl ModifierBlock {
     ) {
         walk_opacity_writes(&self.statements, static_targets, indexed_targets);
     }
+
+    /// Return `true` if any assignment in this modifier block writes `z_index`.
+    pub(crate) fn writes_z_index(&self) -> bool {
+        struct ZIndexScanner(bool);
+        impl<'ast> AstVisitor<'ast> for ZIndexScanner {
+            fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+                if let Stmt::Assignment { property, .. } = stmt
+                    && property == "z_index"
+                {
+                    self.0 = true;
+                    return;
+                }
+                if !self.0 {
+                    animatix_syntax::visit::walk_stmt(self, stmt);
+                }
+            }
+        }
+        let mut scanner = ZIndexScanner(false);
+        for stmt in &self.statements {
+            scanner.visit_stmt(stmt);
+            if scanner.0 {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /// Structural AST cache entry for a validated modifier block.

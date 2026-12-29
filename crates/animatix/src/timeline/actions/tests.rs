@@ -1080,3 +1080,222 @@ wipe_in(target: t, duration: 1s)
         "explicit config ease must override uneased text wipe, got {mid_overridden}"
     );
 }
+
+#[test]
+fn pre_keyframe_backdrop_layout_container_starts_hidden_and_fades_linearly_once() {
+    let (timeline, diagnostics) = build_source(
+        r#"
+card: Col, at: (320, 240), padding: 16, backdrop: true, backdrop_color: (0.1, 0.2, 0.3, 1) {
+  label: Text("Delayed card")
+}
+
+#1s
+fade_in(target: card, duration: 1s, ease: linear)
+"#,
+    );
+    assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
+
+    let card_id = timeline.world.get_id("card").expect("card id");
+    let label_id = timeline.world.get_id("label").expect("label id");
+    let card_op = &timeline.world.style(card_id).opacity;
+    let label_op = &timeline.world.style(label_id).opacity;
+
+    assert_eq!(card_op.get(0, 1.0), 0.0, "pre-#0s backdrop container must start hidden");
+    assert_eq!(card_op.get(500, 1.0), 0.0, "backdrop container stays hidden before #1s");
+    assert!(
+        (card_op.get(1500, 1.0) - 0.5).abs() < 1e-4,
+        "container midpoint opacity must be 0.5"
+    );
+    assert_eq!(card_op.get(2000, 1.0), 1.0, "container reaches 1.0");
+    assert_eq!(
+        label_op.get(1500, 1.0),
+        1.0,
+        "child hidden_by_default must lift at t_start so effective opacity is 0.5, not 0.25 (t^2)"
+    );
+
+    // Partial `to:` opacity must not be clobbered to 1.0 by intermediate-container lift.
+    let (partial_tl, partial_diags) = build_source(
+        r#"
+card: Col, at: (320, 240), backdrop: true {
+  label: Text("Partial")
+}
+#0.5s
+fade_in(target: card, to: 0.6, duration: 500ms, ease: linear)
+"#,
+    );
+    assert!(partial_diags.is_empty(), "unexpected diagnostics: {partial_diags:?}");
+    let pid = partial_tl.world.get_id("card").unwrap();
+    assert!((partial_tl.world.style(pid).opacity.get(1000, 1.0) - 0.6).abs() < 1e-4);
+
+    // Transparent layout container (`backdrop` absent/false) keeps container opacity 1.0
+    // while only its leaf children are seeded hidden.
+    let (plain_tl, plain_diags) = build_source(
+        r#"
+plain: Col, at: (320, 240) {
+  item: Text("Plain")
+}
+#1s
+fade_in(target: plain, duration: 1s, ease: linear)
+"#,
+    );
+    assert!(plain_diags.is_empty(), "unexpected diagnostics: {plain_diags:?}");
+    let plain_id = plain_tl.world.get_id("plain").unwrap();
+    let item_id = plain_tl.world.get_id("item").unwrap();
+    assert_eq!(plain_tl.world.style(plain_id).opacity.get(0, 1.0), 1.0);
+    assert!((plain_tl.world.style(item_id).opacity.get(1500, 1.0) - 0.5).abs() < 1e-4);
+}
+
+#[test]
+fn backdrop_container_presets_and_callout_card_preserve_explicit_zero_opacity_children() {
+    use animatix_syntax::module::ModuleGraph;
+    use std::path::Path;
+
+    let source = r#"
+import "std/diagram"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+c_fade: CalloutCard(title: "", body: "No heading"), at: (320, 180)
+c_pop: CalloutCard(title: "", body: "Pop card"), at: (640, 180)
+c_grow: CalloutCard(title: "", body: "Grow card"), at: (960, 180)
+
+#0s
+c_explicit_zero: Col, at: (640, 480), backdrop: true, opacity: 0 {
+  t: Text("Explicit zero backdrop")
+}
+
+#0.5s
+fade_in(target: c_fade, duration: 400ms, ease: linear)
+pop_in(target: c_pop, duration: 400ms)
+grow_in(target: c_grow, duration: 400ms)
+grow_in(target: c_explicit_zero, duration: 400ms)
+
+#1.5s
+shrink_out(target: c_grow, duration: 300ms)
+fade_out(target: c_fade, duration: 300ms)
+"#;
+    let mut graph = ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(Path::new("callout-backdrop-lifecycle.amx"), Some(source))
+        .expect("load program");
+    assert!(program.typecheck().iter().all(|d| !d.is_error()));
+    let expanded = program.expand_components().expect("expand components");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(
+        report.diagnostics.is_empty(),
+        "expected zero build diagnostics on CalloutCard entrances/exits, got: {:?}",
+        report.diagnostics
+    );
+
+    let tl = &report.output;
+    for prefix in ["c_fade", "c_pop", "c_grow"] {
+        let box_id = tl.world.get_id(&format!("{prefix}.box")).expect("callout box");
+        let heading_id = tl.world.get_id(&format!("{prefix}.heading")).expect("callout heading");
+        let copy_id = tl.world.get_id(&format!("{prefix}.copy")).expect("callout copy");
+
+        assert_eq!(
+            tl.world.style(box_id).opacity.get(0, 1.0),
+            0.0,
+            "{prefix}.box must be hidden before #0.5s"
+        );
+        assert_eq!(
+            tl.world.style(heading_id).opacity.get(1000, 1.0),
+            0.0,
+            "{prefix}.heading (empty title) has explicit `opacity: 0` and must NOT be unhidden"
+        );
+        assert_eq!(
+            tl.world.style(copy_id).opacity.get(1000, 1.0),
+            1.0,
+            "{prefix}.copy must be revealed at t=1.0s"
+        );
+    }
+
+    // `c_pop.box` and `c_grow.box` scale as a whole card unit, and `c_grow.box` shrinks out cleanly.
+    let pop_box = tl.world.get_id("c_pop.box").unwrap();
+    assert!(tl.world.geometry(pop_box).scale.get(500, 1.0) < 1.0);
+    assert!((tl.world.geometry(pop_box).scale.get(900, 1.0) - 1.0).abs() < 1e-4);
+
+    let grow_box = tl.world.get_id("c_grow.box").unwrap();
+    assert_eq!(tl.world.geometry(grow_box).scale.get(500, 1.0), 0.0);
+    assert!((tl.world.geometry(grow_box).scale.get(900, 1.0) - 1.0).abs() < 1e-4);
+    assert_eq!(tl.world.geometry(grow_box).scale.get(1800, 1.0), 0.0);
+
+    let fade_box = tl.world.get_id("c_fade.box").unwrap();
+    assert_eq!(tl.world.style(fade_box).opacity.get(1800, 1.0), 0.0);
+
+    let explicit_zero = tl.world.get_id("c_explicit_zero").unwrap();
+    assert_eq!(tl.world.style(explicit_zero).opacity.get(1000, 1.0), 1.0);
+}
+
+#[test]
+fn nested_backdrop_containers_and_leaf_wipe_in_reveal_cleanly_without_double_fade() {
+    use animatix_syntax::module::ModuleGraph;
+    use std::path::Path;
+
+    let source = r#"
+import "std/layout"
+import "std/diagram"
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+focus_panel: Focus, at: (400, 360) {
+  @center {
+    badge: Badge("LIVE")
+  }
+}
+wipe_card: CalloutCard(title: "STEP 1", body: "Wipe leaf text"), at: (900, 360)
+
+#1.0s
+fade_in(target: focus_panel, duration: 1s, ease: linear)
+wipe_in(target: wipe_card, duration: 600ms)
+"#;
+    let mut graph = ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(Path::new("nested-backdrop-and-wipe.amx"), Some(source))
+        .expect("load program");
+    assert!(program.typecheck().iter().all(|d| !d.is_error()));
+    let expanded = program.expand_components().expect("expand components");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(
+        report.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        report.diagnostics
+    );
+
+    let tl = &report.output;
+    let focus_center = tl.world.get_id("focus_panel.center").expect("focus.center");
+    let badge_pill = tl
+        .world
+        .get_id("badge")
+        .or_else(|| {
+            tl.world.tracks.iter().find_map(|(lbl, id)| {
+                (lbl.ends_with(".badge") || lbl.ends_with(".pill")).then_some(id)
+            })
+        })
+        .expect("badge.pill");
+    assert_eq!(tl.world.style(focus_center).opacity.get(0, 1.0), 0.0);
+    assert!((tl.world.style(focus_center).opacity.get(1500, 1.0) - 0.5).abs() < 1e-4);
+    assert_eq!(
+        tl.world.style(badge_pill).opacity.get(1500, 1.0),
+        1.0,
+        "nested Badge backdrop must lift at t_start so outer Focus provides the sole linear ramp"
+    );
+
+    let wipe_box = tl.world.get_id("wipe_card.box").expect("wipe_card.box");
+    assert_eq!(tl.world.style(wipe_box).opacity.get(0, 1.0), 0.0);
+    assert_eq!(
+        tl.world.style(wipe_box).opacity.get(1600, 1.0),
+        1.0,
+        "wipe_in on Group-wrapped CalloutCard must lift intermediate backdrop container"
+    );
+}

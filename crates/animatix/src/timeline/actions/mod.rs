@@ -63,7 +63,8 @@ pub(crate) use guards::{
     lift_hidden_by_default_subtree, lift_hidden_by_default_to, reveal_authored_zero_opacity,
 };
 pub(crate) use targets::{
-    ensure_target_exists, ensure_vector_reveal_target, expand_group_targets, resolve_action_target,
+    container_has_own_backdrop, ensure_target_exists, ensure_vector_reveal_target,
+    expand_group_targets, resolve_action_target,
 };
 /// Looks up the action by verb and executes it if found.
 pub fn process_action(

@@ -253,7 +253,7 @@ fn main() {
         .with_ansi(!args.no_color && !is_mcp_stdio)
         .init();
 
-    dispatch(args.command, mcp_writer);
+    dispatch(args.command, mcp_writer, args.no_color);
 }
 
 fn exit_on_error(result: Result<(), String>) {
@@ -347,7 +347,7 @@ fn eject_std_module(module: &str, output: Option<PathBuf>) -> Result<(String, Pa
     Ok((canonical, destination))
 }
 
-fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
+fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>, no_color: bool) {
     match command {
         Commands::Init {
             directory,
@@ -450,6 +450,6 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>) {
             exit_on_error(commands::mcp::run(args, cli_version(), writer));
         },
         Commands::Skills(args) => exit_on_error(commands::skills::run(args, cli_version())),
-        Commands::Spec(args) => exit_on_error(commands::spec::run(args)),
+        Commands::Spec(args) => exit_on_error(commands::spec::run(args, no_color)),
     }
 }

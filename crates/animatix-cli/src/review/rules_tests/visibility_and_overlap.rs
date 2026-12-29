@@ -464,3 +464,26 @@ fn blank_frame_suppresses_actor_ink_missing() {
     assert!(run.issues.iter().any(|issue| issue.rule_id == "frame.blank"));
     assert!(!run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
 }
+
+#[test]
+fn occluded_by_backdrop_rule_maps_build_diagnostic() {
+    let mut facts = base_facts();
+    facts.actors = vec![actor("card"), actor("bg")];
+    facts.build_diagnostics = vec![BuildDiagnosticFact {
+        code: "occluded-by-backdrop".into(),
+        severity: Severity::Warning,
+        message: "Full-canvas opaque backdrop `bg` is ordered after `card`".into(),
+        scene: Some("main".into()),
+        actor: Some("bg".into()),
+        source_line: Some(8),
+    }];
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    let issue = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "build.occluded-by-backdrop")
+        .expect("build.occluded-by-backdrop finding");
+    assert_eq!(issue.severity, Severity::Warning);
+    assert_eq!(issue.actor.as_deref(), Some("bg"));
+    assert_eq!(issue.source_line, Some(8));
+}

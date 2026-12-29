@@ -3,7 +3,7 @@
 Make every scene look like a crafted motion-graphics explainer, not a flat static slide. Keep syntax and actor signatures in `lookup_spec()` / `assets/templates/`; this guide covers visual craft and choreography principles only.
 
 ## 1. Depth, Surfaces & Color Restraint
-- **Avoid flat voids:** Give the canvas subtle atmospheric depth (`import "std/fx"` — subtle grid/grain backdrop and soft vignette/glow appropriate to the theme) declared first inside `#0s` so foreground layers always paint on top.
+- **Avoid flat voids:** Give the canvas subtle atmospheric depth (`import "std/fx"` — subtle grid/grain `Backdrop` and soft `Atmosphere` appropriate to the theme) declared first at the very top of the scene (before any pre-`#0s` delayed actors, or first in `#0s` when no pre-`#0s` actors exist) so delayed and foreground layers always paint on top.
 - **Surface ladder:** Separate canvas (`bg`), cards (`surface`), focal elevations (`surface_raised`), and quiet inactive hairlines (`line_subtle`, reserving `line` or semantic accents for active state). Use translucent accent fills (`with_alpha(..., 0.14)`) for status pills and badges.
 - **Color restraint:** Use 1 neutral hierarchy + at most 2–3 distinct semantic hues (`accent`, `accent_2`, `ok`, `warn`, `danger`). Never pair `accent` and `info` as competing categories in `studio` (both are cyan).
 

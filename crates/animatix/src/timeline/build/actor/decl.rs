@@ -391,6 +391,10 @@ impl Timeline {
             diagnostics,
         );
 
+        let is_first_unseen_decl = self
+            .world
+            .get_id(label)
+            .is_none_or(|id| self.world.meta(id).first_seen_ms == u64::MAX);
         let frame = self.begin_actor_decl(label, ty, props, decl_span);
         let track_id = frame.track_id;
         self.bind_declared_line_endpoints(
@@ -416,6 +420,27 @@ impl Timeline {
             diagnostics,
             &mut state,
         );
+
+        // Non-empty layout containers are pre-spawned by `spawn_actor_children_host`
+        // before `begin_actor_decl`, so only `first_seen_ms == u64::MAX` reveals their
+        // true first declaration. Seed `hidden_by_default` exclusively on `backdrop: true`
+        // layout containers (keeping plain `Group`, `Filter`, and transparent layout
+        // containers at `opacity = 1.0` so child entrances never double-multiply).
+        if is_first_unseen_decl
+            && !frame.has_explicit_opacity
+            && self.default_opacity != 1.0
+            && primitive.is_layout_container()
+            && crate::timeline::actions::container_has_own_backdrop(self, track_id)
+        {
+            let world = std::sync::Arc::make_mut(&mut self.world);
+            world.meta_mut(track_id).hidden_by_default = true;
+            world.style_mut(track_id).opacity.ensure(1.0).add_keyframe(
+                0,
+                self.default_opacity,
+                Easing::Linear,
+            );
+            state.opacity = self.default_opacity;
+        }
 
         let values = state.into_keyframe_values(position, shape_type, vello_paths);
         self.finish_actor_decl(

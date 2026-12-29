@@ -123,7 +123,7 @@ animatix mcp --write --client claude   # or: cursor | vscode | windsurf | gemini
 npx skills add j4ger/animatix
 ```
 
-See the [AI Agents & MCP guide](https://amx.j4ger.dev/docs/mcp/) for Live Studio Bridge vs. Headless workflows, or query the 8 binary-embedded DSL references directly via `animatix spec [topic] [--filter <q>]`.
+See the [AI Agents & MCP guide](https://amx.j4ger.dev/docs/mcp/) for Live Studio Bridge vs. Headless workflows, or query and search the 8 binary-embedded DSL references directly via `animatix spec [query...]` (`animatix spec Backdrop`, `animatix spec std/fx`, `animatix spec --list`).
 
 Example prompt in any compatible agent:
 
