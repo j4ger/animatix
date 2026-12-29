@@ -118,10 +118,20 @@ def main():
             for e in examples_manifest.get('entries', [])
             if e.get('public_scene')
         )
+        allowed_catalog_choices = {
+            e['id']: f'{base}/content/catalog/{Path(e["entry"]).name}'
+            for e in examples_manifest.get('entries', [])
+            if e.get('catalog')
+        }
     else:
         scenes = sorted(
             (scene.stem, scene)
             for scene in (source_root / 'web/content/scenes').glob('*.amx')
+        )
+        catalog_dir = source_root / 'web/content/catalog'
+        allowed_catalog_choices = (
+            {cat.stem: f'{base}/content/catalog/{cat.name}' for cat in catalog_dir.glob('*.amx')}
+            if catalog_dir.is_dir() else {}
         )
     if not scenes:
         errors.append('public scene inventory is empty')
@@ -174,7 +184,13 @@ def main():
         parser.feed(page.read_text())
         if page.relative_to(output).as_posix() in playground_pages:
             choices = dict(parser.choices)
-            if len(choices) != len(parser.choices) or choices != expected_choices:
+            public_ok = all(choices.get(k) == v for k, v in expected_choices.items())
+            extra_keys = set(choices) - set(expected_choices)
+            catalog_ok = all(
+                k in allowed_catalog_choices and choices[k] == allowed_catalog_choices[k]
+                for k in extra_keys
+            )
+            if len(choices) != len(parser.choices) or not public_ok or not catalog_ok:
                 errors.append(f'{page.relative_to(output)}: scene choices must match the public AMX sources')
         allowed_icons = {base + '/logo.svg', base + '/favicon.ico'}
         for icon in parser.icons:
