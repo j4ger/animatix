@@ -193,7 +193,7 @@ subs_zh_2: Captions, language: "zh-CN", opacity: 0 {
     run(&["render", "multi.amx", "-o", "embed.html"]);
     let html = fs::read_to_string(root.join("embed.html")).unwrap();
     assert!(
-        html.contains("id=\"amx-subtitle-select\""),
+        html.contains("data-amx-subtitle-select"),
         "expected subtitle picker in HTML embed"
     );
     assert!(html.contains("Hello Part A") && html.contains("你好 B"));
@@ -207,7 +207,7 @@ subs_zh_2: Captions, language: "zh-CN", opacity: 0 {
     ]);
     let html_nosubs = fs::read_to_string(root.join("embed_nosubs.html")).unwrap();
     assert!(
-        !html_nosubs.contains("id=\"amx-subtitle-select\""),
+        !html_nosubs.contains("data-amx-subtitle-select"),
         "--no-subtitles should omit HTML subtitle picker"
     );
 

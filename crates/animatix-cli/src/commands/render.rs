@@ -208,6 +208,7 @@ pub struct RenderArgs {
     /// URL of the Animatix Web SDK entry module (`amx-player.js`)
     #[arg(
         long,
+        visible_alias = "runtime-url",
         value_name = "URL",
         default_value = super::render_embed::DEFAULT_SDK_URL,
         help_heading = "HTML Embed"
@@ -233,6 +234,10 @@ pub struct RenderArgs {
     /// Disable looping playback on `<amx-player>`
     #[arg(long, help_heading = "HTML Embed")]
     pub no_loop: bool,
+
+    /// Do not copy local `.amx` imports and referenced assets into a standalone HTML output folder
+    #[arg(long, help_heading = "HTML Embed")]
+    pub no_bundle: bool,
 
     /// Select a Captions actor by label for `.srt` / `.vtt` export
     #[arg(long, value_name = "LABEL", help_heading = "Subtitles")]
@@ -478,6 +483,7 @@ pub fn dispatch(args: RenderArgs) {
                 no_cues: args.no_cues,
                 no_loop: args.no_loop,
                 no_subtitles: args.no_subtitles,
+                no_bundle: args.no_bundle,
             });
         },
         RenderFormat::Frames => {

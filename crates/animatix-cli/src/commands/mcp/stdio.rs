@@ -14,6 +14,19 @@ use serde_json::{Map, Value, json};
 
 use super::{ConfigFormat, McpClient};
 
+/// Options controlling project-scoped vs user-global MCP configuration writing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WriteConfigScope<'a> {
+    /// Write to the user-level global MCP configuration file and omit `--workspace` so the server uses client cwd.
+    pub global: bool,
+    /// Pin the resolved absolute executable path in project-scoped configs instead of portable `"animatix"`.
+    pub pin_exe: bool,
+    pub studio_only: bool,
+    pub headless: bool,
+    /// Optional explicit home directory override (used by `skills install --global` and tests).
+    pub home_override: Option<&'a Path>,
+}
+
 /// Claim the process's original `stdout` (with `FD_CLOEXEC` so child processes
 /// never inherit the JSON-RPC pipe) and redirect fd 1 to `stderr` on Unix.
 #[cfg(unix)]
@@ -123,8 +136,12 @@ fn resolved_exe_command() -> String {
         .unwrap_or_else(|| "animatix".to_string())
 }
 
-fn build_mcp_args(workspace_arg: String, studio_only: bool, headless: bool) -> Vec<String> {
-    let mut args = vec!["mcp".to_string(), "--workspace".to_string(), workspace_arg];
+fn build_mcp_args(workspace_arg: Option<String>, studio_only: bool, headless: bool) -> Vec<String> {
+    let mut args = vec!["mcp".to_string()];
+    if let Some(ws) = workspace_arg {
+        args.push("--workspace".to_string());
+        args.push(ws);
+    }
     if studio_only {
         args.push("--studio-only".to_string());
     } else if headless {
@@ -154,9 +171,27 @@ pub fn format_client_config_for(
     format: ConfigFormat,
     client: Option<McpClient>,
 ) -> String {
+    format_client_config_scoped(workspace, studio_only, headless, format, client, false)
+}
+
+/// Format a ready-to-paste MCP client configuration snippet for either project or
+/// global (`--global`, omitting `--workspace`) installation.
+pub fn format_client_config_scoped(
+    workspace: &Path,
+    studio_only: bool,
+    headless: bool,
+    format: ConfigFormat,
+    client: Option<McpClient>,
+    global: bool,
+) -> String {
     let exe = resolved_exe_command();
-    let ws = workspace.canonicalize().unwrap_or_else(|_| workspace.to_path_buf());
-    let args = build_mcp_args(clean_display_path(&ws), studio_only, headless);
+    let workspace_arg = if global {
+        None
+    } else {
+        let ws = workspace.canonicalize().unwrap_or_else(|_| workspace.to_path_buf());
+        Some(clean_display_path(&ws))
+    };
+    let args = build_mcp_args(workspace_arg, studio_only, headless);
 
     let effective_format = if client == Some(McpClient::Codex) {
         ConfigFormat::Toml
@@ -206,17 +241,63 @@ fn format_codex_toml_snippet(exe: &str, args: &[String]) -> String {
 /// configuration file for `client` inside `workspace`, preserving existing keys,
 /// neighboring MCP servers, and (for Codex TOML) comments.
 ///
-/// Project-scoped configs default to `"--workspace", "."` so the configuration
-/// remains portable across machines and Git clones.
+/// Project-scoped configs default to `"command": "animatix"` and `"--workspace", "."`
+/// so the configuration remains portable across machines and Git clones.
 pub fn write_client_config(
     workspace: &Path,
     client: McpClient,
     studio_only: bool,
     headless: bool,
 ) -> Result<PathBuf, String> {
-    let dest = workspace.join(client.project_config_rel_path());
-    let exe = resolved_exe_command();
-    let args = build_mcp_args(".".to_string(), studio_only, headless);
+    write_client_config_scoped(
+        workspace,
+        client,
+        WriteConfigScope {
+            global: false,
+            pin_exe: false,
+            studio_only,
+            headless,
+            home_override: None,
+        },
+    )
+}
+
+/// Write or non-destructively merge the `animatix` MCP entry into either the
+/// project-scoped or user-global configuration file for `client`.
+///
+/// - Project scope (`global == false`): uses portable `"animatix"` (unless `pin_exe`)
+///   and `["mcp", "--workspace", "."]`.
+/// - Global scope (`global == true`): pins the resolved executable path so GUI apps
+///   (Cursor, Windsurf, VS Code) find `~/.local/bin/animatix` without shell profile
+///   inheritance, and omits `--workspace` so each launched server binds to client cwd.
+pub fn write_client_config_scoped(
+    workspace: &Path,
+    client: McpClient,
+    scope: WriteConfigScope<'_>,
+) -> Result<PathBuf, String> {
+    let dest = if scope.global {
+        let home = match scope.home_override {
+            Some(h) => h.to_path_buf(),
+            None => animatix_core::paths::home_dir().ok_or_else(|| {
+                "could not determine user home directory (HOME / USERPROFILE is unset)".to_string()
+            })?,
+        };
+        client.global_config_path(&home)
+    } else {
+        workspace.join(client.project_config_rel_path())
+    };
+
+    let exe = if scope.global || scope.pin_exe {
+        resolved_exe_command()
+    } else {
+        "animatix".to_string()
+    };
+    let workspace_arg = if scope.global {
+        None
+    } else {
+        Some(".".to_string())
+    };
+    let args = build_mcp_args(workspace_arg, scope.studio_only, scope.headless);
 
     let rendered = match client {
         McpClient::Codex => merge_codex_toml(&dest, &exe, &args)?,
@@ -361,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn format_client_config_preserves_flags_and_supports_toml_and_vscode() {
+    fn format_client_config_preserves_flags_and_supports_toml_vscode_and_global() {
         let dir = std::env::temp_dir();
         let json_out = format_client_config(&dir, false, true, ConfigFormat::Json);
         let parsed: Value = serde_json::from_str(&json_out).expect("valid json");
@@ -378,13 +459,24 @@ mod tests {
         let vs_parsed: Value = serde_json::from_str(&vscode_out).expect("valid vscode json");
         assert_eq!(vs_parsed["servers"]["animatix"]["type"], "stdio");
 
+        let global_out = format_client_config_scoped(
+            &dir,
+            false,
+            false,
+            ConfigFormat::Json,
+            Some(McpClient::Cursor),
+            true,
+        );
+        let global_parsed: Value = serde_json::from_str(&global_out).expect("valid global json");
+        assert_eq!(global_parsed["mcpServers"]["animatix"]["args"], json!(["mcp"]));
+
         let toml_out = format_client_config(&dir, true, false, ConfigFormat::Toml);
         assert!(toml_out.starts_with("[mcp_servers.animatix]\n"));
         assert!(toml_out.contains("--studio-only"));
     }
 
     #[test]
-    fn write_client_config_merges_json_and_codex_toml_without_clobbering_neighbors() {
+    fn write_client_config_uses_portable_command_for_project_and_pinned_exe_for_global() {
         let dir = tempfile::tempdir().unwrap();
 
         // Pre-populate `.mcp.json` with another server and top-level metadata.
@@ -399,6 +491,7 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(&claude_path).unwrap()).unwrap();
         assert_eq!(merged_claude["customKey"], true);
         assert_eq!(merged_claude["mcpServers"]["github"]["command"], "gh-mcp");
+        assert_eq!(merged_claude["mcpServers"]["animatix"]["command"], "animatix");
         assert_eq!(
             merged_claude["mcpServers"]["animatix"]["args"],
             json!(["mcp", "--workspace", "."])
@@ -409,10 +502,31 @@ mod tests {
         let merged_vs: Value =
             serde_json::from_str(&fs::read_to_string(&vscode_path).unwrap()).unwrap();
         assert_eq!(merged_vs["servers"]["animatix"]["type"], "stdio");
+        assert_eq!(merged_vs["servers"]["animatix"]["command"], "animatix");
         assert_eq!(
             merged_vs["servers"]["animatix"]["args"],
             json!(["mcp", "--workspace", ".", "--headless"])
         );
+
+        // Global write omits `--workspace` and pins the resolved binary path.
+        let fake_home = dir.path().join("fake_home");
+        let global_cursor = write_client_config_scoped(
+            dir.path(),
+            McpClient::Cursor,
+            WriteConfigScope {
+                global: true,
+                pin_exe: false,
+                studio_only: false,
+                headless: false,
+                home_override: Some(&fake_home),
+            },
+        )
+        .unwrap();
+        assert_eq!(global_cursor, fake_home.join(".cursor/mcp.json"));
+        let global_json: Value =
+            serde_json::from_str(&fs::read_to_string(&global_cursor).unwrap()).unwrap();
+        assert_eq!(global_json["mcpServers"]["animatix"]["args"], json!(["mcp"]));
+        assert_ne!(global_json["mcpServers"]["animatix"]["command"], "");
 
         // Codex `.codex/config.toml` preserves comments and neighboring tables.
         let codex_dir = dir.path().join(".codex");
@@ -429,6 +543,7 @@ mod tests {
         assert!(merged_toml.contains("model = \"gpt-5\""), "{merged_toml}");
         assert!(merged_toml.contains("[mcp_servers.other]"), "{merged_toml}");
         assert!(merged_toml.contains("[mcp_servers.animatix]"), "{merged_toml}");
+        assert!(merged_toml.contains("command = \"animatix\""), "{merged_toml}");
         assert!(merged_toml.contains("\"--studio-only\""), "{merged_toml}");
     }
 }
