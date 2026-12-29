@@ -296,13 +296,10 @@ impl NprGpu {
     }
 
     fn ensure_gbuf(&mut self, device: &Device, extent: [u32; 2]) -> (TextureView, TextureView) {
-        if let Some((ref _msaa, ref _res, size)) = self.gbuf_tex
+        if let Some((ref msaa, ref res, size)) = self.gbuf_tex
             && size == extent
         {
-            return (
-                self.gbuf_tex.as_ref().unwrap().0.clone(),
-                self.gbuf_tex.as_ref().unwrap().1.clone(),
-            );
+            return (msaa.clone(), res.clone());
         }
         let size = wgpu::Extent3d {
             width: extent[0].max(1),

@@ -125,7 +125,11 @@ impl Timeline {
         {
             mode == "data"
         } else if child_has_explicit_coord {
-            self.world.property_plan(id).sample_string_prop("coord", time_ms, "local") == "data"
+            self.world.property_plan(id).sample_cow_str(
+                const { animatix_core::property::const_descriptor_id("coord") },
+                time_ms,
+                "local",
+            ) == "data"
         } else if self.world.caps(id).plot_geometry {
             false
         } else if let Some(Value::Str(mode)) =
@@ -133,10 +137,11 @@ impl Timeline {
         {
             mode == "data"
         } else {
-            self.world
-                .property_plan(parent_id)
-                .sample_string_prop("child_coord", time_ms, "local")
-                == "data"
+            self.world.property_plan(parent_id).sample_cow_str(
+                const { animatix_core::property::const_descriptor_id("child_coord") },
+                time_ms,
+                "local",
+            ) == "data"
         };
         if !uses_data {
             return raw_position;

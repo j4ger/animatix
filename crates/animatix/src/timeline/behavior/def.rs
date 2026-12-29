@@ -125,17 +125,28 @@ impl BehaviorDef {
     pub fn caption_cue(&self, ctx: &crate::primitives::EvaluateCtx) -> Option<CaptionCue> {
         match &self.source {
             BehaviorSource::Family(_) => {
-                if self.name.as_ref() == "Cue" {
+                if self.caps.caption_cue {
                     let text = ctx
                         .text
                         .map(|t| t.text_content.get(ctx.time_ms, String::new()))
                         .unwrap_or_default();
-                    let start_s = ctx.sample_f32_prop("start", ctx.time_ms, 0.0);
-                    let end_s = ctx.sample_f32_prop("end", ctx.time_ms, 0.0);
+                    let start_s = ctx.sample_f32(
+                        const { animatix_core::property::const_descriptor_id("start") },
+                        ctx.time_ms,
+                        0.0,
+                    );
+                    let end_s = ctx.sample_f32(
+                        const { animatix_core::property::const_descriptor_id("end") },
+                        ctx.time_ms,
+                        0.0,
+                    );
                     let start_ms = (start_s * 1000.0).round() as u64;
                     let end_ms = (end_s * 1000.0).round() as u64;
                     let active_color = ctx
-                        .sample_property_named("active_color", ctx.time_ms)
+                        .sample_property(
+                            const { animatix_core::property::const_descriptor_id("active_color") },
+                            ctx.time_ms,
+                        )
                         .and_then(|pv| match pv {
                             crate::timeline::PropertyValue::Color(c)
                             | crate::timeline::PropertyValue::Vec4(c) => Some(c),
@@ -143,7 +154,10 @@ impl BehaviorDef {
                         });
 
                     let word_timings = ctx
-                        .sample_property_named("word_timings", ctx.time_ms)
+                        .sample_property(
+                            const { animatix_core::property::const_descriptor_id("word_timings") },
+                            ctx.time_ms,
+                        )
                         .and_then(|pv| match pv {
                             crate::timeline::PropertyValue::F32List(values)
                                 if !values.is_empty() =>

@@ -223,8 +223,7 @@ fn lower_speech_inputs<'a>(
         diagnostics,
     );
 
-    let drop_fluent =
-        |stmt: &Stmt| matches!(stmt, Stmt::ActorDecl { ty, .. } if ty == "FluentResources");
+    let drop_fluent = |stmt: &Stmt| matches!(stmt, Stmt::ActorDecl { ty, .. } if ty == animatix_core::builtins::FLUENT_RESOURCES_TYPE);
     match ast {
         std::borrow::Cow::Borrowed(ast) => {
             if ast.iter().any(drop_fluent) {

@@ -27,6 +27,25 @@ pub(super) fn type_keyword<'src>(
         .boxed()
 }
 
+/// Match a built-in block-property shorthand primitive type (`Svg`, `Image`, `Callout`),
+/// recording it as [`OccurrenceKind::Type`] and returning `(canonical_type_name, default_unnamed_label)`.
+pub(super) fn block_prop_type_keyword<'src>()
+-> Boxed<'src, 'src, StrInput<'src>, (&'static str, &'static str), ParserExtra<'src>> {
+    common::ident()
+        .map_with(|s, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+            (s, extra.span())
+        })
+        .filter(|(s, _): &(String, ByteSpan)| {
+            animatix_core::builtins::block_prop_shorthand(s).is_some()
+        })
+        .validate(|(s, span), _, _| {
+            let pair = animatix_core::builtins::block_prop_shorthand(&s).unwrap_or_default();
+            crate::occurrence::record(OccurrenceKind::Type, s, span);
+            pair
+        })
+        .boxed()
+}
+
 pub(super) fn type_annotation_parser<'src>() -> TypeAnnotationParser<'src> {
     recursive(|type_annotation| {
         let simple = choice((

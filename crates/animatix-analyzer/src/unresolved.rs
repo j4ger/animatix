@@ -480,8 +480,7 @@ fn collect_assignment_target_names(stmts: &[Stmt]) -> HashSet<&str> {
     bound
 }
 
-/// Built-in names available inside an `evolve` simulation block.
-const EVOLVE_BUILTINS: &[&str] = &["dt", "t", "elapsed", "prev"];
+use animatix_core::builtins::EVOLVE_IMPLICIT_LOCALS;
 
 struct EvolveBlockScope<'ast> {
     span: animatix_syntax::ast::Span,
@@ -498,7 +497,7 @@ impl EvolveScopeInfo<'_> {
     fn is_bound(&self, name: &str, line_1: usize, col_1: usize) -> bool {
         if self.blocks.iter().any(|block| {
             span_contains_pos(block.span, line_1, col_1)
-                && (EVOLVE_BUILTINS.contains(&name) || block.states.contains(name))
+                && (EVOLVE_IMPLICIT_LOCALS.contains(&name) || block.states.contains(name))
         }) {
             return true;
         }

@@ -551,6 +551,18 @@ impl ActorCaps {
         matches!(self.media, Some(MediaKind::Image | MediaKind::Svg))
     }
 
+    /// Canonical `(type_name, default_unnamed_label)` for primitives that accept
+    /// `{ prop: value }` block-property shorthand declarations (`Svg`, `Image`, `Callout`).
+    #[inline]
+    pub const fn block_prop_shorthand(&self) -> Option<(&'static str, &'static str)> {
+        match self.media {
+            Some(MediaKind::Svg) => Some(("Svg", "unnamed_svg")),
+            Some(MediaKind::Image) => Some(("Image", "unnamed_image")),
+            _ if self.callout => Some(("Callout", "unnamed_callout")),
+            _ => None,
+        }
+    }
+
     /// Returns `true` if this actor references another actor via a string `target` label (`Callout`, `Colorbar`).
     #[inline]
     pub fn targets_actor_label(&self) -> bool {

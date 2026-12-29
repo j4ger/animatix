@@ -57,7 +57,9 @@ impl Primitive for SpatialPrimitive {
         label: &str,
         _props: &[crate::ast::Property],
     ) -> Result<(), Vec<crate::diagnostics::Diagnostic>> {
-        if self.0 == "Plane" {
+        if animatix_core::spatial::role_for_type(self.0)
+            == animatix_core::spatial::SpatialRole::Plane
+        {
             ctx.timeline.finalize_surface_layout(label, ctx.time_ms as u64, ctx.diagnostics);
         }
         Ok(())

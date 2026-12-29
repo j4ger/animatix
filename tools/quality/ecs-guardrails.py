@@ -7,9 +7,10 @@ alongside `tools/quality/analyzer-guardrails.py`. Enforces five zero-exception i
      `crates/animatix-core/src/builtins/effects/` (use typed effect ID helpers).
   2. Zero hardcoded actor-type string comparisons in production code outside
      `crates/animatix-core/src/{caps.rs, spatial.rs, property.rs, roles.rs, builtins/}`
-     — covering `actor_type(...)` (with or without arguments), `ty`, `actor_ty`,
-     `parent_type`, `type_name`, `info.ty`, `def.name`, `matches!(...)` (including
-     `Some("...")`), and `match ...actor_type...` blocks against the canonical
+     — covering `actor_type(...)`, `ty`, `actor_ty`, `canonical`, `canonical_ty`,
+     `parent_type`, `type_name`, `name`, `self.0`, `self.name`, `info.ty`, `def.name`,
+     `.eq_ignore_ascii_case("...")`, `matches!(...)`, and `match` blocks (including
+     tuple heads `match (ty, ...)` and reference heads `match *ty`) against canonical
      primitive names extracted live from `info_impl.rs`.
   3. Zero duplicate SSOT property-list constants (`COUPLED_TRANSFORM_PROPS`,
      `INSTANCE_FORWARDED_PROPS`, `CAMERA_TARGET_MEMBERS`,
@@ -17,8 +18,9 @@ alongside `tools/quality/analyzer-guardrails.py`. Enforces five zero-exception i
      `crates/animatix-core/src/property.rs`.
   4. Zero raw transition full-frame-blend string matching outside
      `crates/animatix-syntax/src/transition_registry.rs`.
-  5. Zero duplicate container/text actor-type string arrays (`CONTAINER_TYPES`,
-     `TEXT_TYPES`, `FLOW_LAYOUT_TYPES`) outside `crates/animatix-core/src/`.
+  5. Zero duplicate actor-type string arrays outside `crates/animatix-core/src/`
+     (both named constants and slice literals `&[...]` containing >= 3 canonical
+     primitive names).
 """
 
 from pathlib import Path
@@ -32,20 +34,26 @@ INFO_IMPL_PATH = ROOT / "crates" / "animatix-core" / "src" / "builtins" / "catal
 PRIMITIVE_NAME_RE = re.compile(
     r'pub static [A-Z0-9_]+:\s*PrimitiveInfo\s*=\s*PrimitiveInfo::[a-z_]+\(\s*\n?\s*"([A-Z][A-Za-z0-9]+)"'
 )
-CFG_TEST_MOD_RE = re.compile(r'\n#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+')
+CFG_TEST_ATTR_RE = re.compile(r"#\[cfg\(test\)\]")
 
 EFFECT_ID_RE = re.compile(r'EffectId::new\(\s*"')
 SSOT_PROP_CONST_RE = re.compile(
-    r'\b(?:const|static)\s+(?:COUPLED_TRANSFORM_PROPS|INSTANCE_FORWARDED_PROPS'
-    r'|CAMERA_TARGET_MEMBERS|CAMERA_ALWAYS_FORBIDDEN_MEMBERS|SPACE3D_VIEW_KWARGS)\b'
+    r"\b(?:const|static)\s+(?:COUPLED_TRANSFORM_PROPS|INSTANCE_FORWARDED_PROPS"
+    r"|CAMERA_TARGET_MEMBERS|CAMERA_ALWAYS_FORBIDDEN_MEMBERS|SPACE3D_VIEW_KWARGS)\b"
 )
 DUPLICATE_TYPE_ARRAY_RE = re.compile(
-    r'\b(?:const|static)\s+(?:CONTAINER_TYPES|TEXT_TYPES|FLOW_LAYOUT_TYPES)\b'
+    r"\b(?:const|static)\s+(?:CONTAINER_TYPES|TEXT_TYPES|FLOW_LAYOUT_TYPES)\b"
 )
+SLICE_LITERAL_RE = re.compile(r"&\[([^\]]+)\]", re.S)
 FULL_FRAME_BLEND_RE = re.compile(
     r'(?:"fade"\s*\|\s*"zoom_through"|"zoom_through"\s*\|\s*"fade")'
 )
-MATCH_ACTOR_TYPE_HEAD_RE = re.compile(r'\bmatch\b[^\n{]*\bactor_type\b')
+MATCH_ACTOR_TYPE_HEAD_RE = re.compile(
+    r"\bmatch\s+(?:"
+    r"\([^)\n{]*\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name)\b[^)\n{]*\)"
+    r"|\*?\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name|s)\b[^\n{]*"
+    r")"
+)
 
 ACTOR_TYPE_EXEMPT_PREFIXES = (
     "crates/animatix-core/src/caps.rs",
@@ -66,25 +74,68 @@ def load_builtin_actor_types() -> list[str]:
     return sorted(names)
 
 
-def build_actor_type_regexes() -> tuple[re.Pattern[str], re.Pattern[str]]:
+def build_actor_type_regexes() -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     type_alt = "|".join(re.escape(t) for t in load_builtin_actor_types())
     cmp_re = re.compile(
-        rf'(?:'
-        rf'(?:actor_type\([^)]*\)|actor_type(?:\(\))?(?:\.as_str\(\)|\.as_deref\(\))?'
-        rf'|\b(?:ty|actor_ty|parent_type|type_name|actor|t)\b(?:\.as_str\(\)|\.as_deref\(\))?'
-        rf'|info\.ty(?:\.as_str\(\)|\.as_deref\(\))?|def\.name(?:\.as_ref\(\))?|actor_types\.get\([^)]*\)(?:\.as_ref\(\))?)'
-        rf'\s*(?:==|!=)\s*(?:Some\()?"(?:{type_alt})"'
-        rf'|matches!\s*\([^;]*(?:actor_type|\bty\b|actor_ty|parent_type|type_name|info\.ty)[^;]*,\s*(?:Some\(\s*)?"(?:{type_alt})"'
-        rf')'
+        rf"(?:"
+        rf"(?:actor_type\([^)]*\)|actor_type(?:\(\))?(?:\.as_str\(\)|\.as_deref\(\))?"
+        rf"|\*?\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name|actor|t|name)\b(?:\.as_str\(\)|\.as_deref\(\))?"
+        rf"|self\.0|self\.name(?:\.as_ref\(\)|\.as_str\(\))?"
+        rf"|info\.ty(?:\.as_str\(\)|\.as_deref\(\))?|def\.name(?:\.as_ref\(\))?|actor_types\.get\([^)]*\)(?:\.as_ref\(\))?)"
+        rf'\s*(?:(?:==|!=)\s*(?:Some\()?"(?:{type_alt})"|\.eq_ignore_ascii_case\(\s*"(?:{type_alt})"\s*\))'
+        rf"|matches!\s*\([^;]*(?:actor_type|\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name)\b|info\.ty|self\.0|self\.name)[^;]*,\s*(?:Some\(\s*|\(\s*(?:Some\(\s*)?)?\"(?:{type_alt})\""
+        rf")"
     )
-    match_arm_re = re.compile(rf'(?:^|\|)\s*"(?:{type_alt})"\s*(?:\||=>|if\b)')
-    return cmp_re, match_arm_re
+    match_arm_re = re.compile(rf'(?:^|\||\()\s*"(?:{type_alt})"\s*(?:\||,|\)|=>|if\b)')
+    quoted_type_re = re.compile(rf'"({type_alt})"')
+    return cmp_re, match_arm_re, quoted_type_re
 
 
 def strip_cfg_test(text: str) -> str:
-    """Drop trailing `#[cfg(test)] mod ...` blocks without truncating top-level `#[cfg(test)] use`."""
-    match = CFG_TEST_MOD_RE.search(text)
-    return text if match is None else text[: match.start()]
+    """Blank out `#[cfg(test)]` items (`mod tests;` or `{ ... }`) while preserving line numbers."""
+    out = list(text)
+    pos = 0
+    n = len(text)
+    while True:
+        match = CFG_TEST_ATTR_RE.search(text, pos)
+        if match is None:
+            break
+        start = match.start()
+        i = match.end()
+        while i < n and text[i] not in ";{":
+            i += 1
+        if i >= n:
+            break
+        if text[i] == ";":
+            end = i + 1
+        else:
+            depth = 1
+            i += 1
+            in_str = False
+            escape = False
+            while i < n and depth > 0:
+                ch = text[i]
+                if in_str:
+                    if escape:
+                        escape = False
+                    elif ch == "\\":
+                        escape = True
+                    elif ch == '"':
+                        in_str = False
+                else:
+                    if ch == '"':
+                        in_str = True
+                    elif ch == "{":
+                        depth += 1
+                    elif ch == "}":
+                        depth -= 1
+                i += 1
+            end = i
+        for k in range(start, end):
+            if out[k] != "\n":
+                out[k] = " "
+        pos = end
+    return "".join(out)
 
 
 def is_test_path(path: Path) -> bool:
@@ -112,7 +163,7 @@ def check_no_raw_effect_ids(files: list[tuple[str, str]], failures: list[str]) -
         for lineno, line in enumerate(prod.splitlines(), 1):
             if EFFECT_ID_RE.search(line):
                 failures.append(
-                    f"{rel}:{lineno}: raw `EffectId::new(\"...\")` literal outside animatix-core builtins/effects; use typed effect ID constants/helpers"
+                    f'{rel}:{lineno}: raw `EffectId::new("...")` literal outside animatix-core builtins/effects; use typed effect ID constants/helpers'
                 )
 
 
@@ -148,8 +199,12 @@ def find_actor_type_matches(
     return lines_matched
 
 
-def check_no_hardcoded_actor_types(files: list[tuple[str, str]], failures: list[str]) -> None:
-    cmp_re, match_arm_re = build_actor_type_regexes()
+def check_no_hardcoded_actor_types(
+    files: list[tuple[str, str]],
+    cmp_re: re.Pattern[str],
+    match_arm_re: re.Pattern[str],
+    failures: list[str],
+) -> None:
     for rel, prod in files:
         if rel.startswith(ACTOR_TYPE_EXEMPT_PREFIXES):
             continue
@@ -186,7 +241,9 @@ def check_no_raw_transition_blend_matching(
 
 
 def check_no_duplicate_actor_type_arrays(
-    files: list[tuple[str, str]], failures: list[str]
+    files: list[tuple[str, str]],
+    quoted_type_re: re.Pattern[str],
+    failures: list[str],
 ) -> None:
     for rel, prod in files:
         if rel.startswith("crates/animatix-core/src/"):
@@ -196,23 +253,61 @@ def check_no_duplicate_actor_type_arrays(
                 failures.append(
                     f"{rel}:{lineno}: duplicate actor-type string array outside `animatix-core`; query `ActorCaps` / `LayoutKind` / `TextKind` instead"
                 )
+        for match in SLICE_LITERAL_RE.finditer(prod):
+            distinct_types = set(quoted_type_re.findall(match.group(1)))
+            if len(distinct_types) >= 3:
+                lineno = prod[: match.start()].count("\n") + 1
+                failures.append(
+                    f"{rel}:{lineno}: slice literal with >= 3 built-in actor type names ({sorted(distinct_types)}) outside `animatix-core`; query `ActorCaps` instead"
+                )
+
+
+def check_web_keyword_highlighter_sync(failures: list[str]) -> None:
+    rust_path = ROOT / "crates" / "animatix-syntax" / "src" / "builtins.rs"
+    ts_path = ROOT / "web" / "app" / "src" / "lib" / "amx-static-highlight.ts"
+    if not ts_path.exists():
+        return
+    rust_match = re.search(
+        r"pub const KEYWORDS:\s*&\[&str\]\s*=\s*&\[(.*?)\];",
+        rust_path.read_text(encoding="utf-8"),
+        re.S,
+    )
+    ts_match = re.search(
+        r"KEYWORDS\s*=\s*new Set\(\[(.*?)\]\);",
+        ts_path.read_text(encoding="utf-8"),
+        re.S,
+    )
+    if rust_match is None or ts_match is None:
+        failures.append("web/app/src/lib/amx-static-highlight.ts: failed to parse KEYWORDS table")
+        return
+    rust_kws = set(re.findall(r'"([^"]+)"', rust_match.group(1)))
+    ts_flat = set(re.findall(r"""['"]([^'"]+)['"]""", ts_match.group(1)))
+    expected = rust_kws | {"true", "false", "null"}
+    if ts_flat != expected:
+        missing = sorted(expected - ts_flat)
+        extra = sorted(ts_flat - expected)
+        failures.append(
+            f"web/app/src/lib/amx-static-highlight.ts: KEYWORDS drifted from animatix-syntax::builtins::KEYWORDS (missing={missing}, extra={extra})"
+        )
 
 
 def main() -> int:
     failures: list[str] = []
     files = iter_production_rs_files()
+    cmp_re, match_arm_re, quoted_type_re = build_actor_type_regexes()
     check_no_raw_effect_ids(files, failures)
-    check_no_hardcoded_actor_types(files, failures)
+    check_no_hardcoded_actor_types(files, cmp_re, match_arm_re, failures)
     check_no_duplicate_ssot_property_consts(files, failures)
     check_no_raw_transition_blend_matching(files, failures)
-    check_no_duplicate_actor_type_arrays(files, failures)
+    check_no_duplicate_actor_type_arrays(files, quoted_type_re, failures)
+    check_web_keyword_highlighter_sync(failures)
 
     if failures:
         for item in failures:
             print(f"FAIL {item}", file=sys.stderr)
         return 1
 
-    print("ecs-guardrails: ok (5 zero-exception invariants verified)")
+    print("ecs-guardrails: ok (6 zero-exception invariants verified)")
     return 0
 
 

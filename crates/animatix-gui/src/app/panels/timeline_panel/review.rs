@@ -112,7 +112,7 @@ fn adjacent_marker(markers: &[TimingMarker], time: f64, forward: bool) -> Option
             })
         })
         .min_by(|a, b| {
-            let order = a.time_s.unwrap().total_cmp(&b.time_s.unwrap());
+            let order = a.time_s.unwrap_or(0.0).total_cmp(&b.time_s.unwrap_or(0.0));
             if forward { order } else { order.reverse() }
         })
 }

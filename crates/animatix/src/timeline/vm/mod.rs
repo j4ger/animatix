@@ -1,5 +1,5 @@
 //! 8-Byte Dual-Rail Register VM: ISA, codegen, scalar/batch4/full executors, host trait, and AST cache.
-#![allow(dead_code, missing_docs)]
+#![allow(missing_docs)]
 
 #[doc(hidden)]
 pub mod bench_support;

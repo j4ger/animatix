@@ -17,9 +17,7 @@ pub(super) enum AfterIdent {
 
 #[derive(Clone, Copy)]
 pub(super) enum ColonStart {
-    Svg,
-    Image,
-    Callout,
+    BlockProps,
     Math,
     Text,
     Actor,
@@ -66,9 +64,11 @@ pub(super) fn after_colon<'src>(
     let _ = inp.parse(ident());
     let _ = inp.parse(colon());
     let after = match inp.peek() {
-        Some(TokenKind::Ident(name)) if name == "Svg" => ColonStart::Svg,
-        Some(TokenKind::Ident(name)) if name == "Image" => ColonStart::Image,
-        Some(TokenKind::Ident(name)) if name == "Callout" => ColonStart::Callout,
+        Some(TokenKind::Ident(name))
+            if animatix_core::builtins::block_prop_shorthand(&name).is_some() =>
+        {
+            ColonStart::BlockProps
+        },
         Some(TokenKind::Math(_)) => ColonStart::Math,
         Some(TokenKind::Str(_) | TokenKind::RawStr(_)) => ColonStart::Text,
         _ => ColonStart::Actor,

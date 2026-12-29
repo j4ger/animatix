@@ -7,13 +7,13 @@ mod audio_mix;
 pub mod ffmpeg_download;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffmpeg_sidecar;
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub mod gif;
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub mod image;
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub mod storyboard;
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 mod video_chapters;
 #[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub mod video_pipe;
@@ -27,25 +27,25 @@ pub mod raster;
 #[cfg(test)]
 mod tests;
 
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub use gif::{
     render_gif_composition, render_gif_composition_with_options, render_gif_timeline,
     render_gif_timeline_with_options,
 };
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub use image::{
     render_image_composition, render_image_composition_with_grayscale,
     render_image_composition_with_options_and_grayscale, render_image_timeline,
     render_image_timeline_with_options, render_image_timeline_with_options_and_grayscale,
 };
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub use storyboard::{
     StoryboardSettings, assemble_labeled_grid, render_storyboard_comparison,
     render_storyboard_composition, render_storyboard_cuts, render_storyboard_interval,
     render_storyboard_timeline, save_storyboard_from_frames,
 };
 
-#[cfg(feature = "raster-encode")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub use video_chapters::{VideoFrameRange, chapter_metadata, video_chapter_frame_ranges};
 #[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub use video_pipe::{

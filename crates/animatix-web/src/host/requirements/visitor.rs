@@ -47,30 +47,13 @@ impl Requirements<'_> {
             ));
         }
         if let Ok(label) = label {
-            if property == "url" {
-                let kind = if self.actor_type(&label).is_some_and(|ty| {
-                    animatix::resource_paths::resource_kind(Some(ty), "url")
-                        == Some(animatix::resource_paths::ResourceKind::Svg)
-                }) {
-                    "svg"
-                } else {
-                    "image"
-                };
-                // Errors are recorded in analysis; no text closure for images.
-                let _ = self.asset(kind, value, &label);
-            } else if property == "transcript" {
-                self.transcript(value, &label);
-            } else if property == "source"
-                && self.actor_type(&label).is_some_and(|ty| {
-                    animatix_core::builtins::catalog::caps_for_type(ty)
-                        .is_some_and(|c| c.is_captions())
-                })
-            {
-                self.caption_source(value);
+            let actor_ty = self.actor_type(&label).map(str::to_owned);
+            if self.resource_property(actor_ty.as_deref(), &label, property, value) {
+                // Handled uniformly via `animatix::resource_paths::resource_kind`.
             } else if is_text_property(property) {
                 self.text_value(&Property::new(property.to_owned(), value.clone()));
             } else if property == "legend"
-                && self.actor_type(&label).is_some_and(|ty| {
+                && actor_ty.as_deref().is_some_and(|ty| {
                     catalog_lookup(ty).is_some_and(|info| is_legend_candidate(&info.capabilities))
                 })
             {

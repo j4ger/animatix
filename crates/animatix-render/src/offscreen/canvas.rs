@@ -60,7 +60,7 @@ impl OffscreenRenderer {
                 output.width, output.height
             ));
         }
-        self.ensure_targets(output);
+        self.ensure_targets(output)?;
         if mapping.raster != output {
             if self
                 .fitted_targets

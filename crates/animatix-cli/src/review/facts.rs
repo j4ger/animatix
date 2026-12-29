@@ -304,19 +304,25 @@ impl ReviewFacts {
     }
 }
 
-/// Properties whose repeated equal keyframes are worth an informational note.
+const fn verified_property_name(name: &'static str) -> &'static str {
+    let _ = animatix_core::property::const_descriptor_id(name);
+    name
+}
+
+/// Properties whose repeated equal keyframes are worth an informational note,
+/// each verified at compile time against [`animatix_core::property::PROPERTY_DESCRIPTORS`].
 const AUDITED_KEYFRAME_PROPERTIES: &[&str] = &[
-    "opacity",
-    "position",
-    "scale",
-    "rotation",
-    "size",
-    "color",
-    "fill_opacity",
-    "stroke_width",
-    "stroke_progress",
-    "text_max_width",
-    "char_progress",
+    verified_property_name("opacity"),
+    verified_property_name("position"),
+    verified_property_name("scale"),
+    verified_property_name("rotation"),
+    verified_property_name("size"),
+    verified_property_name("color"),
+    verified_property_name("fill_opacity"),
+    verified_property_name("stroke_width"),
+    verified_property_name("stroke_progress"),
+    verified_property_name("text_max_width"),
+    verified_property_name("char_progress"),
 ];
 
 /// Collect structural facts for every sample.

@@ -78,113 +78,120 @@ fn value_error(
             _ => {},
         }
     }
-    match (ty, n, v) {
-        ("Group", "pitch_deg", _) => {
+    match (role, n, v) {
+        (SpatialRole::Group, "pitch_deg", _) => {
             Some("Migrate this Group to Space3D with view:ortho(pitch_deg:…)")
         },
-        ("Group", "plane_z", _) => {
+        (SpatialRole::Group, "plane_z", _) => {
             Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
         },
-        ("Space3D", "view", Expr::Ident(s))
+        (SpatialRole::Space, "view", Expr::Ident(s))
             if s != "iso"
                 && !FACES.contains(&s.as_str())
                 && !symbols.is_some_and(|table| table.labels.contains_key(s.as_str())) =>
         {
             Some("Unknown orthographic view preset")
         },
-        ("Mesh3D", "unit_scale", v)
+        (SpatialRole::Mesh, "unit_scale", v)
             if number(v).is_some_and(|n| !((n as f32).is_finite() && n as f32 > 0.)) =>
         {
             Some("Mesh3D unit_scale must be finite and positive")
         },
-        ("Sphere", "radius", v) if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) => {
+        (SpatialRole::Sphere, "radius", v)
+            if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) =>
+        {
             Some("Sphere radius must be finite and positive")
         },
-        ("Cylinder", "radius", v)
+        (SpatialRole::Cylinder, "radius", v)
             if number(v).is_some_and(|n| !((2. * n) as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Cylinder radius must be finite and positive")
         },
-        ("Tube", "radius", v)
+        (SpatialRole::Tube, "radius", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Tube radius must be finite and positive")
         },
-        ("Cylinder", "top_radius", v)
+        (SpatialRole::Cylinder, "top_radius", v)
             if number(v).is_some_and(|n| !((2. * n) as f32).is_finite() || (n as f32) < 0.) =>
         {
             Some("Cylinder top_radius must be finite and non-negative")
         },
-        ("Cylinder", "height", v)
+        (SpatialRole::Cylinder, "height", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Cylinder height must be finite and positive")
         },
-        ("Torus", "radius", v)
+        (SpatialRole::Torus, "radius", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Torus radius must be finite and positive")
         },
-        ("Torus", "tube_radius", v)
+        (SpatialRole::Torus, "tube_radius", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Torus tube_radius must be finite and positive")
         },
-        ("Torus" | "Lathe", "segments", v)
+        (SpatialRole::Torus | SpatialRole::Lathe, "segments", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n < 3.) =>
         {
             Some("segments must be finite and at least 3")
         },
-        ("Extrude", "depth", v)
+        (SpatialRole::Extrude, "depth", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Extrude depth must be finite and positive")
         },
-        ("Extrude" | "Box3D", "bevel", v)
+        (SpatialRole::Extrude | SpatialRole::Box, "bevel", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) < 0.) =>
         {
             Some("bevel must be finite and non-negative")
         },
-        ("Group3D", "scale", v)
+        (SpatialRole::Group3D, "scale", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) <= 0.) =>
         {
             Some("Group3D scale must be finite and positive")
         },
-        ("Group", "scale", v)
+        (SpatialRole::Group, "scale", v)
             if domain == Some(Domain::Model)
                 && number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) <= 0.) =>
         {
             Some("Group scale in Space3D must be finite and positive")
         },
-        ("Lathe", "sweep_deg", v)
+        (SpatialRole::Lathe, "sweep_deg", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n <= 0. || n > 360.) =>
         {
             Some("Lathe sweep_deg must be within (0, 360]")
         },
-        ("Box3D", "size", Expr::Tuple(values))
+        (SpatialRole::Box, "size", Expr::Tuple(values))
             if values.len() != 3
                 || values.iter().filter_map(number).any(|n| !n.is_finite() || n <= 0.) =>
         {
             Some("Box3D size requires three positive model dimensions")
         },
-        ("Space3D", "light_dir", Expr::Tuple(values))
+        (SpatialRole::Space, "light_dir", Expr::Tuple(values))
             if values.len() != 3 || values.iter().all(|v| number(v) == Some(0.)) =>
         {
             Some("light_dir requires a nonzero three-dimensional vector")
         },
-        ("Space3D" | "Group" | "Group3D", "section_normal", Expr::Tuple(values))
-            if values.len() != 3
-                || values.iter().all(|value| number(value) == Some(0.))
-                || values.iter().filter_map(number).any(|value| !value.is_finite()) =>
+        (
+            SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D,
+            "section_normal",
+            Expr::Tuple(values),
+        ) if values.len() != 3
+            || values.iter().all(|value| number(value) == Some(0.))
+            || values.iter().filter_map(number).any(|value| !value.is_finite()) =>
         {
             Some("section_normal requires a finite nonzero Vec3 in local model coordinates")
         },
-        ("Space3D" | "Group" | "Group3D", "section_offset", value)
-            if number(value).is_some_and(|n| !(n as f32).is_finite()) =>
-        {
+        (
+            SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D,
+            "section_offset",
+            value,
+        ) if number(value).is_some_and(|n| !(n as f32).is_finite()) => {
             Some("section_offset requires a finite model distance")
         },
-        ("Space3D", "view", Expr::Call(f, args))
+        (SpatialRole::Space, "view", Expr::Call(f, args))
             if matches!(f.as_ref(),Expr::Ident(n) if matches!(n.as_str(), "ortho" | "perspective"))
                 && args.iter().enumerate().any(|(i, arg)| {
                     (arg.name.as_deref() == Some("pitch_deg") || (i == 1 && arg.name.is_none()))
@@ -193,7 +200,7 @@ fn value_error(
         {
             Some("Camera pitch must be within -90..90 degrees")
         },
-        ("Space3D", "view", Expr::Call(f, args))
+        (SpatialRole::Space, "view", Expr::Call(f, args))
             if matches!(f.as_ref(), Expr::Ident(n) if n == "perspective")
                 && args.iter().enumerate().any(|(i, arg)| {
                     (arg.name.as_deref() == Some("distance") || (i == 2 && arg.name.is_none()))

@@ -52,8 +52,16 @@ impl Timeline {
                 }
                 let plan = self.world.property_plan(id);
                 let enter = plan
-                    .sample_f32_prop("caption_enter", time_ms, 0.0)
-                    .max(plan.sample_f32_prop("transition_time", time_ms, 0.0));
+                    .sample_f32(
+                        const { animatix_core::property::const_descriptor_id("caption_enter") },
+                        time_ms,
+                        0.0,
+                    )
+                    .max(plan.sample_f32(
+                        const { animatix_core::property::const_descriptor_id("transition_time") },
+                        time_ms,
+                        0.0,
+                    ));
                 enter <= 0.0 || time > cue.start_s
             })
         })

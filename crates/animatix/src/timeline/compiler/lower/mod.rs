@@ -350,12 +350,6 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    pub(super) fn record_const_val(&mut self, name: String, value: HirConst) {
-        if let Some(scope) = self.scoped_const_vals.last_mut() {
-            scope.insert(name, value);
-        }
-    }
-
     pub(super) fn lookup_const_val(&self, name: &str) -> Option<&HirConst> {
         for scope in self.scoped_const_vals.iter().rev() {
             if let Some(val) = scope.get(name) {

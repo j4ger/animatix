@@ -321,13 +321,21 @@ impl Timeline {
             match self.world.caps(target_id).shape {
                 Some(ShapeKind::Ellipse) => {
                     let plan = self.world.property_plan(target_id);
-                    let start_rad = f64::from(plan.sample_f32_prop("start_angle", time_ms, 0.0));
-                    let end_rad = f64::from(plan.sample_f32_prop(
-                        "end_angle",
+                    let start_rad = f64::from(plan.sample_f32(
+                        const { animatix_core::property::const_descriptor_id("start_angle") },
+                        time_ms,
+                        0.0,
+                    ));
+                    let end_rad = f64::from(plan.sample_f32(
+                        const { animatix_core::property::const_descriptor_id("end_angle") },
                         time_ms,
                         std::f32::consts::TAU,
                     ));
-                    let inner_r = f64::from(plan.sample_f32_prop("inner_radius", time_ms, 0.0));
+                    let inner_r = f64::from(plan.sample_f32(
+                        const { animatix_core::property::const_descriptor_id("inner_radius") },
+                        time_ms,
+                        0.0,
+                    ));
                     if (end_rad - start_rad).abs() < std::f64::consts::TAU - 1e-4 || inner_r > 0.0 {
                         crate::timeline::behavior::builtin::shape::build_ellipse_sector_path(
                             hw, hh, start_rad, end_rad, inner_r, false, 0.0,

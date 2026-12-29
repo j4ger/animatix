@@ -137,7 +137,7 @@ impl Timeline {
         frame: &RenderFrame<'_>,
         projected: bool,
     ) -> Option<Point> {
-        if self.world.actor_type(id) == "Anchor" {
+        if self.world.caps(id).spatial == animatix_core::spatial::SpatialRole::Anchor {
             if !matches!(point, ActorPoint::Origin | ActorPoint::Bounds(SceneAnchor::Center))
                 || !self.actor_point_is_available(id, frame.time_ms)
             {

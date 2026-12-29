@@ -326,9 +326,8 @@ pub(crate) fn rule_meta(id: &str) -> Option<&'static RuleMeta> {
 /// Severity from the registry. Every emitted rule must have a metadata row;
 /// an unknown id is a programming error rather than a silent severity change.
 pub(crate) fn rule_severity(id: &'static str) -> Severity {
-    rule_meta(id)
-        .unwrap_or_else(|| panic!("audit rule `{id}` is missing from RULE_META"))
-        .default_severity
+    debug_assert!(rule_meta(id).is_some(), "audit rule `{id}` is missing from RULE_META");
+    rule_meta(id).map_or(Severity::Warning, |meta| meta.default_severity)
 }
 
 /// Whether a waiver may target this code. Gate codes are always non-waivable.

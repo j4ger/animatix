@@ -128,11 +128,19 @@ impl CaptionPaint {
             outline: get_color("caption_outline", [0.0, 0.0, 0.0, 1.0]),
             outline_width: match overrides.and_then(|values| values.get("caption_outline_width")) {
                 Some(Value::Num(value)) => *value as f32,
-                _ => plan.sample_f32_prop("caption_outline_width", time, 0.0),
+                _ => plan.sample_f32(
+                    const { animatix_core::property::const_descriptor_id("caption_outline_width") },
+                    time,
+                    0.0,
+                ),
             },
             shadow: match overrides.and_then(|values| values.get("caption_shadow")) {
                 Some(Value::Vec2(value)) => value.map(|n| n as f32),
-                _ => plan.sample_vec2_prop("caption_shadow", time, [0.0; 2]),
+                _ => plan.sample_vec2(
+                    const { animatix_core::property::const_descriptor_id("caption_shadow") },
+                    time,
+                    [0.0; 2],
+                ),
             },
             shadow_color: get_color("caption_shadow_color", [0.0, 0.0, 0.0, 0.75]),
             word_backdrop: get_color("word_backdrop_color", [0.0; 4]),
@@ -140,19 +148,35 @@ impl CaptionPaint {
                 .and_then(|values| values.get("word_backdrop_padding"))
             {
                 Some(Value::Vec2(value)) => value.map(|n| n as f32),
-                _ => plan.sample_vec2_prop("word_backdrop_padding", time, [4.0, 2.0]),
+                _ => plan.sample_vec2(
+                    const { animatix_core::property::const_descriptor_id("word_backdrop_padding") },
+                    time,
+                    [4.0, 2.0],
+                ),
             },
             word_backdrop_radius: match overrides
                 .and_then(|values| values.get("word_backdrop_radius"))
             {
                 Some(Value::Num(value)) => *value as f32,
-                _ => plan.sample_f32_prop("word_backdrop_radius", time, 3.0),
+                _ => plan.sample_f32(
+                    const { animatix_core::property::const_descriptor_id("word_backdrop_radius") },
+                    time,
+                    3.0,
+                ),
             },
             word_backdrop_transition: match overrides
                 .and_then(|values| values.get("word_backdrop_transition"))
             {
                 Some(Value::Num(value) | Value::Duration(value)) => (*value as f32).max(0.0),
-                _ => plan.sample_f32_prop("word_backdrop_transition", time, 0.0).max(0.0),
+                _ => plan
+                    .sample_f32(
+                        const {
+                            animatix_core::property::const_descriptor_id("word_backdrop_transition")
+                        },
+                        time,
+                        0.0,
+                    )
+                    .max(0.0),
             },
         }
     }

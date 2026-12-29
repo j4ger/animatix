@@ -328,6 +328,8 @@ impl PropertyFlags {
     pub const COMMON: Self = Self(1 << 9);
     /// Forwarded from a component instance header to its wrapper container.
     pub const INSTANCE_FORWARDED: Self = Self(1 << 10);
+    /// Contributes text glyphs or font family/style/weight metadata to static font subsetting.
+    pub const FONT_CLOSURE: Self = Self(1 << 11);
 
     /// `ANIMATED | ASSIGNABLE` combined.
     pub const ASSIGNABLE_A: Self = Self(0b0000_0011);
@@ -466,7 +468,7 @@ declare_property_descriptors! {
     "baseline" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "bounds" => (Applicable::ChildProcessing(ChildProcessingKind::Filter), Vec4, Vec4) @ "filter"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "char_progress" => (Applicable::TextLike, F32) @ "text-math-code"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
-    "code" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ANIMATED,
+    "code" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ANIMATED.union(F::FONT_CLOSURE),
     // Exclude surface-less Filter and Mask scopes: a scope color would be ignored.
     "color" => (Applicable::AllDrawables, Vec4, Color) @ "style"; F::ASSIGNABLE_AI.union(F::COMMON),
     "cols" => (Applicable::PrimitiveOwned, U32) @ "containers",
@@ -476,14 +478,14 @@ declare_property_descriptors! {
     "descent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "direction" => (Applicable::PrimitiveOwned, String, Enum(&["vertical", "horizontal", "up", "down", "left", "right", "auto"])) @ "plotting",
     "fill_opacity" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::Actors(&["Boolean", "PlotCurve", "ScatterPlot"])]), F32) @ "style"; F::ASSIGNABLE_AI,
-    "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
+    "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A.union(F::FONT_CLOSURE),
     "font_size" => (// `Legend`, `Counter`, and `Brace` render through the text path and read
         // `font_size`, so the row must list them or the applicability lint warns.
         Applicable::Actors(&[
             "Brace", "Captions", "Code", "Colorbar", "Counter", "Cue", "Legend", "Math", "Text",
         ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
-    "font_style" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String, Enum(&["normal", "italic", "oblique"])) @ "text-math-code"; F::ASSIGNABLE_A,
-    "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, FontWeight) @ "text-math-code"; F::ASSIGNABLE_A,
+    "font_style" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String, Enum(&["normal", "italic", "oblique"])) @ "text-math-code"; F::ASSIGNABLE_A.union(F::FONT_CLOSURE),
+    "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, FontWeight) @ "text-math-code"; F::ASSIGNABLE_A.union(F::FONT_CLOSURE),
     "from" => (Applicable::Actors(&["Arrow", "Brace", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "func" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot", "Tube", "VectorField"]), Generic) @ "plotting",
     "gap" => (// `BarChart` bar spacing and container child gap: one row, two consumers.
@@ -501,7 +503,7 @@ declare_property_descriptors! {
     "highlight_padding" => (Applicable::PrimitiveOwned, F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "highlight_radius" => (Applicable::PrimitiveOwned, F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "kind" => (Applicable::PrimitiveOwned, String, Enum(&["cartesian", "polar", "parametric", "implicit"])) @ "plotting",
-    "label" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Brace"])]), String) @ "shape-specific"; F::ASSIGNABLE_A,
+    "label" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Brace"])]), String) @ "shape-specific"; F::ASSIGNABLE_A.union(F::FONT_CLOSURE),
     "label_at" => (Applicable::Callout, Vec2) @ "shape-specific"; F::ASSIGNABLE_AI,
     "label_color" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), Vec4, Color) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "legend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, BoolOrStr) @ "legend-participation"; F::ASSIGNABLE_A.union(F::COMMON),
@@ -556,7 +558,7 @@ declare_property_descriptors! {
     "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "target" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Colorbar"])]), Generic) @ "shape-specific"; F::ASSIGNABLE,
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
-    "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
+    "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String) @ "text-math-code"; F::ASSIGNABLE_A.union(F::FONT_CLOSURE),
     "text_align" => (Applicable::TextLike, String, Enum(&["left", "center", "right", "justify"])) @ "text-math-code"; F::ASSIGNABLE_A,
     // Canonical text wrap width.
     "text_max_width" => (
@@ -567,7 +569,7 @@ declare_property_descriptors! {
         ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
     "tick_labels" => (Applicable::PlotHost, String, Enum(&["auto", "both", "x", "y", "none"])) @ "plotting",
     "ticks" => (Applicable::PlotHost, Bool) @ "plotting",
-    "title" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), String) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "title" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), String) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE).union(F::FONT_CLOSURE),
     "to" => (Applicable::Actors(&["Arrow", "Brace", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "to_offset" => (Applicable::Callout, Vec2) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "tolerance" => (Applicable::PrimitiveOwned, F32) @ "plotting",
@@ -613,8 +615,8 @@ declare_property_descriptors! {
     "split_offset_y" => (Applicable::TextLike, F32) @ "split-text"; F::ASSIGNABLE_A,
     "split_mask" => (Applicable::TextLike, Bool) @ "split-text"; F::ASSIGNABLE_A,
     "value" => (Applicable::PrimitiveOwned, F32) @ "counter"; F::ASSIGNABLE_AI,
-    "prefix" => (Applicable::PrimitiveOwned, String) @ "counter"; F::ASSIGNABLE_AI,
-    "suffix" => (Applicable::PrimitiveOwned, String) @ "counter"; F::ASSIGNABLE_AI,
+    "prefix" => (Applicable::PrimitiveOwned, String) @ "counter"; F::ASSIGNABLE_AI.union(F::FONT_CLOSURE),
+    "suffix" => (Applicable::PrimitiveOwned, String) @ "counter"; F::ASSIGNABLE_AI.union(F::FONT_CLOSURE),
     "decimals" => (Applicable::PrimitiveOwned, U32) @ "counter"; F::ASSIGNABLE_AI,
     "comma" => (Applicable::PrimitiveOwned, Bool) @ "counter"; F::ASSIGNABLE_AI,
     // Declarative idle ambient motion ("float" or "breath").
@@ -976,6 +978,12 @@ const fn const_str_eq(a: &str, b: &str) -> bool {
         i += 1;
     }
     true
+}
+
+/// True when `name` contributes text glyphs or font family/style/weight metadata
+/// during static font-requirement analysis.
+pub fn is_font_closure_property(name: &str) -> bool {
+    descriptor(name).is_some_and(|desc| desc.flags.contains(PropertyFlags::FONT_CLOSURE))
 }
 
 /// Const lookup of a built-in property's [`PropertyId`] by canonical name.

@@ -42,13 +42,14 @@ pub(crate) fn builtin_symbols() -> &'static BuiltinSymbols {
         }
 
         // FluentResources declarations use resource syntax without creating a drawable primitive.
-        types.insert("FluentResources".into());
+        let fluent_ty = animatix_core::builtins::FLUENT_RESOURCES_TYPE;
+        types.insert(fluent_ty.into());
         let message_properties = ["source", "default_locale"];
         properties.insert(
-            "FluentResources".into(),
+            fluent_ty.into(),
             message_properties.iter().map(|name| (*name).to_owned()).collect(),
         );
-        let fluent_prop_types = property_types.entry("FluentResources".into()).or_default();
+        let fluent_prop_types = property_types.entry(fluent_ty.into()).or_default();
         for name in message_properties {
             fluent_prop_types.insert(name.into(), typing::Type::Str);
         }

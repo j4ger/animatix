@@ -76,12 +76,16 @@ pub(super) fn value_for_property(
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
 
-    let presets: &[&str] = match (actor_type, property_name.as_deref()) {
-        (Some("Space3D"), Some("view")) => animatix_syntax::config_keys::SPACE3D_VIEW_PRESETS,
-        (Some("Space3D"), Some("lighting")) => {
+    let presets: &[&str] = match (actor_type.map(role_for_type), property_name.as_deref()) {
+        (Some(SpatialRole::Space), Some("view")) => {
+            animatix_syntax::config_keys::SPACE3D_VIEW_PRESETS
+        },
+        (Some(SpatialRole::Space), Some("lighting")) => {
             animatix_syntax::config_keys::SPACE3D_LIGHTING_PRESETS
         },
-        (Some("PlotCurve"), Some("kind")) if domain == Some(Domain::Model) => &["parametric"],
+        (Some(SpatialRole::Curve), Some("kind")) if domain == Some(Domain::Model) => {
+            &["parametric"]
+        },
         _ => &[],
     };
     if !presets.is_empty() {

@@ -986,12 +986,20 @@ impl Timeline {
         let plan = self.world.property_plan(node_id);
         let has_backdrop = match node_ov.and_then(|ov| ov.get("backdrop")) {
             Some(crate::timeline::Value::Bool(b)) => *b,
-            _ => plan.sample_bool_prop("backdrop", time_ms, false),
+            _ => plan.sample_bool(
+                const { animatix_core::property::const_descriptor_id("backdrop") },
+                time_ms,
+                false,
+            ),
         };
         if caps.layout_container && has_backdrop {
             let radius = match node_ov.and_then(|ov| ov.get("backdrop_radius")) {
                 Some(crate::timeline::Value::Num(r)) if r.is_finite() => *r as f32,
-                _ => plan.sample_f32_prop("backdrop_radius", time_ms, 8.0),
+                _ => plan.sample_f32(
+                    const { animatix_core::property::const_descriptor_id("backdrop_radius") },
+                    time_ms,
+                    8.0,
+                ),
             };
             return Some(crate::primitives::surface::rounded_rect(rect, radius).into_path(1e-3));
         }

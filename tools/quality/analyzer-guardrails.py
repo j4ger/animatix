@@ -9,7 +9,7 @@ Enforces five invariants that keep the analyzer fast, single-source, and maintai
   3. Analyzer production code must emit diagnostic codes via `AnalyzerDiagnosticCode`
      (or `animatix_syntax` conversion), never raw `code: Some("...")` string literals.
   4. `workspace.rs` must never regress to raw line-based `strip_prefix("import")` scanning.
-  5. `animatix-lsp` must never clone `Workspace` (`Workspace::clone`) on the hot path.
+  5. `animatix-lsp` must never clone `Workspace` (`Workspace::clone` or `cached_workspace.clone()`) on the hot path.
 """
 
 from pathlib import Path
@@ -23,13 +23,62 @@ LSP_SRC = ROOT / "crates" / "animatix-lsp" / "src"
 
 TOKEN_ALLOWED_COMPLETER_FILES = {"context.rs", "spatial.rs", "api.rs", "mod.rs", "tests.rs"}
 RAW_CODE_RE = re.compile(r'code:\s*Some\(\s*"[^"]+"')
+CFG_TEST_ATTR_RE = re.compile(r"#\[cfg\(test\)\]")
+WORKSPACE_CLONE_RE = re.compile(r"(?:Workspace::clone|\bcached_workspace\.clone\s*\()")
 
 
 def strip_cfg_test(text: str) -> str:
-    """Drop trailing `#[cfg(test)] mod tests` blocks from production checks."""
-    marker = "\n#[cfg(test)]"
-    idx = text.find(marker)
-    return text if idx == -1 else text[:idx]
+    """Blank out `#[cfg(test)]` items (`mod tests;` or `{ ... }`) while preserving line numbers."""
+    out = list(text)
+    pos = 0
+    n = len(text)
+    while True:
+        match = CFG_TEST_ATTR_RE.search(text, pos)
+        if match is None:
+            break
+        start = match.start()
+        i = match.end()
+        while i < n and text[i] not in ";{":
+            i += 1
+        if i >= n:
+            break
+        if text[i] == ";":
+            end = i + 1
+        else:
+            depth = 1
+            i += 1
+            in_str = False
+            escape = False
+            while i < n and depth > 0:
+                ch = text[i]
+                if in_str:
+                    if escape:
+                        escape = False
+                    elif ch == "\\":
+                        escape = True
+                    elif ch == '"':
+                        in_str = False
+                else:
+                    if ch == '"':
+                        in_str = True
+                    elif ch == "{":
+                        depth += 1
+                    elif ch == "}":
+                        depth -= 1
+                i += 1
+            end = i
+        for k in range(start, end):
+            if out[k] != "\n":
+                out[k] = " "
+        pos = end
+    return "".join(out)
+
+
+def is_test_path(path: Path) -> bool:
+    for part in path.parts:
+        if part == "tests" or part.endswith("_tests"):
+            return True
+    return path.name == "tests.rs" or path.name.endswith("_tests.rs")
 
 
 def check_no_runtime_dependency(failures: list[str]) -> None:
@@ -41,7 +90,7 @@ def check_no_runtime_dependency(failures: list[str]) -> None:
         if stripped.startswith("["):
             in_deps = stripped in ("[dependencies]", "[dev-dependencies]", "[build-dependencies]")
             continue
-        if in_deps and re.match(r'^animatix\s*=', stripped):
+        if in_deps and re.match(r"^animatix\s*=", stripped):
             failures.append(
                 f"{cargo_toml.relative_to(ROOT)}:{lineno}: animatix-analyzer must not depend on runtime crate `animatix` (use ExtensionManifest instead)"
             )
@@ -49,7 +98,7 @@ def check_no_runtime_dependency(failures: list[str]) -> None:
 
 def check_completer_token_containment(failures: list[str]) -> None:
     for path in sorted(COMPLETER_DIR.glob("*.rs")):
-        if path.name in TOKEN_ALLOWED_COMPLETER_FILES:
+        if path.name in TOKEN_ALLOWED_COMPLETER_FILES or is_test_path(path):
             continue
         prod = strip_cfg_test(path.read_text(encoding="utf-8"))
         for lineno, line in enumerate(prod.splitlines(), 1):
@@ -61,13 +110,13 @@ def check_completer_token_containment(failures: list[str]) -> None:
 
 def check_no_raw_diagnostic_codes(failures: list[str]) -> None:
     for path in sorted(ANALYZER_SRC.rglob("*.rs")):
-        if "tests" in path.parts or path.name == "tests.rs" or path.name.endswith("_tests.rs"):
+        if is_test_path(path):
             continue
         prod = strip_cfg_test(path.read_text(encoding="utf-8"))
         for lineno, line in enumerate(prod.splitlines(), 1):
             if RAW_CODE_RE.search(line):
                 failures.append(
-                    f"{path.relative_to(ROOT)}:{lineno}: use `AnalyzerDiagnosticCode` instead of raw `code: Some(\"...\")` literal"
+                    f'{path.relative_to(ROOT)}:{lineno}: use `AnalyzerDiagnosticCode` instead of raw `code: Some("...")` literal'
                 )
 
 
@@ -77,17 +126,17 @@ def check_no_raw_import_line_scan(failures: list[str]) -> None:
     for lineno, line in enumerate(prod.splitlines(), 1):
         if 'strip_prefix("import")' in line:
             failures.append(
-                f"{workspace.relative_to(ROOT)}:{lineno}: do not scan imports by raw line `strip_prefix(\"import\")`; use ModuleGraph::file_imports or token fallback"
+                f'{workspace.relative_to(ROOT)}:{lineno}: do not scan imports by raw line `strip_prefix("import")`; use ModuleGraph::file_imports or token fallback'
             )
 
 
 def check_no_lsp_workspace_clone(failures: list[str]) -> None:
     for path in sorted(LSP_SRC.rglob("*.rs")):
-        if "tests" in path.parts or path.name == "tests.rs":
+        if is_test_path(path):
             continue
         prod = strip_cfg_test(path.read_text(encoding="utf-8"))
         for lineno, line in enumerate(prod.splitlines(), 1):
-            if "Workspace::clone" in line:
+            if WORKSPACE_CLONE_RE.search(line):
                 failures.append(
                     f"{path.relative_to(ROOT)}:{lineno}: do not clone `Workspace` in LSP hot path; mutate cached_workspace in place"
                 )

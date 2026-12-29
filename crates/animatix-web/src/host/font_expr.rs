@@ -13,7 +13,7 @@ use animatix_syntax::ast::{BinaryOp, CallArgument, Expr, MatchPattern, TypeAnnot
 use animatix_syntax::visit::{AstVisitor, walk_expr};
 
 const MAX_DEPTH: usize = 32;
-const NUMERIC_CHARS: &str = "0123456789.-+e";
+use animatix_core::builtins::NUMERIC_GLYPH_CHARS as NUMERIC_CHARS;
 const BOOL_CHARS: &str = "truefalse";
 
 /// Returns true if `expr` references any binding currently deferred in `deferred_lets`.

@@ -104,7 +104,9 @@ pub fn authored_words(text: &str, lexicon: &Lexicon) -> Vec<String> {
     let mut byte_idx = 0;
     while byte_idx < text.len() {
         let rest = &text[byte_idx..];
-        let ch = rest.chars().next().unwrap();
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
         if normalized_text(&ch.to_string()).is_empty() {
             byte_idx += ch.len_utf8();
             continue;

@@ -1,6 +1,6 @@
 //! Unified strict static-typed compiler pipeline:
 //! AST -> Typed Arena HIR (`hir`, `lower`) -> Optimization (`opt`) -> 8-byte Dual-Rail VM (`vm`).
-#![allow(dead_code, missing_docs)]
+#![allow(missing_docs)]
 
 use animatix_syntax::ast::{Expr, Stmt};
 

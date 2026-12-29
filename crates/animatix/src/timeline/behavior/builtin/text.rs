@@ -40,7 +40,11 @@ fn evaluate_text_kind(
         && (!paths.is_empty() || text.wipe_reveal.is_none())
         && match ctx.overrides.and_then(|values| values.get("text_cursor")) {
             Some(crate::timeline::Value::Bool(enabled)) => *enabled,
-            _ => ctx.property_plan.sample_bool_prop("text_cursor", ctx.time_ms, false),
+            _ => ctx.property_plan.sample_bool(
+                const { animatix_core::property::const_descriptor_id("text_cursor") },
+                ctx.time_ms,
+                false,
+            ),
         };
     let painted = kind == TextKind::Text && (!text.spans.is_empty() || cursor);
     if painted {
@@ -54,14 +58,11 @@ fn evaluate_text_kind(
     if paths.is_empty() {
         Ok(None)
     } else {
-        let fill_gradient = if !painted && style.extras().is_some_and(|e| e.fill_gradient.is_some())
-        {
-            Some(Box::new(
-                style.extras().unwrap().fill_gradient.get(ctx.time_ms, GradientSpec::default()),
-            ))
-        } else {
-            None
-        };
+        let fill_gradient = (!painted)
+            .then(|| style.extras())
+            .flatten()
+            .filter(|e| e.fill_gradient.is_some())
+            .map(|e| Box::new(e.fill_gradient.get(ctx.time_ms, GradientSpec::default())));
         let col = ctx
             .overrides
             .and_then(|values| crate::primitives::styling::override_color(values, "color"))
@@ -458,17 +459,11 @@ fn evaluate_math_kind(
         }
     }
 
-    let fill_gradient = if ctx.style.extras().is_some_and(|e| e.fill_gradient.is_some()) {
-        Some(Box::new(
-            ctx.style
-                .extras()
-                .unwrap()
-                .fill_gradient
-                .get(ctx.time_ms, GradientSpec::default()),
-        ))
-    } else {
-        None
-    };
+    let fill_gradient = ctx
+        .style
+        .extras()
+        .filter(|e| e.fill_gradient.is_some())
+        .map(|e| Box::new(e.fill_gradient.get(ctx.time_ms, GradientSpec::default())));
 
     let mut commands = Vec::with_capacity(highlights.len() + 1);
     for cmd in &highlights {
@@ -511,14 +506,22 @@ fn apply_code_focus(
     let plan = ctx.property_plan;
     let [start, end] = match ctx.overrides.and_then(|values| values.get("focus_lines")) {
         Some(crate::timeline::Value::Vec2(range)) => range.map(|n| n as f32),
-        _ => plan.sample_vec2_prop("focus_lines", ctx.time_ms, [0.0; 2]),
+        _ => plan.sample_vec2(
+            const { animatix_core::property::const_descriptor_id("focus_lines") },
+            ctx.time_ms,
+            [0.0; 2],
+        ),
     };
     if start <= 0.0 || end < start {
         return;
     }
     let dim = match ctx.overrides.and_then(|values| values.get("unfocused_opacity")) {
         Some(crate::timeline::Value::Num(value)) => *value as f32,
-        _ => plan.sample_f32_prop("unfocused_opacity", ctx.time_ms, 0.25),
+        _ => plan.sample_f32(
+            const { animatix_core::property::const_descriptor_id("unfocused_opacity") },
+            ctx.time_ms,
+            0.25,
+        ),
     }
     .clamp(0.0, 1.0);
     for path in std::sync::Arc::make_mut(paths) {
@@ -820,13 +823,10 @@ pub fn evaluate_counter(
         ]
     });
 
-    let fill_gradient = if style.extras().is_some_and(|e| e.fill_gradient.is_some()) {
-        Some(Box::new(
-            style.extras().unwrap().fill_gradient.get(ctx.time_ms, GradientSpec::default()),
-        ))
-    } else {
-        None
-    };
+    let fill_gradient = style
+        .extras()
+        .filter(|e| e.fill_gradient.is_some())
+        .map(|e| Box::new(e.fill_gradient.get(ctx.time_ms, GradientSpec::default())));
 
     let reveal_clip =
         crate::timeline::dispatch::apply_split_text_animation(&mut paths, tracks, ctx.time_ms);

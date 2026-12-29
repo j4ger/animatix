@@ -40,7 +40,11 @@ pub(crate) fn prepend(
         };
         let [x, y] = match ctx.overrides.and_then(|values| values.get("backdrop_padding")) {
             Some(Value::Vec2([x, y])) => [*x as f32, *y as f32],
-            _ => ctx.property_plan.sample_vec2_prop("backdrop_padding", ctx.time_ms, [16.0, 8.0]),
+            _ => ctx.property_plan.sample_vec2(
+                const { animatix_core::property::const_descriptor_id("backdrop_padding") },
+                ctx.time_ms,
+                [16.0, 8.0],
+            ),
         };
         bounds.inflate(f64::from(x), f64::from(y))
     } else {

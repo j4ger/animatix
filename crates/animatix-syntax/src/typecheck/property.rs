@@ -495,9 +495,11 @@ fn expected_plot_func_type(ty: &str, props: &[Property], value: &Expr) -> Option
         params: vec![Type::Num; arity],
         ret: Box::new(ret),
     };
-    let canonical = animatix_core::builtins::canonical_actor_type(ty);
-    match canonical {
-        "PlotCurve" => {
+    use animatix_core::caps::PlotKind;
+    use animatix_core::spatial::SpatialRole;
+    let caps = animatix_core::builtins::caps_for_type(ty)?;
+    match (caps.plot, caps.spatial) {
+        (Some(PlotKind::Curve), _) => {
             let kind = props.iter().find(|p| p.name == "kind").and_then(|p| match &p.value {
                 Expr::Ident(k) | Expr::Str(k) => Some(k.as_str()),
                 _ => None,
@@ -519,10 +521,12 @@ fn expected_plot_func_type(ty: &str, props: &[Property], value: &Expr) -> Option
                 },
             }
         },
-        "Heatmap" | "ContourSet" => Some(fn_ty(2, Type::Num)),
-        "VectorField" => Some(fn_ty(2, Type::Union(vec![Type::Vec2, Type::Vec3]))),
-        "SurfacePlot" => Some(fn_ty(2, Type::Union(vec![Type::Num, Type::Vec3]))),
-        "Tube" => Some(fn_ty(1, Type::Vec3)),
+        (Some(PlotKind::Heatmap | PlotKind::ContourSet), _) => Some(fn_ty(2, Type::Num)),
+        (Some(PlotKind::VectorField), _) => {
+            Some(fn_ty(2, Type::Union(vec![Type::Vec2, Type::Vec3])))
+        },
+        (_, SpatialRole::HeightField) => Some(fn_ty(2, Type::Union(vec![Type::Num, Type::Vec3]))),
+        (_, SpatialRole::Tube) => Some(fn_ty(1, Type::Vec3)),
         _ => None,
     }
 }

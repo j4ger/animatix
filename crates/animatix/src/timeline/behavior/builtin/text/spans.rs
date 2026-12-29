@@ -20,14 +20,25 @@ pub(super) fn paint(
     let plan = ctx.property_plan;
     let selected = match ctx.overrides.and_then(|values| values.get("selected_span")) {
         Some(crate::timeline::Value::Str(name)) => name.clone(),
-        _ => plan.sample_string_prop("selected_span", time, ""),
+        _ => plan
+            .sample_cow_str(
+                const { animatix_core::property::const_descriptor_id("selected_span") },
+                time,
+                "",
+            )
+            .into_owned(),
     };
     let span_color = ctx
         .overrides
         .and_then(|values| crate::primitives::styling::override_color(values, "span_color"))
-        .or_else(|| match plan.sample_property_named("span_color", time) {
-            Some(crate::timeline::PropertyValue::Color(color)) => Some(color),
-            _ => None,
+        .or_else(|| {
+            match plan.sample_property(
+                const { animatix_core::property::const_descriptor_id("span_color") },
+                time,
+            ) {
+                Some(crate::timeline::PropertyValue::Color(color)) => Some(color),
+                _ => None,
+            }
         })
         .map(|color| animatix_text::f32_color_to_rgba8(&color));
     let number = |name| match ctx.overrides.and_then(|values| values.get(name)) {

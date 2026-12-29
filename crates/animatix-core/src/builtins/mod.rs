@@ -38,6 +38,29 @@ pub use effects::{
 
 use crate::effect::Effect;
 
+/// Canonical `.amx` declaration type name for Fluent localization bundles.
+pub const FLUENT_RESOURCES_TYPE: &str = "FluentResources";
+
+/// Implicit frame/state bindings available inside `evolve { ... }` simulation blocks.
+pub const EVOLVE_IMPLICIT_LOCALS: &[&str] = &["dt", "t", "elapsed", "prev"];
+
+/// Step-function parameter names lowered for `evolve { ... }` simulation blocks.
+pub const EVOLVE_STEP_PARAMS: &[&str] = &["t", "elapsed", "dt", "step"];
+
+/// Numeric glyph repertoire pre-seeded for counters and plot tick labels in static font subsetting.
+pub const NUMERIC_GLYPH_CHARS: &str = "0123456789.-+e";
+
+/// Return `(canonical_type_name, default_unnamed_label)` when `actor_type` supports
+/// `{ prop: value }` block-property shorthand declarations (`Svg`, `Image`, `Callout`).
+pub fn block_prop_shorthand(actor_type: &str) -> Option<(&'static str, &'static str)> {
+    // Match exact authored canonical type names only (do not accept aliases).
+    let info = catalog::CATALOG
+        .iter()
+        .copied()
+        .find(|info| info.type_name.as_ref() == actor_type)?;
+    caps_from_info(info).block_prop_shorthand()
+}
+
 // ── Built-in catalog ────────────────────────────────────────────────────────
 
 /// Bootstrap list of all built-in effects, in registration order.
