@@ -97,7 +97,7 @@ pub(super) fn pipeline(
     device: &Device,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
-    vertices: VertexBufferLayout<'_>,
+    vertices: &[Option<VertexBufferLayout<'_>>],
     mode: DepthPassMode,
 ) -> RenderPipeline {
     let (blend, depth_write, depth_compare) = match mode {
@@ -125,7 +125,7 @@ pub(super) fn pipeline(
             module: shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
-            buffers: &[Some(vertices)],
+            buffers: vertices,
         },
         fragment: Some(wgpu::FragmentState {
             module: shader,
