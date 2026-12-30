@@ -187,13 +187,9 @@ fn is_ignored_by_rules(rules: &[IgnoreRule], rel_path: &str, is_dir: bool) -> bo
     ignored
 }
 
-/// Discover workspace `.amx` files while applying built-in default ignores merged
-/// with root and nested `.gitignore` rules.
-pub(super) fn discover_amx_files(
-    guard: &WorkspacePathGuard,
-    max_files: usize,
-) -> (Vec<String>, bool) {
-    let root = guard.root();
+/// Discover workspace `.amx` file paths under `root`, applying built-in default
+/// ignores merged with root and nested `.gitignore` rules.
+pub(crate) fn discover_amx_paths(root: &Path, max_files: Option<usize>) -> (Vec<PathBuf>, bool) {
     let mut base_rules = parse_ignore_text("", DEFAULT_IGNORE_RULES);
     base_rules.extend(load_gitignore(root, ""));
 
@@ -244,14 +240,25 @@ pub(super) fn discover_amx_files(
         }
 
         if entry.file_type().is_file() && path.extension().is_some_and(|ext| ext == "amx") {
-            if files.len() >= max_files {
+            if max_files.is_some_and(|limit| files.len() >= limit) {
                 return (files, true);
             }
-            files.push(guard.relative_display(path));
+            files.push(path.to_path_buf());
         }
     }
 
     (files, false)
+}
+
+/// Discover workspace `.amx` files while applying built-in default ignores merged
+/// with root and nested `.gitignore` rules.
+pub(super) fn discover_amx_files(
+    guard: &WorkspacePathGuard,
+    max_files: usize,
+) -> (Vec<String>, bool) {
+    let (paths, truncated) = discover_amx_paths(guard.root(), Some(max_files));
+    let files = paths.into_iter().map(|p| guard.relative_display(&p)).collect();
+    (files, truncated)
 }
 
 #[cfg(test)]

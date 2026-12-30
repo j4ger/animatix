@@ -122,6 +122,8 @@ pub enum AuthoredTypeHint {
     FontWeight,
     /// Number or list of numbers (e.g. `ContourSet.levels`).
     NumOrNumList,
+    /// Uniform number, `(horizontal, vertical)` Vec2, or `(left, top, right, bottom)` Vec4 (`Graph.padding` uses `(left, right, top, bottom)`).
+    NumOrVec2OrVec4,
     /// 2D range tuple or bare `auto` / `symmetric` (e.g. `color_domain`).
     Vec2OrAuto,
     /// List of colors or bare `auto` (e.g. `bar_colors`).
@@ -536,7 +538,7 @@ declare_property_descriptors! {
         String,
         Enum(&["visible", "clip", "ellipsis"])
     ) @ "text-math-code"; F::ASSIGNABLE_A,
-    "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32) @ "containers",
+    "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32, NumOrVec2OrVec4) @ "containers",
     "place" => (Applicable::Callout, Generic, Enum(&["auto", "top", "bottom", "left", "right", "above", "below"])) @ "shape-specific"; F::ASSIGNABLE,
     "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve", "ScatterPlot"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
     "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON),

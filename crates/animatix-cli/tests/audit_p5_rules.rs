@@ -11,8 +11,7 @@ fn audit_json(name: &str, source: &str) -> serde_json::Value {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "json",
             "--fail-on",
@@ -34,8 +33,7 @@ fn audit_brief_json(name: &str, source: &str) -> serde_json::Value {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "brief",
             "--fail-on",
@@ -331,8 +329,7 @@ fn audit_candidates_json(name: &str, source: &str) -> serde_json::Value {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--candidates",
             "--format",
             "json",

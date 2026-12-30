@@ -176,7 +176,7 @@ impl AuditReport {
             "fix_errors"
         } else if warnings > 0 {
             "fix_warnings"
-        } else if self.render.gpu_unavailable || self.render.tier != AuditTier::Deep {
+        } else if self.render.gpu_unavailable || self.render.tier == AuditTier::Fast {
             "visual_review"
         } else {
             "pass"

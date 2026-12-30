@@ -14048,7 +14048,7 @@
         },
         {
           "name": "padding",
-          "authored_type": "Num",
+          "authored_type": "Num | Vec2 | Vec4",
           "runtime_kind": "F32",
           "animated": false,
           "assignable": false,

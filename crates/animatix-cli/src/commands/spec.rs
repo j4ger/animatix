@@ -252,9 +252,10 @@ mod tests {
             }
         }
         let args = SpecArgs {
-            topic: "syntax-card".into(),
+            query: vec![],
             filter: None,
             list: false,
+            full: false,
         };
         let mut writer = BrokenPipeWriter;
         assert!(write_spec(&args, &mut writer).is_ok());

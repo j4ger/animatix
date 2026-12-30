@@ -38,6 +38,9 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::NumOrNumList => {
             Type::Union(vec![Type::Num, Type::List(Box::new(Type::Num))])
         },
+        AuthoredTypeHint::NumOrVec2OrVec4 => {
+            Type::Union(vec![Type::Num, Type::Vec2, Type::Vec4])
+        },
         AuthoredTypeHint::Vec2OrAuto => Type::Union(vec![
             Type::Vec2,
             Type::Enum(

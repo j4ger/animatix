@@ -296,7 +296,7 @@ fn round_time(time_s: f64) -> f64 {
     (time_s * 100.0).round() / 100.0
 }
 
-fn skipped_render_facts(
+pub(crate) fn skipped_render_facts(
     requested_tier: AuditTier,
     reason: String,
     gpu_unavailable: bool,

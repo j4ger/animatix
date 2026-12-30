@@ -247,22 +247,60 @@ fn run_review_after_build(
 
     let markers = resolve_source_metadata(input, entry_source, prebuilt_analyzer, &mut facts);
     let sample_times: Vec<f64> = facts.frames.iter().map(|frame| frame.time_s).collect();
-    let render = run_render_tier(
-        target,
-        dimensions,
-        &sample_times,
-        options.policy,
-        options.tier,
-        evidence_dir,
-        &facts,
-        options.tier == AuditTier::Deep,
-        shared_renderer,
-    )?;
-    pipeline.gpu_renders = usize::from(render.status != RenderStatus::Skipped);
-    pipeline.deep_probe_renders = render.deep_probes_used;
-    apply_render_facts(&mut facts, &render);
 
-    let rule_run = evaluate_review_rules(&facts, &markers, options);
+    // Auto fail-fast on default visual audits: if static structural rules already
+    // find errors and no rendered output artifacts were explicitly requested,
+    // skip GPU initialization and return the structural findings immediately.
+    let can_auto_fail_fast = options.tier == AuditTier::Visual
+        && !options.facts_only
+        && options.scene.is_none()
+        && options.delta.is_none()
+        && evidence_dir.is_none()
+        && options.storyboard.is_none()
+        && verify_frames.is_none();
+    let fail_fast_run = if can_auto_fail_fast {
+        let precheck = rules::evaluate(
+            &facts,
+            &markers,
+            options.policy,
+            options.min_text_height,
+            AuditTier::Fast,
+        );
+        if precheck.issues.iter().any(|issue| issue.severity == Severity::Error) {
+            Some(precheck)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let (render, rule_run) = if let Some(fast_run) = fail_fast_run {
+        let skipped = super::render::skipped_render_facts(
+            options.tier,
+            "auto fail-fast: GPU pass skipped due to structural errors".to_string(),
+            false,
+        );
+        (skipped, fast_run)
+    } else {
+        let render = run_render_tier(
+            target,
+            dimensions,
+            &sample_times,
+            options.policy,
+            options.tier,
+            evidence_dir,
+            &facts,
+            options.tier == AuditTier::Deep,
+            shared_renderer,
+        )?;
+        pipeline.gpu_renders = usize::from(render.status != RenderStatus::Skipped);
+        pipeline.deep_probe_renders = render.deep_probes_used;
+        apply_render_facts(&mut facts, &render);
+
+        let rule_run = evaluate_review_rules(&facts, &markers, options);
+        (render, rule_run)
+    };
     let report = assemble_audit_report(
         input,
         kind,

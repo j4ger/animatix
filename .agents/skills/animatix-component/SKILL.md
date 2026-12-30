@@ -44,7 +44,7 @@ For every action, state the valid start state, visible result and timing. Expose
 - **Avoid non-zero child `opacity`:** setting an explicit non-zero `opacity` (e.g. `opacity: 0.3`) on a child inside a component can bleed through while the parent component is hidden before `#0s`; use `with_alpha(color, 0.3)` on the paint color instead.
 
 ## Verify from a minimal caller
-Write the smallest runnable caller that exercises each public control, import and anchor.
+If the workspace already has a caller/demo importing this component, reuse and verify against it directly instead of creating a redundant scratch caller; otherwise write the smallest runnable caller that exercises each public control, import and anchor.
 - **MCP path (default when connected):** Write/edit both files with `replace_scene` / `apply_patch` (passing `expected_sha256` on follow-up edits in `studio_live` mode — use `target_source_sha256` when `check_scene` ran with `entry_path`), verify via `check_scene(path: "<component.amx>", entry_path: "<caller.amx>", include_layout: true)`, and visually inspect with `inspect_visual(path: "<caller.amx>", mode: "storyboard")` plus a full-res `frame` check (`include_layout: true`) on the active state.
 - **CLI-only fallback (or when `--run-dir` rollback snapshots / `crops/` are needed):** Run `animatix check <caller.amx>` and `animatix audit <caller.amx> --format brief --run-dir <dir>` and inspect evidence at planned sizes.
 

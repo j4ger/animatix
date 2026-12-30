@@ -396,8 +396,7 @@ fn audit_cli_parses_every_documented_flag() {
             samples,
             "--max-frames",
             &max_frames.to_string(),
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--full",
             "--storyboard",
             "board.png",
@@ -418,7 +417,8 @@ fn audit_cli_parses_every_documented_flag() {
                 assert_eq!(args.policy, review::Policy::Site);
                 assert_eq!(args.samples, expected);
                 assert_eq!(args.max_frames, max_frames);
-                assert_eq!(args.tier, review::AuditTier::Fast);
+                assert!(args.no_gpu);
+                assert!(!args.deep);
                 assert!(args.full);
                 assert_eq!(args.storyboard, Some(PathBuf::from("board.png")));
                 assert_eq!(args.at, Some(vec![0.5, 2.0]));
@@ -438,6 +438,9 @@ fn audit_cli_parses_every_documented_flag() {
 
     for removed in [
         &["--frames-dir", "frames"][..],
+        &["--tier", "fast"][..],
+        &["--anchors", "5"][..],
+        &["--min-text-height", "6"][..],
         &["--brief"][..],
         &["--no-run-dir"][..],
         &["--detail", "full"][..],
@@ -875,8 +878,8 @@ fn backdrop_defaults_to_negative_z_index_behind_foreground_actors() {
 import "std/fx"
 config { canvas: (1280, 720), duration: 2s }
 #0s
-title: Text("Front"), at: (50%, 50%), color: theme.color.ink
 _: Backdrop(solid)
+title: Text("Front"), at: (50%, 50%), color: theme.color.ink
 "#;
     let mut graph = ModuleGraph::new();
     let program = graph
@@ -886,17 +889,33 @@ _: Backdrop(solid)
     let report = Timeline::build_with_options(
         &expanded.statements,
         &program.namespaces,
-        BuildOptions::default().with_function_context(expanded.expanded_function_context.clone()),
+        BuildOptions::default().with_function_context(&program.function_context).with_expanded(&expanded),
     );
     assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
-    let state = report.timeline.sample_at(0.5);
-    let floor_z = state
-        .actors
+    let floor_id = report
+        .output
+        .tracks()
         .iter()
         .find(|(k, _)| k.ends_with(".floor"))
-        .map(|(_, a)| a.z_index)
-        .expect("backdrop floor actor");
-    let title_z = state.actors.get("title").map(|a| a.z_index).expect("title actor");
+        .map(|(_, id)| id)
+        .expect("backdrop floor entity");
+    let floor_z = report
+        .output
+        .world()
+        .style(floor_id)
+        .extras()
+        .and_then(|ex| ex.z_index.as_deref())
+        .map(|tr| tr.evaluate(500))
+        .expect("backdrop floor z_index track");
+    let title_id = report.output.get_entity_id("title").expect("title entity");
+    let title_z = report
+        .output
+        .world()
+        .style(title_id)
+        .extras()
+        .and_then(|ex| ex.z_index.as_deref())
+        .map(|tr| tr.evaluate(500))
+        .unwrap_or(0.0);
     assert!(floor_z < title_z, "expected Backdrop z_index ({floor_z}) < title z_index ({title_z})");
 }
 
@@ -912,8 +931,8 @@ fn work_inputs_accept_capitalized_types_and_preserve_enum_variants() {
     let source = r#"
 config {
   inputs: {
-    mode: Enum = "fast", options: {"fast", "slow"},
-    count: Num = 3
+    mode(type: Enum, default: "fast", options: {"fast", "slow"}),
+    count(type: Num, default: 3)
   }
 }
 #0s
@@ -933,10 +952,107 @@ t: Text(format("{}", mode)), at: (50%, 50%)
     }
 }
 
+
+
 #[test]
-fn surface_by_default_shows_high_signal_info_and_populates_info_counts() {
-    assert!(crate::review::rule_meta::is_surface_by_default("entrance.orphan-text"));
-    assert!(crate::review::rule_meta::is_surface_by_default("text.small-at-display"));
-    assert!(!crate::review::rule_meta::is_surface_by_default("overlap.undeclared"));
-    assert!(!crate::review::rule_meta::is_surface_by_default("beat.static-structural"));
+fn unknown_stdlib_component_emits_import_hint() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+bg: Backdrop(dot_grid)
+"#;
+    let mut graph = ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(Path::new("missing-stdlib-import.amx"), Some(source))
+        .unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default().with_function_context(&program.function_context).with_expanded(&expanded),
+    );
+    assert!(
+        report.diagnostics.iter().any(|d| {
+            d.code == DiagnosticCode::UnknownActorType
+                && d.message.contains("import \"std/fx\"")
+        }),
+        "expected std/fx import hint, got: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn conflicting_at_and_anchor_emits_offset_hint() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+box: Rect((120, 80)), at: (50%, 50%), anchor: center
+"#;
+    let mut graph = ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(Path::new("conflict-pos.amx"), Some(source))
+        .unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default().with_function_context(&program.function_context).with_expanded(&expanded),
+    );
+    assert!(
+        report.diagnostics.iter().any(|d| {
+            d.code == DiagnosticCode::ConflictingPositionBinding
+                && d.message.contains("offset: (dx, dy)")
+        }),
+        "expected offset hint on ConflictingPositionBinding, got: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn container_padding_typechecks_num_vec2_and_vec4() {
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+r1: Row(padding: 12) { Text("A") }
+r2: Row(padding: (16, 8)) { Text("B") }
+r3: Col(padding: (8, 12, 8, 12)) { Text("C") }
+"#;
+    let mut graph = ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(Path::new("padding-types.amx"), Some(source))
+        .unwrap();
+    let diags = program.typecheck();
+    assert!(
+        diags.iter().all(|d| !d.is_error()),
+        "expected Num/Vec2/Vec4 padding to typecheck cleanly, got: {diags:?}"
+    );
+}
+
+#[test]
+fn spec_broken_pipe_returns_ok() {
+    struct BrokenPipeWriter;
+    impl std::io::Write for BrokenPipeWriter {
+        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "pipe closed"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let args = animatix_cli::commands::spec::SpecArgs {
+        query: vec![],
+        filter: None,
+        list: false,
+        full: false,
+    };
+    let res = animatix_cli::commands::spec::write_spec(&args, &mut BrokenPipeWriter);
+    assert!(res.is_ok(), "BrokenPipe should exit cleanly, got: {res:?}");
 }

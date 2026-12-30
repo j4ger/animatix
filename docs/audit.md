@@ -66,7 +66,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | `doctor` | 诊断 GPU、字体、音频混流、视频编码器并管理托管 FFmpeg sidecar | `--format text\|json`, `--install`, `--reinstall`, `--remove`, `-y/--yes` |
 | `fmt [PATHS...]` | 原地格式化 `.amx` 源码（固定 2 空格缩进） | `--check` |
 | `check [PATHS...]` | 解析/构建诊断与静态 lint（自动向上查找 `animatix.toml` `[lint]`） | `--format text\|json`, `--config`, `--deny-warnings`, `--lint-only` |
-| `audit [INPUT]` | 事实 + 缺陷 + 有界 anchors（默认不创建 `.animatix-runs/`） | `--format text\|brief\|json\|facts`, `--full`, `--at`, `--scene`, `--tier`, `--run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
+| `audit [INPUT]` | 事实 + 缺陷 + 有界 anchors（默认不创建 `.animatix-runs/`） | `--format text\|brief\|json\|facts`, `--no-gpu`, `--deep`, `--at`, `--scene`, `--full`, `--run-dir`, `--verify-frames`, `--policy`, `--candidates`, `--evidence`, `--fail-on` |
 | `storyboard [INPUT]` | 节拍感知 contact sheet / 动画脚本 / 交互式 HTML 审片 | `--mode beats\|plan\|animatic\|interactive\|cuts`, `--at`, `--cols`, `--max-frames`, `--compare`, `--scene`, `--fps`, `--hold` |
 | `render [INPUT] [-o OUT]` | 统一扁平导出命令（按 `--format` 或 `-o` 后缀/目录自动路由：MP4/WebM/MOV/PNG/WebP/JPG/GIF/HTML/SRT/VTT/M4A/frames） | `--at`, `--fps`, `--duration`, `--hold`, `--set`, `--theme`, `--appearance`, `--preset`, `--encode-speed`, `--incremental[=auto\|always\|never]` |
 | `narration` | 配音合成、试听、重录与转录规范化（字幕与音频导出已并入 `render`） | `build`, `voices`, `audition`, `retake`, `normalize` |
@@ -80,13 +80,12 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 ## audit 选项
 
 - `--policy default|site|shorts`: 验证策略。`site` 追加静止构图约束；`shorts` 启用竖屏短视频平台 UI 安全区检查 `layout.platform-safe-area`（`default` 不包含平台硬编码安全区）。
-- `--anchors <N>`: `--format brief` 模式下显示的 anchors 数量（默认 10）。
 - `--candidates`: 包含 Info 级观察候选（默认过滤）。
 - `--evidence <dir>`: 产出 per-finding 裁切 `<code>_<idx>_<t>s.png` 与标注图（全帧 + 2px 红框）。
 - `--delta <FILE>`: 比较上一次 `audit --format json` 输出，保留完整 `findings` 并为每条标注 `baseline_state: "new" | "unchanged"`（`delta` 字段汇总 `new`/`resolved`/`unchanged`/`new_errors`/`new_warnings`）；`--fail-on` 仅评估新增 finding。
 - `--budget <FILE>` / `--update-budget`: 棘轮预算，统计 Error+Warning。超限则 exit 1。
 - `--fail-on error|warning|never`: Exit 1 判定阈值。
-- `--tier fast|visual|deep`: 成本档位。`fast` 只求值结构事实；`visual` 增加一次 GPU 渲染；`deep` 再加显隐/遮挡复核。无 GPU 时 `visual`/`deep` 自动降级为 `fast`，相关 evidence 为 `unavailable`。
+- `--no-gpu` / `--deep`: 默认自动 fail-fast（先跑结构规则，有错误直接退出；通过后再跑一次 GPU 视觉渲染）。`--no-gpu` 跳过 GPU 仅跑静态结构规则；`--deep` 在视觉渲染基础上追加显隐/遮挡 paint probe 复核。无 GPU 时自动降级为 `fast`，相关 evidence 为 `unavailable`。
 - `--format text|brief|json|facts`: 输出格式；`facts` 只输出测得事实，不评估审计规则；`brief` 输出紧凑 anchors 摘要（`kind: "audit.brief"`）。
 - `--run-dir <DIR>`: 可选。仅在需要持久化多轮快照/receipt 时指定；省略时**默认不创建** `.animatix-runs/` 目录。
 - `--verify-frames <PLAN_JSON>`: 按计划采集并校验精确帧，结果写入 `<run-dir>/round-<N>/verify-frames/`。
@@ -184,7 +183,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 单个遮挡者。显隐复核选用隐去之后独立场景里不透明度最高的采样点，避免拿淡入
 刚开始的微弱画面下结论。每次审查最多额外渲染 96 帧，达到上限或复核渲染
 失败时，报告的 `render.reason` 会注明未得出结论的复核次数。
-`audit --format facts` 和 `--tier fast` 不做这些额外渲染。
+`audit --format facts` 和 `--no-gpu` 不做这些额外渲染。
 
 ## 源码豁免标记
 
@@ -199,7 +198,7 @@ badge: Rect(size: (40, 40))
 
 ## CI 门禁与增量
 
-- **Gate**: `scene-audit` 门禁以 `--tier fast --policy default --fail-on warning` 对公开场景语料库强制执行零错误、零警告。
+- **Gate**: `scene-audit` 门禁以 `--no-gpu --policy default --fail-on warning` 对公开场景语料库强制执行零错误、零警告。
 - **Delta / Budget**: 如需在局部重构期间做增量比对或临时基线控制，可直接使用 `animatix audit --delta <baseline.json>` 或 `animatix audit --budget <file.json>`。
 
 `audit` 的 `frames[].actors[].path_segments` 记录路径命令中的线段和曲线段数，
@@ -210,14 +209,13 @@ badge: Rect(size: (40, 40))
 
 ## 小屏审阅与改版对照
 
-`audit --format facts --tier fast --display-width 360` 为有可见文字边界的对象输出
+`audit --format facts --no-gpu --display-width 360` 为有可见文字边界的对象输出
 `text_at_display`，包含展示宽度 `width_px` 和按原画布同比例缩放的
 边界高度 `bounds_height_px`，以及声明了角色时的 `role`。它使用逐帧求值后的文字盒，适用于包括
-`--tier fast` 在内的采样方式。
+`--no-gpu` 在内的采样方式。
 
 `audit --display-width 360 --candidates` 把低于参考阈值的文本列为
 `text.small-at-display` 候选。默认阈值为 8 px，`note` 为 6 px。
-`--min-text-height` 可为本次审阅统一指定阈值。
 每个对象取边界高度最小的采样点。提供 `--evidence` 并成功渲染后，
 `evidence.display_frame_path` 指向实际缩放后的全帧。
 多行文字和复杂公式的整体边界可能比个别字形高。
@@ -249,7 +247,7 @@ badge: Rect(size: (40, 40))
 ## 审查局部三维场景
 
 对 `Space3D` 检查正视、掠射角和背面。使用 `audit --format facts` 查看实体的投影范围，
-再用 `audit --tier deep` 检查最终画面的文字和遮挡。审查会在同一空间中
+再用 `audit --deep` 检查最终画面的文字和遮挡。审查会在同一空间中
 比较实际合成的像素，因此声明较早的实体也可能挡住面上的文字。背向相机的
 单面插槽会随模型转动而隐去。结合相邻帧判断这是否符合镜头意图。
 [信号灯样片和坐标参考](space3d-design.md)

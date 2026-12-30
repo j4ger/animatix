@@ -329,7 +329,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `align`: `Enum(start, center, end)` [I] — Row, Col, Grid, Stack
 - `cols`: `Num` [I] — Grid
 - `gap`: `Num | Enum(auto)` [I] — BarChart, Row, Col, Grid, Group, Mask, Legend
-- `padding`: `Num` [I] — Graph, Row, Col, Grid, Stack
+- `padding`: `Num | Vec2 | Vec4` [I] — Graph, Row, Col, Grid, Stack
 - `vertical_align`: `Enum(center, baseline, top, bottom)` [I] — Row, Col
 - `clip`: `Actor(Actor)` [I] — Mask
 - `isolate_opacity`: `Bool` [I] — Group

@@ -581,7 +581,7 @@ match bars and captions by key.
 | `align` | `Enum(start, center, end)` | `Enum<start, center, end>` | — | — | `Row`, `Col`, `Grid`, `Stack` |
 | `cols` | `Num` | `U32` | — | — | `Grid` |
 | `gap` | `Num \| Enum(auto)` | `F32` | — | — | `BarChart`, `Row`, `Col`, `Grid`, `Group`, `Mask`, `Legend` |
-| `padding` | `Num` | `F32` | — | — | `Graph`, `Row`, `Col`, `Grid`, `Stack` |
+| `padding` | `Num \| Vec2 \| Vec4` | `F32` | — | — | `Graph`, `Row`, `Col`, `Grid`, `Stack` |
 | `vertical_align` | `Enum(center, baseline, top, bottom)` | `Enum<center, baseline, top, bottom>` | — | — | `Row`, `Col` |
 | `clip` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Mask` |
 | `isolate_opacity` | `Bool` | `Bool` | — | — | `Group` |

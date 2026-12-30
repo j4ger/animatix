@@ -304,7 +304,7 @@ gate_scene_audit() {
     local cleanup
     printf -v cleanup 'rm -f -- %q' "$output"
     trap "$cleanup" EXIT
-    if ./target/debug/animatix audit "$f" --tier fast --policy default --fail-on warning \
+    if ./target/debug/animatix audit "$f" --no-gpu --policy default --fail-on warning \
       --format json > "$output"; then
       :
     else

@@ -42,7 +42,7 @@ animatix storyboard examples/reference/camera-reframe.amx --mode interactive --f
 Use `measure` for machine-readable coordinates, `audit --evidence` for annotated findings, and `baseline` to compare against saved reference frames.
 
 ```bash
-animatix audit examples/reference/camera-reframe.amx --format facts --tier fast --at 0.25,1,2,2.75
+animatix audit examples/reference/camera-reframe.amx --format facts --no-gpu --at 0.25,1,2,2.75
 ```
 
 `target.camera_shots` lists compiled constraints in global time order, including start and end in milliseconds, resolved targets, ramp, smoothing and easing. Per-frame `camera_follow_anchor`, `camera_follow_aim` and `camera_follow_actual` are viewport pixel coordinates. The aim includes lead, smoothing displacement and authored layer pan. Compare the actual point with the **aim** to check the lock. During entry or exit a gap is expected. A missing point, a group shot or a blended transition has no single point reading.

@@ -136,11 +136,8 @@ fn collect_files(paths: &[PathBuf]) -> Vec<PathBuf> {
             files.push(path.clone());
             continue;
         }
-        for entry in walkdir::WalkDir::new(path).into_iter().filter_map(|e| e.ok()) {
-            if entry.path().extension().is_some_and(|ext| ext == "amx") {
-                files.push(entry.path().to_path_buf());
-            }
-        }
+        let (discovered, _) = crate::commands::mcp::discover_amx_paths(path, None);
+        files.extend(discovered);
     }
     files.sort();
     files.dedup();

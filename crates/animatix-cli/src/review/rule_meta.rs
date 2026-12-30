@@ -2,7 +2,7 @@
 
 use crate::review::types::{Policy, Severity};
 
-/// Cost tier selected by `audit --tier`.
+/// Internal cost tier (`--no-gpu` runs Fast; default runs Fast fail-fast then Visual; `--deep` adds paint probes).
 #[derive(
     Clone,
     Copy,
@@ -72,6 +72,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "scene.duration",
@@ -520,5 +521,13 @@ mod tests {
         for id in ["overlap.undeclared", "text.occluded", "text.overflow"] {
             assert!(is_waivable(id), "{id} must accept a waiver");
         }
+    }
+
+    #[test]
+    fn surface_by_default_shows_high_signal_info_and_populates_info_counts() {
+        assert!(is_surface_by_default("entrance.orphan-text"));
+        assert!(is_surface_by_default("text.small-at-display"));
+        assert!(!is_surface_by_default("overlap.undeclared"));
+        assert!(!is_surface_by_default("beat.static-structural"));
     }
 }

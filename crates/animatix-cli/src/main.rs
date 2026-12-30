@@ -100,7 +100,7 @@ enum Commands {
         /// Starter project to copy (`minimal`, `article`, `explainer`, `code`, `algorithm`, `derivation`, `architecture`, `metrics`, `mechanism-3d`, `narrated`, `launch`, `shorts`, `square`).
         #[arg(long, default_value = "minimal", conflicts_with = "from", value_parser = parse_template_name)]
         template: String,
-        /// Markdown script with `# SceneName` headings and optional `[marker]` anchors to scaffold.
+        /// Markdown script with `# SceneName` headings and optional `[marker]` anchors to scaffold (generates `chapters/*.json` + offline stub `chapters/*.speech.json` so `check`/`audit` work before TTS).
         #[arg(long, value_name = "SCRIPT_MD", conflicts_with = "template")]
         from: Option<PathBuf>,
         /// Theme name (built-in: `studio`, `paper`, `chalk`, `blueprint`; or a custom theme) to write into `config { ... }`.

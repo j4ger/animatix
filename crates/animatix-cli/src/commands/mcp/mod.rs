@@ -6,6 +6,7 @@ mod backend;
 mod bridge_client;
 mod compile;
 mod discovery;
+pub(crate) use discovery::discover_amx_paths;
 mod review_support;
 pub mod stdio;
 mod visual;

@@ -79,7 +79,7 @@ impl SamplingCaps {
     }
 }
 
-/// Report verbosity from `--detail`.
+/// Report verbosity (summary vs `--full`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Detail {
     /// Counts and issues only.
@@ -326,10 +326,3 @@ impl PipelineCounters {
     }
 }
 
-pub(crate) fn parse_positive_text_height(source: &str) -> Result<f64, String> {
-    source
-        .parse::<f64>()
-        .ok()
-        .filter(|value| value.is_finite() && *value > 0.0)
-        .ok_or_else(|| "text height must be finite and positive".to_string())
-}
