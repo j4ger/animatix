@@ -1,4 +1,4 @@
-import { AMX_EVENTS } from "./core.js";
+import { AMX_EVENTS } from "./events.js";
 
 export function isGraphicsBackendError(message) {
   return /no WebGPU adapter|no suitable graphics adapter|webgpu.*not.*support|WebGL2 canvas:|no supported graphics backend/i.test(message);

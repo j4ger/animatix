@@ -1,4 +1,4 @@
-import { AMX_EVENTS } from "./core.js";
+import { AMX_EVENTS } from "./events.js";
 import { playerLabels } from "./labels.js";
 import { releasePreparedBundle } from "./video.js";
 import {

@@ -1,6 +1,7 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
-const { AMX_EVENTS, FRAME_RATE, ICONS, enqueueLoad } = core;
+import { AMX_EVENTS } from "./events.js";
+const { FRAME_RATE, ICONS, enqueueLoad } = core;
 import { AmxPlayerBase, composePrototype } from "./base.js";
 import { viewMethods } from "./view.js";
 import { documentMethods } from "./document.js";

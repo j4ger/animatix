@@ -1,8 +1,9 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
 import { cancellationError, dispatchPlayerError } from "./errors.js";
+import { AMX_EVENTS } from "./events.js";
 import { runtimeLoadStage } from "./runtime.js";
-const { AMX_EVENTS, FRAME_RATE, DEBUG_BY_URL, instances, ensureLoop, dequeueLoad, ASPECTS } = core;
+const { FRAME_RATE, DEBUG_BY_URL, instances, ensureLoop, dequeueLoad, ASPECTS } = core;
 
 /// Compose cohesive method/accessor descriptors onto a player prototype as
 /// non-enumerable properties (matching ES6 class method semantics).

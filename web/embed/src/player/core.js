@@ -445,19 +445,8 @@ const ASPECTS = {
   "9:16": 9 / 16,
 };
 
-const AMX_EVENTS = Object.freeze({
-  READY: "amxready",
-  ERROR: "amxerror",
-  LOAD_STAGE: "amxloadstage",
-  BACKEND_LOST: "amxbackendlost",
-  BACKEND_RECOVERED: "amxbackendrecovered",
-  WEBGL2_DEVICE_LOST: "amxwebgl2devicelost",
-  CUE_CHANGE: "amxcuechange",
-  FRAME_DIAGNOSTICS: "amxframediagnostics",
-});
-
 export {
-  AMX_EVENTS, FRAME_RATE, DEBUG_BY_URL, REDUCED_MOTION,
+  FRAME_RATE, DEBUG_BY_URL, REDUCED_MOTION,
   SAVE_DATA, FADE_EACH, ICONS, instances, rafRunning,
   lastT, QUALITY_STEPS, tick, ensureLoop, SCROLL_SETTLE_MS, LOAD_MAX_DEFER_MS, LOAD_RETRY_MS,
   LOAD_STALL_MS, loadQueue, arriving, loadTimer, lastScrollAt, pumpLoads, enqueueLoad,

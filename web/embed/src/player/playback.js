@@ -1,7 +1,8 @@
 import { playerLabels } from "./labels.js";
 import * as core from "./core.js";
+import { AMX_EVENTS } from "./events.js";
 const {
-  AMX_EVENTS, FRAME_RATE, REDUCED_MOTION, SAVE_DATA, instances,
+  FRAME_RATE, REDUCED_MOTION, SAVE_DATA, instances,
   ensureLoop, SCROLL_SETTLE_MS, parkInstance, unparkInstance,
 } = core;
 import { AmxPlayerBase, composePrototype } from "./base.js";

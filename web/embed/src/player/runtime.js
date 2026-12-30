@@ -1,6 +1,6 @@
 // Shared loader for the single unified Animatix Wasm runtime with on-demand
 // external fonts. The runtime module is page scoped; player instances remain element scoped.
-import { AMX_EVENTS } from "./core.js";
+import { AMX_EVENTS } from "./events.js";
 import { playerError } from "./errors.js";
 import { loadVideo } from "./video.js";
 import {
