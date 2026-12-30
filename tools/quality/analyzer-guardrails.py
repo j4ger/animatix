@@ -39,6 +39,78 @@ FTL_KEY_RE = re.compile(r"^([a-zA-Z0-9_-]+)\s*=")
 FTL_PLACEHOLDER_RE = re.compile(r"\{\s*\$([a-zA-Z0-9_-]+)\s*\}")
 
 
+CFG_TEST_SUBMOD_RE = re.compile(
+    r"""#\[cfg\((?:test\b|all\([^)]*\btest\b[^)]*\))\)\]\s*"""
+    r"""(?:#\[path\s*=\s*"([^"]+)"\]\s*)?"""
+    r"""(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;"""
+)
+
+
+def _skip_rust_token(text: str, i: int, n: int) -> tuple[int, int]:
+    """Advance past strings, raw strings, comments, char literals, or one char; return (next_i, brace_delta)."""
+    ch = text[i]
+    # Line comment
+    if ch == "/" and i + 1 < n and text[i + 1] == "/":
+        j = text.find("\n", i + 2)
+        return (n if j == -1 else j + 1), 0
+    # Block comment (nested in Rust)
+    if ch == "/" and i + 1 < n and text[i + 1] == "*":
+        depth = 1
+        j = i + 2
+        while j + 1 < n and depth > 0:
+            if text[j] == "/" and text[j + 1] == "*":
+                depth += 1
+                j += 2
+            elif text[j] == "*" and text[j + 1] == "/":
+                depth -= 1
+                j += 2
+            else:
+                j += 1
+        return j, 0
+    # Raw string r#"..."# or br#"..."#
+    raw_start = None
+    if ch == "r" and i + 1 < n and text[i + 1] in ('"', "#"):
+        raw_start = i + 1
+    elif ch == "b" and i + 2 < n and text[i + 1] == "r" and text[i + 2] in ('"', "#"):
+        raw_start = i + 2
+    if raw_start is not None:
+        hashes = 0
+        j = raw_start
+        while j < n and text[j] == "#":
+            hashes += 1
+            j += 1
+        if j < n and text[j] == '"':
+            close = '"' + ("#" * hashes)
+            end_idx = text.find(close, j + 1)
+            return (n if end_idx == -1 else end_idx + len(close)), 0
+    # Normal or byte string "..." / b"..."
+    if ch == '"' or (ch == "b" and i + 1 < n and text[i + 1] == '"'):
+        j = i + (2 if ch == "b" else 1)
+        while j < n:
+            if text[j] == "\\":
+                j += 2
+            elif text[j] == '"':
+                return j + 1, 0
+            else:
+                j += 1
+        return n, 0
+    # Char literal 'x' / '\x' / b'x' (distinguished from lifetime 'a)
+    if ch == "'" or (ch == "b" and i + 1 < n and text[i + 1] == "'"):
+        q = i + (1 if ch == "b" else 0)
+        if q + 2 < n and text[q + 1] == "\\":
+            end_q = text.find("'", q + 3)
+            if end_q != -1 and end_q - q <= 10:
+                return end_q + 1, 0
+        elif q + 2 < n and text[q + 2] == "'":
+            return q + 3, 0
+        return i + 1, 0
+    if ch == "{":
+        return i + 1, 1
+    if ch == "}":
+        return i + 1, -1
+    return i + 1, 0
+
+
 def strip_cfg_test(text: str) -> str:
     """Blank out `#[cfg(test)]` items (`mod tests;` or `{ ... }`) while preserving line numbers."""
     out = list(text)
@@ -51,7 +123,7 @@ def strip_cfg_test(text: str) -> str:
         start = match.start()
         i = match.end()
         while i < n and text[i] not in ";{":
-            i += 1
+            i, _ = _skip_rust_token(text, i, n)
         if i >= n:
             break
         if text[i] == ";":
@@ -59,32 +131,15 @@ def strip_cfg_test(text: str) -> str:
         else:
             depth = 1
             i += 1
-            in_str = False
-            escape = False
             while i < n and depth > 0:
-                ch = text[i]
-                if in_str:
-                    if escape:
-                        escape = False
-                    elif ch == "\\":
-                        escape = True
-                    elif ch == '"':
-                        in_str = False
-                else:
-                    if ch == '"':
-                        in_str = True
-                    elif ch == "{":
-                        depth += 1
-                    elif ch == "}":
-                        depth -= 1
-                i += 1
+                i, delta = _skip_rust_token(text, i, n)
+                depth += delta
             end = i
         for k in range(start, end):
             if out[k] != "\n":
                 out[k] = " "
         pos = end
     return "".join(out)
-
 
 def is_test_path(path: Path) -> bool:
     for part in path.parts:

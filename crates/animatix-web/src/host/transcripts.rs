@@ -164,7 +164,7 @@ formula: Math, text: "y = @x{x}^2"
             &id("overlay.ttf"),
             &include_bytes!("../../../animatix-text/assets/fonts/DejaVuSansMono.ttf")[..],
         );
-        let built = super::super::build_prepared(
+        let built = crate::host::build_prepared(
             &prepared,
             Arc::new(FontContext::new()),
             BuildQuality::Production,
@@ -396,8 +396,12 @@ if gate.opacity > 0 {
         let modules =
             [(PathBuf::from(module), std::fs::read_to_string(root.join(module)).unwrap())];
         let base = "https://example.test/project";
-        let prepared =
-            super::prepare_document(&source, &modules, &[], Some(&format!("{base}/entry.amx")));
+        let prepared = crate::host::prepare_document(
+            &source,
+            &modules,
+            &[],
+            Some(&format!("{base}/entry.amx")),
+        );
         assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
         let mut assets = AssetCache::new();
         let mut payloads = Vec::new();
@@ -418,7 +422,7 @@ if gate.opacity > 0 {
         }
         assert_eq!(prepared.analysis.assets.len(), sources.len());
         let prepared = prepared.with_transcript_sources(&payloads).unwrap();
-        let web = super::build_prepared(
+        let web = crate::host::build_prepared(
             &prepared,
             Arc::new(FontContext::new()),
             BuildQuality::Production,

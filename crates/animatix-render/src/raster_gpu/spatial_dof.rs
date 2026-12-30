@@ -117,7 +117,7 @@ impl DofGpu {
         quad_attrs: &[wgpu::VertexAttribute],
         mesh_attrs: &[wgpu::VertexAttribute],
     ) -> Self {
-        let (
+        let CocStage {
             coc_quad,
             coc_quad_blend,
             coc_analytic,
@@ -126,7 +126,7 @@ impl DofGpu {
             coc_mesh_blend,
             coc_bg,
             coc_buf,
-        ) = create_coc_stage(device, quad_bgl, analytic_bgl, mesh_bgl, quad_attrs, mesh_attrs);
+        } = create_coc_stage(device, quad_bgl, analytic_bgl, mesh_bgl, quad_attrs, mesh_attrs);
 
         let (prefilter_bgl, prefilter, prefilter_buf) = create_fullscreen_stage(
             device,
@@ -998,6 +998,17 @@ impl DofGpu {
     }
 }
 
+struct CocStage {
+    coc_quad: RenderPipeline,
+    coc_quad_blend: RenderPipeline,
+    coc_analytic: RenderPipeline,
+    coc_analytic_blend: RenderPipeline,
+    coc_mesh: RenderPipeline,
+    coc_mesh_blend: RenderPipeline,
+    coc_bg: wgpu::BindGroup,
+    coc_buf: wgpu::Buffer,
+}
+
 fn create_coc_stage(
     device: &Device,
     quad_bgl: &wgpu::BindGroupLayout,
@@ -1005,16 +1016,7 @@ fn create_coc_stage(
     mesh_bgl: &wgpu::BindGroupLayout,
     quad_attrs: &[wgpu::VertexAttribute],
     mesh_attrs: &[wgpu::VertexAttribute],
-) -> (
-    RenderPipeline,
-    RenderPipeline,
-    RenderPipeline,
-    RenderPipeline,
-    RenderPipeline,
-    RenderPipeline,
-    BindGroup,
-    Buffer,
-) {
+) -> CocStage {
     let coc_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("Animatix spatial DoF CoC layout"),
         entries: &[wgpu::BindGroupLayoutEntry {
@@ -1111,7 +1113,7 @@ fn create_coc_stage(
         false,
         "Animatix spatial DoF CoC mesh translucent",
     );
-    (
+    CocStage {
         coc_quad,
         coc_quad_blend,
         coc_analytic,
@@ -1120,7 +1122,7 @@ fn create_coc_stage(
         coc_mesh_blend,
         coc_bg,
         coc_buf,
-    )
+    }
 }
 
 fn create_fullscreen_stage(
@@ -1130,7 +1132,7 @@ fn create_fullscreen_stage(
     shader: &str,
     targets: &[wgpu::TextureFormat],
     uniform_label: &str,
-) -> (wgpu::BindGroupLayout, RenderPipeline, Buffer) {
+) -> (wgpu::BindGroupLayout, RenderPipeline, wgpu::Buffer) {
     let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
         entries,

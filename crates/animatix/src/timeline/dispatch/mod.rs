@@ -17,6 +17,7 @@ use crate::timeline::property_track::{PropertyTrack, TrackSlotMut};
 
 pub use super::animation_track::apply_split_text_animation;
 
+#[cfg(test)]
 mod access;
 mod field;
 
