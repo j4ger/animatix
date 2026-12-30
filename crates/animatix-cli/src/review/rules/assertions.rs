@@ -90,7 +90,7 @@ fn evaluate_instance_count(
         persistence: Persistence::Held,
         scene,
         time_s: None,
-        actor: Some(target.to_string()),
+        actors: vec![target.to_string()],
         source_line: Some(assertion.line),
         message: format!(
             "Assertion failed: expected `{target}` to have {expected} instance(s), found {actual}."
@@ -132,7 +132,7 @@ fn evaluate_min_gap(
             persistence: Persistence::Held,
             scene: assertion.scene.clone(),
             time_s: None,
-            actor: Some(target.to_string()),
+            actors: vec![target.to_string()],
             source_line: Some(assertion.line),
             message: format!(
                 "Assertion failed: `{target}` matched only {} instance(s); need at least 2 to verify min-gap >= {min_px:.1}px.",
@@ -195,7 +195,7 @@ fn evaluate_min_gap(
             persistence: Persistence::Held,
             scene: assertion.scene.clone(),
             time_s: None,
-            actor: Some(target.to_string()),
+            actors: vec![target.to_string()],
             source_line: Some(assertion.line),
             message: format!(
                 "Assertion failed: `{target}` never had 2 simultaneously visible instances to verify min-gap >= {min_px:.1}px."
@@ -223,7 +223,7 @@ fn evaluate_min_gap(
             persistence: Persistence::Held,
             scene: Some(scene),
             time_s: Some(time_s),
-            actor: Some(format!("{label_a}, {label_b}")),
+            actors: vec![label_a.to_string(), label_b.to_string()],
             source_line: Some(assertion.line),
             message: format!(
                 "Assertion failed: `{label_a}` and `{label_b}` have gap {observed_gap:.1}px at {time_s:.2}s, below required >= {min_px:.1}px."

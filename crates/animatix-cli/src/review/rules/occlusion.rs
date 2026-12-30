@@ -34,7 +34,7 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
     let mut occluded_frames: BTreeMap<(String, String, String), usize> = BTreeMap::new();
 
     for frame in facts.all_frames() {
-        if frame.scene.contains(" -> ") || frame.draw_order.is_empty() {
+        if frame.scope.is_transition() || frame.draw_order.is_empty() {
             continue;
         }
         let draw_index: BTreeMap<(&str, &str), usize> = frame
@@ -183,7 +183,7 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: Some(hit.time_s),
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: line,
             message: format!(
                 "`{label}` is occluded by later-drawn opaque shape `{occluder}` ({:.1}% covered at {:.2}s); \
@@ -253,7 +253,8 @@ fade_in(target: label, duration: 300ms)
         let occluded = issues
             .iter()
             .find(|issue| {
-                issue.rule_id == "text.occluded" && issue.actor.as_deref() == Some("label")
+                issue.rule_id == "text.occluded"
+                    && issue.actor_display().as_deref() == Some("label")
             })
             .expect("expected text.occluded warning for pre-#0s text covered by #0s card");
         assert_eq!(occluded.severity, Severity::Warning);
@@ -337,7 +338,8 @@ panel: Col, at: (240, 135), anchor: center, backdrop: true, backdrop_padding: (4
         let occluded = issues
             .iter()
             .find(|issue| {
-                issue.rule_id == "text.occluded" && issue.actor.as_deref() == Some("label")
+                issue.rule_id == "text.occluded"
+                    && issue.actor_display().as_deref() == Some("label")
             })
             .expect("expected text.occluded warning when opaque backdrop Col covers earlier Text");
         assert_eq!(occluded.severity, Severity::Warning);

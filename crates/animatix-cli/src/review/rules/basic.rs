@@ -29,7 +29,7 @@ pub(crate) fn rule_scene_duration(facts: &ReviewFacts, out: &mut Vec<RuleIssue>)
         waived_by: None,
         scene: None,
         time_s: None,
-        actor: None,
+        actors: Vec::new(),
         source_line: None,
         message: "The file contains no visual actors.".to_string(),
         evidence: serde_json::json!({
@@ -72,7 +72,7 @@ pub(crate) fn rule_actor_draw_missing(facts: &ReviewFacts, out: &mut Vec<RuleIss
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: Some(time_s),
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: source_line(facts, &scene, &label),
             message: format!(
                 "`{label}` is visible in the evaluated program but emitted no draw commands."
@@ -123,7 +123,7 @@ pub(crate) fn rule_text_size_at_display(
             persistence: Persistence::Transient,
             scene: Some(actor.scene.clone()),
             time_s: Some(time_s),
-            actor: Some(actor.label.clone()),
+            actors: vec![actor.label.clone()],
             source_line: actor.source_line,
             message: format!(
                 "`{}` has {:.1}px-high text bounds at a {}px-wide display.",
@@ -171,7 +171,7 @@ pub(crate) fn rule_plot_empty_path(facts: &ReviewFacts, out: &mut Vec<RuleIssue>
                             persistence: Persistence::Transient,
                             scene: Some(actor.scene.clone()),
                             time_s: Some(time_s),
-                            actor: Some(actor.label.clone()),
+                            actors: vec![actor.label.clone()],
                             source_line: actor.source_line,
                             message: format!(
                                 "`{}` emitted a path with no segments between samples where it drew geometry.",
@@ -224,7 +224,7 @@ pub(crate) fn rule_actor_ink_missing(facts: &ReviewFacts, out: &mut Vec<RuleIssu
                 || actor.is_background
                 || actor.is_group_like
                 || actor.is_effect_scope
-                || actor_frame.label.contains("__")
+                || actor_frame.is_internal_fragment()
             {
                 continue;
             }
@@ -267,7 +267,7 @@ pub(crate) fn rule_actor_ink_missing(facts: &ReviewFacts, out: &mut Vec<RuleIssu
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: Some(measurement.first_time),
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: source_line(facts, &scene, &label),
             message: format!("`{label}` has never emitted any ink across all sampled frames."),
             evidence: serde_json::json!({
@@ -303,7 +303,7 @@ pub(crate) fn rule_actor_reveal_missing(facts: &ReviewFacts, out: &mut Vec<RuleI
             waived_by: None,
             scene: Some(scene.to_string()),
             time_s: Some(visible_time),
-            actor: Some(label.to_string()),
+            actors: vec![label.to_string()],
             source_line: source_line(facts, scene, label),
             message: format!(
                 "`{label}` is hidden at {hidden_time:.2}s and visible at {visible_time:.2}s, \
@@ -328,7 +328,7 @@ pub(crate) fn rule_beat_static_structural(facts: &ReviewFacts, out: &mut Vec<Rul
     let frames: Vec<&FrameFact> = facts
         .frames
         .iter()
-        .filter(|frame| frame.state_digest.is_some() && !frame.scene.contains(" -> "))
+        .filter(|frame| frame.state_digest.is_some() && !frame.scope.is_transition())
         .collect();
     let mut index = 0usize;
     while index + 1 < frames.len() {
@@ -368,7 +368,7 @@ pub(crate) fn rule_beat_static_structural(facts: &ReviewFacts, out: &mut Vec<Rul
                 waived_by: None,
                 scene: Some(after.scene.clone()),
                 time_s: Some(plateau_end.time_s),
-                actor: None,
+                actors: Vec::new(),
                 source_line: None,
                 message: format!(
                     "{:.2}s -> {:.2}s changes no evaluated actor state; this interior beat is static.",
@@ -398,12 +398,12 @@ pub(crate) fn rule_text_low_opacity(facts: &ReviewFacts, out: &mut Vec<RuleIssue
             && actor.is_text
             && !actor.is_non_content
             && !actor.is_background
-            && !actor.label.contains("__")
+            && !actor.is_internal_fragment()
     }) {
         let mut samples: Vec<(f64, f32, Option<Box2>)> = facts
             .frames
             .iter()
-            .filter(|frame| frame.scene == actor.scene && !frame.scene.contains(" -> "))
+            .filter(|frame| frame.scope.as_scene() == Some(actor.scene.as_str()))
             .filter_map(|frame| {
                 let sample = facts.actor_frame(frame, &actor.scene, &actor.label)?;
                 if sample.draw_commands == Some(0) {
@@ -463,7 +463,7 @@ pub(crate) fn rule_text_low_opacity(facts: &ReviewFacts, out: &mut Vec<RuleIssue
             waived_by: None,
             scene: Some(actor.scene.clone()),
             time_s: Some(report_time_s),
-            actor: Some(actor.label.clone()),
+            actors: vec![actor.label.clone()],
             source_line: actor.source_line,
             message: format!(
                 "`{}` rests at low opacity ({:.2}) at {:.2}s, which may reduce legibility.",
@@ -631,7 +631,7 @@ pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec
     let mut best: BTreeMap<(String, String, String), ClearanceHit> = BTreeMap::new();
 
     for frame in facts.all_frames() {
-        if frame.scene.contains(" -> ") {
+        if frame.scope.is_transition() {
             continue;
         }
         let connectors: Vec<_> = frame
@@ -753,7 +753,7 @@ pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec
                 waived_by: None,
                 scene: Some(scene.clone()),
                 time_s: Some(hit.time_s),
-                actor: Some(format!("{conn_label}, {other_label}")),
+                actors: vec![conn_label.to_string(), other_label.to_string()],
                 source_line: line,
                 message: format!(
                     "`{conn_label}` intrudes {:.1}px into `{other_label}` at {:.2}s; add endpoint clearance or padding.",
@@ -962,7 +962,7 @@ pub(crate) fn rule_text_raw_math_syntax(facts: &ReviewFacts, out: &mut Vec<RuleI
             waived_by: None,
             scene: Some(actor.scene.clone()),
             time_s: None,
-            actor: Some(actor.label.clone()),
+            actors: vec![actor.label.clone()],
             source_line: actor.source_line,
             message: format!(
                 "`{}` contains raw math syntax `{token}` inside plain `Text(...)`.",

@@ -25,7 +25,7 @@ pub(crate) struct DeltaReport {
 fn finding_key(
     rule_id: &str,
     scene: &Option<String>,
-    actor: &Option<String>,
+    actor: Option<&str>,
     source_line: &Option<usize>,
     time_s: &Option<f64>,
     message: &str,
@@ -35,7 +35,7 @@ fn finding_key(
         .map(|t| t.to_string())
         .unwrap_or_else(|| "none".to_string());
     let scene_key = scene.as_deref().unwrap_or("none");
-    let actor_key = actor.as_deref().unwrap_or("none");
+    let actor_key = actor.unwrap_or("none");
     let line_key = source_line.map(|l| l.to_string()).unwrap_or_else(|| "none".to_string());
 
     if time_s.is_some() {
@@ -87,7 +87,14 @@ pub(crate) fn apply(
         .iter()
         .map(|f| {
             (
-                finding_key(&f.code, &f.scene, &f.actor, &f.source_line, &f.time_s, &f.message),
+                finding_key(
+                    &f.code,
+                    &f.scene,
+                    f.actor.as_deref(),
+                    &f.source_line,
+                    &f.time_s,
+                    &f.message,
+                ),
                 false,
             )
         })
@@ -103,7 +110,15 @@ pub(crate) fn apply(
     };
 
     for f in findings.iter_mut() {
-        let key = finding_key(f.rule_id, &f.scene, &f.actor, &f.source_line, &f.time_s, &f.message);
+        let actor_display = f.actor_display();
+        let key = finding_key(
+            f.rule_id,
+            &f.scene,
+            actor_display.as_deref(),
+            &f.source_line,
+            &f.time_s,
+            &f.message,
+        );
         if let Some(seen) = baseline_map.get_mut(&key) {
             *seen = true;
             report.unchanged += 1;

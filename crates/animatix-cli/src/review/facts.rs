@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use animatix::composition::BuildTarget;
 use animatix::primitives::RenderCommand;
 use animatix::timeline::{
-    ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions, ShapeKind,
-    SpatialActorBox, SpatialRenderPathInfo, TextKind, TrackAccessor,
+    ActionCategory, ActorCategory, PropertyValue, SceneDimensions, ShapeKind, SpatialActorBox,
+    SpatialRenderPathInfo, TextKind, TrackAccessor,
 };
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 
@@ -33,6 +33,10 @@ pub(crate) struct ActorFact {
     pub shared_id: Option<String>,
     /// Generator primitive name for synthesized helpers (`Some("Graph")`, `Some("BarChart")`).
     pub generated_by: Option<String>,
+    /// True when the actor is expanded from a `for` loop (provenance or array-member label segment).
+    pub is_loop_instance: bool,
+    /// True when the engine synthesized this actor without an authored user label.
+    pub is_synthesized: bool,
     /// 1-based declaration line, when available.
     pub source_line: Option<usize>,
     pub parent: Option<String>,
@@ -76,6 +80,13 @@ pub(crate) struct ActorFact {
     pub in_space3d: bool,
 }
 
+impl ActorFact {
+    /// True when this actor is a compiler/engine-generated fragment (loop instance or synthesized helper).
+    pub(crate) fn is_internal_fragment(&self) -> bool {
+        self.is_loop_instance || self.is_synthesized
+    }
+}
+
 /// Per-actor measurements at one sample.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ActorFrameFact {
@@ -86,6 +97,8 @@ pub(crate) struct ActorFrameFact {
     pub actor_type: String,
     pub shared_id: Option<String>,
     pub generated_by: Option<String>,
+    pub is_loop_instance: bool,
+    pub is_synthesized: bool,
     /// Sampled machine-readable text/numeric content.
     pub content: Option<ActorContentFact>,
     /// Effective inherited opacity, when evaluated.
@@ -117,6 +130,62 @@ pub(crate) struct ActorFrameFact {
     pub connector_segments: Vec<([f64; 2], [f64; 2])>,
 }
 
+impl ActorFrameFact {
+    /// True when this actor frame belongs to a compiler/engine-generated fragment.
+    pub(crate) fn is_internal_fragment(&self) -> bool {
+        self.is_loop_instance || self.is_synthesized
+    }
+}
+
+/// Structured ownership of a sampled frame: either one scene or a two-scene transition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FrameScope {
+    Scene(String),
+    Transition {
+        from_scene: String,
+        to_scene: String,
+    },
+}
+
+impl Default for FrameScope {
+    fn default() -> Self {
+        Self::Scene(String::new())
+    }
+}
+
+impl FrameScope {
+    pub(crate) fn is_transition(&self) -> bool {
+        matches!(self, Self::Transition { .. })
+    }
+
+    pub(crate) fn as_scene(&self) -> Option<&str> {
+        match self {
+            Self::Scene(scene) => Some(scene.as_str()),
+            Self::Transition { .. } => None,
+        }
+    }
+
+    pub(crate) fn as_transition(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Transition {
+                from_scene,
+                to_scene,
+            } => Some((from_scene.as_str(), to_scene.as_str())),
+            Self::Scene(_) => None,
+        }
+    }
+
+    pub(crate) fn display_label(&self) -> String {
+        match self {
+            Self::Scene(scene) => scene.clone(),
+            Self::Transition {
+                from_scene,
+                to_scene,
+            } => format!("{from_scene} -> {to_scene}"),
+        }
+    }
+}
+
 /// Visible text bounds projected to a specific display width.
 #[derive(Clone, Debug)]
 pub(crate) struct DisplayTextFact {
@@ -134,6 +203,8 @@ pub(crate) struct FrameFact {
     pub camera_follow_aim: Option<[f64; 2]>,
     /// Sample time in seconds.
     pub time_s: f64,
+    /// Structured scene/transition ownership of this sample.
+    pub scope: FrameScope,
     /// Active scene label (`a -> b` during a transition).
     pub scene: String,
     /// Visual actors with positive opacity and on-frame bounds.
@@ -285,6 +356,14 @@ impl ReviewFacts {
         self.actors.iter().find(|actor| actor.scene == scene && actor.label == label)
     }
 
+    /// True when `(scene, label)` resolves to a loop instance or synthesized helper actor.
+    pub(crate) fn is_internal_fragment(&self, scene: &str, label: &str) -> bool {
+        self.actor(scene, label).is_some_and(ActorFact::is_internal_fragment)
+            || label
+                .split('.')
+                .any(|seg| animatix_syntax::ast::is_array_member_label(seg).is_some())
+    }
+
     /// All measured frames: reported samples first, then extra rule probes.
     pub(crate) fn all_frames(&self) -> impl Iterator<Item = &FrameFact> {
         self.frames.iter().chain(self.probe_frames.iter())
@@ -303,27 +382,6 @@ impl ReviewFacts {
         self.all_frames().find(|frame| frame.time_s == time_s)
     }
 }
-
-const fn verified_property_name(name: &'static str) -> &'static str {
-    let _ = animatix_core::property::const_descriptor_id(name);
-    name
-}
-
-/// Properties whose repeated equal keyframes are worth an informational note,
-/// each verified at compile time against [`animatix_core::property::PROPERTY_DESCRIPTORS`].
-const AUDITED_KEYFRAME_PROPERTIES: &[&str] = &[
-    verified_property_name("opacity"),
-    verified_property_name("position"),
-    verified_property_name("scale"),
-    verified_property_name("rotation"),
-    verified_property_name("size"),
-    verified_property_name("color"),
-    verified_property_name("fill_opacity"),
-    verified_property_name("stroke_width"),
-    verified_property_name("stroke_progress"),
-    verified_property_name("text_max_width"),
-    verified_property_name("char_progress"),
-];
 
 /// Collect structural facts for every sample.
 pub(crate) fn collect_facts(
@@ -580,7 +638,14 @@ fn collect_actors_from_timeline(
         };
         let source_line = world.decl_span(id).map(|span| span.start_line);
         let shared_id = read_shared_id(world, id);
-        let generated_by = infer_generated_by(label, source_line, &ancestor_types);
+        let provenance = timeline.actor_provenance(id);
+        let generated_by = infer_generated_by(provenance, source_line, &ancestor_types);
+        let is_loop_instance = provenance.is_some_and(|p| !p.loops.is_empty())
+            || label
+                .split('.')
+                .any(|seg| animatix_syntax::ast::is_array_member_label(seg).is_some());
+        let is_synthesized =
+            provenance.is_some_and(|p| p.synthesized.is_some()) || generated_by.is_some();
         // Light declares `has_visual_content` so drawable properties (`color`,
         // `opacity`) remain valid on it, but it emits no geometry or ink of its own
         // and must not trigger visual-ink rules like `actor.opacity-never-positive`
@@ -597,6 +662,8 @@ fn collect_actors_from_timeline(
             actor_type: world.actor_type(id).to_string(),
             shared_id,
             generated_by,
+            is_loop_instance,
+            is_synthesized,
             source_line,
             parent,
             ancestors,
@@ -652,26 +719,28 @@ fn read_shared_id(
 }
 
 fn infer_generated_by(
-    label: &str,
+    provenance: Option<&animatix::timeline::ActorProvenance>,
     source_line: Option<usize>,
     ancestor_types: &[(String, String)],
 ) -> Option<String> {
-    if label.contains("_bar_label_")
-        || (source_line.is_none()
-            && ancestor_types.iter().any(|(_, ty)| {
-                animatix_core::builtins::catalog::catalog_lookup(ty).is_some_and(|info| {
-                    info.archetype.plot_kind() == Some(animatix_core::caps::PlotKind::BarChart)
-                })
-            }))
+    if let Some(animatix::timeline::SynthesizedOrigin::PlotHelper { generator }) =
+        provenance.and_then(|p| p.synthesized.as_ref())
+    {
+        return Some((*generator).to_string());
+    }
+    if source_line.is_none()
+        && ancestor_types.iter().any(|(_, ty)| {
+            animatix_core::builtins::catalog::catalog_lookup(ty).is_some_and(|info| {
+                info.archetype.plot_kind() == Some(animatix_core::caps::PlotKind::BarChart)
+            })
+        })
     {
         return Some("BarChart".to_string());
     }
-    if label.contains("_tick_")
-        || label.contains("_grid_")
-        || (source_line.is_none()
-            && ancestor_types.iter().any(|(_, ty)| {
-                animatix_core::builtins::catalog::caps_for_type(ty).is_some_and(|c| c.plot_host)
-            }))
+    if source_line.is_none()
+        && ancestor_types.iter().any(|(_, ty)| {
+            animatix_core::builtins::catalog::caps_for_type(ty).is_some_and(|c| c.plot_host)
+        })
     {
         return Some("Graph".to_string());
     }
@@ -773,6 +842,17 @@ pub(super) fn evaluate_frame(
             let entity_id = part.timeline.world().get_id(&item.label);
             let static_actor =
                 actors.iter().find(|a| a.scene == part.scene && a.label == item.label);
+            let provenance = entity_id.and_then(|id| part.timeline.actor_provenance(id));
+            let is_loop_instance = static_actor.map(|a| a.is_loop_instance).unwrap_or_else(|| {
+                provenance.is_some_and(|p| !p.loops.is_empty())
+                    || item
+                        .label
+                        .split('.')
+                        .any(|seg| animatix_syntax::ast::is_array_member_label(seg).is_some())
+            });
+            let is_synthesized = static_actor
+                .map(|a| a.is_synthesized)
+                .unwrap_or_else(|| provenance.is_some_and(|p| p.synthesized.is_some()));
             let content =
                 entity_id.and_then(|id| extract_actor_content(part.timeline, id, time_ms));
             by_actor.insert(
@@ -788,6 +868,8 @@ pub(super) fn evaluate_frame(
                         .unwrap_or_default(),
                     shared_id: static_actor.and_then(|a| a.shared_id.clone()),
                     generated_by: static_actor.and_then(|a| a.generated_by.clone()),
+                    is_loop_instance,
+                    is_synthesized,
                     content,
                     opacity: Some(effective_opacity),
                     bounds,
@@ -839,6 +921,8 @@ pub(super) fn evaluate_frame(
                     actor_type: actor.actor_type.clone(),
                     shared_id: actor.shared_id.clone(),
                     generated_by: actor.generated_by.clone(),
+                    is_loop_instance: actor.is_loop_instance,
+                    is_synthesized: actor.is_synthesized,
                     content,
                     opacity: Some(opacity),
                     bounds: None,
@@ -878,11 +962,21 @@ pub(super) fn evaluate_frame(
         [part] => (part.program.camera_follow_aim, part.program.camera_follow_points),
         _ => (None, None),
     };
+    let scope = match program_frame.parts.as_slice() {
+        [from, to] => FrameScope::Transition {
+            from_scene: from.scene.clone(),
+            to_scene: to.scene.clone(),
+        },
+        [only] => FrameScope::Scene(only.scene.clone()),
+        _ => FrameScope::Scene(program_frame.scene.clone()),
+    };
+    let scene = scope.display_label();
     Ok(FrameFact {
         camera_follow_points,
         camera_follow_aim,
         time_s,
-        scene: program_frame.scene,
+        scope,
+        scene,
         cast,
         ink_fraction: None,
         state_digest: Some(state_digest),
@@ -1058,74 +1152,6 @@ pub(crate) fn on_frame_fraction(bounds: Box2, dimensions: SceneDimensions) -> f6
     (x_overlap * y_overlap / area).clamp(0.0, 1.0)
 }
 
-fn collect_redundant_keyframes(target: &BuildTarget) -> Vec<RedundantKeyframeFact> {
-    let mut out = Vec::new();
-    match target {
-        BuildTarget::SingleScene(timeline) => {
-            collect_redundant_from_timeline("main", timeline, &mut out);
-        },
-        BuildTarget::MultiScene(composition) => {
-            for (name, scene) in &composition.scenes {
-                collect_redundant_from_timeline(name, &scene.timeline, &mut out);
-            }
-        },
-    }
-    out
-}
-
-fn collect_redundant_from_timeline(
-    scene: &str,
-    timeline: &animatix::timeline::Timeline,
-    out: &mut Vec<RedundantKeyframeFact>,
-) {
-    let world = timeline.world();
-    for label in timeline.actor_labels() {
-        let Some(id) = world.get_id(label) else {
-            continue;
-        };
-        for &property in AUDITED_KEYFRAME_PROPERTIES {
-            let times = world.list_keyframes(id, property);
-            if times.len() < 2 {
-                continue;
-            }
-            let Some(schema) = PROPERTY_REGISTRY.iter().find(|schema| schema.name == property)
-            else {
-                continue;
-            };
-            for idx in 1..times.len() {
-                let (t0, t1) = (times[idx - 1], times[idx]);
-                if t1 <= t0 {
-                    continue;
-                }
-                let mid = t0 + (t1 - t0) / 2;
-                let start = world.read_property_value_or_default(id, schema, t0);
-                let middle = world.read_property_value_or_default(id, schema, mid);
-                let end = world.read_property_value_or_default(id, schema, t1);
-                if start != middle || middle != end || matches!(start, PropertyValue::PointList(_))
-                {
-                    continue;
-                }
-                // A flat segment ending at `t1` is a required hold anchor whenever the next
-                // segment `[t1, t2]` changes value (for example, a delayed `fade_in` starting at
-                // `t1`). Only flag `t1` when it is the final keyframe or inside a flat plateau.
-                if let Some(&t2) = times.get(idx + 1)
-                    && t2 > t1
-                {
-                    let next_mid = t1 + (t2 - t1) / 2;
-                    let after_mid = world.read_property_value_or_default(id, schema, next_mid);
-                    let after_end = world.read_property_value_or_default(id, schema, t2);
-                    if after_mid != end || after_end != end {
-                        continue;
-                    }
-                }
-                out.push(RedundantKeyframeFact {
-                    scene: scene.to_string(),
-                    label: label.to_string(),
-                    property: property.to_string(),
-                    previous_time_s: t0 as f64 / 1000.0,
-                    time_s: t1 as f64 / 1000.0,
-                });
-            }
-        }
-    }
-}
+#[path = "facts_redundant.rs"]
+mod facts_redundant;
+use facts_redundant::collect_redundant_keyframes;

@@ -29,6 +29,7 @@ fn report_with_issue(severity: Severity) -> AuditReport {
         },
         sample_times_s: vec![0.0, 1.0],
         frames: vec![FrameFact {
+            scope: crate::review::facts::FrameScope::Scene("main".to_string()),
             camera_follow_points: None,
             camera_follow_aim: None,
             time_s: 0.0,
@@ -45,7 +46,7 @@ fn report_with_issue(severity: Severity) -> AuditReport {
             persistence: crate::review::types::Persistence::Held,
             scene: None,
             time_s: Some(0.0),
-            actor: Some("box".into()),
+            actors: vec!["box".into()],
             source_line: Some(1),
             message: "test".into(),
             evidence: serde_json::json!({}),
@@ -197,7 +198,7 @@ fn brief_delta_sorts_new_before_unchanged_and_includes_baseline_state() {
             rule_id: "unchanged.error",
             severity: Severity::Error,
             time_s: Some(0.0),
-            actor: Some("old".into()),
+            actors: vec!["old".into()],
             message: "old error".into(),
             evidence: serde_json::json!({ "crop_path": "old.png" }),
             baseline_state: Some("unchanged".into()),
@@ -207,7 +208,7 @@ fn brief_delta_sorts_new_before_unchanged_and_includes_baseline_state() {
             rule_id: "new.warning",
             severity: Severity::Warning,
             time_s: Some(1.0),
-            actor: Some("fresh".into()),
+            actors: vec!["fresh".into()],
             message: "new warning".into(),
             evidence: serde_json::json!({}),
             baseline_state: Some("new".into()),
@@ -245,7 +246,7 @@ fn brief_candidates_prioritize_spatial_clearance_ahead_of_low_noise_info_rules()
             rule_id: "overlap.explained",
             severity: Severity::Info,
             time_s: Some(0.1 * idx as f64),
-            actor: Some(format!("pair_{idx}")),
+            actors: vec![format!("pair_{idx}")],
             message: "explained overlap".into(),
             evidence: serde_json::json!({ "crop_path": format!("crop_{idx}.png") }),
             ..RuleIssue::default()
@@ -262,7 +263,7 @@ fn brief_candidates_prioritize_spatial_clearance_ahead_of_low_noise_info_rules()
         rule_id: "keyframe.redundant",
         severity: Severity::Info,
         time_s: Some(0.3),
-        actor: Some("box".into()),
+        actors: vec!["box".into()],
         message: "redundant keyframe".into(),
         ..RuleIssue::default()
     });
@@ -270,7 +271,7 @@ fn brief_candidates_prioritize_spatial_clearance_ahead_of_low_noise_info_rules()
         rule_id: "overlap.undeclared",
         severity: Severity::Info,
         time_s: Some(1.5),
-        actor: Some("a, b".into()),
+        actors: vec!["a".into(), "b".into()],
         message: "undeclared overlap".into(),
         ..RuleIssue::default()
     });
@@ -278,7 +279,7 @@ fn brief_candidates_prioritize_spatial_clearance_ahead_of_low_noise_info_rules()
         rule_id: "spatial.clearance",
         severity: Severity::Info,
         time_s: Some(2.0),
-        actor: Some("cube_a, cube_b".into()),
+        actors: vec!["cube_a".into(), "cube_b".into()],
         message: "3D solids interpenetrate".into(),
         evidence: serde_json::json!({ "kind": "solid-penetration" }),
         ..RuleIssue::default()

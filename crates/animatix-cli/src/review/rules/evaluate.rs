@@ -10,7 +10,7 @@ use crate::review::types::{
 };
 use std::collections::BTreeMap;
 
-type HistoryKey = (String, Option<String>, Option<String>);
+type HistoryKey = (String, Vec<String>, Option<String>);
 type History = BTreeMap<HistoryKey, Vec<f64>>;
 
 pub(crate) struct RuleRun {
@@ -98,7 +98,7 @@ pub(crate) fn evaluate(
             persistence: Persistence::Held,
             scene: None,
             time_s: None,
-            actor: None,
+            actors: Vec::new(),
             source_line: Some(invalid.line),
             message: invalid.message.clone(),
             evidence: serde_json::json!({ "line": invalid.line }),
@@ -123,7 +123,7 @@ pub(crate) fn evaluate(
             persistence: Persistence::Held,
             scene: None,
             time_s: None,
-            actor: None,
+            actors: Vec::new(),
             source_line: None,
             message: format!(
                 "{} of {} visual actors carry layout waivers; blanket opt-outs hide real defects.",
@@ -172,7 +172,7 @@ pub(crate) fn evaluate(
     for issue in &issues {
         if let Some(time_s) = issue.time_s {
             history
-                .entry((issue.rule_id.to_string(), issue.actor.clone(), issue.scene.clone()))
+                .entry((issue.rule_id.to_string(), issue.actors.clone(), issue.scene.clone()))
                 .or_default()
                 .push(time_s);
         }
@@ -188,7 +188,7 @@ pub(crate) fn evaluate(
             .cmp(&a.severity)
             .then_with(|| time_key(a).total_cmp(&time_key(b)))
             .then_with(|| a.rule_id.cmp(b.rule_id))
-            .then_with(|| a.actor.cmp(&b.actor))
+            .then_with(|| a.actors.cmp(&b.actors))
     });
 
     final_issues.extend(collect_unused_markers(&final_issues, markers));
@@ -219,7 +219,7 @@ fn suppress_root_causes(issues: Vec<RuleIssue>) -> (Vec<RuleIssue>, Vec<Suppress
     let roots: Vec<(String, String)> = issues
         .iter()
         .filter(|issue| ROOT_CAUSE_RULES.contains(&issue.rule_id))
-        .filter_map(|issue| Some((issue.scene.clone()?, issue.actor.clone()?)))
+        .filter_map(|issue| Some((issue.scene.clone()?, issue.single_actor()?.to_string())))
         .collect();
 
     let mut kept = Vec::new();
@@ -228,7 +228,7 @@ fn suppress_root_causes(issues: Vec<RuleIssue>) -> (Vec<RuleIssue>, Vec<Suppress
         let reason = if blank_frame && issue.rule_id == "actor.ink-missing" {
             Some("root:blank-frame")
         } else if ROOT_SUPPRESSED_RULES.contains(&issue.rule_id) {
-            match (issue.actor.as_deref(), issue.scene.as_deref()) {
+            match (issue.single_actor(), issue.scene.as_deref()) {
                 (Some(actor), Some(scene))
                     if roots.iter().any(|(root_scene, root_actor)| {
                         root_scene == scene && root_actor == actor
@@ -244,8 +244,8 @@ fn suppress_root_causes(issues: Vec<RuleIssue>) -> (Vec<RuleIssue>, Vec<Suppress
         match reason {
             Some(reason) => suppressed.push(SuppressedFinding {
                 code: issue.rule_id.to_string(),
-                scene: issue.scene,
-                target: issue.actor,
+                scene: issue.scene.clone(),
+                target: issue.actor_display().map(std::borrow::Cow::into_owned),
                 reason: reason.to_string(),
             }),
             None => kept.push(issue),
@@ -260,26 +260,16 @@ fn apply_waivers_and_persistence(
     markers: &MarkerSet,
     history: &History,
 ) -> RuleIssue {
-    let waiver = if let Some(actor_str) = &issue.actor {
-        if actor_str.contains(", ") {
-            actor_str.split(", ").find_map(|single_actor| {
-                let ancestors = issue
-                    .scene
-                    .as_ref()
-                    .and_then(|s| facts.actor(s, single_actor))
-                    .map(|a| a.ancestors.clone())
-                    .unwrap_or_default();
-                waiver_for(markers, single_actor, &ancestors, issue.rule_id)
-            })
-        } else {
+    let waiver = if !issue.actors.is_empty() {
+        issue.actors.iter().find_map(|single_actor| {
             let ancestors = issue
                 .scene
                 .as_ref()
-                .and_then(|s| facts.actor(s, actor_str))
+                .and_then(|s| facts.actor(s, single_actor))
                 .map(|a| a.ancestors.clone())
                 .unwrap_or_default();
-            waiver_for(markers, actor_str, &ancestors, issue.rule_id)
-        }
+            waiver_for(markers, single_actor, &ancestors, issue.rule_id)
+        })
     } else {
         waiver_for(markers, "", &[], issue.rule_id)
     };
@@ -290,7 +280,7 @@ fn apply_waivers_and_persistence(
     }
 
     if let Some(times) =
-        history.get(&(issue.rule_id.to_string(), issue.actor.clone(), issue.scene.clone()))
+        history.get(&(issue.rule_id.to_string(), issue.actors.clone(), issue.scene.clone()))
     {
         issue.persistence = if times.len() >= 2 {
             Persistence::Held
@@ -318,7 +308,7 @@ fn collect_unused_markers(issues: &[RuleIssue], markers: &MarkerSet) -> Vec<Rule
                 persistence: Persistence::Held,
                 scene: None,
                 time_s: None,
-                actor: Some(waiver.label.clone()),
+                actors: vec![waiver.label.clone()],
                 source_line: Some(waiver.line),
                 message: format!(
                     "`{}` no longer matches any finding (reason: {})",

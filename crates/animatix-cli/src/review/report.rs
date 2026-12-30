@@ -203,7 +203,7 @@ impl AuditReport {
                     },
                     "scene": issue.scene,
                     "time_s": issue.time_s,
-                    "actor": issue.actor,
+                    "actor": issue.actor_display(),
                     "source_line": issue.source_line,
                     "message": issue.message,
                     "evidence": issue.evidence,
@@ -314,7 +314,7 @@ impl AuditReport {
             code: &'static str,
             severity: &'static str,
             #[serde(skip_serializing_if = "Option::is_none")]
-            target: Option<&'a str>,
+            target: Option<std::borrow::Cow<'a, str>>,
             #[serde(skip_serializing_if = "Option::is_none")]
             scene: Option<&'a str>,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -402,7 +402,7 @@ impl AuditReport {
             .map(|issue| BriefAnchor {
                 code: issue.rule_id,
                 severity: issue.severity.as_str(),
-                target: issue.actor.as_deref(),
+                target: issue.actor_display(),
                 scene: issue.scene.as_deref(),
                 time_s: issue.time_s,
                 source_line: issue.source_line,
@@ -577,7 +577,8 @@ impl AuditReport {
                 .time_s
                 .map(|time| format!("{time:.2}s"))
                 .unwrap_or_else(|| "-".to_string());
-            let actor = finding.actor.as_deref().unwrap_or("-");
+            let actor_display = finding.actor_display();
+            let actor = actor_display.as_deref().unwrap_or("-");
             let line = finding
                 .source_line
                 .map(|line| format!("L{line}"))

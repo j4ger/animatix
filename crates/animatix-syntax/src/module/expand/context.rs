@@ -29,6 +29,8 @@ pub(super) struct ExpansionCtx {
     fallback_type_aliases: Arc<HashMap<String, TypeAnnotation>>,
     /// Recorded template origins for component instances expanded in the current scope.
     pub(super) component_origins: crate::module::ComponentOriginRegistry,
+    /// Compiler-synthesized anonymous component labels (`__anon_<N>`), excluding user labels.
+    pub(super) anon_component_labels: std::collections::HashSet<String>,
 }
 
 impl ExpansionCtx {
@@ -43,6 +45,7 @@ impl ExpansionCtx {
             type_alias_scopes: Arc::new(HashMap::new()),
             fallback_type_aliases: Arc::new(HashMap::new()),
             component_origins: HashMap::new(),
+            anon_component_labels: std::collections::HashSet::new(),
         }
     }
 
@@ -102,6 +105,7 @@ impl ExpansionCtx {
     pub(super) fn next_anon_label(&mut self) -> String {
         let label = format!("__anon_{}", self.anon_counter);
         self.anon_counter += 1;
+        self.anon_component_labels.insert(label.clone());
         label
     }
 }

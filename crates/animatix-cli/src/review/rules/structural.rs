@@ -43,7 +43,7 @@ pub(crate) fn rule_build_occluded_by_backdrop(facts: &ReviewFacts, out: &mut Vec
             waived_by: None,
             scene,
             time_s: None,
-            actor: diagnostic.actor.clone(),
+            actors: diagnostic.actor.clone().into_iter().collect(),
             source_line: line,
             message: diagnostic.message.clone(),
             evidence: serde_json::json!({
@@ -105,7 +105,7 @@ pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleI
             waived_by: None,
             scene: scene.clone(),
             time_s: None,
-            actor: diagnostic.actor.clone(),
+            actors: diagnostic.actor.clone().into_iter().collect(),
             source_line: line,
             message: diagnostic.message.clone(),
             evidence: serde_json::json!({
@@ -147,7 +147,7 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
                                                // die with their parent's opacity
                 && !actor.is_non_content
                 && !actor.is_background
-                && !actor.label.contains("__")
+                && !actor.is_internal_fragment()
                 && !is_generated_plot_helper(facts, Some(actor), &actor.label)
         })
         .map(|actor| ((actor.scene.clone(), actor.label.clone()), actor.max_effective_opacity))
@@ -157,7 +157,7 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
             // `for`-generated instances (`seg__10`, `spark__0`) and `Graph`-
             // generated tick/grid/curve helpers are internal fragments of a
             // parent actor, not author-declared targets.
-            if actor_frame.label.contains("__") {
+            if actor_frame.is_internal_fragment() {
                 continue;
             }
             let actor = facts.actor(&actor_frame.scene, &actor_frame.label);
@@ -201,7 +201,7 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: None,
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: line,
             message: format!(
                 "`{label}` never reaches positive rendered opacity across the sampled frames."
@@ -233,7 +233,7 @@ pub(crate) fn rule_never_on_frame(facts: &ReviewFacts, out: &mut Vec<RuleIssue>)
         for actor_frame in &frame.actors {
             // `for`-generated instances are internal fragments of a parent
             // animation; the parent is what a fix should point at.
-            if actor_frame.label.contains("__") {
+            if actor_frame.is_internal_fragment() {
                 continue;
             }
             let actor = facts.actor(&actor_frame.scene, &actor_frame.label);
@@ -290,7 +290,7 @@ pub(crate) fn rule_never_on_frame(facts: &ReviewFacts, out: &mut Vec<RuleIssue>)
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: first_time,
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: line,
             message: format!("`{label}` is evaluated but its bounds never intersect the canvas."),
             evidence: serde_json::json!({
@@ -363,7 +363,7 @@ pub(crate) fn rule_clipped(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: Some(time_s),
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: line,
             message: format!(
                 "`{label}` is {:.1}% on frame at {time_s:.2}s ({:.1}% of its bounds is clipped).",
@@ -556,7 +556,7 @@ fn push_overlap_pair(
         waived_by: None,
         scene: Some(scene.to_string()),
         time_s: Some(pair.candidate.time_s),
-        actor: Some(format!("{}, {}", pair.label_a, pair.label_b)),
+        actors: vec![pair.label_a.to_string(), pair.label_b.to_string()],
         source_line: source_line(facts, scene, &pair.label_a),
         message: format!(
             "`{}` and `{}` overlap by {:.1}px² at {:.2}s ({relation}).",
@@ -593,7 +593,7 @@ fn push_overlap_cluster(
         waived_by: None,
         scene: Some(scene.to_string()),
         time_s: Some(max_time_s),
-        actor: None,
+        actors: Vec::new(),
         source_line: None,
         message: format!(
             "{independent_total} independent overlapping actor pairs in scene `{scene}`; capped to top 24 largest overlaps."
@@ -702,7 +702,7 @@ pub(crate) fn overlap_relation(a: &ActorFact, b: &ActorFact, frame: &FrameFact) 
     if a.is_non_content || a.is_background || b.is_non_content || b.is_background {
         return "decoration_layer";
     }
-    if frame.scene.contains(" -> ") {
+    if frame.scope.is_transition() {
         return "during_transition";
     }
     if a.label.contains('.')
@@ -917,7 +917,7 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: Some(candidate.time_s),
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: source_line(facts, &scene, &label),
             message: format!(
                 "`{label}` measures {:.1}px wide against text_max_width {:.1}px \
@@ -950,7 +950,7 @@ pub(crate) fn rule_entrance_not_visible(facts: &ReviewFacts, out: &mut Vec<RuleI
         let after_s = action.start_s + action.duration_s;
         for target in &action.targets {
             let actor = facts.actor(&action.scene, target);
-            if target.contains("__")
+            if facts.is_internal_fragment(&action.scene, target)
                 || actor.is_some_and(|actor| actor.is_non_content || actor.is_background)
             {
                 continue;
@@ -1009,7 +1009,7 @@ pub(crate) fn rule_entrance_not_visible(facts: &ReviewFacts, out: &mut Vec<RuleI
                 waived_by: None,
                 scene: Some(action.scene.clone()),
                 time_s: Some(frame.time_s),
-                actor: Some(target.clone()),
+                actors: vec![target.clone()],
                 source_line: line,
                 message: format!(
                     "`{target}` is still not visible at {:.2}s after `{}` (opacity {:.2}).",
@@ -1045,7 +1045,7 @@ pub(crate) fn rule_keyframe_redundant(facts: &ReviewFacts, out: &mut Vec<RuleIss
             waived_by: None,
             scene: Some(fact.scene.clone()),
             time_s: Some(fact.time_s),
-            actor: Some(fact.label.clone()),
+            actors: vec![fact.label.clone()],
             source_line: source_line(facts, &fact.scene, &fact.label),
             message: format!(
                 "`{}` keyframe at {:.2}s repeats the value from {:.2}s (property `{}`).",

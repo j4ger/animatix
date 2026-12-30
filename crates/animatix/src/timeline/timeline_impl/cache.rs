@@ -122,7 +122,7 @@ impl Timeline {
         let source_label;
         let reference_label = if roots.contains(label) {
             label
-        } else if label.contains("__") {
+        } else if label.split('.').any(|part| crate::ast::is_array_member_label(part).is_some()) {
             source_label = label
                 .split('.')
                 .map(|part| crate::ast::is_array_member_label(part).unwrap_or(part))

@@ -49,7 +49,7 @@ pub(crate) fn rule_frame_blank(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
         waived_by: None,
         scene: None,
         time_s: Some(blankest.time_s),
-        actor: None,
+        actors: Vec::new(),
         source_line: None,
         message: format!(
             "Every sampled frame is blank (max {:.3}% ink across {} samples).",
@@ -96,7 +96,7 @@ pub(crate) fn rule_beat_static(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
             waived_by: None,
             scene: None,
             time_s: Some(after.time_s),
-            actor: None,
+            actors: Vec::new(),
             source_line: None,
             message: format!(
                 "{:.2}s -> {:.2}s changes only {:.3}% of pixels; this beat is static.",
@@ -143,7 +143,7 @@ pub(crate) fn rule_transition_endpoint(facts: &ReviewFacts, out: &mut Vec<RuleIs
             waived_by: None,
             scene: None,
             time_s: Some(sample.time_s),
-            actor: None,
+            actors: Vec::new(),
             source_line: None,
             message: format!(
                 "Transition `{}` ({} -> {}) reaches a blank frame at {:.2}s.",
@@ -177,7 +177,7 @@ pub(crate) fn rule_site_rest(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
             waived_by: None,
             scene: None,
             time_s: Some(rest.held_time_s),
-            actor: None,
+            actors: Vec::new(),
             source_line: None,
             message: format!(
                 "Held frame at {:.2}s is essentially blank ({:.3}% ink).",
@@ -206,7 +206,7 @@ pub(crate) fn rule_site_rest(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
             waived_by: None,
             scene: None,
             time_s: Some(rest.held_time_s),
-            actor: None,
+            actors: Vec::new(),
             source_line: None,
             message: format!(
                 "Held frame is {:.1}% ink against a {:.1}% plateau at {:.2}s — a closing beat \
@@ -292,7 +292,7 @@ pub(crate) fn rule_text_occluded(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: Some(time_s),
-            actor: Some(label.clone()),
+            actors: vec![label.clone()],
             source_line: line,
             message: format!(
                 "`{label}` is occluded by {} (coverage {:.1}%).",

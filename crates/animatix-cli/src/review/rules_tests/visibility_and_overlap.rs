@@ -13,8 +13,8 @@ fn opacity_rule_flags_actors_never_positive() {
     )];
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.opacity-never-positive"
-        && issue.actor.as_deref() == Some("ghost")));
-    assert!(!run.issues.iter().any(|issue| issue.actor.as_deref() == Some("solid")));
+        && issue.actor_display().as_deref() == Some("ghost")));
+    assert!(!run.issues.iter().any(|issue| issue.actor_display().as_deref() == Some("solid")));
 }
 
 #[test]
@@ -50,16 +50,12 @@ fn never_revealed_suppresses_never_on_frame_for_the_same_actor() {
     )];
 
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
-    assert!(
-        run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
-            && issue.actor.as_deref() == Some("ghost"))
-    );
-    assert!(
-        !run.issues.iter().any(|issue| issue.rule_id == "actor.never-on-frame"
-            && issue.actor.as_deref() == Some("ghost"))
-    );
+    assert!(run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
+        && issue.actor_display().as_deref() == Some("ghost")));
+    assert!(!run.issues.iter().any(|issue| issue.rule_id == "actor.never-on-frame"
+        && issue.actor_display().as_deref() == Some("ghost")));
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.never-on-frame"
-        && issue.actor.as_deref() == Some("offscreen")));
+        && issue.actor_display().as_deref() == Some("offscreen")));
 }
 
 #[test]
@@ -348,19 +344,18 @@ fn never_revealed_suppresses_same_actor_visibility_noise() {
     ];
 
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
-    assert!(
-        run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
-            && issue.actor.as_deref() == Some("ghost"))
-    );
+    assert!(run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
+        && issue.actor_display().as_deref() == Some("ghost")));
     assert!(!run.issues.iter().any(|issue| {
-        issue.actor.as_deref() == Some("ghost")
+        issue.actor_display().as_deref() == Some("ghost")
             && matches!(issue.rule_id, "actor.opacity-never-positive" | "entrance.not-visible")
     }));
     assert!(run.issues.iter().any(|issue| {
-        issue.rule_id == "actor.opacity-never-positive" && issue.actor.as_deref() == Some("title")
+        issue.rule_id == "actor.opacity-never-positive"
+            && issue.actor_display().as_deref() == Some("title")
     }));
     assert!(run.issues.iter().any(|issue| {
-        issue.rule_id == "entrance.not-visible" && issue.actor.as_deref() == Some("title")
+        issue.rule_id == "entrance.not-visible" && issue.actor_display().as_deref() == Some("title")
     }));
 }
 
@@ -417,11 +412,11 @@ fn never_revealed_does_not_suppress_a_same_label_in_another_scene() {
     assert!(run.issues.iter().any(|issue| {
         issue.rule_id == "build.never-revealed"
             && issue.scene.as_deref() == Some("intro")
-            && issue.actor.as_deref() == Some("title")
+            && issue.actor_display().as_deref() == Some("title")
     }));
     assert!(!run.issues.iter().any(|issue| {
         issue.scene.as_deref() == Some("intro")
-            && issue.actor.as_deref() == Some("title")
+            && issue.actor_display().as_deref() == Some("title")
             && matches!(issue.rule_id, "actor.opacity-never-positive" | "entrance.not-visible")
     }));
     for rule_id in ["actor.opacity-never-positive", "entrance.not-visible"] {
@@ -429,7 +424,7 @@ fn never_revealed_does_not_suppress_a_same_label_in_another_scene() {
             run.issues.iter().any(|issue| {
                 issue.rule_id == rule_id
                     && issue.scene.as_deref() == Some("outro")
-                    && issue.actor.as_deref() == Some("title")
+                    && issue.actor_display().as_deref() == Some("title")
             }),
             "outro `title` must keep {rule_id}: {:?}",
             run.issues
@@ -484,6 +479,6 @@ fn occluded_by_backdrop_rule_maps_build_diagnostic() {
         .find(|issue| issue.rule_id == "build.occluded-by-backdrop")
         .expect("build.occluded-by-backdrop finding");
     assert_eq!(issue.severity, Severity::Warning);
-    assert_eq!(issue.actor.as_deref(), Some("bg"));
+    assert_eq!(issue.actor_display().as_deref(), Some("bg"));
     assert_eq!(issue.source_line, Some(8));
 }

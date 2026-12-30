@@ -134,7 +134,7 @@ pub(crate) fn rule_spatial_clearance(facts: &ReviewFacts, out: &mut Vec<RuleIssu
             .filter_map(|frame_actor| visible_actor(facts, frame, frame_actor))
             .collect();
 
-        let allow_cross_scene = super::transition::is_full_frame_blend_scene(facts, &frame.scene);
+        let allow_cross_scene = super::transition::is_full_frame_blend_scene(facts, &frame.scope);
         check_caption_silhouettes(&visible, allow_cross_scene, &mut best);
         check_spatial_pairs(&visible, &mut best);
         check_viewport_overflow(frame, &visible, &mut best);
@@ -470,7 +470,7 @@ fn push_conflict(facts: &ReviewFacts, conflict: Conflict, out: &mut Vec<RuleIssu
         persistence: Persistence::Held,
         scene: Some(conflict.scene),
         time_s: Some(conflict.time_s),
-        actor: Some(format!("{}, {}", conflict.actor_a, conflict.actor_b)),
+        actors: vec![conflict.actor_a.to_string(), conflict.actor_b.to_string()],
         source_line: line,
         message: conflict.message,
         evidence: conflict.evidence,
@@ -500,6 +500,8 @@ mod tests {
 
     fn spatial_actor(label: &str) -> ActorFact {
         ActorFact {
+            is_loop_instance: false,
+            is_synthesized: false,
             scene: "main".into(),
             label: label.into(),
             actor_id: format!("main:{label}"),
@@ -538,6 +540,8 @@ mod tests {
 
     fn actor_frame(label: &str, bounds: Box2, spatial: bool) -> ActorFrameFact {
         ActorFrameFact {
+            is_loop_instance: false,
+            is_synthesized: false,
             scene: "main".into(),
             label: label.into(),
             actor_id: format!("main:{label}"),
@@ -585,6 +589,8 @@ mod tests {
 
         let caption_bounds = Box2::new(0.0, 500.0, 100.0, 600.0);
         let caption = ActorFact {
+            is_loop_instance: false,
+            is_synthesized: false,
             scene: "main".into(),
             label: "caption".into(),
             actor_id: "main:caption".into(),
@@ -633,6 +639,7 @@ mod tests {
             },
             display_width: None,
             frames: vec![FrameFact {
+                scope: crate::review::facts::FrameScope::Scene("main".to_string()),
                 camera_follow_points: None,
                 camera_follow_aim: None,
                 time_s: 0.0,
@@ -690,6 +697,7 @@ mod tests {
                 },
                 display_width: None,
                 frames: vec![FrameFact {
+                    scope: crate::review::facts::FrameScope::Scene("main".to_string()),
                     camera_follow_points: None,
                     camera_follow_aim: None,
                     time_s: 0.0,

@@ -673,5 +673,22 @@ impl Timeline {
             Some(parent),
             diagnostics,
         );
+        if let Some(entity_id) = self.world.get_id(label) {
+            let parent_is_bar_chart = self.world.get_id(parent).is_some_and(|pid| {
+                animatix_core::builtins::catalog::catalog_lookup(self.world.actor_type(pid))
+                    .is_some_and(|info| {
+                        info.archetype.plot_kind() == Some(animatix_core::caps::PlotKind::BarChart)
+                    })
+            });
+            let generator = if parent_is_bar_chart || label.contains("_bar_label_") {
+                "BarChart"
+            } else {
+                "Graph"
+            };
+            let mut prov = self.world.provenance(entity_id).cloned().unwrap_or_default();
+            prov.synthesized =
+                Some(crate::timeline::world::SynthesizedOrigin::PlotHelper { generator });
+            std::sync::Arc::make_mut(&mut self.world).set_provenance(entity_id, prov);
+        }
     }
 }

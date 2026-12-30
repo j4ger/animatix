@@ -135,7 +135,7 @@ fn explain_figure_note_has_no_actor_clipped_finding() {
     let report = explain_figure_audit_report();
     assert!(
         !report.findings.iter().any(|finding| {
-            finding.rule_id == "actor.clipped" && finding.actor.as_deref() == Some("note")
+            finding.rule_id == "actor.clipped" && finding.actor_display().as_deref() == Some("note")
         }),
         "{}",
         explain_figure_evidence(&report)
@@ -199,8 +199,16 @@ fn text_low_opacity_flags_steady_and_resting_dimmed_text() {
         assert_eq!(issue.severity, Severity::Info);
         assert!(issue.fix_hint.is_some());
     }
-    assert!(low_issues.iter().any(|issue| issue.actor.as_deref() == Some("subtitle")));
-    assert!(low_issues.iter().any(|issue| issue.actor.as_deref() == Some("footnote")));
+    assert!(
+        low_issues
+            .iter()
+            .any(|issue| issue.actor_display().as_deref() == Some("subtitle"))
+    );
+    assert!(
+        low_issues
+            .iter()
+            .any(|issue| issue.actor_display().as_deref() == Some("footnote"))
+    );
 }
 
 #[test]
@@ -313,13 +321,13 @@ fn opacity_never_positive_skips_graph_generated_helpers_but_keeps_author_actors(
     )];
 
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
-    let flagged: Vec<Option<&str>> = run
+    let flagged: Vec<Option<String>> = run
         .issues
         .iter()
         .filter(|issue| issue.rule_id == "actor.opacity-never-positive")
-        .map(|issue| issue.actor.as_deref())
+        .map(|issue| issue.actor_display().map(std::borrow::Cow::into_owned))
         .collect();
-    assert_eq!(flagged, vec![Some("ghost")]);
+    assert_eq!(flagged, vec![Some("ghost".to_string())]);
 }
 
 #[test]
@@ -361,8 +369,16 @@ fn connector_border_clearance_flags_significant_sibling_intrusion() {
         assert!(issue.fix_hint.is_some());
         assert!(issue.evidence["intrusion_px"].as_f64().unwrap_or(0.0) > 4.0);
     }
-    assert!(clearance.iter().any(|issue| issue.actor.as_deref() == Some("link_arrow, card")));
-    assert!(clearance.iter().any(|issue| issue.actor.as_deref() == Some("thin_arrow, card")));
+    assert!(
+        clearance
+            .iter()
+            .any(|issue| issue.actor_display().as_deref() == Some("link_arrow, card"))
+    );
+    assert!(
+        clearance
+            .iter()
+            .any(|issue| issue.actor_display().as_deref() == Some("thin_arrow, card"))
+    );
 }
 
 #[test]
