@@ -191,7 +191,7 @@ pub(crate) struct RuleIssue {
     pub persistence: Persistence,
     pub scene: Option<String>,
     pub time_s: Option<f64>,
-    pub actor: Option<String>,
+    pub actors: Vec<String>,
     /// 1-based declaration line when known.
     pub source_line: Option<usize>,
     pub message: String,
@@ -201,6 +201,25 @@ pub(crate) struct RuleIssue {
     pub waived_by: Option<String>,
     pub suggestion: String,
     pub baseline_state: Option<String>,
+}
+
+impl RuleIssue {
+    /// Returns the display string for `actor` in schema v5 JSON/text outputs.
+    pub(crate) fn actor_display(&self) -> Option<std::borrow::Cow<'_, str>> {
+        match self.actors.as_slice() {
+            [] => None,
+            [only] => Some(std::borrow::Cow::Borrowed(only.as_str())),
+            many => Some(std::borrow::Cow::Owned(many.join(", "))),
+        }
+    }
+
+    /// Returns the actor label when the finding targets a single actor.
+    pub(crate) fn single_actor(&self) -> Option<&str> {
+        match self.actors.as_slice() {
+            [only] => Some(only.as_str()),
+            _ => None,
+        }
+    }
 }
 
 /// A finding the rule engine intentionally withheld because a root cause

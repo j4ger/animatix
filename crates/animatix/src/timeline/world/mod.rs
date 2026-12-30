@@ -16,7 +16,7 @@ pub(crate) use component::{ShapeCommandMemoSlot, ShapeEpoch, SpinMutex, WorldIns
 pub use fields::{TrackFields, TrackFieldsMut};
 pub use hierarchy::SceneHierarchyComponent;
 pub use meta::EntityMeta;
-pub use provenance::{ActorProvenance, ComponentProvenance, LoopProvenance};
+pub use provenance::{ActorProvenance, ComponentProvenance, LoopProvenance, SynthesizedOrigin};
 pub use records::{MethodTableId, PlanOwnership};
 pub use view::{EntityMut, EntityRef};
 

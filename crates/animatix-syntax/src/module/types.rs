@@ -83,6 +83,8 @@ pub struct ComponentOriginInfo {
     pub definition_span: Option<Span>,
     /// Defining source module path (may be a virtual `"std/..."` path).
     pub definition_path: PathBuf,
+    /// True when the instance label was synthesized for an anonymous component invocation.
+    pub is_anonymous: bool,
 }
 
 /// Maps unindexed component instance label (for example `"hero_card"` or `"cards.badge"`) → origin.

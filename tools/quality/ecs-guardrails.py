@@ -426,6 +426,22 @@ def check_web_enum_highlighter_sync(failures: list[str]) -> None:
         )
 
 
+REVIEW_STRING_SNIFF_RE = re.compile(
+    r'\.contains\(\s*"__"\s*\)|\.contains\(\s*" -> "\s*\)|\.split_once\(\s*" -> "\s*\)|\.split\(\s*", "\s*\)'
+)
+
+
+def check_no_review_string_sniffing(files: list[tuple[str, str]], failures: list[str]) -> None:
+    for rel, prod in files:
+        if not rel.startswith("crates/animatix-cli/src/review/"):
+            continue
+        for lineno, line in enumerate(prod.splitlines(), 1):
+            if REVIEW_STRING_SNIFF_RE.search(line):
+                failures.append(
+                    f"{rel}:{lineno}: forbidden string-sniffing heuristic in review/; use ActorProvenance/is_internal_fragment(), FrameScope, or RuleIssue.actors"
+                )
+
+
 def main() -> int:
     failures: list[str] = []
     files = iter_production_rs_files()
@@ -438,13 +454,14 @@ def main() -> int:
     check_no_bare_test_attrs(files, failures)
     check_web_keyword_highlighter_sync(failures)
     check_web_enum_highlighter_sync(failures)
+    check_no_review_string_sniffing(files, failures)
 
     if failures:
         for item in failures:
             print(f"FAIL {item}", file=sys.stderr)
         return 1
 
-    print("ecs-guardrails: ok (8 zero-exception invariants verified)")
+    print("ecs-guardrails: ok (9 zero-exception invariants verified)")
     return 0
 
 

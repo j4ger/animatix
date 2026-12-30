@@ -19,7 +19,7 @@ pub(super) fn render_provenance_rows(
     let Some(provenance) = timeline.actor_provenance(id) else {
         return false;
     };
-    if provenance.is_empty() {
+    if provenance.components.is_empty() && provenance.loops.is_empty() {
         return false;
     }
     render_provenance_details(ctx, provenance, ui);

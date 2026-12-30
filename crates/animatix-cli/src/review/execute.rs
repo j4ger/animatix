@@ -817,7 +817,7 @@ fn verify_frames_failure_report(
         persistence: crate::review::types::Persistence::Transient,
         scene: None,
         time_s: None,
-        actor: None,
+        actors: Vec::new(),
         source_line: None,
         message: format!("frame verification failed: {message}"),
         evidence: serde_json::json!({}),
@@ -901,8 +901,10 @@ fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssu
                 persistence: crate::review::types::Persistence::Transient,
                 scene: diagnostic.scene.clone(),
                 time_s: None,
-                actor: crate::diagnostics::build_diagnostic_actor(diagnostic)
-                    .map(std::borrow::Cow::into_owned),
+                actors: crate::diagnostics::build_diagnostic_actor(diagnostic)
+                    .map(std::borrow::Cow::into_owned)
+                    .into_iter()
+                    .collect(),
                 source_line: diagnostic.location.line,
                 message: diagnostic.message.clone(),
                 evidence: serde_json::json!({
@@ -927,7 +929,7 @@ fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssu
             persistence: crate::review::types::Persistence::Transient,
             scene: None,
             time_s: None,
-            actor: None,
+            actors: Vec::new(),
             source_line,
             message: message.to_string(),
             evidence: serde_json::json!({}),

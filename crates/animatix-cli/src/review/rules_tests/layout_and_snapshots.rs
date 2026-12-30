@@ -148,7 +148,7 @@ pub component Dot() {
     );
 
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.never-on-frame"
-        && issue.actor.as_deref() == Some("offstage")
+        && issue.actor_display().as_deref() == Some("offstage")
         && issue.time_s == Some(1.2)));
 
     // The general rule still catches a genuinely empty draw item on a live frame.
@@ -156,7 +156,7 @@ pub component Dot() {
     live.draw_commands = Some(0);
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.draw-missing"
-        && issue.actor.as_deref() == Some("preset")
+        && issue.actor_display().as_deref() == Some("preset")
         && issue.time_s == Some(1.2)));
 }
 
@@ -202,7 +202,7 @@ g: Graph, at: (50, 50), size: (100, 100), y_domain: (-1, 1) {
     let issue = run.issues.iter().find(|issue| issue.rule_id == "plot.empty-path").unwrap();
     assert_eq!(issue.severity, Severity::Info);
     assert_eq!(issue.time_s, Some(1.5));
-    assert_eq!(issue.actor.as_deref(), Some("curve"));
+    assert_eq!(issue.actor_display().as_deref(), Some("curve"));
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn test_overlap_aggregation_cap_24_and_cluster_warning_in_generated_policy() {
     assert_eq!(clusters.len(), 1);
     let cluster = clusters[0];
     assert_eq!(cluster.severity, Severity::Info);
-    assert_eq!(cluster.actor, None);
+    assert!(cluster.actors.is_empty());
     assert_eq!(cluster.evidence["pair_count"], 45);
     assert_eq!(cluster.evidence["kept"], 24);
     assert_eq!(cluster.evidence["relation"], "independent");
@@ -451,7 +451,7 @@ fn entrance_orphan_text_flags_visible_text_over_delayed_card_and_skips_stage_bac
     let orphans: Vec<_> =
         run.issues.iter().filter(|i| i.rule_id == "entrance.orphan-text").collect();
     assert_eq!(orphans.len(), 1, "expected only card_title orphan, got: {orphans:?}");
-    assert_eq!(orphans[0].actor.as_deref(), Some("card_title"));
+    assert_eq!(orphans[0].actor_display().as_deref(), Some("card_title"));
     assert_eq!(orphans[0].severity, Severity::Info);
 }
 
@@ -485,12 +485,17 @@ fn text_small_at_display_flags_small_text_as_info_at_default_width() {
     let micro_issue = run
         .issues
         .iter()
-        .find(|i| i.rule_id == "text.small-at-display" && i.actor.as_deref() == Some("micro_badge"))
+        .find(|i| {
+            i.rule_id == "text.small-at-display"
+                && i.actor_display().as_deref() == Some("micro_badge")
+        })
         .expect("micro_badge issue");
     let small_issue = run
         .issues
         .iter()
-        .find(|i| i.rule_id == "text.small-at-display" && i.actor.as_deref() == Some("eyebrow"))
+        .find(|i| {
+            i.rule_id == "text.small-at-display" && i.actor_display().as_deref() == Some("eyebrow")
+        })
         .expect("eyebrow issue");
     assert_eq!(micro_issue.severity, Severity::Info);
     assert_eq!(small_issue.severity, Severity::Info);

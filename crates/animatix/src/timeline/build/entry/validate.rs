@@ -756,7 +756,10 @@ impl ModifierWriteValidator<'_> {
         };
 
         let is_array_target = is_indexed
-            || target.iter().any(|seg| seg.as_static_str().is_some_and(|s| s.contains("__")));
+            || target.iter().any(|seg| {
+                seg.as_static_str()
+                    .is_some_and(|s| crate::ast::is_array_member_label(s).is_some())
+            });
         if is_array_target
             && schema.is_some()
             && let Some(id) = id

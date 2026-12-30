@@ -38,7 +38,7 @@ pub(crate) fn rule_entrance_orphan_text(facts: &ReviewFacts, out: &mut Vec<RuleI
         let after_s = action.start_s + action.duration_s;
 
         for host_label in &action.targets {
-            if host_label.contains("__") {
+            if facts.is_internal_fragment(&action.scene, host_label) {
                 continue;
             }
             let Some(host) = facts.actor(&action.scene, host_label) else {
@@ -86,7 +86,7 @@ pub(crate) fn rule_entrance_orphan_text(facts: &ReviewFacts, out: &mut Vec<RuleI
                     && a.is_text
                     && !a.is_non_content
                     && !a.is_background
-                    && !a.label.contains("__")
+                    && !a.is_internal_fragment()
                     && a.label != *host_label
             }) {
                 // Guest text must be visibly painted at t=0.
@@ -141,7 +141,7 @@ pub(crate) fn rule_entrance_orphan_text(facts: &ReviewFacts, out: &mut Vec<RuleI
                     waived_by: None,
                     scene: Some(action.scene.clone()),
                     time_s: Some(opening_frame.time_s),
-                    actor: Some(guest.label.clone()),
+                    actors: vec![guest.label.clone()],
                     source_line: line,
                     message: format!(
                         "`{}` is already visible at {:.2}s before its enclosing card `{}` enters at {:.2}s.",

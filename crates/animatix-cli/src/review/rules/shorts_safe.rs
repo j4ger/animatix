@@ -70,7 +70,7 @@ pub(crate) fn rule_shorts_safe_area(facts: &ReviewFacts, issues: &mut Vec<RuleIs
                 persistence: Persistence::Held,
                 scene: Some(frame_actor.scene.clone()),
                 time_s: Some(frame.time_s),
-                actor: Some(frame_actor.label.clone()),
+                actors: vec![frame_actor.label.clone()],
                 source_line: source_line(facts, &frame_actor.scene, &frame_actor.label),
                 message: format!(
                     "`{}` intrudes on the portrait {zone} UI chrome zone on a {}×{} canvas.",

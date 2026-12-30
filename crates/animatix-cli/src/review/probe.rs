@@ -56,7 +56,7 @@ pub(crate) fn reveal_candidates(facts: &ReviewFacts) -> Vec<RevealCandidate> {
             || actor.is_effect_scope
             || actor.is_non_content
             || actor.is_background
-            || actor.label.contains("__")
+            || actor.is_internal_fragment()
         {
             continue;
         }

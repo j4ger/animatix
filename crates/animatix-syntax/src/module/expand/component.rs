@@ -371,6 +371,7 @@ pub(super) fn expand_component_instance(
             component_name: component.definition.name.clone(),
             definition_span: first_stmt_span(&component.definition.body),
             definition_path: component.source_path.clone(),
+            is_anonymous: ctx.anon_component_labels.contains(instance_label),
         },
     );
 

@@ -37,7 +37,7 @@ fn visible_actor<'a>(
     if !actor.visual
         || actor.is_background
         || actor.is_non_content
-        || actor_frame.label.contains("__")
+        || actor_frame.is_internal_fragment()
         || actor_frame.opacity.unwrap_or(0.0) <= 0.15
         || actor_frame.on_frame_fraction <= 0.0
     {
@@ -62,8 +62,11 @@ pub(super) fn is_full_frame_blend_transition(transition_id: &str) -> bool {
     animatix_syntax::transition_registry::is_full_frame_blend(transition_id)
 }
 
-pub(super) fn is_full_frame_blend_scene(facts: &ReviewFacts, frame_scene: &str) -> bool {
-    let Some((from_scene, _)) = frame_scene.split_once(" -> ") else {
+pub(super) fn is_full_frame_blend_scene(
+    facts: &ReviewFacts,
+    scope: &crate::review::facts::FrameScope,
+) -> bool {
+    let Some((from_scene, _)) = scope.as_transition() else {
         return false;
     };
     let transition_id = facts
@@ -89,7 +92,7 @@ pub(crate) fn rule_transition_overlap(facts: &ReviewFacts, out: &mut Vec<RuleIss
     let mut best: BTreeMap<(String, String, String, String), Candidate> = BTreeMap::new();
 
     for frame in facts.all_frames() {
-        let Some((from_scene, to_scene)) = frame.scene.split_once(" -> ") else {
+        let Some((from_scene, to_scene)) = frame.scope.as_transition() else {
             continue;
         };
         let transition_id = facts
@@ -233,7 +236,10 @@ fn push_transition_issue(facts: &ReviewFacts, candidate: &Candidate, out: &mut V
         persistence: Persistence::Held,
         scene: Some(candidate.from_scene.clone()),
         time_s: Some(candidate.time_s),
-        actor: Some(format!("{}, {}", candidate.outgoing, candidate.incoming)),
+        actors: vec![
+            candidate.outgoing.to_string(),
+            candidate.incoming.to_string(),
+        ],
         source_line: line,
         message: format!(
             "During `{}` → `{}`, `{}` overlaps `{}` by {:.0}% of the smaller actor.",

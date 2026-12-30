@@ -213,6 +213,19 @@ impl Timeline {
                 id: None,
             }));
         }
+        if !animatix_core::spatial::role_for_type(ty).face_slots().is_empty() {
+            for slot in animatix_core::spatial::role_for_type(ty).face_slots() {
+                let face_label = format!("{label}.faces.{slot}");
+                if let Some(face_id) = self.world.get_id(&face_label) {
+                    let mut prov = self.world.provenance(face_id).cloned().unwrap_or_default();
+                    if prov.synthesized.is_none() {
+                        prov.synthesized =
+                            Some(crate::timeline::world::SynthesizedOrigin::ExtrudedFace);
+                        std::sync::Arc::make_mut(&mut self.world).set_provenance(face_id, prov);
+                    }
+                }
+            }
+        }
         self.env.spatial_domain = outer;
         self.style_preset.active_render_style = outer_render_style;
         // Scene statistics and legends recognize explicitly full-canvas shapes.

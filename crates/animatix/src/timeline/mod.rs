@@ -234,7 +234,7 @@ use timing::{
     parse_stagger_modifiers, push_modifier_diagnostic, push_unknown_target_path_diagnostic,
     push_unsupported_stagger_statement_diagnostic, sequence_stmt_kind,
 };
-pub use world::{ActorProvenance, ComponentProvenance, LoopProvenance};
+pub use world::{ActorProvenance, ComponentProvenance, LoopProvenance, SynthesizedOrigin};
 
 pub use crate::primitives::primitive_info_by_name;
 

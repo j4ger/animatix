@@ -37,6 +37,8 @@ pub(super) fn base_facts() -> ReviewFacts {
 
 pub(super) fn actor(label: &str) -> ActorFact {
     ActorFact {
+        is_loop_instance: false,
+        is_synthesized: false,
         scene: "main".into(),
         label: label.into(),
         actor_id: format!("main:{label}"),
@@ -75,6 +77,8 @@ pub(super) fn actor(label: &str) -> ActorFact {
 
 pub(super) fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> ActorFrameFact {
     ActorFrameFact {
+        is_loop_instance: false,
+        is_synthesized: false,
         scene: "main".into(),
         label: label.into(),
         actor_id: format!("main:{label}"),
@@ -103,6 +107,7 @@ pub(super) fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> Ac
 
 pub(super) fn frame(time_s: f64, actors: Vec<ActorFrameFact>) -> FrameFact {
     FrameFact {
+        scope: crate::review::facts::FrameScope::Scene("main".to_string()),
         camera_follow_points: None,
         camera_follow_aim: None,
         time_s,
@@ -155,7 +160,7 @@ pub(super) fn test_issue(
         persistence: crate::review::types::Persistence::Held,
         scene: None,
         time_s: Some(0.0),
-        actor: Some(actor.into()),
+        actors: vec![actor.into()],
         source_line: None,
         message: message.into(),
         evidence: serde_json::json!({}),

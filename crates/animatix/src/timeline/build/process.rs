@@ -414,7 +414,9 @@ impl Timeline {
             if !target.iter().any(crate::ast::TargetSegment::is_broadcast)
                 && target.iter().any(|seg| {
                     matches!(seg, crate::ast::TargetSegment::Indexed { .. })
-                        || seg.as_static_str().is_some_and(|s| s.contains("__"))
+                        || seg
+                            .as_static_str()
+                            .is_some_and(|s| crate::ast::is_array_member_label(s).is_some())
                 })
             {
                 self.warn_if_inapplicable_indexed_assignment(
@@ -725,8 +727,19 @@ impl Timeline {
             None
         };
         let label = synthetic_anon_label.as_deref().unwrap_or(label);
+        let is_compiler_anon_label = self
+            .deferred_build
+            .component_origins
+            .get(label)
+            .is_some_and(|origin| origin.is_anonymous)
+            || label.split_once('.').is_some_and(|(root, _)| {
+                self.deferred_build
+                    .component_origins
+                    .get(root)
+                    .is_some_and(|origin| origin.is_anonymous)
+            });
         // Reserve `__` for engine labels; anonymous `__anon_*` actors must pass.
-        if label.starts_with("__") && !is_anonymous {
+        if label.starts_with("__") && !is_anonymous && !is_compiler_anon_label {
             diagnostics.push(Diagnostic::error(
                 DiagnosticCode::ReservedLabelPrefix,
                 DiagnosticPhase::Build,
@@ -844,14 +857,33 @@ impl Timeline {
             diagnostics,
             span,
         );
+        let in_anon_component = self.deferred_build.build_component_stack.iter().any(|comp| {
+            let key = comp
+                .instance_label
+                .split('.')
+                .map(|seg| crate::ast::is_array_member_label(seg).unwrap_or(seg))
+                .collect::<Vec<_>>()
+                .join(".");
+            self.deferred_build
+                .component_origins
+                .get(&key)
+                .is_some_and(|origin| origin.is_anonymous)
+        });
+        let synthesized = if is_anonymous || in_anon_component {
+            Some(crate::timeline::world::SynthesizedOrigin::AnonymousComponent)
+        } else {
+            None
+        };
         if (!self.deferred_build.build_component_stack.is_empty()
-            || !self.deferred_build.build_loop_stack.is_empty())
+            || !self.deferred_build.build_loop_stack.is_empty()
+            || synthesized.is_some())
             && let Some(entity_id) = self.world.get_id(&resolved_label)
             && self.world.provenance(entity_id).is_none()
         {
             let prov = crate::timeline::world::ActorProvenance {
                 components: self.deferred_build.build_component_stack.clone(),
                 loops: self.deferred_build.build_loop_stack.clone(),
+                synthesized,
             };
             std::sync::Arc::make_mut(&mut self.world).set_provenance(entity_id, prov);
         }

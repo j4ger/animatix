@@ -157,7 +157,7 @@ pub(crate) fn rule_alignment_drift(
             persistence: Persistence::Held,
             scene: Some(cand.scene.clone()),
             time_s: Some(cand.time_s),
-            actor: Some(cand.actor.clone()),
+            actors: vec![cand.actor.clone()],
             source_line: source_line(facts, &cand.scene, &cand.actor),
             message: format!(
                 "`{}` sits {:.1}px ({:.1}% of canvas width) {dir} of horizontal center on a {}×{} canvas.",
