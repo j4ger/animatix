@@ -757,13 +757,13 @@ fn append_native_ffmpeg_checks(checks: &mut Vec<DoctorCheck>) {
                 "video-h264",
                 "H.264 video encoder",
                 false,
-                check_encoder(&bin, &caps_res, &["libx264", "libopenh264"]),
+                check_encoder(&bin, &caps_res, crate::encode::ffmpeg_sidecar::MP4_SW_ENCODERS),
             ));
             checks.push(DoctorCheck::from_result(
                 "video-vp9",
                 "VP9 video encoder",
                 true,
-                check_encoder(&bin, &caps_res, &["libvpx-vp9", "vp9"]),
+                check_encoder(&bin, &caps_res, crate::encode::ffmpeg_sidecar::VP9_ENCODERS),
             ));
 
             let ffprobe = find_sibling_ffprobe(&bin).or_else(|| find_tool_on_path("ffprobe"));

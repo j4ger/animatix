@@ -897,7 +897,7 @@ pub(crate) static BUNDLED_FONTS: &[BundledFont] = &[
     },
     #[cfg(feature = "bundled-fonts")]
     BundledFont {
-        family: "Fira Math",
+        family: DEFAULT_MATH_FONT_FAMILY,
         data: include_bytes!("../assets/fonts/FiraMath-Regular.otf"),
         weight: 400.0,
         style: "normal",

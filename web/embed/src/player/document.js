@@ -1,3 +1,4 @@
+import { AMX_EVENTS } from "./core.js";
 import { playerLabels } from "./labels.js";
 import { releasePreparedBundle } from "./video.js";
 import {
@@ -165,7 +166,7 @@ export const documentMethods = {
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const diagnostics = await this._applySource(text, src, operation);
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
-      this.dispatchEvent(new CustomEvent("amxready", { bubbles: true }));
+      this.dispatchEvent(new CustomEvent(AMX_EVENTS.READY, { bubbles: true }));
       return diagnostics;
     } catch (error) {
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded", error);

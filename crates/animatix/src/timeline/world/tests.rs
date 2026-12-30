@@ -267,3 +267,21 @@ fn actor_queries_follow_live_placement_and_distinguish_solid_slots() {
     world.unlink(group);
     assert_eq!(world.supports(group, keyframe("at")), Support::Allowed);
 }
+
+#[test]
+fn spawn_replacing_prunes_old_contact_caster() {
+    let mut world = super::World::default();
+    let receiver = world.spawn("floor", "Rect");
+    let caster = world.spawn("box", "Rect");
+    let other = world.spawn("other", "Rect");
+
+    world
+        .contact_shadows
+        .insert(caster, crate::timeline::contact_shadow::ContactShadow::for_test(receiver));
+    world.contact_casters.insert(receiver, vec![caster, other]);
+
+    let replaced = world.spawn_replacing("box", "Ellipse");
+    assert_eq!(replaced, caster);
+    assert!(world.contact_shadows.get(caster).is_none());
+    assert_eq!(world.contact_casters.get(receiver).map(Vec::as_slice), Some(&[other][..]));
+}

@@ -1,6 +1,6 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
-const { FRAME_RATE, ICONS, enqueueLoad } = core;
+const { AMX_EVENTS, FRAME_RATE, ICONS, enqueueLoad } = core;
 import { AmxPlayerBase, composePrototype } from "./base.js";
 import { viewMethods } from "./view.js";
 import { documentMethods } from "./document.js";
@@ -224,7 +224,7 @@ export const loadMethods = {
       }
       this._queueCueChange();
       this._queueFrameDiagnostics();
-      this.dispatchEvent(new CustomEvent("amxready", { bubbles: true }));
+      this.dispatchEvent(new CustomEvent(AMX_EVENTS.READY, { bubbles: true }));
     } catch (err) {
       if (!this._isCurrentOperation(generation) || err?.name === "AbortError") return;
       controller.abort();

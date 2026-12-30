@@ -36,13 +36,13 @@ impl World {
         for child in former_children {
             self.unlink(child);
         }
+        if let Some(receiver) = self.contact_shadows.get(id).map(|link| link.receiver())
+            && let Some(casters) = self.contact_casters.get_mut(receiver)
+        {
+            casters.retain(|&caster| caster != id);
+        }
         for_each_store!(reset_stores_at, self, id);
-        self.apply_identity(id, actor_type);
-        // `apply_identity` seeds the optional tiers a fresh `spawn` would;
-        // a replacement clears them, so undo those three seeds.
-        self.highlight.reset_at(id);
-        self.shape.reset_at(id);
-        self.text.reset_at(id);
+        self.apply_core_identity(id, actor_type);
         self.attach_pending_auto_color(id, label);
         self.adopt(id, label);
         id

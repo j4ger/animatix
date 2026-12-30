@@ -1,3 +1,5 @@
+import { AMX_EVENTS } from "./core.js";
+
 export function isGraphicsBackendError(message) {
   return /no WebGPU adapter|no suitable graphics adapter|webgpu.*not.*support|WebGL2 canvas:|no supported graphics backend/i.test(message);
 }
@@ -52,7 +54,7 @@ export function playerErrorDetail(src, error, fallbackKind = "resource") {
 export function dispatchPlayerError(target, src, error, fallbackKind = "resource") {
   const normalized = playerError(error, fallbackKind);
   if (normalized.kind === "cancel") return null;
-  const event = new CustomEvent("amxerror", {
+  const event = new CustomEvent(AMX_EVENTS.ERROR, {
     bubbles: true,
     detail: playerErrorDetail(src, normalized, fallbackKind),
   });

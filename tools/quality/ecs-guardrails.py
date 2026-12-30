@@ -34,7 +34,10 @@ INFO_IMPL_PATH = ROOT / "crates" / "animatix-core" / "src" / "builtins" / "catal
 PRIMITIVE_NAME_RE = re.compile(
     r'pub static [A-Z0-9_]+:\s*PrimitiveInfo\s*=\s*PrimitiveInfo::[a-z_]+\(\s*\n?\s*"([A-Z][A-Za-z0-9]+)"'
 )
-CFG_TEST_ATTR_RE = re.compile(r"#\[cfg\(test\)\]")
+CFG_TEST_ATTR_RE = re.compile(
+    r"#\[cfg\((?:test\b|all\((?:[^()]|\([^()]*\))*\btest\b(?:[^()]|\([^()]*\))*\))\)\]"
+)
+BARE_TEST_ATTR_RE = re.compile(r"^\s*#\[(?:[a-zA-Z0-9_]+::)?test\]")
 
 EFFECT_ID_RE = re.compile(r'EffectId::new\(\s*"')
 SSOT_PROP_CONST_RE = re.compile(
@@ -50,8 +53,8 @@ FULL_FRAME_BLEND_RE = re.compile(
 )
 MATCH_ACTOR_TYPE_HEAD_RE = re.compile(
     r"\bmatch\s+(?:"
-    r"\([^)\n{]*\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name)\b[^)\n{]*\)"
-    r"|\*?\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name|s)\b[^\n{]*"
+    r"\([^)\n{]*\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name|owner)\b[^)\n{]*\)"
+    r"|\*?(?:[A-Za-z_][A-Za-z0-9_]*\.)?\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name|owner|s)\b[^\n{]*"
     r")"
 )
 
@@ -79,11 +82,12 @@ def build_actor_type_regexes() -> tuple[re.Pattern[str], re.Pattern[str], re.Pat
     cmp_re = re.compile(
         rf"(?:"
         rf"(?:actor_type\([^)]*\)|actor_type(?:\(\))?(?:\.as_str\(\)|\.as_deref\(\))?"
-        rf"|\*?\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name|actor|t|name)\b(?:\.as_str\(\)|\.as_deref\(\))?"
+        rf"|\*?(?:[A-Za-z_][A-Za-z0-9_]*\.)?\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name|actor|t|name|owner)\b(?:\.as_str\(\)|\.as_deref\(\))?"
         rf"|self\.0|self\.name(?:\.as_ref\(\)|\.as_str\(\))?"
         rf"|info\.ty(?:\.as_str\(\)|\.as_deref\(\))?|def\.name(?:\.as_ref\(\))?|actor_types\.get\([^)]*\)(?:\.as_ref\(\))?)"
         rf'\s*(?:(?:==|!=)\s*(?:Some\()?"(?:{type_alt})"|\.eq_ignore_ascii_case\(\s*"(?:{type_alt})"\s*\))'
-        rf"|matches!\s*\([^;]*(?:actor_type|\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name)\b|info\.ty|self\.0|self\.name)[^;]*,\s*(?:Some\(\s*|\(\s*(?:Some\(\s*)?)?\"(?:{type_alt})\""
+        rf'|role_for_type\(\s*"(?:{type_alt})"\s*\)'
+        rf"|matches!\s*\([^;]*(?:actor_type|\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name|owner)\b|info\.ty|self\.0|self\.name)[^;]*,\s*(?:Some\(\s*|\(\s*(?:Some\(\s*)?)?\"(?:{type_alt})\""
         rf")"
     )
     match_arm_re = re.compile(rf'(?:^|\||\()\s*"(?:{type_alt})"\s*(?:\||,|\)|=>|if\b)')
@@ -291,6 +295,64 @@ def check_web_keyword_highlighter_sync(failures: list[str]) -> None:
         )
 
 
+def check_no_bare_test_attrs(files: list[tuple[str, str]], failures: list[str]) -> None:
+    for rel, prod in files:
+        for lineno, line in enumerate(prod.splitlines(), 1):
+            if BARE_TEST_ATTR_RE.match(line):
+                failures.append(
+                    f"{rel}:{lineno}: bare `#[test]` attribute outside `#[cfg(test)]` / `#[cfg(all(test, ...))]` module"
+                )
+
+
+def check_web_enum_highlighter_sync(failures: list[str]) -> None:
+    ts_path = ROOT / "web" / "app" / "src" / "lib" / "amx-static-highlight.ts"
+    if not ts_path.exists():
+        return
+    text = ts_path.read_text(encoding="utf-8")
+    kw_match = re.search(r"KEYWORDS\s*=\s*new Set\(\[(.*?)\]\);", text, re.S)
+    enum_match = re.search(r"ENUM_LITERALS\s*=\s*new Set\(\[(.*?)\]\);", text, re.S)
+    if kw_match is None or enum_match is None:
+        failures.append(
+            "web/app/src/lib/amx-static-highlight.ts: failed to parse KEYWORDS or ENUM_LITERALS table"
+        )
+        return
+    kws = set(re.findall(r"""['"]([^'"]+)['"]""", kw_match.group(1)))
+    enums = set(re.findall(r"""['"]([^'"]+)['"]""", enum_match.group(1)))
+    if not enums:
+        failures.append("web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS is empty")
+        return
+    invalid = sorted(e for e in enums if not re.match(r"^[a-z][a-z0-9_]*$", e))
+    if invalid:
+        failures.append(
+            f"web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS contains invalid snake_case identifiers ({invalid})"
+        )
+    overlap = sorted(enums & kws)
+    if overlap:
+        failures.append(
+            f"web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS overlaps KEYWORDS ({overlap})"
+        )
+    required = {
+        "linear",
+        "ease_in",
+        "ease_out",
+        "in_out",
+        "spring",
+        "normal",
+        "multiply",
+        "screen",
+        "center",
+        "left",
+        "right",
+        "top",
+        "bottom",
+    }
+    missing = sorted(required - enums)
+    if missing:
+        failures.append(
+            f"web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS missing core literals ({missing})"
+        )
+
+
 def main() -> int:
     failures: list[str] = []
     files = iter_production_rs_files()
@@ -300,14 +362,16 @@ def main() -> int:
     check_no_duplicate_ssot_property_consts(files, failures)
     check_no_raw_transition_blend_matching(files, failures)
     check_no_duplicate_actor_type_arrays(files, quoted_type_re, failures)
+    check_no_bare_test_attrs(files, failures)
     check_web_keyword_highlighter_sync(failures)
+    check_web_enum_highlighter_sync(failures)
 
     if failures:
         for item in failures:
             print(f"FAIL {item}", file=sys.stderr)
         return 1
 
-    print("ecs-guardrails: ok (6 zero-exception invariants verified)")
+    print("ecs-guardrails: ok (8 zero-exception invariants verified)")
     return 0
 
 

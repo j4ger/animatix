@@ -220,6 +220,7 @@ sub fatal {
 sub is_test_path {
   my $p = shift;
   return 1 if $p =~ m{(?:^|/)tests/};
+  return 1 if $p =~ m{(?:^|/)[^/]+_tests/};
   return 1 if $p =~ m{(?:^|/)tests\.rs$};
   return 1 if $p =~ m{_tests\.rs$};
   return 0;
