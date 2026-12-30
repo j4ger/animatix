@@ -96,14 +96,10 @@ pub(super) fn mesh_bind_group_layout(device: &Device, uniform_bytes: u64) -> wgp
 pub(super) fn pipeline(
     device: &Device,
     layout: &wgpu::PipelineLayout,
-    source: &str,
+    shader: &wgpu::ShaderModule,
     vertices: VertexBufferLayout<'_>,
     mode: DepthPassMode,
 ) -> RenderPipeline {
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Animatix spatial geometry"),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
     let (blend, depth_write, depth_compare) = match mode {
         DepthPassMode::Opaque => (None, true, CompareFunction::LessEqual),
         DepthPassMode::BlendLess => (
@@ -126,13 +122,13 @@ pub(super) fn pipeline(
         label: Some("Animatix spatial geometry"),
         layout: Some(layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
             buffers: &[Some(vertices)],
         },
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some("fs"),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {

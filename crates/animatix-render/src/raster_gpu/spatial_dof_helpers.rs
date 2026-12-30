@@ -174,28 +174,18 @@ pub(super) fn create_fullscreen_pipeline(
 
 pub(super) fn create_coc_pipeline(
     device: &Device,
-    group0_bgl: &wgpu::BindGroupLayout,
-    coc_bgl: &wgpu::BindGroupLayout,
-    source: &str,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
     vertices: Option<VertexBufferLayout<'_>>,
     depth_write: bool,
     label: &str,
 ) -> RenderPipeline {
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some(label),
-        bind_group_layouts: &[Some(group0_bgl), Some(coc_bgl)],
-        immediate_size: 0,
-    });
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
     let vertex_buffers = [vertices];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
-        layout: Some(&layout),
+        layout: Some(layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
             buffers: if vertex_buffers[0].is_some() {
@@ -205,7 +195,7 @@ pub(super) fn create_coc_pipeline(
             },
         },
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: Some("fs"),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {

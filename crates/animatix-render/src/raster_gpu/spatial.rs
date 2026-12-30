@@ -99,17 +99,27 @@ pub(super) enum Batch {
     },
 }
 
+const QUAD_ATTRS: [wgpu::VertexAttribute; 16] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Float32x3];
+const MESH_ATTRS: [wgpu::VertexAttribute; 3] =
+    wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
+
 pub(super) struct SpatialGpu {
     quad_bgl: wgpu::BindGroupLayout,
     analytic_bgl: wgpu::BindGroupLayout,
     mesh_bgl: wgpu::BindGroupLayout,
-    quads: [wgpu::RenderPipeline; 4],
-    analytic: [wgpu::RenderPipeline; 3],
-    mesh: wgpu::RenderPipeline,
-    mesh_blend: wgpu::RenderPipeline,
+    quad_layout: wgpu::PipelineLayout,
+    quad_shader: Option<wgpu::ShaderModule>,
+    quads: [Option<wgpu::RenderPipeline>; 4],
+    analytic_layout: wgpu::PipelineLayout,
+    analytic_shader: Option<wgpu::ShaderModule>,
+    analytic: [Option<wgpu::RenderPipeline>; 3],
+    mesh_layout: wgpu::PipelineLayout,
+    mesh_shader: Option<wgpu::ShaderModule>,
+    mesh: [Option<wgpu::RenderPipeline>; 2],
     shadows: shadows::ShadowGpu,
-    dof: dof::DofGpu,
-    npr: npr::NprGpu,
+    dof: Option<dof::DofGpu>,
+    npr: Option<npr::NprGpu>,
+    trans_color_tile: Option<(TextureView, TextureView)>,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
     analytic_group: wgpu::BindGroup,
@@ -151,9 +161,6 @@ pub(super) struct SpatialGpu {
 
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
-        const QUAD: [wgpu::VertexAttribute; 16] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Float32x3];
-        const MESH: [wgpu::VertexAttribute; 3] =
-            wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
         let shadows = shadows::ShadowGpu::new(device);
         let quad_bgl = setup::quad_bind_group_layout(device);
         let quad_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -161,57 +168,15 @@ impl SpatialGpu {
             bind_group_layouts: &[Some(&quad_bgl), Some(&shadows.sample_bgl)],
             immediate_size: 0,
         });
-        let quads = [
-            setup::DepthPassMode::Opaque,
-            setup::DepthPassMode::BlendLess,
-            setup::DepthPassMode::BlendLessEqual,
-            setup::DepthPassMode::BlendGreater,
-        ]
-        .map(|mode| {
-            setup::pipeline(
-                device,
-                &quad_layout,
-                concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial.wgsl")),
-                wgpu::VertexBufferLayout {
-                    array_stride: QUAD_BYTES,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &QUAD,
-                },
-                mode,
-            )
-        });
         let analytic_bgl = analytic::analytic_bind_group_layout(device);
-        let analytic =
-            analytic::create_analytic_pipelines(device, &analytic_bgl, &shadows.sample_bgl);
+        let analytic_layout =
+            analytic::create_analytic_pipeline_layout(device, &analytic_bgl, &shadows.sample_bgl);
         let mesh_bgl = setup::mesh_bind_group_layout(device, MESH_UNIFORM_BYTES);
         let mesh_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Animatix spatial mesh pipeline layout"),
             bind_group_layouts: &[Some(&mesh_bgl), Some(&shadows.sample_bgl)],
             immediate_size: 0,
         });
-        let mesh_src = concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial_mesh.wgsl"));
-        let mesh = setup::pipeline(
-            device,
-            &mesh_layout,
-            mesh_src,
-            wgpu::VertexBufferLayout {
-                array_stride: 32,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &MESH,
-            },
-            setup::DepthPassMode::Opaque,
-        );
-        let mesh_blend = setup::pipeline(
-            device,
-            &mesh_layout,
-            mesh_src,
-            wgpu::VertexBufferLayout {
-                array_stride: 32,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &MESH,
-            },
-            setup::DepthPassMode::BlendLessEqual,
-        );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             min_filter: wgpu::FilterMode::Linear,
             mag_filter: wgpu::FilterMode::Linear,
@@ -239,7 +204,6 @@ impl SpatialGpu {
         let mesh_uniform_stride = (MESH_UNIFORM_BYTES.div_ceil(align) * align).div_ceil(4) * 4;
         let mesh_uniform_buf =
             create_mesh_uniform_buffer(device, INITIAL_MESH_SLOTS, mesh_uniform_stride);
-        let dof = dof::DofGpu::new(device, &quad_bgl, &analytic_bgl, &mesh_bgl, &QUAD, &MESH);
         let mesh_blank_group = create_mesh_bind_group(
             device,
             &mesh_bgl,
@@ -248,18 +212,23 @@ impl SpatialGpu {
             &sampler,
             &crop_uniform_buf,
         );
-        let npr = npr::NprGpu::new(device, MESH_UNIFORM_BYTES);
         Self {
             quad_bgl,
             analytic_bgl,
             mesh_bgl,
-            quads,
-            analytic,
-            mesh,
-            mesh_blend,
+            quad_layout,
+            quad_shader: None,
+            quads: Default::default(),
+            analytic_layout,
+            analytic_shader: None,
+            analytic: Default::default(),
+            mesh_layout,
+            mesh_shader: None,
+            mesh: Default::default(),
             shadows,
-            dof,
-            npr,
+            dof: None,
+            npr: None,
+            trans_color_tile: None,
             geometry: Default::default(),
             transient_msaa: None,
             slots: Default::default(),
@@ -456,7 +425,7 @@ impl SpatialGpu {
                 ([0.0; 4], 0.0, 0.0, -1.0)
             };
         if dof_active {
-            self.dof.write_coc_uniform(
+            self.ensure_dof(device).write_coc_uniform(
                 queue,
                 slot,
                 layer.dof,
@@ -499,6 +468,7 @@ impl SpatialGpu {
                     )
                 });
             any_translucent |= dof_active && has_translucent;
+            self.ensure_batch_pipelines(device);
             self.draw_batches(
                 encoder,
                 &msaa_color,
@@ -513,7 +483,9 @@ impl SpatialGpu {
                 has_translucent,
             );
             if npr_active {
-                self.npr.encode_contours(
+                let npr =
+                    self.npr.get_or_insert_with(|| npr::NprGpu::new(device, MESH_UNIFORM_BYTES));
+                npr.encode_contours(
                     device,
                     queue,
                     encoder,
@@ -530,7 +502,7 @@ impl SpatialGpu {
             }
             if has_translucent {
                 let depth_size = [depth.texture().width(), depth.texture().height()];
-                let (trans_msaa, trans_res) = self.dof.ensure_trans_color_tile(device, depth_size);
+                let (trans_msaa, trans_res) = self.ensure_trans_color_tile(device, depth_size);
                 self.draw_translucent_batches(
                     encoder,
                     &trans_msaa,
@@ -545,20 +517,25 @@ impl SpatialGpu {
                 );
                 if dof_active {
                     if !single {
-                        self.dof.copy_trans_color_tile(
+                        self.ensure_dof(device).copy_trans_color_tile(
                             device,
                             encoder,
+                            &trans_res,
                             tile.origin,
                             extent,
                             [width, height],
                         );
                     }
                 } else {
-                    self.npr.composite_translucent_over(device, encoder, &color, &trans_res);
+                    self.npr
+                        .as_mut()
+                        .expect("NPR initialized")
+                        .composite_translucent_over(device, encoder, &color, &trans_res);
                 }
             }
             if dof_active {
-                self.dof.draw_coc_tile(
+                let dof = self.dof.as_mut().expect("DoF initialized");
+                dof.draw_coc_tile(
                     device,
                     encoder,
                     &self.batches_scratch,
@@ -608,7 +585,8 @@ impl SpatialGpu {
             None => (color, scratch_extent),
         };
         if dof_active {
-            let dof_view = self.dof.apply_gather(
+            let trans_res = self.trans_color_tile.as_ref().map(|(_, res)| res.clone());
+            let dof_view = self.ensure_dof(device).apply_gather(
                 device,
                 queue,
                 encoder,
@@ -618,6 +596,7 @@ impl SpatialGpu {
                 !single,
                 layer.dof.blur,
                 any_translucent,
+                trans_res.as_ref(),
             );
             (dof_view, resolved_extent)
         } else {
@@ -687,7 +666,9 @@ impl SpatialGpu {
                     };
                     let pipeline = ActivePipeline::Quad(*kind);
                     if active_pipeline != Some(pipeline) {
-                        pass.set_pipeline(&self.quads[*kind]);
+                        pass.set_pipeline(
+                            self.quads[*kind].as_ref().expect("quad pipeline compiled"),
+                        );
                         active_pipeline = Some(pipeline);
                     }
                     let offset = *base_offset + u64::from(range.start) * QUAD_BYTES;
@@ -709,7 +690,9 @@ impl SpatialGpu {
                     }
                     let pipeline = ActivePipeline::Analytic(*kind);
                     if active_pipeline != Some(pipeline) {
-                        pass.set_pipeline(&self.analytic[*kind]);
+                        pass.set_pipeline(
+                            self.analytic[*kind].as_ref().expect("analytic pipeline compiled"),
+                        );
                         active_pipeline = Some(pipeline);
                     }
                     let bind_group = ActiveBindGroup::Analytic(*dyn_offset, crop_dyn_offset);
@@ -739,11 +722,10 @@ impl SpatialGpu {
                         ActivePipeline::MeshOpaque
                     };
                     if active_pipeline != Some(pipeline) {
-                        pass.set_pipeline(if *translucent {
-                            &self.mesh_blend
-                        } else {
-                            &self.mesh
-                        });
+                        let mesh_idx = usize::from(*translucent);
+                        pass.set_pipeline(
+                            self.mesh[mesh_idx].as_ref().expect("mesh pipeline compiled"),
+                        );
                         active_pipeline = Some(pipeline);
                     }
                     if active_vertex_buffer != Some((buffer, 0)) {
@@ -817,7 +799,9 @@ impl SpatialGpu {
                     };
                     let pipeline = ActivePipeline::Quad(*kind);
                     if active_pipeline != Some(pipeline) {
-                        pass.set_pipeline(&self.quads[*kind]);
+                        pass.set_pipeline(
+                            self.quads[*kind].as_ref().expect("quad pipeline compiled"),
+                        );
                         active_pipeline = Some(pipeline);
                     }
                     let offset = *base_offset + u64::from(range.start) * QUAD_BYTES;
@@ -836,7 +820,9 @@ impl SpatialGpu {
                 Batch::Analytic { dyn_offset, kind } if *kind > 0 => {
                     let pipeline = ActivePipeline::Analytic(*kind);
                     if active_pipeline != Some(pipeline) {
-                        pass.set_pipeline(&self.analytic[*kind]);
+                        pass.set_pipeline(
+                            self.analytic[*kind].as_ref().expect("analytic pipeline compiled"),
+                        );
                         active_pipeline = Some(pipeline);
                     }
                     let bind_group = ActiveBindGroup::Analytic(*dyn_offset, crop_dyn_offset);
@@ -859,7 +845,9 @@ impl SpatialGpu {
                 } => {
                     let pipeline = ActivePipeline::MeshBlend;
                     if active_pipeline != Some(pipeline) {
-                        pass.set_pipeline(&self.mesh_blend);
+                        pass.set_pipeline(
+                            self.mesh[1].as_ref().expect("translucent mesh pipeline compiled"),
+                        );
                         active_pipeline = Some(pipeline);
                     }
                     if active_vertex_buffer != Some((buffer, 0)) {
@@ -909,11 +897,138 @@ impl SpatialGpu {
         }
     }
 
+    fn ensure_dof(&mut self, device: &Device) -> &mut dof::DofGpu {
+        self.dof.get_or_insert_with(|| {
+            dof::DofGpu::new(
+                device,
+                &self.quad_bgl,
+                &self.analytic_bgl,
+                &self.mesh_bgl,
+                &QUAD_ATTRS,
+                &MESH_ATTRS,
+            )
+        })
+    }
+
+    fn ensure_trans_color_tile(
+        &mut self,
+        device: &Device,
+        depth_extent: [u32; 2],
+    ) -> (TextureView, TextureView) {
+        let [w, h] = depth_extent;
+        let needs = match &self.trans_color_tile {
+            Some((msaa, _)) => msaa.texture().width() != w || msaa.texture().height() != h,
+            None => true,
+        };
+        if needs {
+            self.trans_color_tile =
+                Some((attachment(device, w, h, false, 4), attachment(device, w, h, false, 1)));
+        }
+        let (msaa, res) = self.trans_color_tile.as_ref().expect("allocated trans color tile");
+        (msaa.clone(), res.clone())
+    }
+
+    fn ensure_batch_pipelines(&mut self, device: &Device) {
+        const QUAD_MODES: [setup::DepthPassMode; 4] = [
+            setup::DepthPassMode::Opaque,
+            setup::DepthPassMode::BlendLess,
+            setup::DepthPassMode::BlendLessEqual,
+            setup::DepthPassMode::BlendGreater,
+        ];
+        const ANALYTIC_MODES: [setup::DepthPassMode; 3] = [
+            setup::DepthPassMode::Opaque,
+            setup::DepthPassMode::BlendLess,
+            setup::DepthPassMode::BlendLessEqual,
+        ];
+        for batch in &self.batches_scratch {
+            match batch {
+                Batch::Quads { kind, .. } => {
+                    let k = *kind;
+                    if self.quads[k].is_none() {
+                        let shader = self.quad_shader.get_or_insert_with(|| {
+                            device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                                label: Some("Animatix spatial quad shader"),
+                                source: wgpu::ShaderSource::Wgsl(
+                                    concat!(
+                                        include_str!("spatial_pbr.wgsl"),
+                                        include_str!("spatial.wgsl")
+                                    )
+                                    .into(),
+                                ),
+                            })
+                        });
+                        self.quads[k] = Some(setup::pipeline(
+                            device,
+                            &self.quad_layout,
+                            shader,
+                            wgpu::VertexBufferLayout {
+                                array_stride: QUAD_BYTES,
+                                step_mode: wgpu::VertexStepMode::Instance,
+                                attributes: &QUAD_ATTRS,
+                            },
+                            QUAD_MODES[k],
+                        ));
+                    }
+                },
+                Batch::Analytic { kind, .. } => {
+                    let k = *kind;
+                    if self.analytic[k].is_none() {
+                        let shader = self
+                            .analytic_shader
+                            .get_or_insert_with(|| analytic::create_analytic_shader(device));
+                        self.analytic[k] = Some(analytic::create_analytic_pipeline(
+                            device,
+                            &self.analytic_layout,
+                            shader,
+                            ANALYTIC_MODES[k],
+                        ));
+                    }
+                },
+                Batch::Mesh { translucent, .. } => {
+                    let idx = usize::from(*translucent);
+                    if self.mesh[idx].is_none() {
+                        let shader = self.mesh_shader.get_or_insert_with(|| {
+                            device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                                label: Some("Animatix spatial mesh shader"),
+                                source: wgpu::ShaderSource::Wgsl(
+                                    concat!(
+                                        include_str!("spatial_pbr.wgsl"),
+                                        include_str!("spatial_mesh.wgsl")
+                                    )
+                                    .into(),
+                                ),
+                            })
+                        });
+                        let mode = if *translucent {
+                            setup::DepthPassMode::BlendLessEqual
+                        } else {
+                            setup::DepthPassMode::Opaque
+                        };
+                        self.mesh[idx] = Some(setup::pipeline(
+                            device,
+                            &self.mesh_layout,
+                            shader,
+                            wgpu::VertexBufferLayout {
+                                array_stride: 32,
+                                step_mode: wgpu::VertexStepMode::Vertex,
+                                attributes: &MESH_ATTRS,
+                            },
+                            mode,
+                        ));
+                    }
+                },
+            }
+        }
+    }
+
     pub(super) fn clear_attachments(&mut self) {
         self.transient_msaa = None;
         self.slots = Default::default();
         self.resolve_outputs = Default::default();
-        self.dof.clear_attachments();
+        self.trans_color_tile = None;
+        if let Some(dof) = &mut self.dof {
+            dof.clear_attachments();
+        }
     }
 
     fn attachments(

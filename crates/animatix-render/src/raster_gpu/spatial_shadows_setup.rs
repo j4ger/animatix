@@ -79,67 +79,75 @@ pub(super) fn create_draw_bgl(device: &Device) -> wgpu::BindGroupLayout {
     })
 }
 
-pub(super) fn create_shadow_pipelines(
+pub(super) fn create_shadow_pipeline_layout(
     device: &Device,
     draw_bgl: &wgpu::BindGroupLayout,
-) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Animatix spatial shadow shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("spatial_shadow.wgsl").into()),
-    });
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+) -> wgpu::PipelineLayout {
+    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Animatix spatial shadow pipeline layout"),
         bind_group_layouts: &[Some(draw_bgl)],
         immediate_size: 0,
-    });
+    })
+}
+
+pub(super) fn create_shadow_shader(device: &Device) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Animatix spatial shadow shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("spatial_shadow.wgsl").into()),
+    })
+}
+
+pub(super) fn create_shadow_pipeline(
+    device: &Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    with_fragment: bool,
+) -> wgpu::RenderPipeline {
     const VERTEX_ATTR: [wgpu::VertexAttribute; 2] =
         wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
-    let make = |with_fragment: bool| {
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(if with_fragment {
-                "Animatix spatial shadow sectioned"
-            } else {
-                "Animatix spatial shadow fast"
-            }),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 32,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &VERTEX_ATTR,
-                })],
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(if with_fragment {
+            "Animatix spatial shadow sectioned"
+        } else {
+            "Animatix spatial shadow fast"
+        }),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: 32,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &VERTEX_ATTR,
+            })],
+        },
+        fragment: with_fragment.then(|| wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: Default::default(),
+            bias: wgpu::DepthBiasState {
+                constant: 2,
+                slope_scale: 2.0,
+                clamp: 0.0,
             },
-            fragment: with_fragment.then(|| wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(),
-                bias: wgpu::DepthBiasState {
-                    constant: 2,
-                    slope_scale: 2.0,
-                    clamp: 0.0,
-                },
-            }),
-            multisample: wgpu::MultisampleState {
-                count: 1,
-                mask: !0,
-                alpha_to_coverage_enabled: false,
-            },
-            multiview_mask: None,
-            cache: None,
-        })
-    };
-    (make(false), make(true))
+        }),
+        multisample: wgpu::MultisampleState {
+            count: 1,
+            mask: !0,
+            alpha_to_coverage_enabled: false,
+        },
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 pub(super) fn create_depth_texture(device: &Device, width: u32, height: u32) -> TextureView {

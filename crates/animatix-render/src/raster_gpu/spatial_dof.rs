@@ -95,7 +95,6 @@ pub(super) struct DofGpu {
     // Lazily allocated only when a layer actually enables DoF (`dof.is_active()`).
     coc_tile: Option<(TextureView, TextureView)>,
     coc_assembled: Option<TextureView>,
-    trans_color_tile: Option<(TextureView, TextureView)>,
     trans_color_assembled: Option<TextureView>,
     trans_coc_tile: Option<TextureView>,
     trans_coc_assembled: Option<TextureView>,
@@ -232,7 +231,6 @@ impl DofGpu {
             dummy_trans_coc,
             coc_tile: None,
             coc_assembled: None,
-            trans_color_tile: None,
             trans_color_assembled: None,
             trans_coc_tile: None,
             trans_coc_assembled: None,
@@ -249,7 +247,6 @@ impl DofGpu {
     pub(super) fn clear_attachments(&mut self) {
         self.coc_tile = None;
         self.coc_assembled = None;
-        self.trans_color_tile = None;
         self.trans_color_assembled = None;
         self.trans_coc_tile = None;
         self.trans_coc_assembled = None;
@@ -262,36 +259,15 @@ impl DofGpu {
         self.dof_outputs = Default::default();
     }
 
-    /// Lazily ensure MSAA (4x) + resolved (1x) attachments for the Separate Translucency color pass.
-    pub(super) fn ensure_trans_color_tile(
-        &mut self,
-        device: &Device,
-        depth_extent: [u32; 2],
-    ) -> (TextureView, TextureView) {
-        let [w, h] = depth_extent;
-        let needs = match &self.trans_color_tile {
-            Some((msaa, _)) => msaa.texture().width() != w || msaa.texture().height() != h,
-            None => true,
-        };
-        if needs {
-            self.trans_color_tile =
-                Some((attachment(device, w, h, false, 4), attachment(device, w, h, false, 1)));
-        }
-        let (msaa, res) = self.trans_color_tile.as_ref().expect("allocated trans color tile");
-        (msaa.clone(), res.clone())
-    }
-
     pub(super) fn copy_trans_color_tile(
         &mut self,
         device: &Device,
         encoder: &mut wgpu::CommandEncoder,
+        src: &TextureView,
         tile_origin: [u32; 2],
         tile_extent: [u32; 2],
         full_size: [u32; 2],
     ) {
-        let Some((_, src)) = &self.trans_color_tile else {
-            return;
-        };
         let dst = ensure_texture(&mut self.trans_color_assembled, device, full_size);
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
@@ -583,6 +559,7 @@ impl DofGpu {
         tiled: bool,
         max_radius_px: f32,
         has_translucent: bool,
+        trans_color_tile_res: Option<&TextureView>,
     ) -> TextureView {
         let coc_view = if tiled {
             self.coc_assembled
@@ -592,7 +569,8 @@ impl DofGpu {
         } else {
             self.coc_tile.as_ref().expect("tile CoC texture for single-tile DoF").0.clone()
         };
-        let (trans_color_view, trans_coc_view) = self.resolve_trans_views(tiled, has_translucent);
+        let (trans_color_view, trans_coc_view) =
+            self.resolve_trans_views(tiled, has_translucent, trans_color_tile_res);
         let clamped_r = max_radius_px.clamp(0.0, 32.0);
         let half_size = [
             active_size[0].div_ceil(2).max(1),
@@ -688,6 +666,7 @@ impl DofGpu {
         &self,
         tiled: bool,
         has_translucent: bool,
+        trans_color_tile_res: Option<&TextureView>,
     ) -> (TextureView, TextureView) {
         if !has_translucent {
             return (self.dummy_trans_color.clone(), self.dummy_trans_coc.clone());
@@ -695,10 +674,7 @@ impl DofGpu {
         let color = if tiled {
             self.trans_color_assembled.as_ref().unwrap_or(&self.dummy_trans_color).clone()
         } else {
-            self.trans_color_tile
-                .as_ref()
-                .map(|(_, res)| res.clone())
-                .unwrap_or_else(|| self.dummy_trans_color.clone())
+            trans_color_tile_res.cloned().unwrap_or_else(|| self.dummy_trans_color.clone())
         };
         let coc = if tiled {
             self.trans_coc_assembled.as_ref().unwrap_or(&self.dummy_trans_coc).clone()
@@ -1043,74 +1019,52 @@ fn create_coc_stage(
             }),
         }],
     });
-    let coc_quad = create_coc_pipeline(
-        device,
+    let make_pair = |group0_bgl: &wgpu::BindGroupLayout,
+                     source: &str,
+                     vertices: Option<VertexBufferLayout<'_>>,
+                     label: &str,
+                     blend_label: &str| {
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(label),
+            bind_group_layouts: &[Some(group0_bgl), Some(&coc_bgl)],
+            immediate_size: 0,
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some(label),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+        (
+            create_coc_pipeline(device, &layout, &shader, vertices.clone(), true, label),
+            create_coc_pipeline(device, &layout, &shader, vertices, false, blend_label),
+        )
+    };
+    let (coc_quad, coc_quad_blend) = make_pair(
         quad_bgl,
-        &coc_bgl,
         COC_QUAD_WGSL,
         Some(VertexBufferLayout {
             array_stride: QUAD_BYTES,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: quad_attrs,
         }),
-        true,
         "Animatix spatial DoF CoC quad",
-    );
-    let coc_quad_blend = create_coc_pipeline(
-        device,
-        quad_bgl,
-        &coc_bgl,
-        COC_QUAD_WGSL,
-        Some(VertexBufferLayout {
-            array_stride: QUAD_BYTES,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: quad_attrs,
-        }),
-        false,
         "Animatix spatial DoF CoC quad translucent",
     );
-    let coc_analytic = create_coc_pipeline(
-        device,
+    let (coc_analytic, coc_analytic_blend) = make_pair(
         analytic_bgl,
-        &coc_bgl,
         COC_ANALYTIC_WGSL,
         None,
-        true,
         "Animatix spatial DoF CoC analytic",
-    );
-    let coc_analytic_blend = create_coc_pipeline(
-        device,
-        analytic_bgl,
-        &coc_bgl,
-        COC_ANALYTIC_WGSL,
-        None,
-        false,
         "Animatix spatial DoF CoC analytic translucent",
     );
-    let coc_mesh = create_coc_pipeline(
-        device,
+    let (coc_mesh, coc_mesh_blend) = make_pair(
         mesh_bgl,
-        &coc_bgl,
         COC_MESH_WGSL,
         Some(VertexBufferLayout {
             array_stride: 32,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: mesh_attrs,
         }),
-        true,
         "Animatix spatial DoF CoC mesh",
-    );
-    let coc_mesh_blend = create_coc_pipeline(
-        device,
-        mesh_bgl,
-        &coc_bgl,
-        COC_MESH_WGSL,
-        Some(VertexBufferLayout {
-            array_stride: 32,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: mesh_attrs,
-        }),
-        false,
         "Animatix spatial DoF CoC mesh translucent",
     );
     CocStage {
