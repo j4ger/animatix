@@ -38,9 +38,7 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::NumOrNumList => {
             Type::Union(vec![Type::Num, Type::List(Box::new(Type::Num))])
         },
-        AuthoredTypeHint::NumOrVec2OrVec4 => {
-            Type::Union(vec![Type::Num, Type::Vec2, Type::Vec4])
-        },
+        AuthoredTypeHint::NumOrVec2OrVec4 => Type::Union(vec![Type::Num, Type::Vec2, Type::Vec4]),
         AuthoredTypeHint::Vec2OrAuto => Type::Union(vec![
             Type::Vec2,
             Type::Enum(
@@ -80,7 +78,9 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::Vec3 => Type::Vec3,
         AuthoredTypeHint::Vec4 => Type::Vec4,
         AuthoredTypeHint::Actor => Type::Actor("Actor".to_string()),
-        AuthoredTypeHint::ActorOrStr => Type::Union(vec![Type::Actor("Actor".to_string()), Type::Str]),
+        AuthoredTypeHint::ActorOrStr => {
+            Type::Union(vec![Type::Actor("Actor".to_string()), Type::Str])
+        },
         AuthoredTypeHint::ActorList => Type::List(Box::new(Type::Actor("Actor".to_string()))),
         AuthoredTypeHint::Duration => Type::Duration,
         AuthoredTypeHint::CameraView => Type::Union(vec![

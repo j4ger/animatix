@@ -200,8 +200,7 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
         };
         if diag.severity == LintSeverity::Error {
             errors.push(item);
-        } else if diag.severity == LintSeverity::Hint
-            && code_str.as_deref() == Some("unused-label")
+        } else if diag.severity == LintSeverity::Hint && code_str.as_deref() == Some("unused-label")
         {
             unused_label_hints.push(item);
         } else {

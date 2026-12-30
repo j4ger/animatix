@@ -256,7 +256,8 @@ mod hint_tests {
 
     #[test]
     fn parse_error_detects_ternary_operator_anywhere_in_source() {
-        let src = "pub component Foo(title: Str) {\n  let c = active ? 1 : 0\n  t: Text(title)\n}\n";
+        let src =
+            "pub component Foo(title: Str) {\n  let c = active ? 1 : 0\n  t: Text(title)\n}\n";
         let hint = diagnostic_hint("ParseError", "expected ... found 'pub'", Some(1), Some(src))
             .expect("ternary hint");
         assert!(hint.contains("Line 2"), "expected line 2 in hint: {hint}");

@@ -18,8 +18,12 @@ const DOC_HINT: &str = "docs/audit.md";
 /// findings inside the top `anchors` window.
 fn brief_rule_priority(rule_id: &str) -> u8 {
     match rule_id {
-        "spatial.clearance" | "text.occluded" | "text.occluded-full" | "text.overflow"
-        | "entrance.orphan-text" | "actor.clipped" => 0,
+        "spatial.clearance"
+        | "text.occluded"
+        | "text.occluded-full"
+        | "text.overflow"
+        | "entrance.orphan-text"
+        | "actor.clipped" => 0,
         "overlap.undeclared"
         | "overlap.cluster"
         | "connector.border-clearance"

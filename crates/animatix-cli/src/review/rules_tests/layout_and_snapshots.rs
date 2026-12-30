@@ -412,16 +412,14 @@ fn entrance_orphan_text_flags_visible_text_over_delayed_card_and_skips_stage_bac
     let mut hero = actor("hero");
     hero.is_text = true;
     facts.actors = vec![card, label, stage, hero];
-    facts.actions = vec![
-        crate::review::facts::ActionFact {
-            scene: "main".to_string(),
-            verb: "fade_in".to_string(),
-            targets: vec!["card".to_string(), "stage_bg".to_string()],
-            start_s: 0.5,
-            duration_s: 0.4,
-            category: animatix::timeline::ActionCategory::Entrance,
-        },
-    ];
+    facts.actions = vec![crate::review::facts::ActionFact {
+        scene: "main".to_string(),
+        verb: "fade_in".to_string(),
+        targets: vec!["card".to_string(), "stage_bg".to_string()],
+        start_s: 0.5,
+        duration_s: 0.4,
+        category: animatix::timeline::ActionCategory::Entrance,
+    }];
     let mut f0 = frame(
         0.0,
         vec![

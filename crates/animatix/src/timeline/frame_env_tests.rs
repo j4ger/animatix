@@ -216,11 +216,7 @@ gear: Group {
     );
     assert!(errors.is_empty(), "{errors:?}");
     let report = Timeline::build_with_diagnostics(&stmts.unwrap(), &Default::default());
-    assert!(
-        report.diagnostics.iter().all(|d| !d.is_error()),
-        "{:?}",
-        report.diagnostics
-    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
     let timeline = report.output;
     let rot_field = super::super::property_registry::lookup_property("rotation").unwrap();
     for i in 0..4 {

@@ -231,8 +231,7 @@ impl Timeline {
         if cam.is_perspective() {
             let projected_parent = cam.project(par.o).unwrap_or([0.; 2]);
             return Some(
-                Affine::translate((-projected_parent[0], -projected_parent[1]))
-                    * cam.affine(pose),
+                Affine::translate((-projected_parent[0], -projected_parent[1])) * cam.affine(pose),
             );
         }
         pose.o = sub(pose.o, par.o);

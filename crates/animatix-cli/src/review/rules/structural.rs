@@ -1119,7 +1119,8 @@ pub(crate) fn rule_entrance_orphan_text(facts: &ReviewFacts, out: &mut Vec<RuleI
                     && a.label != *host_label
             }) {
                 // Guest text must be visibly painted at t=0.
-                let Some(guest_open) = facts.actor_frame(opening_frame, &action.scene, &guest.label)
+                let Some(guest_open) =
+                    facts.actor_frame(opening_frame, &action.scene, &guest.label)
                 else {
                     continue;
                 };

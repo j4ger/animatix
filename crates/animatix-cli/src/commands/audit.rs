@@ -47,10 +47,20 @@ pub struct AuditArgs {
     pub at: Option<Vec<f64>>,
 
     /// Rule policy profile
-    #[arg(long, value_enum, default_value = "default", help_heading = "Advanced / CI")]
+    #[arg(
+        long,
+        value_enum,
+        default_value = "default",
+        help_heading = "Advanced / CI"
+    )]
     pub policy: Policy,
     /// Exit policy: error, warning, or never
-    #[arg(long, value_enum, default_value = "error", help_heading = "Advanced / CI")]
+    #[arg(
+        long,
+        value_enum,
+        default_value = "error",
+        help_heading = "Advanced / CI"
+    )]
     pub fail_on: FailOn,
     /// Opt-in directory for persistent rounds, receipts, snapshots, and state
     #[arg(long, help_heading = "Advanced / CI")]

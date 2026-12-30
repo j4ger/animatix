@@ -864,7 +864,8 @@ _: Backdrop("dot_grid")
     let diags = program.typecheck();
     let msg = diags.iter().map(|d| d.message.as_str()).collect::<Vec<_>>().join(" | ");
     assert!(
-        msg.contains("expects an enum literal") && msg.contains("write `dot_grid` instead of `\"dot_grid\"`"),
+        msg.contains("expects an enum literal")
+            && msg.contains("write `dot_grid` instead of `\"dot_grid\"`"),
         "expected actionable enum hint on component param, got: {msg}"
     );
 }
@@ -889,7 +890,9 @@ title: Text("Front"), at: (50%, 50%), color: theme.color.ink
     let report = Timeline::build_with_options(
         &expanded.statements,
         &program.namespaces,
-        BuildOptions::default().with_function_context(&program.function_context).with_expanded(&expanded),
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
     );
     assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
     let floor_id = report
@@ -916,13 +919,16 @@ title: Text("Front"), at: (50%, 50%), color: theme.color.ink
         .and_then(|ex| ex.z_index.as_deref())
         .map(|tr| tr.evaluate(500))
         .unwrap_or(0.0);
-    assert!(floor_z < title_z, "expected Backdrop z_index ({floor_z}) < title z_index ({title_z})");
+    assert!(
+        floor_z < title_z,
+        "expected Backdrop z_index ({floor_z}) < title z_index ({title_z})"
+    );
 }
 
 #[test]
 fn work_inputs_accept_capitalized_types_and_preserve_enum_variants() {
-    use animatix_syntax::work_inputs::{WorkInputType, parse_work_input_decls};
     use animatix_syntax::typing::Type;
+    use animatix_syntax::work_inputs::{WorkInputType, parse_work_input_decls};
 
     assert_eq!(WorkInputType::from_name("Num"), Some(WorkInputType::Num));
     assert_eq!(WorkInputType::from_name("Enum"), Some(WorkInputType::Enum));
@@ -952,8 +958,6 @@ t: Text(format("{}", mode)), at: (50%, 50%)
     }
 }
 
-
-
 #[test]
 fn unknown_stdlib_component_emits_import_hint() {
     use animatix::timeline::{BuildOptions, Timeline};
@@ -972,12 +976,13 @@ bg: Backdrop(dot_grid)
     let report = Timeline::build_with_options(
         &expanded.statements,
         &program.namespaces,
-        BuildOptions::default().with_function_context(&program.function_context).with_expanded(&expanded),
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
     );
     assert!(
         report.diagnostics.iter().any(|d| {
-            d.code == DiagnosticCode::UnknownActorType
-                && d.message.contains("import \"std/fx\"")
+            d.code == DiagnosticCode::UnknownActorType && d.message.contains("import \"std/fx\"")
         }),
         "expected std/fx import hint, got: {:?}",
         report.diagnostics
@@ -1002,7 +1007,9 @@ box: Rect((120, 80)), at: (50%, 50%), anchor: center
     let report = Timeline::build_with_options(
         &expanded.statements,
         &program.namespaces,
-        BuildOptions::default().with_function_context(&program.function_context).with_expanded(&expanded),
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
     );
     assert!(
         report.diagnostics.iter().any(|d| {

@@ -405,11 +405,8 @@ fn seed_component_methods(
 }
 
 fn module_lets(module: &crate::module::FunctionModule) -> HashMap<String, &Expr> {
-    let mut lets: HashMap<String, &Expr> = module
-        .visible_lets
-        .iter()
-        .map(|(name, value)| (name.clone(), value))
-        .collect();
+    let mut lets: HashMap<String, &Expr> =
+        module.visible_lets.iter().map(|(name, value)| (name.clone(), value)).collect();
     for statement in &module.statements {
         if let Stmt::LetDecl { name, value, .. } = statement {
             lets.insert(name.clone(), value);

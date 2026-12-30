@@ -85,7 +85,8 @@ impl ExpansionCtx {
         path: &Path,
     ) -> Option<Arc<HashMap<String, TypeAnnotation>>> {
         self.type_alias_scopes.get(path).cloned().or_else(|| {
-            (!self.fallback_type_aliases.is_empty()).then(|| Arc::clone(&self.fallback_type_aliases))
+            (!self.fallback_type_aliases.is_empty())
+                .then(|| Arc::clone(&self.fallback_type_aliases))
         })
     }
 

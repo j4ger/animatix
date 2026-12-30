@@ -9,7 +9,9 @@ use std::sync::Arc;
 
 mod context;
 pub(super) use context::expand_function_context;
-pub(crate) use context::{expand_statements_in_domain, expand_statements_in_domain_with_type_aliases};
+pub(crate) use context::{
+    expand_statements_in_domain, expand_statements_in_domain_with_type_aliases,
+};
 
 #[cfg(test)]
 pub(super) fn expand_statements(
@@ -20,7 +22,9 @@ pub(super) fn expand_statements(
     let local_aliases: HashMap<String, crate::ast::TypeAnnotation> = statements
         .iter()
         .filter_map(|stmt| match stmt {
-            Stmt::TypeAlias { name, annotation, .. } => Some((name.clone(), annotation.clone())),
+            Stmt::TypeAlias {
+                name, annotation, ..
+            } => Some((name.clone(), annotation.clone())),
             _ => None,
         })
         .collect();

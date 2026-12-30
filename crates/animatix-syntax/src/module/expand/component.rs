@@ -959,10 +959,8 @@ fn normalize_component_enum_comparisons(
     let enum_params: HashMap<String, &[String]> = params
         .iter()
         .filter_map(|p| {
-            let variants = p
-                .param_type
-                .as_ref()
-                .and_then(|ann| resolve_enum_variants(ann, type_aliases))?;
+            let variants =
+                p.param_type.as_ref().and_then(|ann| resolve_enum_variants(ann, type_aliases))?;
             Some((p.name.clone(), variants))
         })
         .collect();
