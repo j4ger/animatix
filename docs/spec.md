@@ -1904,7 +1904,7 @@ build environment across every scene in a composition (without requiring a
 duplicate `let` binding) and enforce one shared validation contract (`min`/`max`
 bounds, integer exactness, enum membership, hex/named color parsing, and
 required-without-default checks) across CLI (`--set`, `--vars-file`, `--inputs`,
-`animatix batch`), Studio (`DocumentSession` preview-only overrides and the
+`animatix render --data`), Studio (`DocumentSession` preview-only overrides and the
 Inspector Work Inputs view), and Web (`LoadResultDto.input_schema`, `data-vars`,
 and `player.setVars({...})`).
 
@@ -3662,7 +3662,7 @@ animatix render web/content/scenes/make-room.amx -o out.gif --hold 2.0
 animatix render web/content/scenes/make-room.amx -o out.gif --duration 3.0
 ```
 
-**Build-time overrides (`--set`, `--vars-file`, `--inputs`) and `animatix batch`.**
+**Build-time overrides (`--set`, `--vars-file`, `--inputs`) and `animatix render --data`.**
 `render`, `check`, `storyboard`, and `audit` accept a repeatable `--set NAME=VALUE`
 and an optional `--vars-file <PATH>` (alias `--inputs <PATH>`, JSON object) that
 seed build-time variables and validate against `config { inputs: { ... } }` when
@@ -3682,14 +3682,14 @@ Overrides apply to both single-scene programs and multi-scene compositions
 (including cross-file imported scenes and carry-state rebuilds), with each scene
 built in its own isolated environment.
 
-For multi-variant production, `animatix batch <INPUT> --data <FILE.json|FILE.csv> -o <TEMPLATE>`
+For multi-variant production, `animatix render <INPUT> --data <FILE.json|FILE.csv> -o <TEMPLATE>`
 ingests a JSON array (or `{"items": [...]}`) or RFC-4180 CSV table, validates every
 row against `config { inputs: { ... } }` (`--out-bounds <reject|clamp>`), expands
 path-safe output templates (`{index}`, `{index:04}`, `{id}`, `{stem}`, `{ext}`,
 `{<input_name>}`), supports `--dry-run`, `--retries <N>`, `--resume` (SHA-256
 source + effective-parameter + render-config fingerprint skip), graceful
 `SIGINT`/`SIGTERM` cancellation, and writes atomic per-item provenance to
-`batch-manifest.json` (`--manifest <PATH>`).
+`batch-manifest.json` (`--manifest` / `--resume`).
 
 **Parallel rendering:** Video and GIF exports render frames in parallel using all available CPU cores. Each thread gets its own GPU context and a cloned Timeline, then renders a chunk of frames. Encoding (GIF quantization / video muxing) remains sequential to preserve frame order and codec state. Video export writes both streams to the same container using the FFmpeg CLI sidecar. CLI and GUI warn when the selected duration cuts off known audio or caption content.
 
@@ -3753,7 +3753,7 @@ For an entire composition, `animatix storyboard film.amx --mode cuts --fps 24 -o
 | `animatix spec [QUERY...]` | Query or search the 8 binary-embedded DSL spec topics, `std/*` modules, or symbols (`--list [TOPIC]`, `--full`, `--filter <QUERY>`; defaults to `syntax-card`) |
 | `animatix mcp` | Run the stdio MCP server (`--print-config [--format toml]`, `--headless`, `--studio-only`) |
 | `animatix storyboard [INPUT]` | Contact sheet (`--mode beats\|plan\|animatic\|interactive\|cuts`) |
-| `animatix batch <INPUT> --data <FILE>` | Local JSON/CSV batch render queue with schema validation, retry/resume, cancellation, and `batch-manifest.json` provenance |
+| `animatix render <INPUT> --data <FILE>` | Local JSON/CSV batch render queue with upfront schema validation, `--dry-run`, `--fail-fast`, and opt-in `--resume` / `--manifest` |
 | `animatix doctor [--format text\|json]` | Diagnose environment and manage FFmpeg sidecar (`--install`, `--reinstall`, `--remove`, `-y`) |
 | `cargo xtask baseline <file>` | PNG snapshot regression check |
 
@@ -3927,7 +3927,7 @@ config { theme: "paper" }  // overrides prelude theme
 | `theme` | Scene | ✅ Yes | Selects a bipolar theme (built-in `"studio"`, `"paper"`, `"chalk"`, `"blueprint"`, or a custom theme from `animatix.toml` / `themes/*.toml`). Scene-level overrides prelude. |
 | `render_style` | Scene | ✅ Yes | Selects the default vector stylization preset (`none`, `sketch`, `risograph`, `blueprint`, `ink`, or `chalk`). Inherited by stroke-path actors and overridable per `Group` or actor. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
-| `inputs` | Composition | ❌ No | Typed work-level parameter schema (`num`, `int`, `bool`, `str`, `color`, `enum`, `vec2`, `vec3`, `list`, `object`) with optional `default`, numeric `min`/`max` bounds, `options`, and `description`; validated across single- and multi-scene builds on CLI (`--set`, `--vars-file`, `--inputs`, `animatix batch`), GUI, and Web (`data-vars` / `setVars()`). |
+| `inputs` | Composition | ❌ No | Typed work-level parameter schema (`num`, `int`, `bool`, `str`, `color`, `enum`, `vec2`, `vec3`, `list`, `object`) with optional `default`, numeric `min`/`max` bounds, `options`, and `description`; validated across single- and multi-scene builds on CLI (`--set`, `--vars-file`, `--inputs`, `animatix render --data`), GUI, and Web (`data-vars` / `setVars()`). |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |
 | `export_preset` | Composition | ❌ No | Preset name the CLI video/GIF paths pick up (e.g. `"1080p30"`); set once in the prelude. |
 | `bpm` | Scene | ✅ Yes | Tempo in beats per minute. Resolves beat keyframe stamps (`#2b`, `#4b`) to milliseconds (modifier brackets use `s`/`ms`, not beats); absent, beats run at 120 bpm. |

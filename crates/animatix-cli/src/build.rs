@@ -42,7 +42,7 @@ impl BuildOverrides {
     }
 
     /// Overlay structured input values that take precedence over earlier `defines`
-    /// (for example per-row `animatix batch` overrides).
+    /// (for example per-row `animatix render --data` overrides).
     #[must_use]
     pub fn with_input_values(
         mut self,
@@ -514,6 +514,101 @@ pub fn try_load_and_build_in_with_source(
     let mut all_diagnostics = type_diagnostics;
     all_diagnostics.extend(report.diagnostics);
     Ok((report.output, all_diagnostics))
+}
+
+/// Pre-loaded, typechecked, component-expanded scene with theme catalog ready for
+/// repeated in-memory builds (e.g. `animatix render --data`) without re-reading disk.
+pub struct PreparedScene {
+    pub input: std::path::PathBuf,
+    pub graph: ModuleGraph,
+    pub expanded: animatix_syntax::module::ExpandedProgram,
+    pub namespaces: std::collections::HashMap<String, animatix_syntax::module::Namespace>,
+    pub function_context: animatix_syntax::module::FunctionContext,
+    pub type_diagnostics: Vec<Diagnostic>,
+    pub theme_catalog: Option<std::sync::Arc<animatix::timeline::ThemeCatalog>>,
+}
+
+impl PreparedScene {
+    /// Load from disk, typecheck, expand components, and load theme catalog once.
+    pub fn load(input: &Path) -> Result<Self, String> {
+        let mut graph = ModuleGraph::new();
+        let (mut raw, program) = animatix::resource_paths::load(&mut graph, input, None, None)
+            .map_err(|e| format!("Error: {e}"))?;
+        let type_diagnostics = raw.typecheck();
+        if type_diagnostics.iter().any(Diagnostic::is_error) {
+            let rendered: Vec<String> = type_diagnostics.iter().map(format_diagnostic).collect();
+            return Err(rendered.join("\n"));
+        }
+        let expanded = program.expand_components().map_err(|error| {
+            type_diagnostics
+                .iter()
+                .chain(error.diagnostics.iter())
+                .map(format_diagnostic)
+                .collect::<Vec<_>>()
+                .join("\n")
+        })?;
+        let (raw_themes, load_warnings) =
+            animatix_analyzer::themes::load_theme_catalog(Some(input));
+        for warning in &load_warnings {
+            warn!(
+                "Theme config warning ({}): {}",
+                warning
+                    .path
+                    .as_deref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "<theme>".into()),
+                warning.message
+            );
+        }
+        let (theme_catalog, resolve_warnings) =
+            animatix::timeline::ThemeCatalog::from_raw(&raw_themes);
+        for warning in &resolve_warnings {
+            warn!(
+                "Theme resolution warning ({}): {}",
+                warning
+                    .path
+                    .as_deref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "<theme>".into()),
+                warning.message
+            );
+        }
+        let theme_catalog = (!theme_catalog.is_empty()).then(|| std::sync::Arc::new(theme_catalog));
+        Ok(Self {
+            input: input.to_path_buf(),
+            graph,
+            expanded,
+            namespaces: program.namespaces,
+            function_context: program.function_context,
+            type_diagnostics,
+            theme_catalog,
+        })
+    }
+
+    /// Evaluate the prepared scene in memory with the given build overrides.
+    pub fn build(&self, overrides: &BuildOverrides) -> (BuildTarget, Vec<Diagnostic>) {
+        #[cfg(test)]
+        THREAD_CLI_BUILD_COUNT.with(|c| c.set(c.get() + 1));
+
+        let mut build_options = overrides.apply_to_build_options(
+            animatix::timeline::BuildOptions::default()
+                .with_asset_cache(animatix_render::video_assets::native_asset_cache())
+                .with_function_context(&self.function_context)
+                .with_expanded(&self.expanded),
+        );
+        if let Some(catalog) = &self.theme_catalog {
+            build_options = build_options.with_theme_catalog(std::sync::Arc::clone(catalog));
+        }
+        let report = BuildTarget::build_with_options(
+            &self.expanded.statements,
+            &self.namespaces,
+            Some(&self.input),
+            build_options,
+        );
+        let mut all_diagnostics = self.type_diagnostics.clone();
+        all_diagnostics.extend(report.diagnostics);
+        (report.output, all_diagnostics)
+    }
 }
 
 pub fn print_build_diagnostics(diagnostics: &[Diagnostic]) {

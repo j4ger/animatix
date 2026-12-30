@@ -1,6 +1,6 @@
 //! Pure-Rust RFC-4180 CSV + JSON dataset ingestion, schema validation,
 //! path-traversal-safe output template expansion, and SHA-256 provenance
-//! utilities for `animatix batch`.
+//! utilities for `animatix render --data`.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -651,6 +651,23 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         let _ = write!(&mut out, "{byte:02x}");
     }
     out
+}
+
+/// Compute a lowercase hex SHA-256 digest of a file on disk using streaming I/O
+/// (constant memory footprint regardless of output size).
+pub fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = std::fs::File::open(path)
+        .map_err(|e| format!("failed to open '{}' for hashing: {e}", path.display()))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)
+        .map_err(|e| format!("failed to read '{}' for hashing: {e}", path.display()))?;
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    Ok(out)
 }
 
 /// Canonical SHA-256 of sorted effective parameters + sorted base CLI defines.
