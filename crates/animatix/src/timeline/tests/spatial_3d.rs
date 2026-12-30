@@ -1115,3 +1115,52 @@ stage: Space3D, at: (320, 180), view: front {
     assert!(tl.get_entity_id("marked_box.faces.front").is_some());
     assert!(tl.get_entity_id("marked_box.faces.back").is_none());
 }
+
+#[test]
+fn free_function_face_call_synthesizes_solid_faces() {
+    let (stmts, errors) = animatix_syntax::parser::parse_source(
+        r#"
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    cube: Box3D, size: (40, 20, 30)
+}
+let f = face(cube, "front")
+"#,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&stmts.unwrap(), &Default::default());
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let tl = report.output;
+    assert!(tl.faces_referenced);
+    assert!(tl.get_entity_id("cube.faces.front").is_some());
+}
+
+#[test]
+fn persisted_solid_preserves_faces_when_referenced_in_later_scene() {
+    let (stmts, errors) = animatix_syntax::parser::parse_source(
+        r#"
+# SceneA
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    cube: Box3D, size: (40, 20, 30)
+}
+#1s
+persist(target: stage)
+play SceneB
+
+# SceneB
+#0s
+dot: Circle, at: cube.faces.front.center, radius: 4
+#1s
+"#,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = crate::composition::Composition::build_with_options(
+        &stmts.unwrap(),
+        &Default::default(),
+        Default::default(),
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let scene_b = report.output.scenes.get("SceneB").expect("SceneB");
+    assert!(scene_b.timeline.get_entity_id("cube.faces.front").is_some());
+}

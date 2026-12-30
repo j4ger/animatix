@@ -205,6 +205,15 @@ impl ScanState {
         {
             self.scan.is_animating_used = true;
         }
+        if callee_name.as_deref().is_some_and(|name| {
+            name == "face"
+                || name == "std::face"
+                || name == "faces"
+                || name.ends_with(".face")
+                || name.ends_with(".faces")
+        }) {
+            self.scan.faces_referenced = true;
+        }
         if let Expr::Field(receiver, field) = callee {
             if field == "face" || field == "faces" {
                 self.scan.faces_referenced = true;
@@ -327,7 +336,7 @@ impl<'ast> AstVisitor<'ast> for ScanState {
 
     fn visit_target_segment(&mut self, segment: &'ast TargetSegment) {
         let label = segment.label_str();
-        if label == "faces" || label.contains(".faces.") {
+        if is_faces_path(label) {
             self.scan.faces_referenced = true;
         }
         self.scan.roots.insert(normalize_root(label));
@@ -369,6 +378,9 @@ impl<'ast> AstVisitor<'ast> for ScanState {
                 if name.starts_with("scene.stats") {
                     self.scan.stats_used = true;
                 }
+                if is_faces_path(name) {
+                    self.scan.faces_referenced = true;
+                }
                 if name.contains('.') {
                     collect_path_references(name.split('.'), &mut self.scan);
                 } else {
@@ -381,7 +393,7 @@ impl<'ast> AstVisitor<'ast> for ScanState {
                 if parts.len() >= 2 && parts[0] == "scene" && parts[1] == "stats" {
                     self.scan.stats_used = true;
                 }
-                if parts.iter().any(|part| part == "faces" || part.contains(".faces.")) {
+                if parts.iter().any(|part| is_faces_path(part)) {
                     self.scan.faces_referenced = true;
                 }
                 if parts.len() >= 2 {
@@ -558,7 +570,7 @@ impl<'ast> AstVisitor<'ast> for ScanState {
                 for segment in target {
                     self.visit_target_segment(segment);
                 }
-                if property == "faces" || property.contains(".faces.") {
+                if is_faces_path(property) {
                     self.scan.faces_referenced = true;
                 }
                 if target.is_empty() && !property.is_empty() {
@@ -661,6 +673,10 @@ fn is_timeline_build_action(name: &str) -> bool {
 /// Normalize an identifier to its actor-label root: the first dotted segment
 /// of `pulse.size.x` is the label `pulse`.
 #[inline]
+fn is_faces_path(path: &str) -> bool {
+    path == "faces" || path.contains(".faces.") || path.ends_with(".faces")
+}
+
 fn normalize_root(name: &str) -> String {
     match name.split_once('.') {
         Some((root, _)) => root.to_string(),

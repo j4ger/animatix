@@ -90,6 +90,9 @@ pub struct BuildOptions<'a> {
     pub evolve_bake_cache: Option<Arc<crate::timeline::evolve::EvolveBakeCache>>,
     /// Optional catalog of user-defined custom themes loaded from `animatix.toml` / `themes/*.toml`.
     pub theme_catalog: Option<Arc<crate::timeline::colorscheme::ThemeCatalog>>,
+    /// Force synthesizing empty solid face slots even when this scene's own AST does not
+    /// reference `.faces` (used by multi-scene compositions when another scene references `.faces`).
+    pub(crate) force_synthesize_faces: bool,
 }
 
 impl<'a> BuildOptions<'a> {

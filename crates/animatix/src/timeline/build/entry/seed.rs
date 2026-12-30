@@ -25,7 +25,7 @@ pub(super) fn seed_environment<'a>(
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
     timeline.stats_used = scan.stats_used;
     timeline.is_animating_used = scan.is_animating_used;
-    timeline.faces_referenced = scan.faces_referenced;
+    timeline.faces_referenced = scan.faces_referenced || options.force_synthesize_faces;
     timeline.wildcard_actors = std::sync::Arc::new(scan.wildcard_actors);
     timeline.frame_wildcard_actors = std::sync::Arc::new(scan.frame_wildcard_actors);
     timeline.has_opaque_frame_calls = scan.has_opaque_frame_calls;

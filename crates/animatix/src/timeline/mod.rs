@@ -20,6 +20,10 @@ pub mod audio_analysis;
 pub mod behavior;
 pub use behavior::{BehaviorDef, BehaviorId, BehaviorRegistry};
 mod build;
+
+pub(crate) fn statements_reference_faces(statements: &[crate::ast::Stmt]) -> bool {
+    build::referenced_roots::scan_references(statements).faces_referenced
+}
 pub(crate) use build::parse_work_input_schema_standalone;
 pub use build::{BuildOptions, CarryInput};
 pub use evolve::{DEFAULT_EVOLVE_CACHE_MAX_BYTES, EvolveBakeCache};
