@@ -5,9 +5,77 @@ use std::num::NonZeroU64;
 use wgpu::{Device, TextureView};
 
 use super::{
-    LIGHTING_PROFILE_BYTES, POINT_LIGHTS_BYTES, SHADOW_DRAW_UNIFORM_BYTES, SHADOW_MAP_SIZE,
-    SHADOW_SAMPLE_UNIFORM_BYTES, ShadowSlot,
+    LIGHTING_PROFILE_BYTES, POINT_LIGHTS_BYTES, SHADOW_INSTANCE_BYTES, SHADOW_INSTANCE_WORDS,
+    SHADOW_MAP_SIZE, SHADOW_SAMPLE_UNIFORM_BYTES, ShadowSlot,
 };
+
+pub(super) type ShadowMeshGroupKey = (wgpu::Buffer, u32, u32, bool);
+
+pub(super) enum ShadowCasterDraw {
+    Mesh {
+        buffer: wgpu::Buffer,
+        vertices: std::ops::Range<u32>,
+        instance_offset: u64,
+        instances: u32,
+        sectioned: bool,
+    },
+    Sphere {
+        instance_offset: u64,
+        instances: u32,
+    },
+    Cylinder {
+        instance_offset: u64,
+        instances: u32,
+    },
+    Faces {
+        vertices: std::ops::Range<u32>,
+        instance_offset: u64,
+        sectioned: bool,
+    },
+}
+
+pub(super) fn append_instanced_caster_draws(
+    scratch: &mut Vec<f32>,
+    mesh_groups: Vec<(ShadowMeshGroupKey, Vec<[f32; SHADOW_INSTANCE_WORDS]>)>,
+    sphere_instances: &[[f32; SHADOW_INSTANCE_WORDS]],
+    cylinder_instances: &[[f32; SHADOW_INSTANCE_WORDS]],
+    draws: &mut Vec<ShadowCasterDraw>,
+) {
+    let mut push_slice = |items: &[[f32; SHADOW_INSTANCE_WORDS]]| -> u64 {
+        let offset = (scratch.len() * size_of::<f32>()) as u64;
+        for words in items {
+            scratch.extend_from_slice(words);
+        }
+        offset
+    };
+    for ((buffer, start, end, sectioned), items) in mesh_groups {
+        if items.is_empty() {
+            continue;
+        }
+        let instance_offset = push_slice(&items);
+        draws.push(ShadowCasterDraw::Mesh {
+            buffer,
+            vertices: start..end,
+            instance_offset,
+            instances: items.len() as u32,
+            sectioned,
+        });
+    }
+    if !sphere_instances.is_empty() {
+        let instance_offset = push_slice(sphere_instances);
+        draws.push(ShadowCasterDraw::Sphere {
+            instance_offset,
+            instances: sphere_instances.len() as u32,
+        });
+    }
+    if !cylinder_instances.is_empty() {
+        let instance_offset = push_slice(cylinder_instances);
+        draws.push(ShadowCasterDraw::Cylinder {
+            instance_offset,
+            instances: cylinder_instances.len() as u32,
+        });
+    }
+}
 
 pub(super) fn create_sample_bgl(device: &Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -63,29 +131,10 @@ pub(super) fn create_sample_bgl(device: &Device) -> wgpu::BindGroupLayout {
     })
 }
 
-pub(super) fn create_draw_bgl(device: &Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("Animatix spatial shadow draw layout"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: true,
-                min_binding_size: NonZeroU64::new(SHADOW_DRAW_UNIFORM_BYTES),
-            },
-            count: None,
-        }],
-    })
-}
-
-pub(super) fn create_shadow_pipeline_layout(
-    device: &Device,
-    draw_bgl: &wgpu::BindGroupLayout,
-) -> wgpu::PipelineLayout {
+pub(super) fn create_shadow_pipeline_layout(device: &Device) -> wgpu::PipelineLayout {
     device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Animatix spatial shadow pipeline layout"),
-        bind_group_layouts: &[Some(draw_bgl)],
+        bind_group_layouts: &[],
         immediate_size: 0,
     })
 }
@@ -105,6 +154,16 @@ pub(super) fn create_shadow_pipeline(
 ) -> wgpu::RenderPipeline {
     const VERTEX_ATTR: [wgpu::VertexAttribute; 2] =
         wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
+    const INSTANCE_ATTR: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
+        2 => Float32x4,
+        3 => Float32x4,
+        4 => Float32x4,
+        5 => Float32x4,
+        6 => Float32x4,
+        7 => Float32x4,
+        8 => Float32x4,
+        9 => Float32x4
+    ];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(if with_fragment {
             "Animatix spatial shadow sectioned"
@@ -116,11 +175,18 @@ pub(super) fn create_shadow_pipeline(
             module: shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: 32,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &VERTEX_ATTR,
-            })],
+            buffers: &[
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: 32,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &VERTEX_ATTR,
+                }),
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: SHADOW_INSTANCE_BYTES,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &INSTANCE_ATTR,
+                }),
+            ],
         },
         fragment: with_fragment.then(|| wgpu::FragmentState {
             module: shader,
@@ -288,35 +354,12 @@ pub(super) fn create_sample_bg(
     })
 }
 
-pub(super) fn create_draw_uniform_buffer(
-    device: &Device,
-    slots: usize,
-    stride: u64,
-) -> wgpu::Buffer {
+pub(super) fn create_instance_buffer(device: &Device, capacity_bytes: u64) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("Animatix spatial shadow draw uniform pool"),
-        size: (slots as u64) * stride,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        label: Some("Animatix spatial shadow instance pool"),
+        size: capacity_bytes,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
-    })
-}
-
-pub(super) fn create_draw_bg(
-    device: &Device,
-    layout: &wgpu::BindGroupLayout,
-    uniform_buf: &wgpu::Buffer,
-) -> wgpu::BindGroup {
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("Animatix spatial shadow draw bind group"),
-        layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                buffer: uniform_buf,
-                offset: 0,
-                size: NonZeroU64::new(SHADOW_DRAW_UNIFORM_BYTES),
-            }),
-        }],
     })
 }
 

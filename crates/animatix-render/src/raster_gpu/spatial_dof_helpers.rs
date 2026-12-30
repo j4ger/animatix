@@ -176,11 +176,10 @@ pub(super) fn create_coc_pipeline(
     device: &Device,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
-    vertices: Option<VertexBufferLayout<'_>>,
+    vertices: &[Option<VertexBufferLayout<'_>>],
     depth_write: bool,
     label: &str,
 ) -> RenderPipeline {
-    let vertex_buffers = [vertices];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
@@ -188,11 +187,7 @@ pub(super) fn create_coc_pipeline(
             module: shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
-            buffers: if vertex_buffers[0].is_some() {
-                &vertex_buffers
-            } else {
-                &[]
-            },
+            buffers: vertices,
         },
         fragment: Some(wgpu::FragmentState {
             module: shader,

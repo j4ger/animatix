@@ -29,8 +29,10 @@ use std::ops::Range;
 use wgpu::{Device, Queue, TextureView};
 pub(super) const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
 pub(super) const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
-const MESH_UNIFORM_WORDS: usize = 60 + 4 * SECTION_PLANES;
+const MESH_UNIFORM_WORDS: usize = 20 + 4 * SECTION_PLANES;
 pub(super) const MESH_UNIFORM_BYTES: u64 = (MESH_UNIFORM_WORDS * size_of::<f32>()) as u64;
+const MESH_INSTANCE_WORDS: usize = 40;
+pub(super) const MESH_INSTANCE_BYTES: u64 = (MESH_INSTANCE_WORDS * size_of::<f32>()) as u64;
 const INITIAL_MESH_SLOTS: usize = 64;
 const INITIAL_CROP_SLOTS: usize = 64;
 const MAX_BIND_GROUPS: usize = 256;
@@ -95,6 +97,8 @@ pub(super) enum Batch {
         group: Option<wgpu::BindGroup>,
         dyn_offset: u32,
         vertices: Range<u32>,
+        instance_offset: u64,
+        instance_count: u32,
         translucent: bool,
     },
 }
@@ -102,6 +106,11 @@ pub(super) enum Batch {
 const QUAD_ATTRS: [wgpu::VertexAttribute; 16] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4,15=>Float32x3];
 const MESH_ATTRS: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
+pub(super) const MESH_INSTANCE_ATTRS: [wgpu::VertexAttribute; 10] = wgpu::vertex_attr_array![
+    3=>Float32x4, 4=>Float32x4, 5=>Float32x4, 6=>Float32x4,
+    7=>Float32x4, 8=>Float32x4, 9=>Float32x4,
+    10=>Float32x4, 11=>Float32x4, 12=>Float32x4
+];
 
 pub(super) struct SpatialGpu {
     quad_bgl: wgpu::BindGroupLayout,
@@ -150,6 +159,9 @@ pub(super) struct SpatialGpu {
     mesh_uniform_buf: wgpu::Buffer,
     mesh_uniform_cursor: usize,
     mesh_uniform_scratch: Vec<u8>,
+    mesh_instance_buf: Option<wgpu::Buffer>,
+    mesh_instance_cursor: u64,
+    mesh_instance_scratch: Vec<f32>,
     batches_scratch: Vec<Batch>,
 
     // Shared transient 4x MSAA color+depth (StoreOp::Discard after resolve) so
@@ -256,6 +268,9 @@ impl SpatialGpu {
             mesh_uniform_buf,
             mesh_uniform_cursor: 0,
             mesh_uniform_scratch: Vec::new(),
+            mesh_instance_buf: None,
+            mesh_instance_cursor: 0,
+            mesh_instance_scratch: Vec::new(),
             batches_scratch: Vec::new(),
         }
     }
@@ -266,6 +281,7 @@ impl SpatialGpu {
         self.crop_frame_slots.clear();
         self.analytic_uniform_cursor = 0;
         self.mesh_uniform_cursor = 0;
+        self.mesh_instance_cursor = 0;
         self.shadows.begin_frame();
     }
 
@@ -493,6 +509,7 @@ impl SpatialGpu {
                     &self.batches_scratch,
                     buffer.as_ref(),
                     &self.mesh_uniform_buf,
+                    self.mesh_instance_buf.as_ref(),
                     layer.npr,
                     extent,
                     depth_decode,
@@ -540,6 +557,7 @@ impl SpatialGpu {
                     encoder,
                     &self.batches_scratch,
                     buffer.as_ref(),
+                    self.mesh_instance_buf.as_ref(),
                     &self.blank,
                     &self.analytic_group,
                     &self.mesh_blank_group,
@@ -711,11 +729,16 @@ impl SpatialGpu {
                     group,
                     dyn_offset,
                     vertices,
+                    instance_offset,
+                    instance_count,
                     translucent,
                 } => {
                     if split_translucent && *translucent {
                         continue;
                     }
+                    let Some(inst_buf) = self.mesh_instance_buf.as_ref() else {
+                        continue;
+                    };
                     let pipeline = if *translucent {
                         ActivePipeline::MeshBlend
                     } else {
@@ -732,13 +755,14 @@ impl SpatialGpu {
                         pass.set_vertex_buffer(0, buffer.slice(..));
                         active_vertex_buffer = Some((buffer, 0));
                     }
+                    pass.set_vertex_buffer(1, inst_buf.slice(*instance_offset..));
                     let bg = group.as_ref().unwrap_or(&self.mesh_blank_group);
                     let bind_group = ActiveBindGroup::Mesh(bg, *dyn_offset, crop_dyn_offset);
                     if active_bind_group != Some(bind_group) {
                         pass.set_bind_group(0, bg, &[*dyn_offset, crop_dyn_offset]);
                         active_bind_group = Some(bind_group);
                     }
-                    pass.draw(vertices.clone(), 0..1);
+                    pass.draw(vertices.clone(), 0..*instance_count);
                 },
             }
         }
@@ -841,8 +865,13 @@ impl SpatialGpu {
                     group,
                     dyn_offset,
                     vertices,
+                    instance_offset,
+                    instance_count,
                     translucent: true,
                 } => {
+                    let Some(inst_buf) = self.mesh_instance_buf.as_ref() else {
+                        continue;
+                    };
                     let pipeline = ActivePipeline::MeshBlend;
                     if active_pipeline != Some(pipeline) {
                         pass.set_pipeline(
@@ -854,13 +883,14 @@ impl SpatialGpu {
                         pass.set_vertex_buffer(0, buffer.slice(..));
                         active_vertex_buffer = Some((buffer, 0));
                     }
+                    pass.set_vertex_buffer(1, inst_buf.slice(*instance_offset..));
                     let bg = group.as_ref().unwrap_or(&self.mesh_blank_group);
                     let bind_group = ActiveBindGroup::Mesh(bg, *dyn_offset, crop_dyn_offset);
                     if active_bind_group != Some(bind_group) {
                         pass.set_bind_group(0, bg, &[*dyn_offset, crop_dyn_offset]);
                         active_bind_group = Some(bind_group);
                     }
-                    pass.draw(vertices.clone(), 0..1);
+                    pass.draw(vertices.clone(), 0..*instance_count);
                 },
                 _ => {},
             }
@@ -961,11 +991,11 @@ impl SpatialGpu {
                             device,
                             &self.quad_layout,
                             shader,
-                            wgpu::VertexBufferLayout {
+                            &[Some(wgpu::VertexBufferLayout {
                                 array_stride: QUAD_BYTES,
                                 step_mode: wgpu::VertexStepMode::Instance,
                                 attributes: &QUAD_ATTRS,
-                            },
+                            })],
                             QUAD_MODES[k],
                         ));
                     }
@@ -1008,11 +1038,18 @@ impl SpatialGpu {
                             device,
                             &self.mesh_layout,
                             shader,
-                            wgpu::VertexBufferLayout {
-                                array_stride: 32,
-                                step_mode: wgpu::VertexStepMode::Vertex,
-                                attributes: &MESH_ATTRS,
-                            },
+                            &[
+                                Some(wgpu::VertexBufferLayout {
+                                    array_stride: 32,
+                                    step_mode: wgpu::VertexStepMode::Vertex,
+                                    attributes: &MESH_ATTRS,
+                                }),
+                                Some(wgpu::VertexBufferLayout {
+                                    array_stride: MESH_INSTANCE_BYTES,
+                                    step_mode: wgpu::VertexStepMode::Instance,
+                                    attributes: &MESH_INSTANCE_ATTRS,
+                                }),
+                            ],
                             mode,
                         ));
                     }

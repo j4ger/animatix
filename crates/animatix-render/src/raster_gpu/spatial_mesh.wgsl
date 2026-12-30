@@ -1,19 +1,9 @@
 struct Params {
-    x: vec4f,
-    y: vec4f,
-    z: vec4f,
-    w: vec4f,
-    color: vec4f,
-    light: vec4f,
     material: vec4f,
     surface: vec4f,
-    view_dir: vec4f,
     sections: array<vec4f, 4>,
     extra: vec4f,
     wireframe_color: vec4f,
-    world_x: vec4f,
-    world_y: vec4f,
-    world_z: vec4f,
     section_cap_color: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
@@ -34,11 +24,34 @@ struct Vertex {
     @location(3) model_pos: vec3f,
     @location(4) world_pos: vec3f,
     @location(5) world_normal: vec3f,
+    @location(6) @interpolate(flat) color: vec4f,
+    @location(7) @interpolate(flat) light: vec4f,
+    @location(8) @interpolate(flat) view_dir: vec4f,
+    @location(9) @interpolate(flat) world_view_dir: vec3f,
 }
-@vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Vertex {
+@vertex fn vs(
+    @location(0) pos: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv: vec2f,
+    @location(3) row_x: vec4f,
+    @location(4) row_y: vec4f,
+    @location(5) row_z: vec4f,
+    @location(6) row_w: vec4f,
+    @location(7) world_x: vec4f,
+    @location(8) world_y: vec4f,
+    @location(9) world_z: vec4f,
+    @location(10) color: vec4f,
+    @location(11) light: vec4f,
+    @location(12) view_dir: vec4f,
+) -> Vertex {
     let p = vec4f(pos, 1.);
+    let world_view_dir = vec3f(
+        dot(world_x.xyz, view_dir.xyz),
+        dot(world_y.xyz, view_dir.xyz),
+        dot(world_z.xyz, view_dir.xyz),
+    );
     return Vertex(
-        vec4f(dot(params.x, p), dot(params.y, p), dot(params.z, p), dot(params.w, p)),
+        vec4f(dot(row_x, p), dot(row_y, p), dot(row_z, p), dot(row_w, p)),
         normal,
         uv,
         vec4f(
@@ -47,8 +60,12 @@ struct Vertex {
             dot(params.sections[2], p),
             dot(params.sections[3], p)),
         pos,
-        vec3f(dot(params.world_x, p), dot(params.world_y, p), dot(params.world_z, p)),
-        vec3f(dot(params.world_x.xyz, normal), dot(params.world_y.xyz, normal), dot(params.world_z.xyz, normal)));
+        vec3f(dot(world_x, p), dot(world_y, p), dot(world_z, p)),
+        vec3f(dot(world_x.xyz, normal), dot(world_y.xyz, normal), dot(world_z.xyz, normal)),
+        color,
+        light,
+        view_dir,
+        world_view_dir);
 }
 
 fn hash3(p: vec3f) -> f32 {
@@ -460,10 +477,10 @@ fn shade_material(
     if any(v.section_distance < vec4f(-1e-5)) {
         discard;
     }
-    let has_sec_style = params.view_dir.w > 0.5
+    let has_sec_style = v.view_dir.w > 0.5
         && (params.section_cap_color.a > 0.01 || params.extra.w > 0.5);
     var section_edge = 0.0;
-    if params.view_dir.w > 0.5 && !has_sec_style {
+    if v.view_dir.w > 0.5 && !has_sec_style {
         // Ignore section planes coplanar with the surface (e.g. generated section caps where
         // fwidth(section_distance) ≈ 0) so cap interiors keep their own material color & shading.
         var min_sec = 1e9;
@@ -477,7 +494,7 @@ fn shade_material(
             section_edge = 1.0 - smoothstep(0.0, edge_w, max(min_sec, 0.0));
         }
     }
-    var base = params.color.rgb;
+    var base = v.color.rgb;
     if params.material.x > 0. {
         let texel = textureSampleGrad(base_color, base_sampler, v.uv, uv_dx, uv_dy).rgb;
         base = base * texel;
@@ -489,7 +506,7 @@ fn shade_material(
             || (sec_fw.y <= 1e-4 && abs(v.section_distance.y) < 0.02)
             || (sec_fw.z <= 1e-4 && abs(v.section_distance.z) < 0.02)
             || (sec_fw.w <= 1e-4 && abs(v.section_distance.w) < 0.02);
-        is_cut_backface = params.material.z <= 0.5 && dot(v.normal, params.view_dir.xyz) < -0.02;
+        is_cut_backface = params.material.z <= 0.5 && dot(v.normal, v.view_dir.xyz) < -0.02;
         is_cut_surface = is_coplanar_cap || is_cut_backface;
         if is_cut_surface {
             if params.section_cap_color.a > 0.01 {
@@ -537,20 +554,16 @@ fn shade_material(
     let wn_raw = select(vec3f(0.0, 0.0, 1.0), v.world_normal / wn_len, wn_len > 1e-6);
     let wn = select(wn_raw, -wn_raw, is_cut_backface);
     var shadow = 1.0;
-    if params.light.w > 0.0 {
+    if v.light.w > 0.0 {
         var shadow_n = wn;
         if params.material.z > 0.0 && dot(shadow_n, -shadow_uniform.light_vp_z.xyz) < 0.0 {
             shadow_n = -shadow_n;
         }
         shadow = sample_shadow_pcf(v.world_pos, shadow_n);
     }
-    let world_view_dir = vec3f(
-        dot(params.world_x.xyz, params.view_dir.xyz),
-        dot(params.world_y.xyz, params.view_dir.xyz),
-        dot(params.world_z.xyz, params.view_dir.xyz),
-    );
+    let world_view_dir = v.world_view_dir;
     if wire_a <= 0.0 {
-        if params.light.w > 0. {
+        if v.light.w > 0. {
             let lit = shade_material(
                 base,
                 shade_normal,
@@ -559,8 +572,8 @@ fn shade_material(
                 wn,
                 world_view_dir,
                 pat_uv,
-                params.light.xyz,
-                params.view_dir.xyz,
+                v.light.xyz,
+                v.view_dir.xyz,
                 params.material.z > 0.,
                 params.material.w,
                 params.surface.x,
@@ -575,11 +588,11 @@ fn shade_material(
                 v.position.z,
                 v.position.w,
             );
-            let base_a = clamp(params.color.a * lit.a, 0.0, 1.0);
+            let base_a = clamp(v.color.a * lit.a, 0.0, 1.0);
             let out_a = spatial_glass_alpha(
                 base_a,
                 shade_normal,
-                params.view_dir.xyz,
+                v.view_dir.xyz,
                 params.material.z > 0.,
                 params.surface.x,
                 params.material.w,
@@ -591,19 +604,19 @@ fn shade_material(
             let pm_rgb = floor(clamp(lit.rgb * out_a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
             return vec4f(pm_rgb, out_a);
         }
-        if params.color.a < 0.015 {
+        if v.color.a < 0.015 {
             discard;
         }
         if params.material.x > 0. {
-            let pm = floor(clamp(base * params.color.a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
-            return vec4f(pm, params.color.a);
+            let pm = floor(clamp(base * v.color.a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
+            return vec4f(pm, v.color.a);
         }
-        return vec4f(params.color.rgb * params.color.a, params.color.a);
+        return vec4f(v.color.rgb * v.color.a, v.color.a);
     }
 
     var fill_rgb = base;
-    var fill_a = clamp(params.color.a, 0.0, 1.0);
-    if fill_a > 0.0 && params.light.w > 0. {
+    var fill_a = clamp(v.color.a, 0.0, 1.0);
+    if fill_a > 0.0 && v.light.w > 0. {
         let lit = shade_material(
             base,
             shade_normal,
@@ -612,8 +625,8 @@ fn shade_material(
             wn,
             world_view_dir,
             pat_uv,
-            params.light.xyz,
-            params.view_dir.xyz,
+            v.light.xyz,
+            v.view_dir.xyz,
             params.material.z > 0.,
             params.material.w,
             params.surface.x,
@@ -632,7 +645,7 @@ fn shade_material(
         fill_a = spatial_glass_alpha(
             clamp(fill_a * lit.a, 0.0, 1.0),
             shade_normal,
-            params.view_dir.xyz,
+            v.view_dir.xyz,
             params.material.z > 0.,
             params.surface.x,
             params.material.w,

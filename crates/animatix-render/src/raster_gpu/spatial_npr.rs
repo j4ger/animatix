@@ -13,18 +13,18 @@ use wgpu::{
     RenderPipeline, StoreOp, TextureFormat, TextureUsages, TextureView,
 };
 
-use super::{Batch, QUAD_BYTES};
+use super::{Batch, MESH_INSTANCE_ATTRS, MESH_INSTANCE_BYTES, QUAD_BYTES};
 
 const INITIAL_OBJ_SLOTS: usize = 64;
 
 const GBUF_MESH_WGSL: &str = r#"
 struct NprObj { id: vec4f }
 struct MeshParams {
-    x: vec4f, y: vec4f, z: vec4f, w: vec4f,
-    color: vec4f, light: vec4f, material: vec4f, surface: vec4f, view_dir: vec4f,
+    material: vec4f,
+    surface: vec4f,
     sections: array<vec4f, 4>,
-    extra: vec4f, wireframe_color: vec4f,
-    world_x: vec4f, world_y: vec4f, world_z: vec4f,
+    extra: vec4f,
+    wireframe_color: vec4f,
     section_cap_color: vec4f,
 }
 @group(0) @binding(0) var<uniform> mesh_params: MeshParams;
@@ -46,18 +46,27 @@ struct MeshVert {
     @builtin(position) position: vec4f,
     @location(0) world_normal: vec3f,
     @location(1) section_distance: vec4f,
+    @location(2) @interpolate(flat) instance_idx: u32,
 }
 
 @vertex fn vs(
+    @builtin(instance_index) inst: u32,
     @location(0) pos: vec3f,
     @location(1) normal: vec3f,
     @location(2) _uv: vec2f,
+    @location(3) row_x: vec4f,
+    @location(4) row_y: vec4f,
+    @location(5) row_z: vec4f,
+    @location(6) row_w: vec4f,
+    @location(7) world_x: vec4f,
+    @location(8) world_y: vec4f,
+    @location(9) world_z: vec4f,
 ) -> MeshVert {
     let p = vec4f(pos, 1.0);
     let wn = vec3f(
-        dot(mesh_params.world_x.xyz, normal),
-        dot(mesh_params.world_y.xyz, normal),
-        dot(mesh_params.world_z.xyz, normal),
+        dot(world_x.xyz, normal),
+        dot(world_y.xyz, normal),
+        dot(world_z.xyz, normal),
     );
     let sec = vec4f(
         dot(mesh_params.sections[0], p),
@@ -66,15 +75,16 @@ struct MeshVert {
         dot(mesh_params.sections[3], p),
     );
     return MeshVert(
-        vec4f(dot(mesh_params.x, p), dot(mesh_params.y, p), dot(mesh_params.z, p), dot(mesh_params.w, p)),
+        vec4f(dot(row_x, p), dot(row_y, p), dot(row_z, p), dot(row_w, p)),
         wn,
         sec,
+        inst,
     );
 }
 
 @fragment fn fs(v: MeshVert) -> @location(0) vec4f {
     if any(v.section_distance < vec4f(-1e-5)) { discard; }
-    return vec4f(oct_encode(v.world_normal), v.position.z, mesh_obj.id.x);
+    return vec4f(oct_encode(v.world_normal), v.position.z, mesh_obj.id.x + f32(v.instance_idx));
 }
 "#;
 
@@ -160,6 +170,7 @@ pub(super) struct NprGpu {
     quad_pipe: RenderPipeline,
     contour_pipe: RenderPipeline,
     over_pipe: RenderPipeline,
+    mesh_uniform_bytes: u64,
     obj_stride: u64,
     obj_buf: Buffer,
     obj_cap: usize,
@@ -278,6 +289,7 @@ impl NprGpu {
             quad_pipe,
             contour_pipe,
             over_pipe,
+            mesh_uniform_bytes,
             obj_stride,
             obj_buf,
             obj_cap: INITIAL_OBJ_SLOTS,
@@ -342,6 +354,7 @@ impl NprGpu {
         batches: &[Batch],
         quad_buf: Option<&(Buffer, u64)>,
         mesh_uniform_buf: &Buffer,
+        mesh_instance_buf: Option<&Buffer>,
         npr: SpatialNpr,
         extent: [u32; 2],
         depth_decode: [f32; 4],
@@ -370,10 +383,32 @@ impl NprGpu {
         // Hoist object-ID uniform writes BEFORE begin_render_pass with dynamic growth.
         self.ensure_obj_capacity(device, opaque_count);
         let mut obj_staging = vec![0u8; opaque_count * self.obj_stride as usize];
-        for i in 0..opaque_count {
-            let id_f32 = (i + 1) as f32;
-            let base = i * self.obj_stride as usize;
-            obj_staging[base..base + 4].copy_from_slice(&id_f32.to_le_bytes());
+        let mut slot_idx = 0usize;
+        let mut next_id = 1u32;
+        for batch in batches {
+            match batch {
+                Batch::Mesh {
+                    instance_count,
+                    translucent: false,
+                    ..
+                } => {
+                    let id_f32 = next_id as f32;
+                    let base = slot_idx * self.obj_stride as usize;
+                    obj_staging[base..base + 4].copy_from_slice(&id_f32.to_le_bytes());
+                    slot_idx += 1;
+                    next_id = next_id.saturating_add(*instance_count);
+                },
+                Batch::Quads {
+                    translucent: false, ..
+                } => {
+                    let id_f32 = next_id as f32;
+                    let base = slot_idx * self.obj_stride as usize;
+                    obj_staging[base..base + 4].copy_from_slice(&id_f32.to_le_bytes());
+                    slot_idx += 1;
+                    next_id = next_id.saturating_add(1);
+                },
+                _ => {},
+            }
         }
         queue.write_buffer(&self.obj_buf, 0, &obj_staging);
 
@@ -396,7 +431,7 @@ impl NprGpu {
                     resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                         buffer: mesh_uniform_buf,
                         offset: 0,
-                        size: None,
+                        size: NonZeroU64::new(self.mesh_uniform_bytes),
                     }),
                 },
                 wgpu::BindGroupEntry {
@@ -453,15 +488,21 @@ impl NprGpu {
                         buffer,
                         dyn_offset,
                         vertices,
+                        instance_offset,
+                        instance_count,
                         translucent: false,
                         ..
                     } => {
                         let obj_off = obj_idx * self.obj_stride as u32;
                         obj_idx += 1;
+                        let Some(inst_buf) = mesh_instance_buf else {
+                            continue;
+                        };
                         pass.set_pipeline(&self.mesh_pipe);
                         pass.set_bind_group(0, &mesh_bg, &[*dyn_offset, obj_off]);
                         pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw(vertices.clone(), 0..1);
+                        pass.set_vertex_buffer(1, inst_buf.slice(*instance_offset..));
+                        pass.draw(vertices.clone(), 0..*instance_count);
                     },
                     Batch::Quads {
                         range,
@@ -589,11 +630,18 @@ fn build_mesh_pipe(device: &Device, bgl: &wgpu::BindGroupLayout) -> RenderPipeli
             module: &shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: 32,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &ATTRS,
-            })],
+            buffers: &[
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: 32,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &ATTRS,
+                }),
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: MESH_INSTANCE_BYTES,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &MESH_INSTANCE_ATTRS,
+                }),
+            ],
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader,

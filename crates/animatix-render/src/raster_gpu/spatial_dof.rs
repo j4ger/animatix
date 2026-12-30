@@ -7,7 +7,7 @@
 #[path = "spatial_dof_helpers.rs"]
 mod helpers;
 use super::materials::attachment;
-use super::{Batch, QUAD_BYTES};
+use super::{Batch, MESH_INSTANCE_ATTRS, MESH_INSTANCE_BYTES, QUAD_BYTES};
 use animatix::scene::SpatialDof;
 use helpers::*;
 use std::num::NonZeroU64;
@@ -330,6 +330,7 @@ impl DofGpu {
         encoder: &mut wgpu::CommandEncoder,
         batches: &[Batch],
         quad_buf: Option<&(wgpu::Buffer, u64)>,
+        mesh_instance_buf: Option<&wgpu::Buffer>,
         blank_quad_bg: &wgpu::BindGroup,
         analytic_bg: &wgpu::BindGroup,
         blank_mesh_bg: &wgpu::BindGroup,
@@ -410,16 +411,22 @@ impl DofGpu {
                     group,
                     dyn_offset,
                     vertices,
+                    instance_offset,
+                    instance_count,
                     translucent: false,
                 } => {
+                    let Some(inst_buf) = mesh_instance_buf else {
+                        continue;
+                    };
                     pass.set_pipeline(&self.coc_mesh);
                     pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.set_vertex_buffer(1, inst_buf.slice(*instance_offset..));
                     pass.set_bind_group(
                         0,
                         group.as_ref().unwrap_or(blank_mesh_bg),
                         &[*dyn_offset, crop_dyn_offset],
                     );
-                    pass.draw(vertices.clone(), 0..1);
+                    pass.draw(vertices.clone(), 0..*instance_count);
                 },
                 _ => {},
             }
@@ -499,19 +506,25 @@ impl DofGpu {
                         group,
                         dyn_offset,
                         vertices,
+                        instance_offset,
+                        instance_count,
                         translucent: true,
                     } => {
+                        let Some(inst_buf) = mesh_instance_buf else {
+                            continue;
+                        };
                         if active_kind != Some(TransCocKind::Mesh) {
                             tpass.set_pipeline(&self.coc_mesh_blend);
                             active_kind = Some(TransCocKind::Mesh);
                         }
                         tpass.set_vertex_buffer(0, buffer.slice(..));
+                        tpass.set_vertex_buffer(1, inst_buf.slice(*instance_offset..));
                         tpass.set_bind_group(
                             0,
                             group.as_ref().unwrap_or(blank_mesh_bg),
                             &[*dyn_offset, crop_dyn_offset],
                         );
-                        tpass.draw(vertices.clone(), 0..1);
+                        tpass.draw(vertices.clone(), 0..*instance_count);
                     },
                     Batch::Analytic { dyn_offset, kind } if *kind > 0 => {
                         if active_kind != Some(TransCocKind::Analytic) {
@@ -1021,7 +1034,7 @@ fn create_coc_stage(
     });
     let make_pair = |group0_bgl: &wgpu::BindGroupLayout,
                      source: &str,
-                     vertices: Option<VertexBufferLayout<'_>>,
+                     vertices: &[Option<VertexBufferLayout<'_>>],
                      label: &str,
                      blend_label: &str| {
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1034,36 +1047,43 @@ fn create_coc_stage(
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         (
-            create_coc_pipeline(device, &layout, &shader, vertices.clone(), true, label),
+            create_coc_pipeline(device, &layout, &shader, vertices, true, label),
             create_coc_pipeline(device, &layout, &shader, vertices, false, blend_label),
         )
     };
     let (coc_quad, coc_quad_blend) = make_pair(
         quad_bgl,
         COC_QUAD_WGSL,
-        Some(VertexBufferLayout {
+        &[Some(VertexBufferLayout {
             array_stride: QUAD_BYTES,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: quad_attrs,
-        }),
+        })],
         "Animatix spatial DoF CoC quad",
         "Animatix spatial DoF CoC quad translucent",
     );
     let (coc_analytic, coc_analytic_blend) = make_pair(
         analytic_bgl,
         COC_ANALYTIC_WGSL,
-        None,
+        &[],
         "Animatix spatial DoF CoC analytic",
         "Animatix spatial DoF CoC analytic translucent",
     );
     let (coc_mesh, coc_mesh_blend) = make_pair(
         mesh_bgl,
         COC_MESH_WGSL,
-        Some(VertexBufferLayout {
-            array_stride: 32,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: mesh_attrs,
-        }),
+        &[
+            Some(VertexBufferLayout {
+                array_stride: 32,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: mesh_attrs,
+            }),
+            Some(VertexBufferLayout {
+                array_stride: MESH_INSTANCE_BYTES,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &MESH_INSTANCE_ATTRS,
+            }),
+        ],
         "Animatix spatial DoF CoC mesh",
         "Animatix spatial DoF CoC mesh translucent",
     );

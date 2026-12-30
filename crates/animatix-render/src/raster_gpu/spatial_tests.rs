@@ -718,3 +718,233 @@ fn lazy_pipelines_compile_only_used_variants() {
         "shadow pipelines stay uncompiled"
     );
 }
+
+#[test]
+fn instanced_mesh_batches_coalesce_opaque_and_preserve_translucent_order() {
+    use animatix::scene::{SpatialMaterial, SpatialMesh, SpatialMeshData};
+    use std::sync::Arc;
+
+    let Some((device, queue)) =
+        pollster::block_on(crate::test_support::create_headless_device("spatial mesh instancing"))
+    else {
+        return;
+    };
+    let mut spatial = SpatialGpu::new(&device);
+    let shared_mesh = Arc::new(SpatialMesh {
+        id: 4242,
+        vertices: vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+        triangles: vec![[0, 1, 2]],
+        bounds: [[0.0, 0.0, 0.0], [10.0, 10.0, 1.0]],
+        buffer_origin: [0.0, 0.0, 0.0],
+        prefix: None,
+        uv: None,
+        normals: None,
+        two_sided: false,
+    });
+    let mat_a = SpatialMaterial {
+        roughness: 0.25,
+        ..Default::default()
+    };
+    let mat_b = SpatialMaterial {
+        roughness: 0.75,
+        ..Default::default()
+    };
+    let make_patch = |dx: f64, color: [f32; 4], material: SpatialMaterial| SpatialPatch {
+        corners: [
+            [dx, 0., 0.],
+            [dx + 10., 0., 0.],
+            [dx, 10., 0.],
+            [dx + 10., 10., 0.],
+        ],
+        color,
+        shape: SpatialShape::Mesh(Box::new(SpatialMeshData {
+            rows: [
+                [1.0, 0.0, 0.0, dx],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+            ],
+            world_rows: [
+                [1.0, 0.0, 0.0, dx],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+            ],
+            light: Some([0.0, 0.0, 1.0]),
+            view_dir: [0.0, 0.0, 1.0],
+            material,
+            texture: None,
+            wireframe: None,
+            data: shared_mesh.clone(),
+        })),
+        section_planes: Vec::new(),
+        clip_positions: [[0.; 3]; 4],
+        artwork: None,
+        translucent: (color[3] < 1.0).then_some(false),
+        face_shadow: None,
+    };
+
+    // 40 interleaved opaque mat_a + 10 opaque mat_b -> should coalesce into 2 opaque batches (40, 10).
+    let mut patches = Vec::new();
+    for i in 0..40 {
+        patches.push(make_patch(f64::from(i), [1.0, 0.2, 0.2, 1.0], mat_a));
+        if i % 4 == 0 {
+            patches.push(make_patch(f64::from(i) + 0.5, [0.2, 0.8, 0.2, 1.0], mat_b));
+        }
+    }
+    // Translucent: [mat_a, mat_b, mat_a, mat_a] -> must preserve painter's order as [1, 1, 2].
+    patches.push(make_patch(100.0, [1.0, 0.2, 0.2, 0.5], mat_a));
+    patches.push(make_patch(101.0, [0.2, 0.8, 0.2, 0.5], mat_b));
+    patches.push(make_patch(102.0, [0.2, 0.2, 1.0, 0.5], mat_a));
+    patches.push(make_patch(103.0, [0.8, 0.8, 0.2, 0.5], mat_a));
+
+    let faces = vec![None; patches.len()];
+    let layer = SpatialLayer {
+        bounds: Rect::new(0., 0., 128., 128.),
+        size: [128, 128],
+        quality: 1.0,
+        inverse_distance: 0.0,
+        patches,
+        shadows: None,
+        lighting: Default::default(),
+        point_lights: Default::default(),
+        fog: Default::default(),
+        dof: Default::default(),
+        npr: Default::default(),
+    };
+    let grid = SpatialGrid::new(layer.bounds, Affine::IDENTITY, [128, 128], 1.0).unwrap();
+    let tile = RasterTile {
+        origin: [0, 0],
+        size: [128, 128],
+    };
+    spatial.begin_frame();
+    let _ = spatial.batches(&device, &queue, &layer, &faces, grid, tile);
+
+    let mesh_counts: Vec<(bool, u32)> = spatial
+        .batches_scratch
+        .iter()
+        .filter_map(|b| match b {
+            Batch::Mesh {
+                translucent,
+                instance_count,
+                ..
+            } => Some((*translucent, *instance_count)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        mesh_counts,
+        vec![(false, 40), (false, 10), (true, 1), (true, 1), (true, 2)],
+        "expected opaque interleaved meshes to coalesce without limit and translucent runs to preserve order"
+    );
+    assert_eq!(
+        spatial.mesh_uniform_cursor, 5,
+        "expected 1 material uniform slot per coalesced mesh batch, not per instance"
+    );
+}
+
+#[test]
+fn shadow_casters_batch_into_instanced_draws() {
+    use animatix::scene::{SpatialCylinderData, SpatialShadowConfig};
+
+    let Some((device, queue)) = pollster::block_on(crate::test_support::create_headless_device(
+        "spatial shadow instancing",
+    )) else {
+        return;
+    };
+    let mut spatial = SpatialGpu::new(&device);
+    let mut patches = Vec::new();
+    for i in 0..70 {
+        let x = f64::from(i % 10) * 6.0 - 27.0;
+        let y = f64::from(i / 10) * 6.0 - 18.0;
+        patches.push(SpatialPatch {
+            corners: [
+                [x - 2., y - 2., 0.],
+                [x + 2., y - 2., 0.],
+                [x - 2., y + 2., 0.],
+                [x + 2., y + 2., 0.],
+            ],
+            color: [0.3, 0.6, 0.9, 1.0],
+            shape: SpatialShape::Sphere(Box::new(SpatialSphereData {
+                canvas_rect: Rect::new(x - 2., y - 2., x + 2., y + 2.),
+                canvas_to_camera: Affine::IDENTITY,
+                q_rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
+                radius: 2.0,
+                light: Some([0.4, -0.3, 0.85]),
+                material: Default::default(),
+                world_center: [x, y, 0.0],
+                camera_center: [x, y, 0.0],
+                camera_right: [1.0, 0.0, 0.0],
+                camera_down: [0.0, 1.0, 0.0],
+                camera_eye: [0.0, 0.0, 1.0],
+            })),
+            section_planes: Vec::new(),
+            clip_positions: [[0.; 3]; 4],
+            artwork: None,
+            translucent: None,
+            face_shadow: None,
+        });
+    }
+    for i in 0..5 {
+        let x = f64::from(i) * 10.0 - 20.0;
+        patches.push(SpatialPatch {
+            corners: [
+                [x - 2., -2., 0.],
+                [x + 2., -2., 0.],
+                [x - 2., 2., 0.],
+                [x + 2., 2., 0.],
+            ],
+            color: [0.9, 0.4, 0.3, 1.0],
+            shape: SpatialShape::Cylinder(Box::new(SpatialCylinderData {
+                canvas_rect: Rect::new(x - 2., -2., x + 2., 2.),
+                canvas_to_camera: Affine::IDENTITY,
+                q_rows: [
+                    [1.0, 0.0, 0.0, x],
+                    [0.0, 1.0, 0.0, 0.0],
+                    [0.0, 0.0, 1.0, 0.0],
+                ],
+                radius: 2.0,
+                half_height: 5.0,
+                light: Some([0.4, -0.3, 0.85]),
+                material: Default::default(),
+                world_center: [x, 0.0, 0.0],
+                pose_axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                camera_in_local: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            })),
+            section_planes: Vec::new(),
+            clip_positions: [[0.; 3]; 4],
+            artwork: None,
+            translucent: None,
+            face_shadow: None,
+        });
+    }
+    let faces = vec![None; patches.len()];
+    let layer = SpatialLayer {
+        bounds: Rect::new(-40., -40., 40., 40.),
+        size: [80, 80],
+        quality: 1.0,
+        inverse_distance: 0.0,
+        patches,
+        shadows: Some(SpatialShadowConfig {
+            light_dir: [0.4, -0.3, 0.85],
+            bias: 0.002,
+        }),
+        lighting: Default::default(),
+        point_lights: Default::default(),
+        fog: Default::default(),
+        dof: Default::default(),
+        npr: Default::default(),
+    };
+
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("shadow instancing test"),
+    });
+    spatial.begin_frame();
+    let grid = SpatialGrid::new(layer.bounds, Affine::IDENTITY, [80, 80], 1.0).unwrap();
+    let _ = spatial.encode(&device, &queue, &mut encoder, &layer, &faces, 0, grid, false);
+    queue.submit([encoder.finish()]);
+
+    assert_eq!(
+        spatial.shadows.last_caster_draw_stats(),
+        (2, 75),
+        "expected 70 spheres + 5 cylinders to batch into 2 instanced shadow draw calls for 75 instances"
+    );
+}
