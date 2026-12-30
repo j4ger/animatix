@@ -55,8 +55,8 @@ animatix init my-explainer --template article --skills --with-mcp --agent claude
         {copiedLabel}
       />
       <p class="quickstart-note">{language === 'en'
-        ? <>Generating fresh voiceover via <code>animatix narrate</code> uses free online Edge TTS by default (requires internet access; pass <code>--provider openai</code> with <code>OPENAI_API_KEY</code> for OpenAI TTS). Using an extracted release archive without adding it to <code>PATH</code>? Prefix commands with <code>./animatix</code> on Linux/macOS or <code>{String.raw`.\animatix.exe`}</code> on Windows.</>
-        : <>使用 <code>animatix narrate</code> 生成新配音默认调用在线 Edge TTS（需联网；也可配置 <code>OPENAI_API_KEY</code> 并传入 <code>--provider openai</code>）。如果直接解压发布包且未加入 <code>PATH</code>，Linux / macOS 请使用 <code>./animatix</code>，Windows 请使用 <code>{String.raw`.\animatix.exe`}</code>。</>}</p>
+        ? <>Generating fresh voiceover via <code>animatix narration build</code> uses free online Edge TTS by default (requires internet access; pass <code>--provider openai</code> with <code>OPENAI_API_KEY</code> for OpenAI TTS). Using an extracted release archive without adding it to <code>PATH</code>? Prefix commands with <code>./animatix</code> on Linux/macOS or <code>{String.raw`.\animatix.exe`}</code> on Windows.</>
+        : <>使用 <code>animatix narration build</code> 生成新配音默认调用在线 Edge TTS（需联网；也可配置 <code>OPENAI_API_KEY</code> 并传入 <code>--provider openai</code>）。如果直接解压发布包且未加入 <code>PATH</code>，Linux / macOS 请使用 <code>./animatix</code>，Windows 请使用 <code>{String.raw`.\animatix.exe`}</code>。</>}</p>
       <div class="docs-callout" role="note">
         <p>{language === 'en'
           ? <><strong>Authoring with an AI agent?</strong> Run <code>animatix skills install</code> and <code>animatix mcp --write --client claude</code> in a project (or add <code>--global</code> to configure your editor user-wide) — supports <code>claude</code>, <code>cursor</code>, <code>vscode</code>, <code>windsurf</code>, <code>gemini</code>, and <code>codex</code>. See the <a href={pageUrl(language, 'docs/mcp/')}>AI Agents &amp; MCP guide</a>.</>

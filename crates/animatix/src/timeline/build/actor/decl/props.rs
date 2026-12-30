@@ -203,9 +203,14 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for prop in props {
+            if matches!(
+                prop.name.as_str(),
+                "at" | "anchor" | "offset" | "above" | "below" | "left_of" | "right_of"
+            ) {
+                continue;
+            }
             let prop_subject = format!("{}.{}", label, prop.name);
             match prop.name.as_str() {
-                "at" | "anchor" | "offset" | "above" | "below" | "left_of" | "right_of" => {},
                 "color" => {
                     if matches!(&prop.value, Expr::Ident(name) if name == "auto") {
                         if let Some(actor_color) = self.auto_color_for_label(label) {
@@ -642,10 +647,9 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         state: &mut DeclarationPropertyState,
     ) {
-        let actor_type = self.world.actor_type(track_id).to_string();
         for prop in props {
             if let Some(schema) = crate::timeline::property_registry::lookup_property(&prop.name) {
-                let field = schema.field_for_actor(caps, &actor_type);
+                let field = schema.field_for_actor(caps);
                 let caption_typography = caps.child_processing
                     == animatix_core::caps::ChildProcessingKind::Captions
                     && matches!(

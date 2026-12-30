@@ -60,7 +60,7 @@ pub(super) fn property_value_at_or_before(
     schema: &crate::timeline::PropertySchema,
     time_ms: u64,
 ) -> crate::timeline::PropertyValue {
-    let field = schema.field_for_actor(&world.caps(id), world.actor_type(id));
+    let field = schema.field_for_actor(&world.caps(id));
     let has_before = world.property_keyframe_times(id, field).iter().any(|&time| time <= time_ms);
     if has_before {
         world.read_property_value_or_default(id, schema, time_ms)

@@ -51,7 +51,7 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
   font-family: var(--mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -59,6 +59,15 @@
 
 .swiss-eyebrow {
   color: var(--muted);
+}
+
+a.swiss-spec-id {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.swiss-spec-id:hover {
+  color: var(--accent);
 }
 
 .swiss-spec-id {
@@ -133,7 +142,7 @@
 
 .swiss-spec-key {
   font-family: var(--mono);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.1em;
   color: var(--muted);
@@ -278,7 +287,7 @@
   gap: 4px;
   flex: none;
   font-family: var(--mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -304,7 +313,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--panel);
   font-family: var(--mono);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.08em;
   color: var(--muted);

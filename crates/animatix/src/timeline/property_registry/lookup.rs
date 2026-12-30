@@ -58,16 +58,16 @@ pub fn builtin_descriptors() -> Vec<animatix_syntax::schema::PropertyDescriptor>
 /// disagree.
 /// Resolve a property name to its storage field for a specific actor family.
 ///
-/// Honors actor-relative overrides (`text_max_width` on `Legend`, `source` on
-/// `Captions`, `font_size`/`gap` on `Legend`) before falling back to
-/// [`field_for_property`] for internal typed-lane aliases.
+/// Honors [`crate::timeline::ActorCaps`]-driven storage overrides (such as
+/// `legend_host`/`colorbar`, `is_captions()`, `TextKind::Code`, and
+/// `ShapeKind::Ellipse`) before falling back to [`field_for_property`] for
+/// internal typed-lane aliases.
 pub fn field_for_actor_property(
     property: &str,
     caps: &crate::timeline::ActorCaps,
-    actor_type: &str,
 ) -> Option<ActorField> {
     match lookup_property(property) {
-        Some(schema) => Some(schema.field_for_actor(caps, actor_type)),
+        Some(schema) => Some(schema.field_for_actor(caps)),
         None => field_for_property(property),
     }
 }
@@ -190,8 +190,8 @@ fn resolved() -> &'static Resolved {
                     // schema's storage name.
                     tagged_slots.insert(schema.name, *id);
                 }
-                for &(actor_type, caps) in &actor_caps {
-                    if let ActorField::Tagged(name) = schema.field_for_actor(&caps, actor_type)
+                for &(_, caps) in &actor_caps {
+                    if let ActorField::Tagged(name) = schema.field_for_actor(&caps)
                         && name != "callout_place"
                     {
                         tagged_slots.insert(name, *id);

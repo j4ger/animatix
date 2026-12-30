@@ -1,7 +1,7 @@
 ---
 import FilmScene from './FilmScene.astro';
 import {featuredGalleryFilms, type FilmEntry} from '../lib/gallery';
-import {pageUrl, sceneUrl, url} from '../lib/content';
+import {github, pageUrl, sceneUrl, url} from '../lib/content';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
@@ -54,7 +54,7 @@ const presetPayload = JSON.stringify(
       <div class="swiss-hero-top">
         <div class="swiss-meta-row">
           <span class="swiss-eyebrow">{t('web-hero-preview-eyebrow')}</span>
-          <span class="swiss-spec-id">{t('web-hero-preview-version')}</span>
+          <a class="swiss-spec-id" href={github + '/releases'}>{t('web-hero-preview-version')}</a>
         </div>
         <h1 id="product-title" class="hero-title">
           {language === 'en'
@@ -110,6 +110,7 @@ const presetPayload = JSON.stringify(
 
 <script>
   import {editableScene} from '../scripts/editable-scene';
+  import {resetPlayer} from '../scripts/scene';
   import {bindTablist} from '../scripts/ui-controls';
 
   interface HeroPresetMeta {
@@ -199,7 +200,11 @@ const presetPayload = JSON.stringify(
           source: sourceText,
         });
       } catch {
-        // Keep the updated poster and caption link so the user can still open the full film page.
+        // Clear any stale live canvas so the updated poster and caption link stay in sync.
+        if (token !== switchToken) return;
+        editableScene(sample).pause();
+        const shell = stageFrame?.querySelector<HTMLElement>('.scene-shell');
+        if (shell) resetPlayer(shell);
       }
     };
 

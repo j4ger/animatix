@@ -442,7 +442,7 @@
   color: var(--diagnostic-color, var(--ink));
   font-weight: 700;
 }
-@media (width > 900px) {
+@media (min-width: 960px) {
   .sample[data-source-open] .sample-preview, .sample[data-source-open] .source-panel {
     display: flex;
     flex-direction: column;
@@ -457,7 +457,7 @@
   .sample[data-source-open] .sample-controls { border-top: 1px solid var(--line); }
   .sample[data-source-open] .source-editor { flex: 1 0 auto; }
 }
-@media (max-width: 900px) {
+@media (max-width: 959px) {
   .sample[data-source-open] { display: block; }
   .source-panel { border-top: 1px solid var(--edge); border-left: 0; border-radius: 0; }
 }

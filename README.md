@@ -21,21 +21,21 @@
     <img src="docs/assets/readme-hero-camera-lens.gif" width="760" alt="50mm f/1.4 camera lens optical ray-tracing and live bokeh simulation rendered by Animatix">
   </a>
   <br>
-  <sub>50mm f/1.4 optical ray-tracing &amp; sensor bokeh — authored in <a href="web/content/scenes/camera-lens.amx"><code>camera-lens.amx</code></a> · <a href="https://amx.j4ger.dev/showcase/camera-lens/">Open live in browser →</a></sub>
+  <sub>50mm f/1.4 optical ray-tracing &amp; sensor bokeh — authored in <a href="examples/showcase/camera-lens.amx"><code>camera-lens.amx</code></a> · <a href="https://amx.j4ger.dev/showcase/camera-lens/">Open live in browser →</a></sub>
 </p>
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <a href="web/content/scenes/sideways-circle.amx"><img src="web/content/posters/sideways-circle.webp" alt="3D Euler helix with live 2D waveform and harmonic spectrum"></a><br>
+      <a href="examples/showcase/sideways-circle.amx"><img src="web/content/posters/sideways-circle.webp" alt="3D Euler helix with live 2D waveform and harmonic spectrum"></a><br>
       <sub><strong>3D + 2D Hybrid</strong> · <code>Space3D</code> + plots</sub>
     </td>
     <td align="center" width="33%">
-      <a href="web/content/scenes/move-the-basis.amx"><img src="web/content/posters/move-the-basis.png" alt="2D linear algebra shear transformation"></a><br>
+      <a href="examples/showcase/move-the-basis.amx"><img src="web/content/posters/move-the-basis.png" alt="2D linear algebra shear transformation"></a><br>
       <sub><strong>2D Math &amp; Diagrams</strong> · dark studio</sub>
     </td>
     <td align="center" width="33%">
-      <a href="web/content/scenes/move-the-basis.amx"><img src="docs/assets/readme-paper-theme.png" alt="Light-mode paper theme article figure"></a><br>
+      <a href="examples/showcase/move-the-basis.amx"><img src="docs/assets/readme-paper-theme.png" alt="Light-mode paper theme article figure"></a><br>
       <sub><strong>Article Companion</strong> · <code>--theme paper</code></sub>
     </td>
   </tr>
@@ -94,7 +94,7 @@ animatix render scene.amx --theme paper -o dist/embed.html
 # 4. Query built-in DSL specs, run visual layout checks, or open the native GPU workbench
 animatix spec --list
 animatix audit scene.amx --format brief
-cargo run --bin animatix-gui -- web/content/scenes/camera-lens.amx
+cargo run --bin animatix-gui -- examples/showcase/camera-lens.amx
 ```
 
 ## What it does

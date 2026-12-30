@@ -690,18 +690,8 @@ impl SoloState {
     }
 }
 
-/// Dense per-frame precise-bounds storage (entity-id indexed).
-///
-/// `slots` is indexed directly by `EntityId.index()`; `written` lists this
-/// frame's slots so clear, stash, and restore are flat `Vec<(u32, kurbo::Rect)>`
-/// work — no string keys or hashing.
-#[derive(Default)]
-struct BoundsTable {
-    slots: Vec<Option<kurbo::Rect>>,
-    written: Vec<u32>,
-}
-
 mod bounds;
+use bounds::BoundsTable;
 mod caches;
 mod timeline_impl;
 

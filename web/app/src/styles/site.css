@@ -21,7 +21,7 @@ h1, h2, h3 { font-weight: 550; letter-spacing: -.045em; }
 h1 { font-size: clamp(42px, 5.6vw, 78px); line-height: 1.08; margin-bottom: 24px; }
 h2 { font-size: clamp(28px, 3vw, 44px); line-height: 1.17; }
 h3 { font-size: 25px; line-height: 1.2; }
-.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .15em; font-weight: 600; color: var(--accent); margin-bottom: 24px; }
+.eyebrow { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .15em; font-weight: 600; color: var(--accent); margin-bottom: 24px; }
 
 .button {
   display: inline-flex;

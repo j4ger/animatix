@@ -741,7 +741,14 @@ impl Timeline {
             items: state.program_items.take().unwrap_or_default(),
             suppressed_items: Vec::new(),
             precise_bounds: program_bounds,
-            diagnostics: self.eval_caches.runtime_diagnostics.borrow().clone(),
+            diagnostics: {
+                let diags = self.eval_caches.runtime_diagnostics.borrow();
+                if diags.is_empty() {
+                    Vec::new()
+                } else {
+                    diags.clone()
+                }
+            },
         };
         if can_cache {
             *self.eval_caches.frame_cache.borrow_mut() = Some(crate::timeline::FrameCacheEntry {

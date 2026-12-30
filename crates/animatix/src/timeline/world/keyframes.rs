@@ -19,11 +19,7 @@ impl World {
         id: EntityId,
         property: &str,
     ) -> Option<crate::timeline::property_registry::ActorField> {
-        crate::timeline::property_registry::field_for_actor_property(
-            property,
-            &self.caps(id),
-            self.actor_type(id),
-        )
+        crate::timeline::property_registry::field_for_actor_property(property, &self.caps(id))
     }
 
     /// Check whether a property is supported in this entity's coordinate domain.

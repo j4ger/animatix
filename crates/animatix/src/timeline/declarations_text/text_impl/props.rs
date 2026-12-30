@@ -138,6 +138,28 @@ impl Timeline {
         parsed
     }
 
+    fn is_preparsed_text_prop(kind: TextDeclarationKind, name: &str) -> bool {
+        kind.content_matches(name)
+            || matches!(
+                name,
+                "font_family"
+                    | "font_size"
+                    | "font_weight"
+                    | "font_style"
+                    | "line_height"
+                    | "letter_spacing"
+                    | "word_spacing"
+                    | "text_max_width"
+                    | "text_align"
+                    | "text_anchor"
+                    | "overflow"
+                    | "color"
+                    | "at"
+                    | "anchor"
+                    | "offset"
+            )
+    }
+
     fn apply_parsed_text_prop(
         &mut self,
         kind: TextDeclarationKind,
@@ -147,6 +169,9 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         parsed: &mut ParsedTextProperties,
     ) {
+        if !Self::is_preparsed_text_prop(kind, prop.name.as_str()) {
+            return;
+        }
         let prop_subject = format!("{}.{}", label_str, prop.name);
         let eval = |diagnostics: &mut Vec<Diagnostic>| {
             evaluate_expr_with_lookup_diagnostic(&prop.value, eval_env, diagnostics, &prop_subject)
@@ -266,24 +291,17 @@ impl Timeline {
             crate::timeline::property_engine::PropertyValue,
         )> = Vec::new();
         let actor_caps = self.world.caps(track_id);
-        let actor_type = kind.type_name();
         let has_relative = crate::timeline::relative_layout::has_relative_placement_prop(props);
         for prop in props {
-            let already_handled = match prop.name.as_str() {
-                name if kind.content_matches(name) => true,
-                "font_family" | "font_size" | "font_weight" | "font_style" | "line_height"
-                | "letter_spacing" | "word_spacing" | "text_max_width" | "text_align"
-                | "text_anchor" | "overflow" | "color" | "at" | "anchor" | "offset" | "above"
-                | "below" | "left_of" | "right_of" => true,
-                "gap" if has_relative => true,
-                _ => false,
-            };
+            let already_handled = Self::is_preparsed_text_prop(kind, prop.name.as_str())
+                || matches!(prop.name.as_str(), "above" | "below" | "left_of" | "right_of")
+                || (has_relative && prop.name == "gap");
             if already_handled {
                 continue;
             }
             let prop_subject = format!("{}.{}", label_str, prop.name);
             if let Some(schema) = lookup_property(&prop.name) {
-                let field = schema.field_for_actor(&actor_caps, actor_type);
+                let field = schema.field_for_actor(&actor_caps);
                 if field == crate::timeline::ActorField::Tagged("text_path") {
                     let target_str = crate::timeline::lookup::parse_actor_ref_literal(&prop.value)
                         .or_else(|| match crate::timeline::evaluate_expr(&prop.value, eval_env) {

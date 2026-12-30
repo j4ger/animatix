@@ -550,11 +550,7 @@ impl PropertySchema {
     /// `legend_text_max_width` lane. The static binding names the canonical
     /// text lane; plan building and every read/write path call this resolver
     /// with the actor identity so Legend keeps its own tagged storage.
-    pub fn field_for_actor(
-        &self,
-        caps: &crate::timeline::ActorCaps,
-        _actor_type: &str,
-    ) -> ActorField {
+    pub fn field_for_actor(&self, caps: &crate::timeline::ActorCaps) -> ActorField {
         if caps.legend_host || caps.colorbar {
             match self.name {
                 "font_size" => return ActorField::Tagged("legend_font_size"),
@@ -585,13 +581,9 @@ impl PropertySchema {
     ///
     /// Only `ReadSource::Field` needs per-actor resolution; `Component` and
     /// alias reads already name a shared storage lane.
-    pub fn read_source_for_actor(
-        &self,
-        caps: &crate::timeline::ActorCaps,
-        actor_type: &str,
-    ) -> ReadSource {
+    pub fn read_source_for_actor(&self, caps: &crate::timeline::ActorCaps) -> ReadSource {
         match self.read_source {
-            ReadSource::Field(_) => ReadSource::Field(self.field_for_actor(caps, actor_type)),
+            ReadSource::Field(_) => ReadSource::Field(self.field_for_actor(caps)),
             other => other,
         }
     }

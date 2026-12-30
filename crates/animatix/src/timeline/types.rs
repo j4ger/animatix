@@ -616,7 +616,7 @@ pub fn collect_all_keyframe_times(
 
     for &idx in &indices {
         let schema = &crate::timeline::property_registry::PROPERTY_REGISTRY[idx];
-        let field = schema.field_for_actor(&caps, actor_type);
+        let field = schema.field_for_actor(&caps);
         for t in world.property_keyframe_times(id, field) {
             times.insert(t);
         }
