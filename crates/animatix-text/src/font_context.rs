@@ -739,13 +739,16 @@ impl FontContext {
     where
         I: IntoIterator<Item = Arc<[u8]>>,
     {
-        let mut iter = fonts.into_iter().peekable();
-        if iter.peek().is_none() {
+        let valid_fonts: Vec<Arc<[u8]>> = fonts
+            .into_iter()
+            .filter(|bytes| !bytes.is_empty() && ttf_parser::Face::parse(bytes, 0).is_ok())
+            .collect();
+        if valid_fonts.is_empty() {
             return;
         }
         let mut db = (**self.db()).clone();
         let mut loaded = Vec::new();
-        for bytes in iter {
+        for bytes in valid_fonts {
             let source: std::sync::Arc<dyn AsRef<[u8]> + Send + Sync> = std::sync::Arc::new(bytes);
             let ids = db.load_font_source(fontdb::Source::Binary(source));
             loaded.extend(ids);

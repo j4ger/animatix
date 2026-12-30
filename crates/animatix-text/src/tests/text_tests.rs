@@ -559,3 +559,13 @@ fn fast_path_with_bold_weight() {
 mod caching;
 mod layout;
 mod unicode;
+
+#[test]
+fn load_font_bytes_ignores_empty_and_corrupt_data_without_materializing() {
+    let baseline_id = FontContext::new().font_set_id();
+    let mut ctx = FontContext::new();
+    ctx.load_font_bytes(Vec::new());
+    ctx.load_font_bytes(b"not a valid font file".to_vec());
+    assert_eq!(ctx.registered_face_count(), 0);
+    assert_eq!(ctx.font_set_id(), baseline_id);
+}
