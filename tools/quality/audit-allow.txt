@@ -12,4 +12,4 @@
 # A transitive pin lifted by `cargo update` belongs in a commit, not in this file
 # (RUSTSEC-2026-0204/crossbeam-epoch and RUSTSEC-2026-0257/webbrowser were both
 # lifted that way when this list was written).
-RUSTSEC-2026-0724	zbus 5.x is transitively pinned by ashpd 0.10.3/0.11.1 (even at zbus 5.19.0); remove once upstream GUI/portal dependencies move to zbus 6.x.
+RUSTSEC-2026-0724	zbus 5.x is transitively pinned by ashpd 0.10.3/0.11.1 (even at zbus 5.19.2); remove once upstream GUI/portal dependencies move to zbus 6.x.

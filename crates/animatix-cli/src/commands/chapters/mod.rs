@@ -561,7 +561,7 @@ fn run_ffmpeg_with_metadata(
     staged: &Path,
 ) -> Result<(), String> {
     let mut command = ffmpeg_sidecar::command_for(ffmpeg);
-    command.args(["-hide_banner", "-loglevel", "warning", "-nostdin"]);
+    command.args(["-hide_banner", "-loglevel", "warning", "-nostdin", "-y"]);
     command.args(["-f", "concat", "-safe", "1", "-i"]).arg(concat);
     if let Some(audio) = audio {
         command.arg("-i").arg(audio);
@@ -602,7 +602,10 @@ fn run_ffmpeg_with_metadata(
             command.args([&format!("-disposition:s:{idx}"), disp]);
         }
     }
-    command.args(["-movflags", "+faststart"]).arg(staged);
+    command
+        .args(["-movflags", "+faststart"])
+        .arg(staged)
+        .stdin(std::process::Stdio::null());
     let output = command.output().map_err(|err| format!("cannot run ffmpeg: {err}"))?;
     if !output.status.success() {
         return Err(format!(
