@@ -458,6 +458,10 @@ pub struct Timeline {
     /// Whether `is_animating` or a property reference (`&actor.prop`) was used.
     pub(crate) is_animating_used: bool,
     pub(crate) faces_referenced: bool,
+    /// `Box3D` / `Cylinder` entities that own at least one declared `.faces.<slot>`
+    /// child, so build-time `eval_env` injects face members in O(face hosts) without
+    /// disabling `build_lookup_index`.
+    pub(crate) declared_face_hosts: Vec<EntityId>,
     /// Actor labels that appeared as bare identifiers in expressions without a dot accessor.
     pub(crate) wildcard_actors: std::sync::Arc<std::collections::HashSet<String>>,
     /// Actor labels that may require full property injection at frame time

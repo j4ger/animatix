@@ -681,11 +681,6 @@ impl Timeline {
             for slot in 0..count {
                 let id = build_ids.map_or(EntityId(slot as u32), |ids| ids[slot]);
                 let label = tracks.get_label(id).expect("live entity slot");
-                if !env.is_frame_phase()
-                    && self.world.geometry(id).projection.as_ref().is_some_and(|g| g.has_faces())
-                {
-                    self.inject_build_face_members(id, label, time_ms, env);
-                }
                 let decision = if env.is_frame_phase() {
                     self.frame_env_inject_decision(label)
                 } else {
@@ -701,6 +696,13 @@ impl Timeline {
                     decision,
                     build_selection,
                 );
+            }
+            if !env.is_frame_phase() && !self.declared_face_hosts.is_empty() {
+                for &host_id in &self.declared_face_hosts {
+                    if let Some(host_label) = tracks.get_label(host_id) {
+                        self.inject_build_face_members(host_id, host_label, time_ms, env);
+                    }
+                }
             }
         });
     }

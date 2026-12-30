@@ -243,3 +243,77 @@ gear: Group {
         "authored_t_binding must be restored after leaving container scope"
     );
 }
+
+#[test]
+fn spatial_declarations_keep_build_lookup_index_and_face_queries_working() {
+    let source = r#"
+#0s
+stage: Space3D, at: (320, 180), view: ortho(35, 25) {
+    cube: Box3D, size: (80, 60, 40) {
+        @top {
+            badge: Circle, radius: 8
+        }
+    }
+    drum: Cylinder, radius: 20, height: 40
+    orb: Sphere, radius: 15
+}
+pin_top: Circle, radius: 4, at: cube.faces.top.center
+let f = face(cube, "top")
+pin_face: Circle, radius: 4, at: f.center
+"#;
+    let stmts = crate::test_support::parse(source);
+    let report = Timeline::build_with_diagnostics(&stmts, &Default::default());
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "unexpected build diagnostics: {:?}",
+        report.diagnostics
+    );
+    let tl = report.output;
+    assert_eq!(tl.declared_face_hosts.len(), 2);
+    assert!(
+        tl.env
+            .spatial_face_solids
+            .as_deref()
+            .is_some_and(|m| m.contains_key("cube") && m.contains_key("drum")),
+        "Box3D and Cylinder must register in spatial_face_solids"
+    );
+
+    // Invalid face queries must still produce the exact build errors.
+    let bad_cyl = crate::test_support::parse(
+        r#"
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    drum: Cylinder, radius: 20, height: 40
+}
+let bad = face(drum, "front")
+"#,
+    );
+    let bad_cyl_rep = Timeline::build_with_diagnostics(&bad_cyl, &Default::default());
+    assert!(
+        bad_cyl_rep
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("Cylinder has top and bottom faces")),
+        "expected Cylinder face diagnostic, got: {:?}",
+        bad_cyl_rep.diagnostics
+    );
+
+    let bad_orb = crate::test_support::parse(
+        r#"
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    orb: Sphere, radius: 15
+}
+let bad = face(orb, "top")
+"#,
+    );
+    let bad_orb_rep = Timeline::build_with_diagnostics(&bad_orb, &Default::default());
+    assert!(
+        bad_orb_rep
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("face requires a declared Box3D or Cylinder")),
+        "expected non-face-solid diagnostic, got: {:?}",
+        bad_orb_rep.diagnostics
+    );
+}

@@ -472,19 +472,24 @@ impl Timeline {
         );
 
         if let Some(geometry) = spatial {
+            let role = animatix_core::spatial::role_for_type(ty);
+            let has_faces = geometry.has_faces();
             // Model children may read an earlier sibling's face in scene coordinates.
             // Install the complete parent pose (including its 2D placement) first.
             std::sync::Arc::make_mut(&mut self.world).geometry_mut(track_id).projection =
                 Some(Box::new(geometry));
-            if animatix_core::spatial::role_for_type(ty)
-                == animatix_core::spatial::SpatialRole::Space
-            {
+            if has_faces {
+                let solids = self
+                    .env
+                    .spatial_face_solids
+                    .get_or_insert_with(|| std::sync::Arc::new(std::collections::HashMap::new()));
+                std::sync::Arc::make_mut(solids).insert(label.to_string(), role);
+            }
+            if role == animatix_core::spatial::SpatialRole::Space {
                 let eval_env = self.build_eval_env(time_ms as u64);
                 self.set_space_source(track_id, props, &eval_env, diagnostics);
             }
-            // Build-time face lookups are injected even for unreferenced roots.
-            self.eval_caches.build_lookup_index.replace(None);
-            if animatix_core::spatial::role_for_type(ty).leaf_in_model() && !children.is_empty() {
+            if role.leaf_in_model() && !children.is_empty() {
                 diagnostics.push(
                     Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,
@@ -496,6 +501,15 @@ impl Timeline {
                 );
             } else {
                 self.process_inline_items(time_ms, children, label, diagnostics);
+            }
+            if has_faces
+                && role
+                    .face_slots()
+                    .iter()
+                    .any(|slot| self.world.get_id(&format!("{label}.faces.{slot}")).is_some())
+                && !self.declared_face_hosts.contains(&track_id)
+            {
+                self.declared_face_hosts.push(track_id);
             }
         }
         if caps.transcript {

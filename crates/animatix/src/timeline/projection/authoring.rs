@@ -4,7 +4,7 @@ use crate::{
     ast::{Expr, InlineItem, Property},
     timeline::EvalError,
 };
-use animatix_core::spatial::{SpatialRole, role_for_type};
+use animatix_core::spatial::role_for_type;
 use std::{borrow::Cow, sync::Arc};
 
 pub(in crate::timeline) fn register(env: &mut Environment) {
@@ -27,17 +27,17 @@ pub(in crate::timeline) fn register(env: &mut Environment) {
             if !animatix_core::spatial::FACES.contains(&name.as_str()) {
                 return Err(EvalError::TypeMismatch("unknown face".into()));
             }
-            if env.get_ref(&format!("{}.$box", actor.label())).is_none() {
-                if env.get_ref(&format!("{}.$cylinder", actor.label())).is_none() {
-                    return Err(EvalError::TypeMismatch(
-                        "face requires a declared Box3D or Cylinder".into(),
-                    ));
-                }
-                if !SpatialRole::Cylinder.face_slots().contains(&name.as_str()) {
-                    return Err(EvalError::TypeMismatch(
-                        "Cylinder has top and bottom faces".into(),
-                    ));
-                }
+            let Some(role) = env
+                .spatial_face_solids
+                .as_deref()
+                .and_then(|solids| solids.get(actor.label()).copied())
+            else {
+                return Err(EvalError::TypeMismatch(
+                    "face requires a declared Box3D or Cylinder".into(),
+                ));
+            };
+            if !role.face_slots().contains(&name.as_str()) {
+                return Err(EvalError::TypeMismatch("Cylinder has top and bottom faces".into()));
             }
             Ok(Value::ActorRef(actor.child("faces").child(name)))
         })),

@@ -69,7 +69,8 @@ fn face_data_cache() -> &'static std::sync::Mutex<HashMap<(FontSetId, String), C
 
 /// Shared copy of a system face's bytes (loaded once per process).
 pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option<Arc<[u8]>> {
-    let (source, _) = font_ctx.db.face_source(id)?;
+    let db = font_ctx.db();
+    let (source, _) = db.face_source(id)?;
     let (source_key, source_witness) = match source {
         fontdb::Source::Binary(data) => {
             (super::binary_source_key(&data), Some(Arc::downgrade(&data)))
@@ -87,7 +88,7 @@ pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option
         // The raw pointer key has been recycled for another binary source.
         cache.remove(&key);
     }
-    let data = FontContext::face_data(&font_ctx.db, id).map(Arc::from);
+    let data = FontContext::face_data(db, id).map(Arc::from);
     cache.insert(
         key,
         CachedFaceData {
@@ -132,18 +133,19 @@ fn face_covers_char(data: &[u8], index: u32, ch: char) -> bool {
 /// Find the first installed face covering `ch` in canonical sorted face order,
 /// preferring normal weight and style, non-monospaced faces. Cached per character.
 pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb::ID> {
+    let sorted_face_ids = font_ctx.sorted_face_ids();
     let key = (font_ctx.font_set_id, ch);
     if let Some(cached) = char_face_cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&key)
     {
-        return cached.and_then(|position| font_ctx.sorted_face_ids.get(position).copied());
+        return cached.and_then(|position| sorted_face_ids.get(position).copied());
     }
-    let db = &font_ctx.db;
+    let db = font_ctx.db();
     let mut found: Option<usize> = None;
     'passes: for prefer_plain in [true, false] {
-        for (position, &face_id) in font_ctx.sorted_face_ids.iter().enumerate() {
+        for (position, &face_id) in sorted_face_ids.iter().enumerate() {
             let Some(face) = db.face(face_id) else {
                 continue;
             };
@@ -169,7 +171,7 @@ pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb
     let mut cache = char_face_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     cache.insert(key, found);
     evict_font_cache(&mut cache, CHAR_FACE_CACHE_CAP);
-    found.and_then(|position| font_ctx.sorted_face_ids.get(position).copied())
+    found.and_then(|position| sorted_face_ids.get(position).copied())
 }
 
 /// Resolve an entire grapheme against one face in canonical sorted face order.
@@ -180,16 +182,18 @@ pub(super) fn probe_cluster_face(ctx: &FontContext, chars: &[char]) -> Option<fo
     static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<ClusterKey, Option<usize>>>> =
         std::sync::OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    let sorted_face_ids = ctx.sorted_face_ids();
     let key = (ctx.font_set_id, chars.iter().collect());
     if let Some(position) =
         cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
     {
-        return position.and_then(|position| ctx.sorted_face_ids.get(position).copied());
+        return position.and_then(|position| sorted_face_ids.get(position).copied());
     }
+    let db = ctx.db();
     let mut found = None;
     'passes: for prefer_plain in [true, false] {
-        for (position, &face_id) in ctx.sorted_face_ids.iter().enumerate() {
-            let Some(info) = ctx.db.face(face_id) else {
+        for (position, &face_id) in sorted_face_ids.iter().enumerate() {
+            let Some(info) = db.face(face_id) else {
                 continue;
             };
             if prefer_plain && (info.style != fontdb::Style::Normal || info.monospaced) {
@@ -210,7 +214,7 @@ pub(super) fn probe_cluster_face(ctx: &FontContext, chars: &[char]) -> Option<fo
     let mut cache = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     cache.insert(key, found);
     evict_font_cache(&mut cache, 2048);
-    found.and_then(|position| ctx.sorted_face_ids.get(position).copied())
+    found.and_then(|position| sorted_face_ids.get(position).copied())
 }
 
 #[cfg(test)]
