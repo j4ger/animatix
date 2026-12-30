@@ -64,7 +64,7 @@ Do **not** interrogate the user with a long questionnaire, and do **not** silent
 When speech drives timing, lock the spoken script and audio **before** polishing visuals:
 
 1. **Scaffold project & script:**
-   - Initialize from a Markdown script with `animatix init <dir> --from <SCRIPT.md>` (generates `chapters/*.json`, offline stub `chapters/*.speech.json` for immediate `check`/`audit` before TTS, and `main.amx` with `Audio, source: ...`), or use `animatix init <dir> --template narrated` / `--template launch`. When Animatix MCP is connected, switch immediately back to MCP `check_scene(path: "<dir>/main.amx")` → `apply_patch` (`allow_drop_narration: false`) for all edits to `main.amx`.
+   - Initialize from a Markdown script with `animatix init <dir> --from <SCRIPT.md>` (generates `chapters/*.json`, offline stub `chapters/*.speech.json` for immediate `check`/`audit` before TTS, starter `animatix.toml`, and `main.amx` with `Audio, source: ...`), or use `animatix init <dir> --template narrated` / `--template launch`. When Animatix MCP is connected, switch immediately back to MCP `check_scene(path: "<dir>/main.amx")` → `apply_patch` (`allow_drop_narration: false`) for all edits to `main.amx`; in CLI-only mode, use `animatix spec syntax-card` (or `animatix spec <symbol>`) before editing `main.amx`.
    - Refine per-chapter JSON manifests with sentence IDs, spoken text, and markers.
 2. **Native narration pipeline (`animatix narration` + flat `render`):**
    - `animatix narration voices --filter en-US` — list available voices from the active TTS provider (configured in `animatix.toml` `[narration]`).

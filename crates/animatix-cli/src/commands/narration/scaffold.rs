@@ -59,6 +59,8 @@ struct StubSpeechSegment<'a> {
     words: Vec<()>,
 }
 
+const STARTER_ANIMATIX_TOML: &str = "# Project configuration for Animatix.\n# Uncomment [narration] below to configure TTS before running `animatix narration build`.\n#\n# [narration]\n# provider = \"openai\"\n# voice = \"alloy\"\n";
+
 const RESERVED_AMX_KEYWORDS: &[&str] = &[
     "always",
     "as",
@@ -149,6 +151,9 @@ pub fn scaffold_project(
         let main_amx = render_main_amx(&scenes, theme, appearance);
         let main_path = output_dir.join("main.amx");
         write_new_file(&main_path, main_amx.as_bytes(), &mut created_files)?;
+
+        let config_path = output_dir.join("animatix.toml");
+        write_new_file(&config_path, STARTER_ANIMATIX_TOML.as_bytes(), &mut created_files)?;
         Ok(())
     })();
 
@@ -477,7 +482,7 @@ fn render_main_amx(
         }
 
         if let Some(next) = scenes.get(idx + 1) {
-            out.push_str(&format!("play {}\n", next.ident));
+            out.push_str(&format!("#{est_duration:.1}s\nplay {}\n", next.ident));
         }
         out.push('\n');
     }

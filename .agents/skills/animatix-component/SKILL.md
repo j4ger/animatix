@@ -10,7 +10,7 @@ metadata:
 Build one reusable object and prove it from a caller. For a handoff, take the approved beat, sizes, interactions, anchors and art direction. Before building a new component from scratch, check whether built-in `std/layout`, `std/diagram`, `std/media`, or `std/fx` already covers the need (via `lookup_spec(topic: "components")` when MCP is connected or `animatix spec std/layout` / `animatix spec components` in CLI-only mode; use `animatix eject std/<module>` to customize locally).
 
 ## Interface
-Design from the caller's cue. Order positional parameters so essential values come first and optional defaults follow, e.g. `SequenceTile(value, extent)`. Keep named bindings and defaults working. Export commonly animated child properties with `pub self.<child>.<prop> [as <alias>]`. Declare `pub default self.<child>.<prop> [as <alias>]` only for the primary mutable value, so callers can write `caption = "..."` or `tile[0] = "9"`.
+Design from the caller's cue. Order positional parameters so essential values come first and optional defaults follow, e.g. `SequenceTile(value, extent)`. Keep named bindings and defaults working. Export commonly animated child properties with `pub self.<child>.<prop> [as <alias>]`. Declare `pub default self.<child>.<prop> [as <alias>]` only for the primary mutable value, so callers can write `caption = "..."` or `tile[0] = "9"`. Optional child elements can be rendered conditionally inside a component body with `if param != "" { ... }`.
 
 Use bare enum roles (`role: roles::body`, `roles::eyebrow`, `roles::title`, `roles::note`, `roles::metric`, `roles::formula`) and `theme.color.*` tokens rather than quoted strings or hardcoded RGB values.
 
