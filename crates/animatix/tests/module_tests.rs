@@ -1209,3 +1209,135 @@ fn contains_actor(stmts: &[Stmt], label: &str, ty: &str) -> bool {
         _ => false,
     })
 }
+
+#[test]
+fn always_fn_reads_unaliased_imported_pub_let_constants() {
+    let program = load_scene(&[
+        (
+            "constants.amx",
+            r#"
+pub let CRANK_R = 26.0
+pub let ROD_L = 94.0
+"#,
+        ),
+        (
+            "scene.amx",
+            r#"
+import "./constants.amx"
+
+config { duration: 2 }
+
+fn piston_y(phase: Num) -> Num {
+    CRANK_R * phase + ROD_L
+}
+
+#0s
+piston: Rect, size: (20, 20), at: (0, 0)
+
+always {
+    piston.opacity = (piston_y(0.5) - 100.0) / 10.0
+}
+"#,
+        ),
+    ]);
+
+    let timeline = build_expanded(&program);
+    let mut filter_backend = None;
+    let frame = timeline.evaluate_program_with_debug(
+        0.5,
+        SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+        DebugRenderOptions::default(),
+        &mut filter_backend,
+    );
+    let item = frame
+        .items
+        .iter()
+        .find(|item| item.label == "piston")
+        .expect("piston actor must render");
+    // piston_y(0.5) = 26 * 0.5 + 94 = 107 -> (107 - 100) / 10 = 0.7
+    assert!(
+        (item.opacity - 0.7).abs() < 1e-4,
+        "expected opacity 0.7 from imported pub let constants in always fn, got {}",
+        item.opacity
+    );
+}
+
+#[test]
+fn always_fn_transitive_pub_let_shadowing_and_privacy() {
+    let program = load_scene(&[
+        (
+            "base.amx",
+            r#"
+let SECRET = 999.0
+pub let BASE = 20.0
+pub let OVERRIDE_ME = 100.0
+"#,
+        ),
+        (
+            "mid.amx",
+            r#"
+import "./base.amx"
+pub let DERIVED = BASE * 2.0
+"#,
+        ),
+        (
+            "scene.amx",
+            r#"
+import "./mid.amx"
+
+config { duration: 2 }
+
+let OVERRIDE_ME = 10.0
+
+fn calc() -> Num {
+    // BASE (20) + DERIVED (40) + local OVERRIDE_ME (10) = 70 -> 0.7
+    (BASE + DERIVED + OVERRIDE_ME) / 100.0
+}
+
+#0s
+box: Rect, size: (20, 20), at: (0, 0)
+
+always {
+    box.opacity = calc()
+}
+"#,
+        ),
+    ]);
+
+    let timeline = build_expanded(&program);
+    let mut filter_backend = None;
+    let frame = timeline.evaluate_program_with_debug(
+        0.5,
+        SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+        DebugRenderOptions::default(),
+        &mut filter_backend,
+    );
+    let item = frame
+        .items
+        .iter()
+        .find(|item| item.label == "box")
+        .expect("box actor must render");
+    assert!(
+        (item.opacity - 0.7).abs() < 1e-4,
+        "expected opacity 0.7 from transitive pub let + local shadow, got {}",
+        item.opacity
+    );
+    // Verify private `SECRET` from base.amx was NOT exposed in scene.amx's visible_lets.
+    let expanded_prog = expanded(&program);
+    let entry_module = expanded_prog
+        .expanded_function_context
+        .as_ref()
+        .expect("expanded function context")
+        .modules
+        .get(Path::new("virtual:///scene.amx"))
+        .expect("entry function module");
+    assert!(!entry_module.visible_lets.contains_key("SECRET"));
+    assert!(entry_module.visible_lets.contains_key("BASE"));
+    assert!(entry_module.visible_lets.contains_key("DERIVED"));
+}

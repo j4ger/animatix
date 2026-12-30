@@ -116,6 +116,9 @@ pub struct FunctionModule {
     pub functions: HashMap<String, FnTemplate>,
     /// Functions visible without a namespace prefix from this source file.
     pub visible_functions: HashMap<String, FnTemplate>,
+    /// Module-level `let` bindings visible without a namespace prefix (unaliased
+    /// imported `pub let`s overlaid with this module's local `let` declarations).
+    pub visible_lets: HashMap<String, Expr>,
     /// Namespace aliases declared by this module.
     pub namespaces: HashMap<String, Namespace>,
     /// Component definitions visible from this source file, with their exact

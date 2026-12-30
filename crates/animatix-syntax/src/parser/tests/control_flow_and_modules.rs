@@ -438,3 +438,39 @@ always {
 
     assert!(parse_err("always { r.color = match floor(t) % 2 { 0 => red \n _ => blue } }"));
 }
+
+#[test]
+fn inline_all_caps_constants_and_expr_continuations_parse_as_props() {
+    let stmt = parse_single_stmt(
+        r#"crank: Group {
+            journal: Cylinder,
+                radius: CRANK_R * 2,
+                color: MAT_CRANK_STEEL,
+                tint: mat::STEEL_GRAY,
+                first: ITEMS[0],
+                offset: Radius + 1
+            b: Rect [opacity: 0.5]
+            ui: UI { child: Text }
+            panel: UI(gap: 8)
+            badge: ns::Rect, size: 20
+        }"#,
+    );
+    let (_, _, children) = actor_parts(stmt);
+    assert_eq!(children.len(), 5, "expected 5 child actors, got {children:#?}");
+    assert_eq!(labeled_item(&children[0]), ("journal", "Cylinder"));
+    assert_eq!(labeled_item(&children[1]), ("b", "Rect"));
+    assert_eq!(labeled_item(&children[2]), ("ui", "UI"));
+    assert_eq!(labeled_item(&children[3]), ("panel", "UI"));
+    assert_eq!(labeled_item(&children[4]), ("badge", "ns::Rect"));
+    if let InlineItem::Labeled { props, .. } = &children[0] {
+        let names: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["radius", "color", "tint", "first", "offset"]);
+    } else {
+        panic!("expected Labeled journal");
+    }
+    if let InlineItem::Labeled { modifiers, .. } = &children[1] {
+        assert_eq!(modifiers.len(), 1, "expected modifier on `b: Rect [opacity: 0.5]`");
+    } else {
+        panic!("expected Labeled b");
+    }
+}

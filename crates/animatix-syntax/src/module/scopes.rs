@@ -49,12 +49,14 @@ impl ModuleGraph {
             }
         }
         visible_functions.extend(local.clone());
+        let visible_lets = self.collect_function_module_lets(file_id, true, &mut Vec::new());
         scopes.insert(
             module.path.clone(),
             FunctionModule {
                 statements: module.statements.clone(),
                 functions: local,
                 visible_functions,
+                visible_lets,
                 namespaces: self.collect_resolved_namespaces(file_id, ns_cache),
                 components: std::sync::Arc::new(self.collect_function_module_components(
                     file_id,
@@ -64,6 +66,41 @@ impl ModuleGraph {
             },
         );
         visited.pop();
+    }
+
+    /// Collect module-level `let` bindings visible without a namespace prefix.
+    /// Unaliased imports contribute their public `pub let` bindings (including
+    /// transitive unaliased re-exports), overlaid with this module's own `let`s.
+    fn collect_function_module_lets(
+        &self,
+        file_id: FileId,
+        include_private: bool,
+        visited: &mut Vec<FileId>,
+    ) -> HashMap<String, Expr> {
+        if visited.contains(&file_id) {
+            return HashMap::new();
+        }
+        let Some(module) = self.files.get(&file_id) else {
+            return HashMap::new();
+        };
+        visited.push(file_id);
+        let mut lets = HashMap::new();
+        for (import_id, alias) in module.resolved_imports.as_deref().unwrap_or_default() {
+            if alias.is_none() {
+                lets.extend(self.collect_function_module_lets(*import_id, false, visited));
+            }
+        }
+        if include_private {
+            for stmt in &module.statements {
+                if let Stmt::LetDecl { name, value, .. } = stmt {
+                    lets.insert(name.clone(), value.clone());
+                }
+            }
+        } else {
+            lets.extend(collect_pub_lets(&module.statements));
+        }
+        visited.pop();
+        lets
     }
 
     /// Collect the component names visible from one source module. Imported
