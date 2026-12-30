@@ -1088,3 +1088,30 @@ fn auto_duration_includes_dof_and_model_path_keyframes() {
         surf_report.output.duration_seconds()
     );
 }
+
+#[test]
+fn unreferenced_empty_solid_faces_are_not_synthesized() {
+    let (stmts, errors) = animatix_syntax::parser::parse_source(
+        r#"
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    plain_box: Box3D, size: (40, 20, 30)
+    plain_cyl: Cylinder, radius: 10, height: 20
+    marked_box: Box3D, size: (40, 20, 30) {
+        @front { badge: Rect, size: (50%, 50%) }
+    }
+}
+"#,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&stmts.unwrap(), &Default::default());
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let tl = report.output;
+    assert!(!tl.faces_referenced);
+    assert!(tl.get_entity_id("plain_box").is_some());
+    assert!(tl.get_entity_id("plain_box.faces.front").is_none());
+    assert!(tl.get_entity_id("plain_cyl").is_some());
+    assert!(tl.get_entity_id("plain_cyl.faces.top").is_none());
+    assert!(tl.get_entity_id("marked_box.faces.front").is_some());
+    assert!(tl.get_entity_id("marked_box.faces.back").is_none());
+}

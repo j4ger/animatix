@@ -180,7 +180,18 @@ impl Timeline {
         time_ms: u64,
         scene_dimensions: SceneDimensions,
     ) -> Option<kurbo::Affine> {
-        let target_id = self.world.get_id(label)?;
+        let Some(target_id) = self.world.get_id(label) else {
+            let (owner_label, slot) = label.rsplit_once(".faces.")?;
+            let owner_id = self.world.get_id(owner_label)?;
+            let face_local = self.virtual_face_local_affine(
+                owner_id,
+                slot,
+                time_ms,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
+            )?;
+            let owner_affine = self.actor_world_affine(owner_label, time_ms, scene_dimensions)?;
+            return Some(owner_affine * face_local);
+        };
         let path = self.find_path_ids_to_actor(target_id)?;
 
         let mut parent_transform = kurbo::Affine::IDENTITY;
@@ -359,6 +370,7 @@ impl Clone for Timeline {
             referenced_roots: self.referenced_roots.as_ref().map(Arc::clone),
             stats_used: self.stats_used,
             is_animating_used: self.is_animating_used,
+            faces_referenced: self.faces_referenced,
             wildcard_actors: Arc::clone(&self.wildcard_actors),
             frame_wildcard_actors: Arc::clone(&self.frame_wildcard_actors),
             has_opaque_frame_calls: self.has_opaque_frame_calls,

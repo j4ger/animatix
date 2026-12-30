@@ -98,6 +98,7 @@ pub(in crate::timeline) fn face_slots<'a>(
     label: &str,
     items: &'a [InlineItem],
     dimensions: Option<[f64; 3]>,
+    synthesize_empty: bool,
     diag: &mut Vec<Diagnostic>,
 ) -> Cow<'a, [InlineItem]> {
     let faces = role_for_type(ty).face_slots();
@@ -114,11 +115,18 @@ pub(in crate::timeline) fn face_slots<'a>(
         }
         diag.push(error(label, format!("{ty} expects each supported face slot at most once")));
     }
+    if !synthesize_empty && artwork.is_empty() {
+        return Cow::Borrowed(&[]);
+    }
     let children = faces
         .iter()
-        .map(|&slot| {
+        .filter_map(|&slot| {
+            let slot_children = artwork.remove(slot);
+            if !synthesize_empty && slot_children.is_none() {
+                return None;
+            }
             let [width, height] = face_size(slot, dimensions.unwrap_or([1.; 3]));
-            InlineItem::Labeled {
+            Some(InlineItem::Labeled {
                 span: None,
                 label: format!("{label}.faces.{slot}"),
                 array_index: None,
@@ -130,8 +138,8 @@ pub(in crate::timeline) fn face_slots<'a>(
                     Property::new("double_sided", Expr::Bool(false)),
                 ],
                 modifiers: vec![],
-                children: artwork.remove(slot).unwrap_or_default().to_vec(),
-            }
+                children: slot_children.unwrap_or_default().to_vec(),
+            })
         })
         .collect();
     Cow::Owned(children)

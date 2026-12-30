@@ -453,6 +453,7 @@ pub struct Timeline {
     pub(crate) stats_used: bool,
     /// Whether `is_animating` or a property reference (`&actor.prop`) was used.
     pub(crate) is_animating_used: bool,
+    pub(crate) faces_referenced: bool,
     /// Actor labels that appeared as bare identifiers in expressions without a dot accessor.
     pub(crate) wildcard_actors: std::sync::Arc<std::collections::HashSet<String>>,
     /// Actor labels that may require full property injection at frame time

@@ -33,6 +33,8 @@ pub(crate) struct ReferenceScan {
     pub stats_used: bool,
     /// Whether `is_animating` or a property reference (`&actor.prop`) was used.
     pub is_animating_used: bool,
+    /// Whether any `.faces` field or `.face(...)` method was referenced in the AST.
+    pub faces_referenced: bool,
     /// Actor labels that appeared as bare identifiers in expressions without a dot accessor.
     pub wildcard_actors: HashSet<String>,
     /// Actor labels that may require full property injection at frame time.
@@ -204,6 +206,9 @@ impl ScanState {
             self.scan.is_animating_used = true;
         }
         if let Expr::Field(receiver, field) = callee {
+            if field == "face" || field == "faces" {
+                self.scan.faces_referenced = true;
+            }
             let receiver_mode = mode.with_alias();
             self.with_mode(receiver_mode, |this| this.visit_expr(receiver));
             if let Some(root) = receiver.callable_name() {
@@ -321,7 +326,11 @@ impl<'ast> AstVisitor<'ast> for ScanState {
     }
 
     fn visit_target_segment(&mut self, segment: &'ast TargetSegment) {
-        self.scan.roots.insert(normalize_root(segment.label_str()));
+        let label = segment.label_str();
+        if label == "faces" || label.contains(".faces.") {
+            self.scan.faces_referenced = true;
+        }
+        self.scan.roots.insert(normalize_root(label));
         self.with_mode(WalkMode::BUILD, |this| walk_target_segment(this, segment));
     }
 
@@ -372,6 +381,9 @@ impl<'ast> AstVisitor<'ast> for ScanState {
                 if parts.len() >= 2 && parts[0] == "scene" && parts[1] == "stats" {
                     self.scan.stats_used = true;
                 }
+                if parts.iter().any(|part| part == "faces" || part.contains(".faces.")) {
+                    self.scan.faces_referenced = true;
+                }
                 if parts.len() >= 2 {
                     collect_path_references(
                         parts.iter().flat_map(|part| part.split('.')),
@@ -401,6 +413,9 @@ impl<'ast> AstVisitor<'ast> for ScanState {
             // environment, not against actor tracks; arguments may reference actors.
             Expr::Call(callee, args) => self.visit_call(callee, args),
             Expr::Field(receiver, field) => {
+                if field == "faces" {
+                    self.scan.faces_referenced = true;
+                }
                 let receiver_mode = if receiver.callable_name().is_some() {
                     mode.suppress_frame_wildcard()
                 } else {
@@ -542,6 +557,9 @@ impl<'ast> AstVisitor<'ast> for ScanState {
             } => {
                 for segment in target {
                     self.visit_target_segment(segment);
+                }
+                if property == "faces" || property.contains(".faces.") {
+                    self.scan.faces_referenced = true;
                 }
                 if target.is_empty() && !property.is_empty() {
                     let root = normalize_root(property);
@@ -719,6 +737,7 @@ impl crate::timeline::Timeline {
         }
         self.stats_used |= scan.stats_used;
         self.is_animating_used |= scan.is_animating_used;
+        self.faces_referenced |= scan.faces_referenced;
         std::sync::Arc::make_mut(&mut self.wildcard_actors).extend(scan.wildcard_actors);
         std::sync::Arc::make_mut(&mut self.frame_wildcard_actors)
             .extend(scan.frame_wildcard_actors);
