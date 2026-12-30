@@ -207,10 +207,10 @@ config { duration: 2 }
 #0s
 gear: Group {
     for t in range(0, 4) {
-        tooth[t]: Rect, size: (10, 10), at: (t * 20, 0)
+        tooth[t]: Rect, size: (10, 10), rotation: t * 0.25
     }
     let t = 7
-    marker[t]: Rect, size: (5, 5), at: (t * 10, 20)
+    marker[t]: Rect, size: (5, 5), rotation: t * 0.25
 }
 "#,
     );
@@ -222,15 +222,28 @@ gear: Group {
         report.diagnostics
     );
     let timeline = report.output;
+    let rot_field = super::super::property_registry::lookup_property("rotation").unwrap();
     for i in 0..4 {
         let label = format!("tooth__{i}");
-        assert!(
-            timeline.get_entity_id(&label).is_some(),
-            "expected distinct indexed actor {label}"
+        let id = timeline
+            .get_entity_id(&label)
+            .unwrap_or_else(|| panic!("expected distinct indexed actor {label}"));
+        assert_eq!(
+            timeline.world().read_property_value_or_default(id, rot_field, 0),
+            super::super::PropertyValue::F32((i as f32) * 0.25),
+            "tooth__{i} should use loop variable t={i} for its rotation"
         );
     }
+    let marker_id = timeline
+        .get_entity_id("marker__7")
+        .expect("expected inline `let t = 7` to produce marker__7");
+    assert_eq!(
+        timeline.world().read_property_value_or_default(marker_id, rot_field, 0),
+        super::super::PropertyValue::F32(1.75),
+        "marker__7 should use inline `let t = 7` for its rotation"
+    );
     assert!(
-        timeline.get_entity_id("marker__7").is_some(),
-        "expected inline `let t = 7` to produce gear.marker__7"
+        !timeline.env.has_authored_t_binding(),
+        "authored_t_binding must be restored after leaving container scope"
     );
 }

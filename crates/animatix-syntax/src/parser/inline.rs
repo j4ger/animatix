@@ -376,31 +376,51 @@ fn inline_start<'src>(
     let start = match peek_kind(inp) {
         Some(TokenKind::Colon) => {
             let _ = inp.next_maybe();
-            match peek_kind(inp) {
-                Some(TokenKind::Ident(name))
-                    if name.chars().next().is_some_and(|c| c.is_uppercase()) =>
-                {
-                    let has_lowercase = name.chars().any(|c| c.is_lowercase());
+            // Walk an optional `ns::sub::Type` path so lowercase namespace prefixes
+            // (e.g. `badge: ui::Badge`) and namespaced constants (`color: mat::STEEL`)
+            // are classified by their final segment.
+            if let Some(TokenKind::Ident(name)) = peek_kind(inp) {
+                let mut last_starts_upper = name.chars().next().is_some_and(|c| c.is_uppercase());
+                let mut last_has_lowercase = name.chars().any(|c| c.is_lowercase());
+                let _ = inp.next_maybe();
+                while matches!(peek_kind(inp), Some(TokenKind::ColonColon)) {
                     let _ = inp.next_maybe();
+                    if let Some(TokenKind::Ident(seg)) = peek_kind(inp) {
+                        last_starts_upper = seg.chars().next().is_some_and(|c| c.is_uppercase());
+                        last_has_lowercase = seg.chars().any(|c| c.is_lowercase());
+                        let _ = inp.next_maybe();
+                    } else {
+                        last_starts_upper = false;
+                        break;
+                    }
+                }
+                if last_starts_upper {
                     let next = peek_kind(inp);
                     if is_expr_continuation(next) {
                         Some(InlineStart::Property)
-                    } else if has_lowercase
-                        || matches!(
-                            next,
-                            Some(
-                                TokenKind::LParen
-                                    | TokenKind::LBrace
-                                    | TokenKind::ColonColon
-                            )
-                        )
+                    } else if matches!(next, Some(TokenKind::LBracket)) {
+                        // PascalCase types followed by `[` are actor modifiers (e.g.
+                        // `card: Rect [opacity: 0.5]`), whereas ALL-CAPS names followed
+                        // by `[` are indexed constant expressions (e.g. `x: ITEMS[0]`).
+                        if last_has_lowercase {
+                            Some(InlineStart::Labeled)
+                        } else {
+                            Some(InlineStart::Property)
+                        }
+                    } else if last_has_lowercase
+                        || matches!(next, Some(TokenKind::LParen | TokenKind::LBrace))
                     {
                         Some(InlineStart::Labeled)
                     } else {
+                        // Bare ALL-CAPS identifiers without `(`/`{` (e.g. `color: MAT_STEEL`)
+                        // are parsed as constant property values rather than actor types.
                         Some(InlineStart::Property)
                     }
-                },
-                _ => Some(InlineStart::Property),
+                } else {
+                    Some(InlineStart::Property)
+                }
+            } else {
+                Some(InlineStart::Property)
             }
         },
         _ => None,
@@ -438,7 +458,6 @@ fn is_expr_continuation(token: Option<&TokenKind>) -> bool {
                 | TokenKind::And
                 | TokenKind::Or
                 | TokenKind::Dot
-                | TokenKind::LBracket
                 | TokenKind::RangeInclusive
                 | TokenKind::Pipe
         )

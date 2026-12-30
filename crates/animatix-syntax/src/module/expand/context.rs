@@ -129,13 +129,20 @@ pub(in crate::module) fn expand_function_context(
                 (alias.clone(), cloned)
             })
             .collect();
+        let mut visible_lets = module.visible_lets.clone();
+        for value in visible_lets.values_mut() {
+            if crate::module::resource_markers::has_markers_in_expr(value) {
+                *value = crate::module::resource_markers::ResolveArguments
+                    .fold_expr(std::mem::replace(value, crate::ast::Expr::Unit));
+            }
+        }
         new_modules.insert(
             path.clone(),
             crate::module::FunctionModule {
                 statements,
                 functions,
                 visible_functions,
-                visible_lets: module.visible_lets.clone(),
+                visible_lets,
                 namespaces,
                 components: Arc::clone(&module.components),
             },
