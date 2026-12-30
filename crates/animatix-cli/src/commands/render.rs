@@ -22,7 +22,8 @@ use crate::io_paths::{
 };
 
 /// Output format for `animatix render`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum RenderFormat {
     Mp4,
     Webm,
@@ -36,6 +37,53 @@ pub enum RenderFormat {
     Vtt,
     M4a,
     Frames,
+}
+
+impl RenderFormat {
+    pub const fn ext(self) -> &'static str {
+        use crate::output_format::OutputFormat;
+        match self {
+            Self::Mp4 => OutputFormat::Mp4.as_ext(),
+            Self::Webm => OutputFormat::Webm.as_ext(),
+            Self::Mov => OutputFormat::Mov.as_ext(),
+            Self::Png => OutputFormat::Png.as_ext(),
+            Self::Webp => OutputFormat::Webp.as_ext(),
+            Self::Jpg => OutputFormat::Jpg.as_ext(),
+            Self::Gif => OutputFormat::Gif.as_ext(),
+            Self::Html => OutputFormat::Html.as_ext(),
+            Self::Srt => OutputFormat::Srt.as_ext(),
+            Self::Vtt => OutputFormat::Vtt.as_ext(),
+            Self::M4a => OutputFormat::M4a.as_ext(),
+            Self::Frames => "frames",
+        }
+    }
+
+    pub const fn is_video(self) -> bool {
+        matches!(self, Self::Mp4 | Self::Webm | Self::Mov)
+    }
+}
+
+/// Structured render error carrying the CLI exit code (2 = usage/spec error, 1 = runtime error).
+#[derive(Debug, Clone)]
+pub(super) struct RenderError {
+    pub exit_code: i32,
+    pub message: String,
+}
+
+impl RenderError {
+    pub(super) fn usage(message: impl Into<String>) -> Self {
+        Self {
+            exit_code: 2,
+            message: message.into(),
+        }
+    }
+
+    pub(super) fn runtime(message: impl Into<String>) -> Self {
+        Self {
+            exit_code: 1,
+            message: message.into(),
+        }
+    }
 }
 
 /// Named export preset mapped 1:1 to `animatix_render::encode::ExportPreset`.
@@ -111,6 +159,9 @@ pub struct RenderArgs {
 
     #[command(flatten)]
     pub frames: RenderFramesArgs,
+
+    #[command(flatten)]
+    pub batch: RenderBatchArgs,
 }
 
 /// Input, output, format, preset, and chapter/still target selection for `animatix render`.
@@ -123,7 +174,7 @@ pub struct RenderTargetArgs {
     #[command(flatten)]
     pub set: SetArgs,
 
-    /// Output file or frame-sequence directory (defaults to sibling path beside input)
+    /// Output file, directory, or batch path template (defaults to sibling path beside input)
     #[arg(short, long)]
     pub output: Option<PathBuf>,
 
@@ -316,13 +367,29 @@ pub struct RenderFramesArgs {
     )]
     pub pattern: String,
 
-    /// Skip already-present valid frames with matching dimensions and resume export
-    #[arg(long, help_heading = "Frame Sequence")]
+    /// Skip already-rendered outputs and resume export (for `--data`, requires a prior run with `--resume` or `--manifest`)
+    #[arg(long, help_heading = "Batch & Frame Sequence")]
     pub resume: bool,
 
-    /// Write `manifest.json` with frame timestamps and FFmpeg pattern beside the frames
-    #[arg(long, help_heading = "Frame Sequence")]
+    /// Write `manifest.json` (frame sequence) or `batch-manifest.json` (`--data`) beside outputs
+    #[arg(long, help_heading = "Batch & Frame Sequence")]
     pub manifest: bool,
+}
+
+/// Data-driven batch rendering options (`--data <FILE.json|FILE.csv>`).
+#[derive(ClapArgs, Debug)]
+pub struct RenderBatchArgs {
+    /// Render multiple variants from a JSON or CSV dataset file
+    #[arg(long, value_name = "FILE", help_heading = "Batch")]
+    pub data: Option<PathBuf>,
+
+    /// Validate dataset rows and build each variant without rendering (requires `--data`)
+    #[arg(long, requires = "data", help_heading = "Batch")]
+    pub dry_run: bool,
+
+    /// Stop on the first failed row instead of continuing (requires `--data`)
+    #[arg(long, requires = "data", help_heading = "Batch")]
+    pub fail_fast: bool,
 }
 
 /// Incremental chapter export request attached to MP4 rendering.
@@ -399,6 +466,26 @@ fn image_sibling_output(resolved_input: &Path, ext: &str, at: Option<f64>) -> Pa
 }
 
 pub fn dispatch(args: RenderArgs) {
+    if args.batch.data.is_some() {
+        let resolved_input = match resolve_scene_input(&args.target.input) {
+            Ok(path) if path == Path::new("-") => {
+                error!(
+                    "`animatix render` does not support stdin ('-'); pass a scene file or directory"
+                );
+                std::process::exit(2);
+            },
+            Ok(path) => path,
+            Err(err) => {
+                error!("{err}");
+                std::process::exit(2);
+            },
+        };
+        if let Err(err) = super::render_batch::run_batch_cli(args, &resolved_input) {
+            error!("{}", err.message);
+            std::process::exit(err.exit_code);
+        }
+        return;
+    }
     let RenderArgs {
         target,
         canvas,
@@ -407,6 +494,7 @@ pub fn dispatch(args: RenderArgs) {
         embed,
         subtitles,
         frames,
+        batch: _,
     } = args;
     let format = match resolve_render_format(
         target.format,
@@ -650,6 +738,84 @@ fn load_and_build_with_preset_sync_and_graph(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub(super) fn render_image_target(
+    target: &BuildTarget,
+    width: Option<u32>,
+    height: Option<u32>,
+    time: f64,
+    output_file: &Path,
+    debug_bounds: bool,
+    grayscale: bool,
+    transparent: bool,
+    export_preset: Option<&str>,
+) -> Result<String, RenderError> {
+    let (width, height) = resolve_image_dimensions(target, width, height, export_preset)
+        .map_err(RenderError::usage)?;
+    if image::ImageFormat::from_path(output_file).is_err() {
+        return Err(RenderError::runtime(format!(
+            "Error: unsupported image output '{}': expected an image extension such as .png, .webp, or .jpg",
+            output_file.display()
+        )));
+    }
+    let options = export::ExportOptions::with_settings(export::ExportSettings {
+        transparent,
+        ..Default::default()
+    });
+    info!("Output image: {}x{} at {}s -> {}", width, height, time, output_file.display());
+    let result = match target {
+        BuildTarget::MultiScene(comp) if debug_bounds && comp.has_scenes() => {
+            let (scene_name, local_time_s, transition_blend) = comp.evaluate(time);
+            match (transition_blend, comp.scenes.get(&scene_name)) {
+                (None, Some(scene)) => export::render_image_timeline_with_options_and_grayscale(
+                    scene.timeline.clone(),
+                    width,
+                    height,
+                    local_time_s,
+                    output_file,
+                    export_debug_options(true),
+                    options,
+                    grayscale,
+                ),
+                _ => export::render_image_composition_with_options_and_grayscale(
+                    comp,
+                    width,
+                    height,
+                    time,
+                    output_file,
+                    options,
+                    grayscale,
+                ),
+            }
+        },
+        BuildTarget::MultiScene(comp) => {
+            export::render_image_composition_with_options_and_grayscale(
+                comp,
+                width,
+                height,
+                time,
+                output_file,
+                options,
+                grayscale,
+            )
+        },
+        BuildTarget::SingleScene(timeline) => {
+            export::render_image_timeline_with_options_and_grayscale(
+                timeline.clone(),
+                width,
+                height,
+                time,
+                output_file,
+                export_debug_options(debug_bounds),
+                options,
+                grayscale,
+            )
+        },
+    };
+    result.map_err(|e| RenderError::runtime(format!("Error: {e}")))?;
+    Ok(format!("Exported {} ({width}x{height} at {time:.2}s)", output_file.display()))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_image(
     input: &Path,
     width: Option<u32>,
@@ -666,84 +832,31 @@ fn run_image(
     info!("Rendering Animatix image: {}", input.display());
     let (target, _) =
         load_and_build_with_preset_sync(input, overrides, export_preset, explicit_canvas);
-    let (width, height) = match resolve_image_dimensions(&target, width, height, export_preset) {
-        Ok(dims) => dims,
-        Err(message) => {
-            error!("{message}");
-            std::process::exit(2);
-        },
-    };
-    if image::ImageFormat::from_path(&output_file).is_err() {
-        error!(
-            "Error: unsupported image output '{}': expected an image extension such as .png, .webp, or .jpg",
-            output_file.display()
-        );
-        std::process::exit(1);
-    }
-    let options = export::ExportOptions::with_settings(export::ExportSettings {
+    match render_image_target(
+        &target,
+        width,
+        height,
+        time,
+        &output_file,
+        debug_bounds,
+        grayscale,
         transparent,
-        ..Default::default()
-    });
-    info!("Output image: {}x{} at {}s -> {}", width, height, time, output_file.display());
-    let result = match &target {
-        BuildTarget::MultiScene(comp) if debug_bounds && comp.has_scenes() => {
-            let (scene_name, local_time_s, transition_blend) = comp.evaluate(time);
-            match (transition_blend, comp.scenes.get(&scene_name)) {
-                (None, Some(scene)) => export::render_image_timeline_with_options_and_grayscale(
-                    scene.timeline.clone(),
-                    width,
-                    height,
-                    local_time_s,
-                    &output_file,
-                    export_debug_options(true),
-                    options,
-                    grayscale,
-                ),
-                _ => export::render_image_composition_with_options_and_grayscale(
-                    comp,
-                    width,
-                    height,
-                    time,
-                    &output_file,
-                    options,
-                    grayscale,
-                ),
-            }
+        export_preset,
+    ) {
+        Ok(summary) => emit_summary(summary),
+        Err(err) => {
+            error!("{}", err.message);
+            std::process::exit(err.exit_code);
         },
-        BuildTarget::MultiScene(comp) => {
-            export::render_image_composition_with_options_and_grayscale(
-                comp,
-                width,
-                height,
-                time,
-                &output_file,
-                options,
-                grayscale,
-            )
-        },
-        BuildTarget::SingleScene(timeline) => {
-            export::render_image_timeline_with_options_and_grayscale(
-                timeline.clone(),
-                width,
-                height,
-                time,
-                &output_file,
-                export_debug_options(debug_bounds),
-                options,
-                grayscale,
-            )
-        },
-    };
-    if let Err(e) = result {
-        error!("Error: {e}");
-        std::process::exit(1);
     }
-    emit_summary(format!("Exported {} ({width}x{height} at {time:.2}s)", output_file.display()));
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_video(
+pub(super) fn render_video_target(
     input: &Path,
+    target: &BuildTarget,
+    graph: &animatix_syntax::module::ModuleGraph,
+    effective_overrides: &BuildOverrides,
     scene: Option<&str>,
     no_audio: bool,
     no_subtitles: bool,
@@ -752,34 +865,20 @@ fn run_video(
     fps: u32,
     duration: Option<f64>,
     hold_spec: HoldSpec,
-    output_file: PathBuf,
+    output_file: &Path,
     debug_bounds: bool,
     settings: export::ExportSettings,
     export_preset: Option<&str>,
-    explicit_canvas: bool,
-    overrides: &BuildOverrides,
     incremental: Option<IncrementalRequest>,
-) {
-    if let Err(err) = super::doctor::ensure_ffmpeg_for_render() {
-        error!("{err}");
-        std::process::exit(1);
-    }
-
-    info!("Rendering Animatix video: {}", input.display());
-    let (target, graph, effective_overrides) =
-        load_and_build_with_preset_sync_and_graph(input, overrides, export_preset, explicit_canvas);
-    if let Err(err) =
-        crate::fs_atomic::ensure_not_self_overwrite(&output_file, graph.loaded_paths())
-    {
-        error!("Error: {err}");
-        std::process::exit(2);
-    }
-    let hold = hold_spec.resolve(&target);
+) -> Result<String, RenderError> {
+    crate::fs_atomic::ensure_not_self_overwrite(output_file, graph.loaded_paths())
+        .map_err(|err| RenderError::usage(format!("Error: {err}")))?;
+    let hold = hold_spec.resolve(target);
 
     if let Some(request) = incremental {
         let inc_options = super::chapters::IncrementalOptions {
             input: input.to_path_buf(),
-            output: output_file.clone(),
+            output: output_file.to_path_buf(),
             scene: scene.map(str::to_owned),
             no_audio,
             no_subtitles,
@@ -791,35 +890,23 @@ fn run_video(
             debug_bounds,
             settings,
             export_preset: export_preset.map(str::to_owned),
-            overrides: effective_overrides,
+            overrides: effective_overrides.clone(),
             cache_dir: request.cache_dir,
             dependencies: request.dependencies,
         };
         match request.mode {
             IncrementalMode::Always => {
-                if let Err(err) =
-                    super::chapters::run_incremental_with_loaded(inc_options, &target, &graph)
-                {
-                    error!("{err}");
-                    std::process::exit(1);
-                }
-                emit_summary(format!("Exported {}", output_file.display()));
-                return;
+                super::chapters::run_incremental_with_loaded(inc_options, target, graph)
+                    .map_err(RenderError::runtime)?;
+                return Ok(format!("Exported {}", output_file.display()));
             },
             IncrementalMode::Auto => {
-                match super::chapters::try_run_incremental_with_loaded(inc_options, &target, &graph)
-                {
-                    Ok(true) => {
-                        emit_summary(format!("Exported {}", output_file.display()));
-                        return;
-                    },
+                match super::chapters::try_run_incremental_with_loaded(inc_options, target, graph) {
+                    Ok(true) => return Ok(format!("Exported {}", output_file.display())),
                     Ok(false) => {
                         info!("Incremental chapter assembly ineligible; using single-pass export");
                     },
-                    Err(err) => {
-                        error!("{err}");
-                        std::process::exit(1);
-                    },
+                    Err(err) => return Err(RenderError::runtime(err)),
                 }
             },
             IncrementalMode::Never => {},
@@ -827,15 +914,10 @@ fn run_video(
     }
 
     let (width, height, fps, settings) =
-        match resolve_video_spec(&target, width, height, fps, settings, export_preset) {
-            Ok(settings) => settings,
-            Err(message) => {
-                error!("{message}");
-                std::process::exit(2);
-            },
-        };
+        resolve_video_spec(target, width, height, fps, settings, export_preset)
+            .map_err(RenderError::usage)?;
     let effective_duration = export::export_duration_s(target.duration_s(), hold, duration);
-    let reported_duration = match (&target, scene) {
+    let reported_duration = match (target, scene) {
         (BuildTarget::MultiScene(comp), Some(scene_name)) => {
             export::video_chapter_frame_ranges(comp, fps, effective_duration)
                 .ok()
@@ -868,7 +950,7 @@ fn run_video(
         progress: progress_reporter.counter(),
         ..Default::default()
     };
-    let result = match (&target, scene) {
+    let result = match (target, scene) {
         (BuildTarget::MultiScene(comp), Some(scene)) => export::render_video_chapter_with_options(
             comp,
             scene,
@@ -876,7 +958,7 @@ fn run_video(
             height,
             fps,
             effective_duration,
-            &output_file,
+            output_file,
             debug_options,
             options,
         ),
@@ -886,7 +968,7 @@ fn run_video(
             height,
             fps,
             effective_duration,
-            &output_file,
+            output_file,
             debug_options,
             options,
         ),
@@ -896,7 +978,7 @@ fn run_video(
             height,
             fps,
             effective_duration,
-            &output_file,
+            output_file,
             debug_options,
             options,
         ),
@@ -905,46 +987,87 @@ fn run_video(
         )),
     };
     progress_reporter.finish();
-    if let Err(e) = result {
-        error!("Error: {e}");
-        std::process::exit(1);
-    }
-    emit_summary(format!(
+    result.map_err(|e| RenderError::runtime(format!("Error: {e}")))?;
+    Ok(format!(
         "Exported {} ({width}x{height}, {fps} fps, {reported_duration:.2}s)",
         output_file.display()
-    ));
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_gif(
+fn run_video(
     input: &Path,
+    scene: Option<&str>,
+    no_audio: bool,
+    no_subtitles: bool,
+    width: Option<u32>,
+    height: Option<u32>,
+    fps: u32,
+    duration: Option<f64>,
+    hold_spec: HoldSpec,
+    output_file: PathBuf,
+    debug_bounds: bool,
+    settings: export::ExportSettings,
+    export_preset: Option<&str>,
+    explicit_canvas: bool,
+    overrides: &BuildOverrides,
+    incremental: Option<IncrementalRequest>,
+) {
+    if let Err(err) = super::doctor::ensure_ffmpeg_for_render() {
+        error!("{err}");
+        std::process::exit(1);
+    }
+
+    info!("Rendering Animatix video: {}", input.display());
+    let (target, graph, effective_overrides) =
+        load_and_build_with_preset_sync_and_graph(input, overrides, export_preset, explicit_canvas);
+    match render_video_target(
+        input,
+        &target,
+        &graph,
+        &effective_overrides,
+        scene,
+        no_audio,
+        no_subtitles,
+        width,
+        height,
+        fps,
+        duration,
+        hold_spec,
+        &output_file,
+        debug_bounds,
+        settings,
+        export_preset,
+        incremental,
+    ) {
+        Ok(summary) => emit_summary(summary),
+        Err(err) => {
+            error!("{}", err.message);
+            std::process::exit(err.exit_code);
+        },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_gif_target(
+    target: &BuildTarget,
     width: Option<u32>,
     height: Option<u32>,
     explicit_fps: Option<u32>,
     duration: Option<f64>,
     hold_spec: HoldSpec,
-    output_file: PathBuf,
+    output_file: &Path,
     debug_bounds: bool,
     threads: export::MaxRenderThreads,
     transparent: bool,
     export_preset: Option<&str>,
-    explicit_canvas: bool,
     poster: Option<PathBuf>,
     poster_time: Option<f64>,
-    overrides: &BuildOverrides,
-) {
-    info!("Rendering Animatix GIF: {}", input.display());
-    let (target, _) =
-        load_and_build_with_preset_sync(input, overrides, export_preset, explicit_canvas);
-    let hold = hold_spec.resolve(&target);
+) -> Result<String, RenderError> {
+    let hold = hold_spec.resolve(target);
     let (width, height, fps) =
-        match resolve_gif_spec(&target, width, height, explicit_fps, 15, export_preset) {
-            Ok(spec) => spec,
-            Err(message) => {
-                error!("{message}");
-                std::process::exit(2);
-            },
-        };
+        resolve_gif_spec(target, width, height, explicit_fps, 15, export_preset)
+            .map_err(RenderError::usage)?;
     let effective_duration = export::export_duration_s(target.duration_s(), hold, duration);
     info!(
         "Output configuration: {}x{} at {} FPS for {:.2}s -> {}",
@@ -964,14 +1087,14 @@ fn run_gif(
         ..Default::default()
     });
     options.progress = progress_reporter.counter();
-    let result = match &target {
+    let result = match target {
         BuildTarget::MultiScene(comp) => export::render_gif_composition_with_options(
             comp,
             width,
             height,
             fps,
             effective_duration,
-            &output_file,
+            output_file,
             debug_options,
             options,
         ),
@@ -981,19 +1104,16 @@ fn run_gif(
             height,
             fps,
             effective_duration,
-            &output_file,
+            output_file,
             debug_options,
             options,
         ),
     };
     progress_reporter.finish();
-    if let Err(e) = result {
-        error!("Error: {e}");
-        std::process::exit(1);
-    }
+    result.map_err(|e| RenderError::runtime(format!("Error: {e}")))?;
     let resolved_poster = poster.or_else(|| {
         (export_preset == Some(export::ExportPreset::ARTICLE_GIF.name))
-            .then(|| default_poster_path(&output_file))
+            .then(|| default_poster_path(output_file))
     });
     if let Some(poster_path) = resolved_poster {
         let rest_time = poster_time.unwrap_or_else(|| (target.duration_s() - 0.1).max(0.0));
@@ -1006,7 +1126,7 @@ fn run_gif(
             transparent: transparent && !poster_is_jpeg,
             ..Default::default()
         });
-        let poster_res = match &target {
+        let poster_res = match target {
             BuildTarget::MultiScene(comp) => {
                 export::render_image_composition_with_options_and_grayscale(
                     comp,
@@ -1031,13 +1151,54 @@ fn run_gif(
                 )
             },
         };
-        if let Err(e) = poster_res {
-            error!("Poster render error: {e}");
-            std::process::exit(1);
-        }
-        report_gif_delivery(&output_file, Some((&poster_path, rest_time)));
+        poster_res.map_err(|e| RenderError::runtime(format!("Poster render error: {e}")))?;
+        Ok(format_gif_delivery(output_file, Some((&poster_path, rest_time))))
     } else {
-        report_gif_delivery(&output_file, None);
+        Ok(format_gif_delivery(output_file, None))
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_gif(
+    input: &Path,
+    width: Option<u32>,
+    height: Option<u32>,
+    explicit_fps: Option<u32>,
+    duration: Option<f64>,
+    hold_spec: HoldSpec,
+    output_file: PathBuf,
+    debug_bounds: bool,
+    threads: export::MaxRenderThreads,
+    transparent: bool,
+    export_preset: Option<&str>,
+    explicit_canvas: bool,
+    poster: Option<PathBuf>,
+    poster_time: Option<f64>,
+    overrides: &BuildOverrides,
+) {
+    info!("Rendering Animatix GIF: {}", input.display());
+    let (target, _) =
+        load_and_build_with_preset_sync(input, overrides, export_preset, explicit_canvas);
+    match render_gif_target(
+        &target,
+        width,
+        height,
+        explicit_fps,
+        duration,
+        hold_spec,
+        &output_file,
+        debug_bounds,
+        threads,
+        transparent,
+        export_preset,
+        poster,
+        poster_time,
+    ) {
+        Ok(summary) => emit_summary(summary),
+        Err(err) => {
+            error!("{}", err.message);
+            std::process::exit(err.exit_code);
+        },
     }
 }
 
@@ -1064,7 +1225,7 @@ fn default_poster_path(gif_output: &Path) -> PathBuf {
     gif_output.with_file_name(format!("{stem}_poster.png"))
 }
 
-fn report_gif_delivery(gif_output: &Path, poster: Option<(&Path, f64)>) {
+fn format_gif_delivery(gif_output: &Path, poster: Option<(&Path, f64)>) -> String {
     let size_bytes = std::fs::metadata(gif_output).map(|m| m.len()).unwrap_or(0);
     let size_label = if size_bytes >= 1_048_576 {
         format!("{:.2} MB", size_bytes as f64 / 1_048_576.0)
@@ -1079,16 +1240,16 @@ fn report_gif_delivery(gif_output: &Path, poster: Option<(&Path, f64)>) {
         " (compact)"
     };
     if let Some((poster_path, rest_time)) = poster {
-        emit_summary(format!(
+        format!(
             "Exported {} ({}{}) + poster {} (t={:.2}s)",
             gif_output.display(),
             size_label,
             budget,
             poster_path.display(),
             rest_time
-        ));
+        )
     } else {
-        emit_summary(format!("Exported {} ({}{})", gif_output.display(), size_label, budget));
+        format!("Exported {} ({}{})", gif_output.display(), size_label, budget)
     }
 }
 

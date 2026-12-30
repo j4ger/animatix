@@ -1,5 +1,4 @@
 pub mod audit;
-pub mod batch;
 pub mod batch_data;
 pub mod chapters;
 pub mod check;
@@ -9,6 +8,7 @@ pub mod fmt;
 pub mod mcp;
 pub mod narration;
 pub mod render;
+pub mod render_batch;
 pub mod render_embed;
 pub mod render_frames;
 pub mod skills;

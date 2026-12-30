@@ -4,7 +4,7 @@ This document defines the multi-aspect template content budgets (`16:9`, `9:16`,
 
 ## 1. Unified Multi-Aspect Starter Templates & Content Budgets
 
-All starter templates live in a single canonical directory (`crates/animatix-render/src/delivery/`) and are mirrored byte-for-byte into `.agents/skills/animatix-scene/assets/templates/` (enforced by `tools/content/content-sync.sh`). Every portable scene template declares typed work-level parameters via `config { inputs: { ... } }` so variants can be previewed live in Studio's **Work Inputs** Inspector card or rendered in bulk via `animatix batch`.
+All starter templates live in a single canonical directory (`crates/animatix-render/src/delivery/`) and are mirrored byte-for-byte into `.agents/skills/animatix-scene/assets/templates/` (enforced by `tools/content/content-sync.sh`). Every portable scene template declares typed work-level parameters via `config { inputs: { ... } }` so variants can be previewed live in Studio's **Work Inputs** Inspector card or rendered in bulk via `animatix render --data`.
 
 ### Aspect Ratios & Safe-Area Envelopes
 
@@ -36,7 +36,7 @@ The 4-category corpus in `examples/reference/corpus-*.amx` pins representative m
 | --- | --- | --- | --- | --- |
 | **1. Data reduction** | `examples/reference/corpus-data-reduction.amx` | Summary reductions (`mean`, `std_dev`, `min`, `max`, `cumsum`, `trapz`) & rolling numeric KPIs | **Native** | `stats::*` prelude/namespace functions, `Counter` (`roll: true`, `decimals`, `prefix`/`suffix`), and key-interpolated `BarChart.data`. |
 | **1. Data reduction** | `examples/reference/corpus-data-reduction.amx` | N-to-1 sample-point collapse onto mean/centroid | **Composed** | `for` loop actors bound via `always` + `lerp(...)` + `graph.map(x, y, space: "scene")`. |
-| **1. Data reduction** | — | External CSV/Parquet runtime file query inside `.amx` | **Unsupported** | `.amx` evaluation is sandboxed and deterministic; pass external datasets via `config { inputs }` + `animatix batch --data`. |
+| **1. Data reduction** | — | External CSV/Parquet runtime file query inside `.amx` | **Unsupported** | `.amx` evaluation is sandboxed and deterministic; pass external datasets via `config { inputs }` + `animatix render --data`. |
 | **2. Rank overtaking** | `examples/reference/corpus-rank-overtaking.amx` (`examples/comparisons/remotion/bar-chart-race.amx`) | Discrete container slot swaps & reorders | **Native** | `swap(a, b)` and `reorder({a, b, c})` timeline actions on layout container children. |
 | **2. Rank overtaking** | `examples/reference/corpus-rank-overtaking.amx` | Continuous multi-series bar-chart race with smooth overtaking & live axis rescaling | **Composed** | Logistic soft-rank (`soft_gt`) over `list_map` / `list_max` / `sum` inside `always`, paired with a rolling `Counter`. |
 | **3. Kinetic text** | `examples/reference/corpus-kinetic-text.amx` (`examples/comparisons/remotion/karaoke-captions.amx`) | Staggered character/word/line masked reveals, soft feathered mattes, text-on-path, and zero-reflow active-word caption pills | **Native** | `reveal_in` / `draw_in` (`by: char \| word \| line`, `stagger`, `mask: baseline`), `Mask` (`feather`, `mask_mode: clip \| alpha \| luminance`), `Text` (`text_path`, `path_offset`), and `Captions` (`caption_mode: pop \| karaoke_sweep`, `word_backdrop_transition`). |

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-/// Canonical file-backed output formats recognized across `render`, `batch`, and `mcp`.
+/// Canonical file-backed output formats recognized across `render` and `mcp`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputFormat {
     Mp4,
