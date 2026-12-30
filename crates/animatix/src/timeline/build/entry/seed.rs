@@ -25,6 +25,7 @@ pub(super) fn seed_environment<'a>(
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
     timeline.stats_used = scan.stats_used;
     timeline.is_animating_used = scan.is_animating_used;
+    timeline.faces_referenced = scan.faces_referenced || options.force_synthesize_faces;
     timeline.wildcard_actors = std::sync::Arc::new(scan.wildcard_actors);
     timeline.frame_wildcard_actors = std::sync::Arc::new(scan.frame_wildcard_actors);
     timeline.has_opaque_frame_calls = scan.has_opaque_frame_calls;
@@ -69,6 +70,16 @@ pub(super) fn seed_environment<'a>(
         .function_context
         .map(|context| std::sync::Arc::new(context.clone()))
         .or_else(|| fallback_context.as_ref().map(|(context, _)| context.clone()));
+    if !timeline.faces_referenced
+        && let Some(context) = function_context.as_deref()
+    {
+        for module in context.modules.values() {
+            if super::referenced_roots::scan_references(&module.statements).faces_referenced {
+                timeline.faces_referenced = true;
+                break;
+            }
+        }
+    }
     timeline.env.set_function_context(function_context.clone());
     if let Some(instance_methods) = options.instance_methods {
         crate::timeline::build::install_input_methods(

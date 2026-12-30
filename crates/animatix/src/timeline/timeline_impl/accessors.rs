@@ -90,6 +90,7 @@ impl Timeline {
             referenced_roots: None,
             stats_used: false,
             is_animating_used: false,
+            faces_referenced: false,
             wildcard_actors: std::sync::Arc::new(std::collections::HashSet::new()),
             frame_wildcard_actors: std::sync::Arc::new(std::collections::HashSet::new()),
             has_opaque_frame_calls: false,

@@ -200,6 +200,44 @@ impl Timeline {
             Some(Affine::translate((x, y)))
         }
     }
+
+    pub(in crate::timeline) fn virtual_face_local_affine(
+        &self,
+        owner_id: EntityId,
+        slot: &str,
+        t: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> Option<Affine> {
+        let g = self.world.geometry(owner_id).projection.as_ref()?;
+        if !g.kind().has_faces() {
+            return None;
+        }
+        let role = role_for_type(self.world.actor_type(owner_id));
+        if !role.face_slots().contains(&slot) {
+            return None;
+        }
+        let face = Pose::face(slot)?;
+        let (cam, par, _, parent_scale) = self.model_pose_and_scale_at(owner_id, t, overrides)?;
+        let owner_dims = self
+            .model_sample(owner_id, t, overrides)?
+            .with_scale(parent_scale)
+            .face_owner(g.kind())?;
+        let local_pose = Pose {
+            o: std::array::from_fn(|i| face.n[i] * owner_dims[i] as f64 * 0.5),
+            ..Pose::ID
+        }
+        .compose(face);
+        let mut pose = par.compose(local_pose);
+        if cam.is_perspective() {
+            let projected_parent = cam.project(par.o).unwrap_or([0.; 2]);
+            return Some(
+                Affine::translate((-projected_parent[0], -projected_parent[1]))
+                    * cam.affine(pose),
+            );
+        }
+        pose.o = sub(pose.o, par.o);
+        Some(cam.affine(pose))
+    }
 }
 
 /// Model-space and camera-depth extents of one solid actor inside a `Space3D`.

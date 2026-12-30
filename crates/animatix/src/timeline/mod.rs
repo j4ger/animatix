@@ -20,6 +20,10 @@ pub mod audio_analysis;
 pub mod behavior;
 pub use behavior::{BehaviorDef, BehaviorId, BehaviorRegistry};
 mod build;
+
+pub(crate) fn statements_reference_faces(statements: &[crate::ast::Stmt]) -> bool {
+    build::referenced_roots::scan_references(statements).faces_referenced
+}
 pub(crate) use build::parse_work_input_schema_standalone;
 pub use build::{BuildOptions, CarryInput};
 pub use evolve::{DEFAULT_EVOLVE_CACHE_MAX_BYTES, EvolveBakeCache};
@@ -453,6 +457,7 @@ pub struct Timeline {
     pub(crate) stats_used: bool,
     /// Whether `is_animating` or a property reference (`&actor.prop`) was used.
     pub(crate) is_animating_used: bool,
+    pub(crate) faces_referenced: bool,
     /// Actor labels that appeared as bare identifiers in expressions without a dot accessor.
     pub(crate) wildcard_actors: std::sync::Arc<std::collections::HashSet<String>>,
     /// Actor labels that may require full property injection at frame time

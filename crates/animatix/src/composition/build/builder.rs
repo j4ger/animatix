@@ -281,6 +281,13 @@ impl SceneCollection {
     }
 }
 
+fn namespace_references_faces(ns: &Namespace) -> bool {
+    ns.scenes.values().any(|scene| {
+        crate::timeline::statements_reference_faces(&scene.body)
+            || crate::timeline::statements_reference_faces(&scene.file_prelude)
+    }) || ns.namespaces.values().any(namespace_references_faces)
+}
+
 impl Composition {
     /// Build scenes with one shared font context and the caller's build-time
     /// `defines` (each scene is built with an isolated environment seeded from
@@ -290,11 +297,15 @@ impl Composition {
         namespaces: &std::collections::HashMap<String, Namespace>,
         options: BuildOptions<'_>,
     ) -> BuildReport<Self> {
+        let force_synthesize_faces = options.force_synthesize_faces
+            || crate::timeline::statements_reference_faces(statements)
+            || namespaces.values().any(namespace_references_faces);
         let options =
             BuildOptions {
                 font_context: Some(options.font_context.clone().unwrap_or_else(|| {
                     std::sync::Arc::new(crate::renderer::text::FontContext::new())
                 })),
+                force_synthesize_faces,
                 ..options
             };
 

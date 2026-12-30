@@ -4,8 +4,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use wgpu::{Device, util::DeviceExt};
 
-const MAX_MESH_CACHE_ENTRIES: usize = 64;
-const MAX_MESH_CACHE_BYTES: u64 = 32 << 20;
+const MAX_MESH_CACHE_ENTRIES: usize = 512;
+const MAX_MESH_CACHE_BYTES: u64 = 64 << 20;
 
 struct MeshCacheEntry {
     mesh: Arc<SpatialMesh>,
