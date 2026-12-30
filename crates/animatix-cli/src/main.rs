@@ -142,11 +142,11 @@ enum Commands {
     /// Parse, analyze, and typecheck .amx files or directories (zero-GPU)
     Check(commands::check::CheckArgs),
     /// Automatically audit a scene for layout, visibility, timing and ink defects
-    Audit(commands::audit::AuditArgs),
+    Audit(Box<commands::audit::AuditArgs>),
     /// Render a storyboard contact sheet, beat plan, animatic, or interactive HTML review
     Storyboard(commands::storyboard::StoryboardArgs),
     /// Render a scene to video, image, GIF, HTML embed, subtitles, audio, or frame sequence
-    Render(commands::render::RenderArgs),
+    Render(Box<commands::render::RenderArgs>),
     /// Render a parameterized work across a JSON or CSV dataset with progress, retry, and provenance
     Batch(commands::batch::BatchArgs),
     /// Build, audition, retake, list voices, or normalize narration transcripts
@@ -437,10 +437,10 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>, no_col
         },
         Commands::Check(args) => commands::check::run(args),
         Commands::Narration(args) => exit_on_error(commands::narration::run(args)),
-        Commands::Render(args) => commands::render::dispatch(args),
+        Commands::Render(args) => commands::render::dispatch(*args),
         Commands::Batch(args) => exit_on_error(commands::batch::run(args)),
         Commands::Storyboard(args) => commands::storyboard::run(args),
-        Commands::Audit(args) => commands::audit::run(args),
+        Commands::Audit(args) => commands::audit::run(*args),
         Commands::Fmt { paths, check } => {
             commands::fmt::run(&paths, check);
         },
