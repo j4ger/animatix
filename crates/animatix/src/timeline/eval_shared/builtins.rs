@@ -41,7 +41,7 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
 
     match name {
         "format" => eval_format(args),
-        "lerp" => eval_lerp(args),
+        "lerp" | "mix" => eval_lerp(args),
         "dot" => eval_dot(args),
         "cross" => eval_cross(args),
         "length" => eval_length(args),
@@ -549,7 +549,7 @@ pub(crate) fn eval_interp(args: &[Value]) -> Result<Value, EvalError> {
             ys.len()
         )));
     }
-    if x.is_nan() {
+    if x.is_nan() || xs.iter().any(|v| v.is_nan()) || ys.iter().any(|v| v.is_nan()) {
         return Ok(Value::Num(f64::NAN));
     }
     if xs.len() == 1 || x <= xs[0] {
@@ -560,7 +560,7 @@ pub(crate) fn eval_interp(args: &[Value]) -> Result<Value, EvalError> {
         return Ok(Value::Num(ys[last]));
     }
     // Binary search for the right interval [xs[idx - 1], xs[idx]] containing x.
-    let idx = xs.partition_point(|&xi| xi < x);
+    let idx = xs.partition_point(|&xi| xi < x).min(last);
     if idx == 0 {
         return Ok(Value::Num(ys[0]));
     }

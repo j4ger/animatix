@@ -181,3 +181,15 @@ test('cancelling a renderer-free draft check releases its pending import graph',
     globalThis.fetch = oldFetch;
   }
 });
+
+test('README shell commands single-quote entry filenames containing spaces or shell metacharacters', async () => {
+  const specialUrl = "https://example.test/content/scenes/my%20scene's%20%241.amx";
+  const files = await projectFiles('#0s', specialUrl, {
+    modules: [],
+    assets: [],
+    relocatedAssets: [],
+  }, signal);
+  const readme = decode(files['README.md']);
+  assert.match(readme, /animatix check 'content\/scenes\/my scene'\\''s \$1\.amx'/);
+  assert.match(readme, /animatix render 'content\/scenes\/my scene'\\''s \$1\.amx' -o output\.mp4/);
+});

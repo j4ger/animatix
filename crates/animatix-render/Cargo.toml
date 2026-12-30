@@ -9,7 +9,7 @@ autotests = false
 default = ["raster-encode"]
 # Single-frame PNG/WebP raster export. Off in the slim web profile (no
 # export path is reachable there).
-raster-encode = ["dep:image", "dep:gif", "dep:tempfile", "dep:png"]
+raster-encode = ["dep:image", "dep:gif", "dep:png"]
 
 [dependencies]
 # default-features = false so a wasm build of this crate does not force
@@ -39,7 +39,7 @@ flate2 = "1"
 gif = { version = "0.14.1", optional = true }
 image = { workspace = true, features = ["png", "gif", "jpeg", "webp"], optional = true }
 sha2 = "0.10"
-tempfile = { version = "3", optional = true }
+tempfile = "3"
 wgpu = { workspace = true, features = ["parking_lot", "vulkan", "noop"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

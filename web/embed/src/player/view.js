@@ -155,6 +155,7 @@ export const viewMethods = {
   // ── lifecycle ───────────────────────────────────────────────────
 
   _setupObserver() {
+    this._observer?.disconnect();
     this._observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {

@@ -219,11 +219,17 @@ where
 
     let nonce = unique_nonce();
     let archive_path = parent.join(format!(".ffmpeg-{nonce}.zip.part"));
-    let staged_path = parent.join(format!(".ffmpeg-{nonce}.bin.part"));
-    let staged_probe_path = parent.join(format!(".ffprobe-{nonce}.bin.part"));
     let _archive_guard = TempFileGuard(archive_path.clone());
-    let _staged_guard = TempFileGuard(staged_path.clone());
-    let _staged_probe_guard = TempFileGuard(staged_probe_path.clone());
+    let staged_path = tempfile::Builder::new()
+        .prefix(".ffmpeg-")
+        .suffix(".bin.part")
+        .tempfile_in(parent)?
+        .into_temp_path();
+    let staged_probe_path = tempfile::Builder::new()
+        .prefix(".ffprobe-")
+        .suffix(".bin.part")
+        .tempfile_in(parent)?
+        .into_temp_path();
 
     let total = (spec.size_bytes > 0).then_some(spec.size_bytes);
     on_progress(DownloadProgress {
@@ -279,10 +285,10 @@ where
         }
     }
 
-    atomic_replace(&staged_path, dest_path)?;
+    persist_temp_path(staged_path, dest_path)?;
     if extracted_probe {
         let probe_dest = parent.join(probe_name);
-        if let Err(err) = atomic_replace(&staged_probe_path, &probe_dest) {
+        if let Err(err) = persist_temp_path(staged_probe_path, &probe_dest) {
             tracing::debug!("optional sibling {probe_name} install skipped: {err}");
         }
     }
@@ -534,18 +540,12 @@ fn zip_entry_matches_binary(entry_name: &str, binary_name: &str) -> bool {
     normalized == binary_name || normalized.ends_with(&format!("/{binary_name}"))
 }
 
-fn atomic_replace(staged: &Path, dest: &Path) -> Result<(), io::Error> {
-    match fs::rename(staged, dest) {
-        Ok(()) => Ok(()),
-        Err(err) => {
-            if cfg!(windows) && dest.exists() {
-                fs::remove_file(dest)?;
-                fs::rename(staged, dest)
-            } else {
-                Err(err)
-            }
-        },
-    }
+fn persist_temp_path(staged: tempfile::TempPath, dest: &Path) -> Result<(), io::Error> {
+    let target = match fs::symlink_metadata(dest) {
+        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(dest)?,
+        _ => dest.to_path_buf(),
+    };
+    staged.persist(target).map_err(|err| err.error)
 }
 
 fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {

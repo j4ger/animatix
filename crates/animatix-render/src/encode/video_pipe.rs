@@ -600,15 +600,19 @@ fn encode_video_pipe(
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
 
-    let mut child = cmd.spawn().map_err(|err| {
+    let mut child_guard = ChildKillGuard::new(cmd.spawn().map_err(|err| {
         ExportError::VideoEncode(format!(
             "failed to spawn ffmpeg ({}): {err}",
             ffmpeg_bin.path.display()
         ))
-    })?;
-    let mut stdin = child
-        .stdin
-        .take()
+    })?);
+    let stderr_handle = spawn_bounded_stderr_reader(
+        child_guard.child_mut().and_then(|c| c.stderr.take()),
+        MAX_STDERR_TAIL_BYTES,
+    );
+    let mut stdin = child_guard
+        .child_mut()
+        .and_then(|c| c.stdin.take())
         .ok_or_else(|| ExportError::VideoEncode("failed to open ffmpeg stdin pipe".into()))?;
 
     let num_threads = encode_worker_count(&settings);
@@ -618,7 +622,6 @@ fn encode_video_pipe(
         stdin.write_all(&scene_frame.rgba).map_err(|err| {
             ExportError::VideoEncode(format!("failed writing frame {frame} to ffmpeg: {err}"))
         })?;
-        print!("\rEncoding video frame {}/{}", frame + 1, total_frames);
         Ok(())
     };
 
@@ -670,22 +673,27 @@ fn encode_video_pipe(
     };
 
     drop(stdin);
-    println!();
-    let _ = std::io::stdout().flush();
+    if let Err(err) = render_res {
+        child_guard.kill_and_reap();
+        let _ = stderr_handle.join();
+        drop(staged_subtitles);
+        drop(chapter_meta_dir);
+        return Err(err);
+    }
 
-    let wait_output = child
-        .wait_with_output()
+    let status = child_guard
+        .wait()
         .map_err(|err| ExportError::VideoEncode(format!("failed waiting for ffmpeg: {err}")))?;
+    let stderr = stderr_handle
+        .join()
+        .unwrap_or_else(|_| "<stderr reader thread panicked>".to_string());
 
     drop(staged_subtitles);
     drop(chapter_meta_dir);
 
-    render_res?;
-    if !wait_output.status.success() {
-        let stderr = String::from_utf8_lossy(&wait_output.stderr);
+    if !status.success() {
         return Err(ExportError::VideoEncode(format!(
-            "ffmpeg exited with {}: {}",
-            wait_output.status,
+            "ffmpeg exited with {status}: {}",
             stderr.trim()
         )));
     }
@@ -693,6 +701,85 @@ fn encode_video_pipe(
     output.finish(cancel)?;
     info!("Video render complete!");
     Ok(())
+}
+
+const MAX_STDERR_TAIL_BYTES: usize = 64 * 1024;
+
+struct ChildKillGuard(Option<std::process::Child>);
+
+impl ChildKillGuard {
+    fn new(child: std::process::Child) -> Self {
+        Self(Some(child))
+    }
+
+    fn child_mut(&mut self) -> Option<&mut std::process::Child> {
+        self.0.as_mut()
+    }
+
+    fn kill_and_reap(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        let mut child = self.0.take().expect("ChildKillGuard waited more than once");
+        child.wait()
+    }
+}
+
+impl Drop for ChildKillGuard {
+    fn drop(&mut self) {
+        self.kill_and_reap();
+    }
+}
+
+fn spawn_bounded_stderr_reader(
+    stderr: Option<std::process::ChildStderr>,
+    max_tail_bytes: usize,
+) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        use std::collections::VecDeque;
+        use std::io::Read as _;
+
+        let Some(mut stderr) = stderr else {
+            return String::new();
+        };
+        let cap = max_tail_bytes.max(1);
+        let mut tail = VecDeque::with_capacity(cap.min(8 * 1024));
+        let mut truncated_bytes = 0u64;
+        let mut chunk = [0u8; 8 * 1024];
+        loop {
+            match stderr.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let slice = &chunk[..n];
+                    if slice.len() >= cap {
+                        truncated_bytes += (tail.len() + slice.len() - cap) as u64;
+                        tail.clear();
+                        tail.extend(&slice[slice.len() - cap..]);
+                    } else {
+                        let overflow = (tail.len() + slice.len()).saturating_sub(cap);
+                        if overflow > 0 {
+                            truncated_bytes += overflow as u64;
+                            drop(tail.drain(..overflow));
+                        }
+                        tail.extend(slice);
+                    }
+                },
+                Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+        let bytes: Vec<u8> = tail.into_iter().collect();
+        let body = String::from_utf8_lossy(&bytes);
+        if truncated_bytes > 0 {
+            format!("[... truncated {truncated_bytes} earlier bytes ...]\n{body}")
+        } else {
+            body.into_owned()
+        }
+    })
 }
 
 #[cfg(test)]
@@ -818,5 +905,51 @@ mod tests {
         assert!(webm_args.windows(2).any(|w| w == ["-c:s", "webvtt"]));
         assert!(webm_args.windows(2).any(|w| w == ["-metadata:s:s:0", "language=eng"]));
         assert!(webm_args.windows(2).any(|w| w == ["-metadata:s:s:1", "language=zho"]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stderr_reader_drains_large_stream_without_deadlock_and_preserves_tail() {
+        let child = Command::new("sh")
+            .args([
+                "-c",
+                "dd if=/dev/zero bs=1024 count=256 >&2 2>/dev/null; cat >/dev/null; echo FINAL_FATAL_MARKER >&2; exit 1",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn sh");
+        let mut guard = ChildKillGuard::new(child);
+        let reader =
+            spawn_bounded_stderr_reader(guard.child_mut().and_then(|c| c.stderr.take()), 8 * 1024);
+        let mut stdin = guard.child_mut().and_then(|c| c.stdin.take()).expect("stdin");
+        let frame = vec![0u8; 64 * 1024];
+        for _ in 0..8 {
+            stdin.write_all(&frame).expect("write frame while stderr floods");
+        }
+        drop(stdin);
+        let status = guard.wait().expect("wait");
+        assert!(!status.success());
+        let captured = reader.join().expect("join stderr reader");
+        assert!(captured.contains("truncated"));
+        assert!(captured.contains("FINAL_FATAL_MARKER"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn child_kill_guard_terminates_running_process_on_drop() {
+        let start = std::time::Instant::now();
+        {
+            let child = Command::new("sh")
+                .args(["-c", "sleep 30"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn sleep");
+            let _guard = ChildKillGuard::new(child);
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
     }
 }

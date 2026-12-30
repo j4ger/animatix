@@ -46,7 +46,13 @@ export function relocatedProjectEntry(sourceUrl: string) {
   return relocation(new URL(sourceUrl));
 }
 
+function shellQuoteEntry(entry: string): string {
+  if (/^[A-Za-z0-9_./-]+$/.test(entry)) return entry;
+  return `'${entry.replace(/'/g, "'\\''")}'`;
+}
+
 function buildProjectReadme(entry: string): string {
+  const shellEntry = shellQuoteEntry(entry);
   return `# Animatix Exported Project
 
 Entry scene: \`${entry}\`
@@ -67,15 +73,15 @@ irm https://amx.j4ger.dev/install.ps1 | iex
 
 \`\`\`sh
 # Typecheck and validate the scene
-animatix check ${entry}
+animatix check ${shellEntry}
 
 # Render a still frame or MP4 video (downloads managed FFmpeg if needed)
-animatix render ${entry} --at 0 -o poster.png
+animatix render ${shellEntry} --at 0 -o poster.png
 animatix doctor --install
-animatix render ${entry} -o output.mp4
+animatix render ${shellEntry} -o output.mp4
 
 # Export a self-contained HTML embed directory and preview over HTTP
-animatix render ${entry} -o dist/index.html
+animatix render ${shellEntry} -o dist/index.html
 python3 -m http.server 8000 -d dist
 \`\`\`
 

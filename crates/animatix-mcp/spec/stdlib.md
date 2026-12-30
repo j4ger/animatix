@@ -81,6 +81,7 @@ list_swap(list: List<Any>, i, j) -> List<Any>
 logspace(start, end, count, base?, endpoint?: Bool) -> List<Num>
 mean(values: List<Num>)
 milliseconds(value) -> Duration
+mix(from: Any, to: Any, t) -> Any
 move_to(x, y) -> Any
 normalize(v: Any) -> Any
 ortho(azimuth_deg?, pitch_deg?) -> Vec2

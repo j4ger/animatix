@@ -116,7 +116,7 @@ impl NarrationPipeline {
             return Err(NarrationError::Cancelled);
         }
         let aligner = self.aligner.as_deref().ok_or(NarrationError::AlignmentRequired)?;
-        let pcm_16k = resample_24k_to_16k_f32(pcm_24k);
+        let pcm_16k = resample_24k_to_16k_f32(pcm_24k)?;
         let raw_words = aligner.align(&pcm_16k, script_text, &self.lexicon, cancel)?;
         validate_words(&raw_words, pcm_24k.len())
     }

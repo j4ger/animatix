@@ -254,7 +254,7 @@ impl VisualEngine {
                     2 * defaults.margin + ((cols as u32).saturating_sub(1)) * defaults.gutter;
                 let avail_w = max_width.saturating_sub(chrome_w).max(cols as u32 * 32);
                 let tile_w = (avail_w / cols as u32).clamp(32, 480);
-                let aspect = (dimensions.height as f64 / dimensions.width.max(1) as f64).max(0.25);
+                let aspect = dimensions.height as f64 / dimensions.width.max(1) as f64;
                 let tile_h = ((tile_w as f64) * aspect).round().max(32.0) as u32;
                 let settings = StoryboardSettings {
                     cols: Some(cols),

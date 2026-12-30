@@ -285,9 +285,7 @@ fn collect_block_free_refs(block: &PendingEvolveBlock) -> BTreeSet<String> {
         }
     }
 
-    for stmt in &block.body[idx..] {
-        collect_stmt_refs(stmt, &declared_states, &mut refs);
-    }
+    collect_block_refs(&block.body[idx..], &declared_states, &mut refs);
 
     refs.remove("t");
     refs.remove("elapsed");
@@ -295,11 +293,19 @@ fn collect_block_free_refs(block: &PendingEvolveBlock) -> BTreeSet<String> {
     refs
 }
 
-fn collect_stmt_refs(stmt: &Stmt, bound: &HashSet<String>, out: &mut BTreeSet<String>) {
+fn collect_block_refs(stmts: &[Stmt], bound: &HashSet<String>, out: &mut BTreeSet<String>) {
+    let mut local_bound = bound.clone();
+    for stmt in stmts {
+        collect_stmt_refs(stmt, &mut local_bound, out);
+    }
+}
+
+fn collect_stmt_refs(stmt: &Stmt, local_bound: &mut HashSet<String>, out: &mut BTreeSet<String>) {
     match stmt {
         Stmt::Comment(..) => {},
-        Stmt::StateDecl { value, .. } | Stmt::LetDecl { value, .. } => {
-            collect_expr_refs(value, bound, out);
+        Stmt::StateDecl { name, value, .. } | Stmt::LetDecl { name, value, .. } => {
+            collect_expr_refs(value, local_bound, out);
+            local_bound.insert(name.clone());
         },
         Stmt::Assignment {
             target,
@@ -309,12 +315,12 @@ fn collect_stmt_refs(stmt: &Stmt, bound: &HashSet<String>, out: &mut BTreeSet<St
         } => {
             for seg in target {
                 if let TargetSegment::Indexed { index, .. } = seg {
-                    collect_expr_refs(index, bound, out);
+                    collect_expr_refs(index, local_bound, out);
                 }
             }
-            collect_expr_refs(value, bound, out);
+            collect_expr_refs(value, local_bound, out);
             for m in modifiers {
-                collect_expr_refs(&m.value, bound, out);
+                collect_expr_refs(&m.value, local_bound, out);
             }
         },
         Stmt::Conditional {
@@ -323,60 +329,73 @@ fn collect_stmt_refs(stmt: &Stmt, bound: &HashSet<String>, out: &mut BTreeSet<St
             else_branch,
             ..
         } => {
-            collect_expr_refs(condition, bound, out);
-            for s in then_branch {
-                collect_stmt_refs(s, bound, out);
-            }
+            collect_expr_refs(condition, local_bound, out);
+            collect_block_refs(then_branch, local_bound, out);
             if let Some(else_stmts) = else_branch {
-                for s in else_stmts {
-                    collect_stmt_refs(s, bound, out);
-                }
+                collect_block_refs(else_stmts, local_bound, out);
             }
         },
-        Stmt::Block { body, .. } => {
-            for s in body {
-                collect_stmt_refs(s, bound, out);
+        Stmt::Block {
+            body,
+            instance_scope,
+            ..
+        } => {
+            if let Some(scope) = instance_scope {
+                collect_expr_refs(&scope.index, local_bound, out);
             }
+            collect_block_refs(body, local_bound, out);
         },
         Stmt::Return {
             value: Some(expr), ..
         } => {
-            collect_expr_refs(expr, bound, out);
+            collect_expr_refs(expr, local_bound, out);
         },
         Stmt::Expr {
             expr, modifiers, ..
         } => {
-            collect_expr_refs(expr, bound, out);
+            collect_expr_refs(expr, local_bound, out);
             for m in modifiers {
-                collect_expr_refs(&m.value, bound, out);
+                collect_expr_refs(&m.value, local_bound, out);
             }
         },
         Stmt::Match {
             scrutinee, arms, ..
         } => {
-            collect_expr_refs(scrutinee, bound, out);
+            collect_expr_refs(scrutinee, local_bound, out);
             for (_, body) in arms {
-                for s in body {
-                    collect_stmt_refs(s, bound, out);
-                }
+                collect_block_refs(body, local_bound, out);
             }
         },
         Stmt::ForLoop {
+            var,
+            index_var,
             iterable,
             body,
             modifiers,
             ..
         } => {
-            collect_expr_refs(iterable, bound, out);
+            collect_expr_refs(iterable, local_bound, out);
             for m in modifiers {
-                collect_expr_refs(&m.value, bound, out);
+                collect_expr_refs(&m.value, local_bound, out);
             }
-            for s in body {
-                collect_stmt_refs(s, bound, out);
+            let mut loop_bound = local_bound.clone();
+            match var {
+                crate::ast::LoopPattern::Single(name) => {
+                    loop_bound.insert(name.clone());
+                },
+                crate::ast::LoopPattern::Tuple(names) => {
+                    for name in names {
+                        loop_bound.insert(name.clone());
+                    }
+                },
             }
+            if let Some(idx_name) = index_var {
+                loop_bound.insert(idx_name.clone());
+            }
+            collect_block_refs(body, &loop_bound, out);
         },
         Stmt::Integrate { body, .. } => {
-            collect_integrate_refs(body, bound, out);
+            collect_integrate_refs(body, local_bound, out);
         },
         _ => {},
     }
@@ -413,26 +432,68 @@ fn collect_integrate_refs(
     }
 }
 
-fn collect_expr_refs(expr: &Expr, bound: &HashSet<String>, out: &mut BTreeSet<String>) {
-    animatix_syntax::walk::walk_expr(expr, &mut |e| match e {
-        Expr::Ident(n) => {
-            if !bound.contains(n) {
-                out.insert(n.clone());
-            }
-        },
-        Expr::Path(parts) if !parts.is_empty() => {
-            if !bound.contains(&parts[0]) {
-                out.insert(parts[0].clone());
-                if parts.len() > 1 {
-                    out.insert(parts.join("."));
+struct ScopedExprRefCollector<'a> {
+    bound: &'a HashSet<String>,
+    out: &'a mut BTreeSet<String>,
+}
+
+impl<'ast> animatix_syntax::visit::AstVisitor<'ast> for ScopedExprRefCollector<'_> {
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        match expr {
+            Expr::Ident(n) => {
+                if !self.bound.contains(n) {
+                    self.out.insert(n.clone());
                 }
-            }
-        },
-        Expr::QualifiedPath(parts) if !parts.is_empty() => {
-            out.insert(parts.join("::"));
-        },
-        _ => {},
-    });
+            },
+            Expr::Path(parts) if !parts.is_empty() => {
+                if !self.bound.contains(&parts[0]) {
+                    self.out.insert(parts[0].clone());
+                    if parts.len() > 1 {
+                        self.out.insert(parts.join("."));
+                    }
+                }
+            },
+            Expr::QualifiedPath(parts) if !parts.is_empty() => {
+                self.out.insert(parts.join("::"));
+            },
+            Expr::Closure(params, body) => {
+                let mut inner_bound = self.bound.clone();
+                for p in params {
+                    inner_bound.insert(p.clone());
+                }
+                collect_expr_refs(body, &inner_bound, self.out);
+                return;
+            },
+            Expr::LetChain(bindings, tail) => {
+                let mut inner_bound = self.bound.clone();
+                for (name, rhs) in bindings {
+                    collect_expr_refs(rhs, &inner_bound, self.out);
+                    inner_bound.insert(name.clone());
+                }
+                collect_expr_refs(tail, &inner_bound, self.out);
+                return;
+            },
+            Expr::Timeline(plan) | Expr::Sequence(plan) => {
+                collect_block_refs(&plan.statements, self.bound, self.out);
+                return;
+            },
+            Expr::Stagger { modifiers, plan } => {
+                for m in modifiers {
+                    collect_expr_refs(&m.value, self.bound, self.out);
+                }
+                collect_block_refs(&plan.statements, self.bound, self.out);
+                return;
+            },
+            _ => {},
+        }
+        animatix_syntax::visit::walk_expr(self, expr);
+    }
+}
+
+fn collect_expr_refs(expr: &Expr, bound: &HashSet<String>, out: &mut BTreeSet<String>) {
+    use animatix_syntax::visit::AstVisitor as _;
+    let mut visitor = ScopedExprRefCollector { bound, out };
+    visitor.visit_expr(expr);
 }
 
 fn hash_value(
@@ -550,9 +611,7 @@ fn hash_value(
                         collect_expr_refs(default_expr, &bound, &mut fn_refs);
                     }
                 }
-                for stmt in body.iter() {
-                    collect_stmt_refs(stmt, &bound, &mut fn_refs);
-                }
+                collect_block_refs(body, &bound, &mut fn_refs);
                 h.usize(fn_refs.len());
                 for dep in fn_refs {
                     h.str(&dep);
@@ -576,4 +635,65 @@ fn hash_value(
         | Value::PropRef { .. } => return None,
     }
     Some(())
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+    use crate::ast::{LoopPattern, Stmt};
+
+    #[test]
+    fn collect_block_refs_excludes_local_let_for_closure_and_letchain_bindings() {
+        let stmts = vec![
+            Stmt::LetDecl {
+                is_pub: false,
+                name: "shadowed".into(),
+                value: Expr::Ident("outer_free".into()),
+                span: None,
+            },
+            Stmt::ForLoop {
+                var: LoopPattern::Tuple(vec!["u".into(), "v".into()]),
+                index_var: Some("idx".into()),
+                iterable: Expr::Ident("items_free".into()),
+                body: vec![Stmt::Expr {
+                    expr: Expr::Closure(
+                        vec!["p".into()],
+                        Box::new(Expr::LetChain(
+                            vec![(
+                                "inner".into(),
+                                Expr::Binary(
+                                    Box::new(Expr::Ident("shadowed".into())),
+                                    crate::ast::BinaryOp::Add,
+                                    Box::new(Expr::Ident("u".into())),
+                                ),
+                            )],
+                            Box::new(Expr::Tuple(vec![
+                                Expr::Ident("inner".into()),
+                                Expr::Ident("v".into()),
+                                Expr::Ident("idx".into()),
+                                Expr::Ident("p".into()),
+                                Expr::Ident("body_free".into()),
+                            ])),
+                        )),
+                    ),
+                    modifiers: vec![],
+                    span: None,
+                }],
+                modifiers: vec![],
+                span: None,
+            },
+        ];
+
+        let bound = HashSet::new();
+        let mut refs = BTreeSet::new();
+        collect_block_refs(&stmts, &bound, &mut refs);
+        assert_eq!(
+            refs,
+            BTreeSet::from([
+                "body_free".to_string(),
+                "items_free".to_string(),
+                "outer_free".to_string(),
+            ])
+        );
+    }
 }

@@ -372,7 +372,11 @@ fn write_static_override<S: OverrideSink + ?Sized>(
 
 fn modifier_index(base: &str, index: Value) -> Option<usize> {
     match index {
-        Value::Num(n) if n >= 0.0 && n == n.floor() => Some(n as usize),
+        Value::Num(n)
+            if n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n < (usize::MAX as f64) =>
+        {
+            Some(n as usize)
+        },
         Value::Num(n) => {
             tracing::warn!("Array index for '{base}' must be a non-negative integer, got {n}");
             None

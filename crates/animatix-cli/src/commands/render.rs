@@ -375,6 +375,12 @@ pub fn dispatch(args: RenderArgs) {
         .output
         .clone()
         .unwrap_or_else(|| default_output_path(&resolved_input, format, args.at));
+    if let Err(err) =
+        crate::fs_atomic::ensure_not_self_overwrite(&output_path, [resolved_input.as_path()])
+    {
+        error!("Error: {err}");
+        std::process::exit(2);
+    }
     let theme = args.set.theme().map(str::to_owned);
     let appearance = args.set.appearance().map(str::to_owned);
     let overrides = args.set.clone().overrides();
@@ -697,6 +703,12 @@ fn run_video(
     info!("Rendering Animatix video: {}", input.display());
     let (target, graph, effective_overrides) =
         load_and_build_with_preset_sync_and_graph(input, overrides, export_preset, explicit_canvas);
+    if let Err(err) =
+        crate::fs_atomic::ensure_not_self_overwrite(&output_file, graph.loaded_paths())
+    {
+        error!("Error: {err}");
+        std::process::exit(2);
+    }
     let hold = hold_spec.resolve(&target);
 
     if let Some(request) = incremental {
@@ -780,11 +792,15 @@ fn run_video(
         reported_duration,
         output_file.display()
     );
+    let total_video_frames = ((reported_duration * f64::from(fps)).ceil() as u32).max(1);
+    let mut progress_reporter =
+        crate::fs_atomic::StderrFrameProgress::start("video", total_video_frames);
     let debug_options = export_debug_options(debug_bounds);
     let options = export::ExportOptions {
         settings,
         skip_audio: no_audio,
         skip_subtitles: no_subtitles,
+        progress: progress_reporter.counter(),
         ..Default::default()
     };
     let result = match (&target, scene) {
@@ -823,6 +839,7 @@ fn run_video(
             "--scene requires a named scene in the composition".into(),
         )),
     };
+    progress_reporter.finish();
     if let Err(e) = result {
         error!("Error: {e}");
         std::process::exit(1);
@@ -872,12 +889,16 @@ fn run_gif(
         effective_duration,
         output_file.display()
     );
+    let total_gif_frames = ((effective_duration * f64::from(fps)).ceil() as u32).max(1);
+    let mut progress_reporter =
+        crate::fs_atomic::StderrFrameProgress::start("GIF", total_gif_frames);
     let debug_options = export_debug_options(debug_bounds);
-    let options = export::ExportOptions::with_settings(export::ExportSettings {
+    let mut options = export::ExportOptions::with_settings(export::ExportSettings {
         max_render_threads: threads,
         transparent,
         ..Default::default()
     });
+    options.progress = progress_reporter.counter();
     let result = match &target {
         BuildTarget::MultiScene(comp) => export::render_gif_composition_with_options(
             comp,
@@ -900,6 +921,7 @@ fn run_gif(
             options,
         ),
     };
+    progress_reporter.finish();
     if let Err(e) = result {
         error!("Error: {e}");
         std::process::exit(1);

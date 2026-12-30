@@ -191,7 +191,7 @@ fn pcm_wav_roundtrip_slicing_and_resampling() {
     assert_eq!(resampled_24k.len(), 2400);
 
     // 24 kHz -> 16 kHz f32
-    let pcm_16k = resample_24k_to_16k_f32(&loaded);
+    let pcm_16k = resample_24k_to_16k_f32(&loaded).unwrap();
     assert_eq!(pcm_16k.len(), (4200.0 * 16_000.0 / 24_000.0) as usize);
 
     assert_eq!(format_signed_rate("+0%").unwrap(), "+0%");

@@ -108,7 +108,7 @@ function tick(t) {
   }
 
   if (!MANUAL_TICK && document.visibilityState === "hidden") {
-    requestAnimationFrame(tick);
+    rafRunning = false;
     return;
   }
   // A single long gap may be a tab resume or CPU stall. Clamp and measure
@@ -356,6 +356,7 @@ if (!MANUAL_TICK && typeof document.addEventListener === "function") {
         if (inst.isConnected && inst._state === "ready" && inst._visible) inst.play();
       }
       pausedByVisibility.clear();
+      if (instances.size > 0) ensureLoop();
       lastCommittedT = 0;
       pressureSteps = 0;
       pressureMissed = 0;

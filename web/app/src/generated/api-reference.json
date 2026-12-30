@@ -4868,6 +4868,40 @@
       ]
     },
     {
+      "name": "mix",
+      "qualified_name": "std::mix",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Alias for lerp(from, to, t).",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "from",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "to",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "dot",
       "qualified_name": "std::dot",
       "category": "Calculation",

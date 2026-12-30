@@ -121,7 +121,7 @@ impl TtsProvider for SherpaTtsProvider {
                 ))
             })?;
         let resampled =
-            crate::pcm::resample_f32(audio.samples(), sample_rate, crate::pcm::SAMPLE_RATE);
+            crate::pcm::resample_f32(audio.samples(), sample_rate, crate::pcm::SAMPLE_RATE)?;
         if resampled.is_empty() {
             return Err(NarrationError::Provider(
                 "sherpa-onnx OfflineTts produced empty audio".into(),
