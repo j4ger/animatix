@@ -336,8 +336,8 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
     ConfigKeyInfo {
         name: "style",
         scope: ConfigScope::Scene,
-        value: ConfigValueKind::Text,
-        summary: "Scene style (default, editorial, compact, or math-explainer).",
+        value: ConfigValueKind::Enum,
+        summary: "Scene style (default, editorial, compact, or math_explainer).",
     },
     ConfigKeyInfo {
         name: "tail",
@@ -354,7 +354,7 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
     ConfigKeyInfo {
         name: "transition",
         scope: ConfigScope::Composition,
-        value: ConfigValueKind::Text,
+        value: ConfigValueKind::Enum,
         summary: "Default scene-to-scene transition for bare play statements (e.g. cut, dip, fade, wipe_left, push_left).",
     },
     ConfigKeyInfo {
@@ -499,7 +499,7 @@ pub const THEME_PRESETS: &[&str] = &["studio", "paper", "chalk", "blueprint", "p
 /// Built-in `config { appearance: ... }` polarity names.
 pub const APPEARANCE_PRESETS: &[&str] = &["dark", "light", "auto"];
 /// Built-in `config { style: ... }` preset names.
-pub const STYLE_PRESETS: &[&str] = &["default", "editorial", "compact", "math-explainer"];
+pub const STYLE_PRESETS: &[&str] = &["default", "editorial", "compact", "math_explainer"];
 /// Built-in `config { render_style: ... }` vector stylization preset names.
 pub const RENDER_STYLE_PRESETS: &[&str] =
     &["none", "sketch", "risograph", "blueprint", "ink", "chalk"];
@@ -535,6 +535,7 @@ pub fn config_value_presets(key: &str) -> &'static [&'static str] {
         Some(ConfigKey::Style) => STYLE_PRESETS,
         Some(ConfigKey::RenderStyle) => RENDER_STYLE_PRESETS,
         Some(ConfigKey::Ease) => EASE_PRESETS,
+        Some(ConfigKey::Transition) => crate::transition_registry::all_ids(),
         _ => &[],
     }
 }

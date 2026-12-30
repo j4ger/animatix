@@ -396,8 +396,7 @@ fn audit_cli_parses_every_documented_flag() {
             samples,
             "--max-frames",
             &max_frames.to_string(),
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--full",
             "--storyboard",
             "board.png",
@@ -418,7 +417,8 @@ fn audit_cli_parses_every_documented_flag() {
                 assert_eq!(args.policy, review::Policy::Site);
                 assert_eq!(args.samples, expected);
                 assert_eq!(args.max_frames, max_frames);
-                assert_eq!(args.tier, review::AuditTier::Fast);
+                assert!(args.no_gpu);
+                assert!(!args.deep);
                 assert!(args.full);
                 assert_eq!(args.storyboard, Some(PathBuf::from("board.png")));
                 assert_eq!(args.at, Some(vec![0.5, 2.0]));
@@ -438,6 +438,9 @@ fn audit_cli_parses_every_documented_flag() {
 
     for removed in [
         &["--frames-dir", "frames"][..],
+        &["--tier", "fast"][..],
+        &["--anchors", "5"][..],
+        &["--min-text-height", "6"][..],
         &["--brief"][..],
         &["--no-run-dir"][..],
         &["--detail", "full"][..],
@@ -843,4 +846,220 @@ fade_in(card) [0.4s]
         "expected OccludedByBackdrop warning when Backdrop(dot_grid) is declared after pre-#0s `card`, got: {:?}",
         report.diagnostics
     );
+}
+
+#[test]
+fn quoted_enum_on_component_param_emits_actionable_enum_hint() {
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+import "std/fx"
+#0s
+_: Backdrop("dot_grid")
+"#;
+    let mut graph = ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(Path::new("quoted-backdrop.amx"), Some(source))
+        .unwrap();
+    let diags = program.typecheck();
+    let msg = diags.iter().map(|d| d.message.as_str()).collect::<Vec<_>>().join(" | ");
+    assert!(
+        msg.contains("expects an enum literal")
+            && msg.contains("write `dot_grid` instead of `\"dot_grid\"`"),
+        "expected actionable enum hint on component param, got: {msg}"
+    );
+}
+
+#[test]
+fn backdrop_defaults_to_negative_z_index_behind_foreground_actors() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+import "std/fx"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+_: Backdrop(solid)
+title: Text("Front"), at: (50%, 50%), color: theme.color.ink
+"#;
+    let mut graph = ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(Path::new("backdrop-z.amx"), Some(source))
+        .unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    let floor_id = report
+        .output
+        .tracks()
+        .iter()
+        .find(|(k, _)| k.ends_with(".floor"))
+        .map(|(_, id)| id)
+        .expect("backdrop floor entity");
+    let floor_z = report
+        .output
+        .world()
+        .style(floor_id)
+        .extras()
+        .and_then(|ex| ex.z_index.as_deref())
+        .map(|tr| tr.evaluate(500))
+        .expect("backdrop floor z_index track");
+    let title_id = report.output.get_entity_id("title").expect("title entity");
+    let title_z = report
+        .output
+        .world()
+        .style(title_id)
+        .extras()
+        .and_then(|ex| ex.z_index.as_deref())
+        .map(|tr| tr.evaluate(500))
+        .unwrap_or(0.0);
+    assert!(
+        floor_z < title_z,
+        "expected Backdrop z_index ({floor_z}) < title z_index ({title_z})"
+    );
+}
+
+#[test]
+fn work_inputs_accept_capitalized_types_and_preserve_enum_variants() {
+    use animatix_syntax::typing::Type;
+    use animatix_syntax::work_inputs::{WorkInputType, parse_work_input_decls};
+
+    assert_eq!(WorkInputType::from_name("Num"), Some(WorkInputType::Num));
+    assert_eq!(WorkInputType::from_name("Enum"), Some(WorkInputType::Enum));
+    assert_eq!(WorkInputType::from_name("Str"), Some(WorkInputType::Str));
+
+    let source = r#"
+config {
+  inputs: {
+    mode(type: Enum, default: "fast", options: {"fast", "slow"}),
+    count(type: Num, default: 3)
+  }
+}
+#0s
+t: Text(format("{}", mode)), at: (50%, 50%)
+"#;
+    let (stmts, errs) = animatix_syntax::parser::parse_source(source);
+    assert!(errs.is_empty(), "{errs:?}");
+    let stmts = stmts.unwrap();
+    let mut diags = Vec::new();
+    if let animatix_syntax::ast::Stmt::Config { settings, .. } = &stmts[0] {
+        let decls = parse_work_input_decls(&settings[0].value, true, "inputs", &mut diags);
+        assert!(diags.is_empty(), "{:?}", diags);
+        assert_eq!(decls[0].static_type(), Type::Enum(vec!["fast".into(), "slow".into()]));
+        assert_eq!(decls[1].static_type(), Type::Num);
+    } else {
+        panic!("expected Config stmt");
+    }
+}
+
+#[test]
+fn unknown_stdlib_component_emits_import_hint() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+bg: Backdrop(dot_grid)
+"#;
+    let mut graph = ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(Path::new("missing-stdlib-import.amx"), Some(source))
+        .unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(
+        report.diagnostics.iter().any(|d| {
+            d.code == DiagnosticCode::UnknownActorType && d.message.contains("import \"std/fx\"")
+        }),
+        "expected std/fx import hint, got: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn conflicting_at_and_anchor_emits_offset_hint() {
+    use animatix::timeline::{BuildOptions, Timeline};
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+box: Rect((120, 80)), at: (50%, 50%), anchor: center
+"#;
+    let mut graph = ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(Path::new("conflict-pos.amx"), Some(source))
+        .unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(
+        report.diagnostics.iter().any(|d| {
+            d.code == DiagnosticCode::ConflictingPositionBinding
+                && d.message.contains("offset: (dx, dy)")
+        }),
+        "expected offset hint on ConflictingPositionBinding, got: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn container_padding_typechecks_num_vec2_and_vec4() {
+    use animatix_syntax::module::ModuleGraph;
+
+    let source = r#"
+config { canvas: (1280, 720), duration: 2s }
+#0s
+r1: Row(padding: 12) { Text("A") }
+r2: Row(padding: (16, 8)) { Text("B") }
+r3: Col(padding: (8, 12, 8, 12)) { Text("C") }
+"#;
+    let mut graph = ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(Path::new("padding-types.amx"), Some(source))
+        .unwrap();
+    let diags = program.typecheck();
+    assert!(
+        diags.iter().all(|d| !d.is_error()),
+        "expected Num/Vec2/Vec4 padding to typecheck cleanly, got: {diags:?}"
+    );
+}
+
+#[test]
+fn spec_broken_pipe_returns_ok() {
+    struct BrokenPipeWriter;
+    impl std::io::Write for BrokenPipeWriter {
+        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "pipe closed"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let args = animatix_cli::commands::spec::SpecArgs {
+        query: vec![],
+        filter: None,
+        list: false,
+        full: false,
+    };
+    let res = animatix_cli::commands::spec::write_spec(&args, &mut BrokenPipeWriter);
+    assert!(res.is_ok(), "BrokenPipe should exit cleanly, got: {res:?}");
 }

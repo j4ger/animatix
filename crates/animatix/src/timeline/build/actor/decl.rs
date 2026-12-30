@@ -180,8 +180,14 @@ impl Timeline {
         self.env.spatial_domain = domain.children(ty);
         let props = crate::timeline::projection::ordinary_props(ty, &sized, spatial.is_some());
         let dimensions = spatial.as_ref().and_then(|g| g.face_dimensions(time_ms as u64));
-        let slots =
-            crate::timeline::projection::face_slots(ty, label, children, dimensions, self.faces_referenced, diagnostics);
+        let slots = crate::timeline::projection::face_slots(
+            ty,
+            label,
+            children,
+            dimensions,
+            self.faces_referenced,
+            diagnostics,
+        );
         let (slots, slot_clip_label) =
             mask::extract_mask_clip_slot(ty, label, &props, &slots, diagnostics);
         self.process_sized_actor_decl(

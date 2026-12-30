@@ -6828,7 +6828,7 @@
         },
         {
           "name": "name",
-          "ty": "Str",
+          "ty": "Enum(front, back, left, right, top, bottom) | Str",
           "optional": false,
           "variadic": false,
           "default": null,
@@ -13280,7 +13280,7 @@
         },
         {
           "name": "duck_under",
-          "authored_type": "Str",
+          "authored_type": "Actor(Actor) | Str",
           "runtime_kind": "String",
           "animated": false,
           "assignable": false,
@@ -14048,7 +14048,7 @@
         },
         {
           "name": "padding",
-          "authored_type": "Num",
+          "authored_type": "Num | Vec2 | Vec4",
           "runtime_kind": "F32",
           "animated": false,
           "assignable": false,

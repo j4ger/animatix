@@ -23,10 +23,10 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 | `render_style` | Scene | Enum | Default vector render style (none, sketch, risograph, blueprint, ink, or chalk). |
 | `runtime_inputs` | Scene | Names | Names of finite numeric values that may be overridden while evaluating a single-scene timeline. |
 | `seamless_loop` | Scene | Boolean | Assert this scene is replayed as a loop; the build then checks the seam. |
-| `style` | Scene | Text | Scene style (default, editorial, compact, or math-explainer). |
+| `style` | Scene | Enum | Scene style (default, editorial, compact, or math_explainer). |
 | `tail` | Scene | Number | Extra hold time appended after the scene's last animation finishes. |
 | `theme` | Scene | Text | Theme preset (built-in: studio, paper, chalk, blueprint, print-neutral; or a custom theme from animatix.toml / themes/*.toml). |
-| `transition` | Composition | Text | Default scene-to-scene transition for bare play statements (e.g. cut, dip, fade, wipe_left, push_left). |
+| `transition` | Composition | Enum | Default scene-to-scene transition for bare play statements (e.g. cut, dip, fade, wipe_left, push_left). |
 | `transition_duration` | Composition | Number | Default duration for the composition's default scene-to-scene transition (e.g. 600ms). |
 <!-- END GENERATED: config-keys -->
 

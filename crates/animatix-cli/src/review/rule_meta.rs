@@ -2,7 +2,7 @@
 
 use crate::review::types::{Policy, Severity};
 
-/// Cost tier selected by `audit --tier`.
+/// Internal cost tier (`--no-gpu` runs Fast; default runs Fast fail-fast then Visual; `--deep` adds paint probes).
 #[derive(
     Clone,
     Copy,
@@ -49,6 +49,8 @@ pub(crate) struct RuleMeta {
     pub waivable: bool,
     /// Policy profile that enables this rule, or `None` for every profile.
     pub policy: Option<Policy>,
+    /// Whether an Info-level finding surfaces in default brief/human output without `--candidates`.
+    pub surface_by_default: bool,
 }
 
 /// Every rule emitted by `review::rules::evaluate`.
@@ -62,6 +64,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "build.occluded-by-backdrop",
@@ -69,6 +72,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "scene.duration",
@@ -76,6 +80,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "actor.draw-missing",
@@ -83,6 +88,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "text.small-at-display",
@@ -90,6 +96,15 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
+    },
+    RuleMeta {
+        id: "entrance.orphan-text",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "text.low-opacity",
@@ -97,6 +112,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "connector.border-clearance",
@@ -104,6 +120,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "plot.empty-path",
@@ -111,6 +128,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "actor.opacity-never-positive",
@@ -118,6 +136,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "actor.never-on-frame",
@@ -125,6 +144,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "transition.overlap",
@@ -132,6 +152,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "spatial.clearance",
@@ -139,6 +160,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "actor.clipped",
@@ -146,6 +168,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "overlap.undeclared",
@@ -153,6 +176,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "overlap.cluster",
@@ -160,6 +184,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "overlap.explained",
@@ -167,6 +192,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "text.overflow",
@@ -174,6 +200,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "text.raw-math-syntax",
@@ -181,6 +208,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "entrance.not-visible",
@@ -188,6 +216,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "keyframe.redundant",
@@ -195,6 +224,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "beat.static-structural",
@@ -202,6 +232,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "layout.marker-invalid",
@@ -209,6 +240,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "layout.marker-abuse",
@@ -216,6 +248,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "layout.marker-unused",
@@ -223,6 +256,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "layout.platform-safe-area",
@@ -230,6 +264,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: Some(Policy::Shorts),
+        surface_by_default: true,
     },
     RuleMeta {
         id: "layout.alignment-drift",
@@ -237,6 +272,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "frame.blank",
@@ -244,6 +280,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Visual,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "beat.static",
@@ -251,6 +288,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Visual,
         waivable: false,
         policy: None,
+        surface_by_default: false,
     },
     RuleMeta {
         id: "transition.endpoint",
@@ -258,6 +296,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Visual,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "rest.ink-floor",
@@ -265,6 +304,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Visual,
         waivable: false,
         policy: Some(Policy::Site),
+        surface_by_default: true,
     },
     RuleMeta {
         id: "rest.cast-erased",
@@ -272,6 +312,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Visual,
         waivable: false,
         policy: Some(Policy::Site),
+        surface_by_default: true,
     },
     RuleMeta {
         id: "actor.ink-missing",
@@ -279,6 +320,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Deep,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "actor.reveal-missing",
@@ -286,6 +328,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Deep,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "text.occluded",
@@ -293,6 +336,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Deep,
         waivable: true,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "text.occluded-full",
@@ -300,6 +344,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Deep,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
 ];
 
@@ -316,6 +361,7 @@ pub(crate) static ASSERTION_RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
     RuleMeta {
         id: "assert.min-gap",
@@ -323,6 +369,7 @@ pub(crate) static ASSERTION_RULE_META: &[RuleMeta] = &[
         tier: AuditTier::Fast,
         waivable: false,
         policy: None,
+        surface_by_default: true,
     },
 ];
 
@@ -340,6 +387,11 @@ pub(crate) fn rule_severity(id: &'static str) -> Severity {
 /// Whether a waiver may target this code. Gate codes are always non-waivable.
 pub(crate) fn is_waivable(code: &str) -> bool {
     rule_meta(code).is_some_and(|meta| meta.waivable)
+}
+
+/// Whether an Info-level finding for `code` surfaces in default brief/human output.
+pub(crate) fn is_surface_by_default(code: &str) -> bool {
+    rule_meta(code).is_some_and(|meta| meta.surface_by_default)
 }
 
 #[cfg(test)]
@@ -469,5 +521,13 @@ mod tests {
         for id in ["overlap.undeclared", "text.occluded", "text.overflow"] {
             assert!(is_waivable(id), "{id} must accept a waiver");
         }
+    }
+
+    #[test]
+    fn surface_by_default_shows_high_signal_info_and_populates_info_counts() {
+        assert!(is_surface_by_default("entrance.orphan-text"));
+        assert!(is_surface_by_default("text.small-at-display"));
+        assert!(!is_surface_by_default("overlap.undeclared"));
+        assert!(!is_surface_by_default("beat.static-structural"));
     }
 }

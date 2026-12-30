@@ -54,7 +54,7 @@ curve_smooth(curve: List<Num>, t, tau)
 curve_to(x1, y1, x2, y2, x, y) -> Any
 distance(a: Any, b: Any)
 dot(a: Any, b: Any)
-face(box: Actor, name: Str) -> Actor
+face(box: Actor, name: Enum(front, back, left, right, top, bottom) | Str) -> Actor
 format(template: Str, ...args: Any) -> Str
 hsla(h, s, l, a) -> Color
 hsv(h, s, v) -> Color

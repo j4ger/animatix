@@ -478,10 +478,16 @@ impl McpBackend for HeadlessBackend {
 
     fn apply_patch(&mut self, raw_args: Value) -> Result<CallToolResult, BackendError> {
         let args: ApplyPatchArgs = parse_args(raw_args)?;
-        let resolved = self
-            .guard
-            .resolve_existing(&args.path)
-            .map_err(|err| BackendError::ToolError(err.to_string()))?;
+        let resolved = self.guard.resolve_existing(&args.path).map_err(|err| {
+            let msg = err.to_string();
+            if msg.contains("does not exist") || msg.contains("No such file") {
+                BackendError::ToolError(format!(
+                    "{msg}; use `replace_scene` to create a new file (note: a prior `replace_scene` that returned `COMPILE_FAILED` did not write the file to disk)"
+                ))
+            } else {
+                BackendError::ToolError(msg)
+            }
+        })?;
         require_amx_extension(&resolved, &args.path)?;
 
         let bridge_req = BridgeRequest::ApplyPatch {
@@ -667,12 +673,17 @@ impl McpBackend for HeadlessBackend {
         }
         let report = compile_source(&resolved, &normalized);
         if !report.ok && !args.allow_diagnostics {
+            let err_msg = if existed {
+                "compile-before-commit rejected scene due to compilation errors (disk untouched)"
+            } else {
+                "compile-before-commit rejected new file due to compilation errors (file was not created on disk; fix and call replace_scene again, not apply_patch)"
+            };
             let mut err_payload = json!({
                 "ok": false,
                 "committed": false,
                 "code": "COMPILE_FAILED",
                 "path": self.guard.relative_display(&resolved),
-                "error": "compile-before-commit rejected scene due to compilation errors (disk untouched)",
+                "error": err_msg,
             });
             insert_bounded_diagnostics(
                 &mut err_payload,

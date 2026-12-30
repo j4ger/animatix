@@ -220,7 +220,7 @@ pub(crate) fn resolve_position_binding_with_lookup_diagnostic(
                     DiagnosticCode::ConflictingPositionBinding,
                     DiagnosticPhase::Build,
                     format!(
-                        "`at` and `anchor` both specify position for '{subject}'; `anchor` takes precedence."
+                        "`at` and `anchor` both specify position for '{subject}'; `anchor` takes precedence (remove `at` and use `offset: (dx, dy)` to nudge from `anchor`)."
                     ),
                 )
                 .with_subject(subject),

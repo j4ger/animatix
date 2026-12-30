@@ -1,4 +1,10 @@
 // Theme-aware atmospheric backdrop and glass surface primitives for the Animatix standard library.
+pub type BlendMode = Enum(normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity)
+
+pub type BackdropKind = Enum(dot_grid, blueprint_grid, cross_grid, paper_grain, solid)
+
+pub type FlowPattern = Enum(pulse, dashed)
+
 fn u() -> Num {
   return min(w, h) / 720
 }
@@ -9,15 +15,16 @@ pub component Atmosphere(
   glow_strength: Num = 0.28,
   glow_center: Vec2 = (0.5, 0.42),
   glow_reach: Vec2 = (0.76, 0.96),
-  blend: Enum(normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity) = normal,
+  blend: BlendMode = normal,
   vignette_amount: Num = 0.36,
   vignette_radius: Num = 0.7,
   vignette_softness: Num = 0.58,
   vignette_color: Color = theme.color.scrim,
   grain_amount: Num = 0.025,
-  grain_animated: Bool = true
+  grain_animated: Bool = true,
+  z_index: Num = -1000
 ) {
-  stage_fx: Filter {
+  stage_fx: Filter, z_index: z_index {
     edge_vignette: Vignette,
       amount: vignette_amount,
       radius: vignette_radius,
@@ -62,19 +69,20 @@ pub component GlassPanel(
 
 // Responsive theme-aware canvas backdrop supporting crisp WGSL patterns, static paper grain, or a solid floor.
 pub component Backdrop(
-  kind: Enum(dot_grid, blueprint_grid, cross_grid, paper_grain, solid) = dot_grid,
+  kind: BackdropKind = dot_grid,
   color: Color = theme.color.bg,
   pattern_color: Color = theme.color.line_subtle,
   spacing: Num = 32,
   opacity: Num = 0.14,
   size: Num = 1.25,
   major_every: Num = 4,
-  grain_amount: Num = 0.015
+  grain_amount: Num = 0.015,
+  z_index: Num = -1000
 ) {
-  if kind == "solid" {
-    floor: Rect, size: (w, h), anchor: scene.center, color: color, opacity: 1, render_style: none, legend: false
-  } else if kind == "paper_grain" {
-    stage_fx: Filter {
+  if kind == solid {
+    floor: Rect, size: (w, h), anchor: scene.center, color: color, opacity: 1, z_index: z_index, render_style: none, legend: false
+  } else if kind == paper_grain {
+    stage_fx: Filter, z_index: z_index {
       paper: Grain,
         amount: grain_amount,
         monochrome: true,
@@ -83,9 +91,9 @@ pub component Backdrop(
       floor: Rect, size: (w, h), anchor: scene.center, color: color, opacity: 1, render_style: none, legend: false
     }
   } else {
-    stage_fx: Filter {
+    stage_fx: Filter, z_index: z_index {
       pattern: Pattern,
-        kind: if kind == "blueprint_grid" { blueprint_grid } else if kind == "cross_grid" { cross_grid } else { dot_grid },
+        kind: if kind == blueprint_grid { blueprint_grid } else if kind == cross_grid { cross_grid } else { dot_grid },
         spacing: spacing,
         size: size,
         opacity: opacity,
@@ -159,7 +167,7 @@ pub component FlowStream(
   points: List<Vec3>,
   radius: Num = 4,
   color: Color = theme.color.accent,
-  pattern: Enum(pulse, dashed) = pulse,
+  pattern: FlowPattern = pulse,
   speed: Num = 0.65,
   emissive: Num = 1.25,
   metallic: Num = 0.1,

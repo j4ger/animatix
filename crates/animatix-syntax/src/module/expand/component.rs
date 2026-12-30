@@ -408,8 +408,13 @@ pub(super) fn expand_component_instance(
     let root_label = first_labeled_stmt(&resolved);
     let colliding_labels = collect_colliding_nested_labels(&component.definition.body);
 
-    let normalized_enum_cmps =
-        normalize_component_enum_comparisons(&resolved, &component.definition.params, &bindings);
+    let type_aliases = ctx.type_alias_scope(&component.source_path);
+    let normalized_enum_cmps = normalize_component_enum_comparisons(
+        &resolved,
+        &component.definition.params,
+        &bindings,
+        type_aliases.as_deref(),
+    );
     let resolved_stmts: &[Stmt] = normalized_enum_cmps.as_deref().unwrap_or(&resolved);
     let rewritten = resolved_stmts
         .iter()
@@ -926,18 +931,37 @@ impl AstFolder for EnumComparisonNormalizer<'_> {
     }
 }
 
+fn resolve_enum_variants<'a>(
+    mut ann: &'a crate::ast::TypeAnnotation,
+    type_aliases: Option<&'a HashMap<String, crate::ast::TypeAnnotation>>,
+) -> Option<&'a [String]> {
+    let mut visited = HashSet::new();
+    loop {
+        match ann {
+            crate::ast::TypeAnnotation::Enum(variants) => return Some(variants.as_slice()),
+            crate::ast::TypeAnnotation::Alias(name) => {
+                if !visited.insert(name.as_str()) {
+                    return None;
+                }
+                ann = type_aliases?.get(name)?;
+            },
+            _ => return None,
+        }
+    }
+}
+
 fn normalize_component_enum_comparisons(
     stmts: &[Stmt],
     params: &[ParamDef],
     bindings: &HashMap<String, Expr>,
+    type_aliases: Option<&HashMap<String, crate::ast::TypeAnnotation>>,
 ) -> Option<Vec<Stmt>> {
     let enum_params: HashMap<String, &[String]> = params
         .iter()
-        .filter_map(|p| match &p.param_type {
-            Some(crate::ast::TypeAnnotation::Enum(variants)) => {
-                Some((p.name.clone(), variants.as_slice()))
-            },
-            _ => None,
+        .filter_map(|p| {
+            let variants =
+                p.param_type.as_ref().and_then(|ann| resolve_enum_variants(ann, type_aliases))?;
+            Some((p.name.clone(), variants))
         })
         .collect();
     if enum_params.is_empty() {

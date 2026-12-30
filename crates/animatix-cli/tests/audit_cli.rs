@@ -1,4 +1,4 @@
-//! End-to-end CLI checks for `animatix audit`: JSON shape, the `--tier fast`
+//! End-to-end CLI checks for `animatix audit`: JSON shape, the `--no-gpu`
 //! no-GPU path, single-pass pipeline counters, and exit-code semantics.
 
 use std::path::PathBuf;
@@ -60,8 +60,7 @@ fn audit_json_shape_and_default_exit_zero() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--run-dir",
         ])
         .arg(project.path().join("runs"))
@@ -121,8 +120,7 @@ fn site_audit_renders_rest_probes_between_report_samples() {
         .args([
             "--policy",
             "site",
-            "--tier",
-            "deep",
+            "--deep",
             "--at",
             "0,4",
             "--format",
@@ -158,8 +156,7 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
             path,
             "--format",
             "json",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--fail-on",
             "warning",
             "--run-dir",
@@ -175,8 +172,7 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
             path,
             "--format",
             "json",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--fail-on",
             "never",
             "--run-dir",
@@ -190,7 +186,7 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
 #[test]
 fn audit_missing_input_is_cannot_run_exit_two() {
     let output = Command::new(target_bin())
-        .args(["audit", "/definitely/not/a/scene.amx", "--tier", "fast"])
+        .args(["audit", "/definitely/not/a/scene.amx", "--no-gpu"])
         .output()
         .expect("run audit");
     assert_eq!(output.status.code(), Some(2));
@@ -212,8 +208,6 @@ fn audit_builds_evaluates_and_renders_once_while_writing_the_storyboard() {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "visual",
             "--at",
             "0,1",
             "--format",
@@ -286,8 +280,7 @@ fn facts_only_reports_one_build_and_target_scenes() {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "facts",
             "--fail-on",
@@ -323,8 +316,7 @@ fn audit_brief_output_format() {
             input.to_str().unwrap(),
             "--format",
             "brief",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--run-dir",
         ])
         .arg(project.path().join("runs"))
@@ -352,8 +344,7 @@ fn audit_fail_on_warning_for_overlap() {
         .args([
             "audit",
             input.to_str().unwrap(),
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--fail-on",
             "warning",
             "--run-dir",
@@ -380,8 +371,7 @@ fn audit_marker_waiver_end_to_end() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--run-dir",
         ])
         .arg(project.path().join("runs"))
@@ -407,8 +397,7 @@ fn audit_render_never_no_missing_actors() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--run-dir",
         ])
         .arg(project.path().join("runs"))
@@ -437,8 +426,7 @@ fn audit_times_sampling() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--at",
             "0,1",
             "--run-dir",
@@ -463,7 +451,7 @@ fn measure_json_findings_empty() {
     let output = Command::new(target_bin())
         .arg("audit")
         .arg(&input)
-        .args(["--tier", "fast", "--format", "facts", "--run-dir"])
+        .args(["--no-gpu", "--format", "facts", "--run-dir"])
         .arg(project.path().join("runs"))
         .output()
         .expect("run facts audit");
@@ -494,8 +482,7 @@ large: Text, text: "Readable", at: (800, 350), font_size: 54
                 "360",
                 "--format",
                 if facts_only { "facts" } else { "json" },
-                "--tier",
-                "fast",
+                "--no-gpu",
                 "--run-dir",
             ])
             .arg(project.path().join(if facts_only {
@@ -541,8 +528,7 @@ fn run_paint_audit(name: &str, source: &str, times: &str) -> serde_json::Value {
         .arg("audit")
         .arg(input)
         .args([
-            "--tier",
-            "deep",
+            "--deep",
             "--format",
             "json",
             "--fail-on",
@@ -669,8 +655,7 @@ fn audit_missing_input_emits_json_error_envelope_for_json_and_brief() {
             &[
                 "audit",
                 "/definitely/not/a/scene.amx",
-                "--tier",
-                "fast",
+                "--no-gpu",
                 "--format",
                 "json",
             ][..],
@@ -680,8 +665,7 @@ fn audit_missing_input_emits_json_error_envelope_for_json_and_brief() {
             &[
                 "audit",
                 "/definitely/not/a/scene.amx",
-                "--tier",
-                "fast",
+                "--no-gpu",
                 "--format",
                 "brief",
             ][..],
@@ -710,7 +694,7 @@ fn audit_default_suppresses_runs_directory() {
         .current_dir(project.path())
         .arg("audit")
         .arg(&input)
-        .args(["--tier", "fast", "--format", "json"])
+        .args(["--no-gpu", "--format", "json"])
         .output()
         .expect("run audit without --run-dir");
     assert_eq!(
@@ -747,8 +731,7 @@ fn audit_budget_bare_filename_normalizes_paths_and_skips_waived() {
         .args([
             "audit",
             "./scene.amx",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "json",
             "--budget",
@@ -781,8 +764,7 @@ fn audit_budget_bare_filename_normalizes_paths_and_skips_waived() {
         .args([
             "audit",
             "scene.amx",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "json",
             "--budget",
@@ -817,7 +799,7 @@ fn audit_delta_brief_includes_baseline_state_and_prioritizes_new() {
     let base_out = Command::new(target_bin())
         .arg("audit")
         .arg(&input)
-        .args(["--tier", "fast", "--format", "json"])
+        .args(["--no-gpu", "--format", "json"])
         .output()
         .expect("run baseline audit");
     assert_eq!(base_out.status.code(), Some(0));
@@ -841,12 +823,9 @@ fn audit_delta_brief_includes_baseline_state_and_prioritizes_new() {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "brief",
-            "--anchors",
-            "1",
             "--fail-on",
             "never",
             "--delta",
@@ -863,7 +842,7 @@ fn audit_delta_brief_includes_baseline_state_and_prioritizes_new() {
     let brief = parse_stdout_json(&delta_out);
     assert_eq!(brief["passed"], true, "{brief}");
     let anchors = brief["anchors"].as_array().expect("anchors");
-    assert_eq!(anchors.len(), 1, "{brief}");
+    assert!(!anchors.is_empty(), "{brief}");
     assert_eq!(anchors[0]["baseline_state"], "new", "{brief}");
     assert!(anchors[0].get("doc_hint").is_none(), "{brief}");
 }
@@ -884,8 +863,6 @@ fn audit_evidence_dir_receives_crops_even_with_run_dir() {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "visual",
             "--at",
             "0,1",
             "--format",
@@ -938,8 +915,7 @@ fn audit_scene_scopes_findings_to_target_scene_and_rejects_unknown_scene() {
         .arg("audit")
         .arg(&input)
         .args([
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--scene",
             "Outro",
             "--format",
@@ -964,7 +940,7 @@ fn audit_scene_scopes_findings_to_target_scene_and_rejects_unknown_scene() {
     let missing = Command::new(target_bin())
         .arg("audit")
         .arg(&input)
-        .args(["--tier", "fast", "--scene", "DoesNotExist"])
+        .args(["--no-gpu", "--scene", "DoesNotExist"])
         .output()
         .expect("run unknown scene audit");
     assert_eq!(missing.status.code(), Some(2));
@@ -992,7 +968,7 @@ fn audit_default_policy_flags_portrait_chrome_zones_and_ignores_landscape() {
     let default_out = Command::new(target_bin())
         .arg("audit")
         .arg(&portrait_input)
-        .args(["--tier", "fast", "--format", "json", "--fail-on", "never"])
+        .args(["--no-gpu", "--format", "json", "--fail-on", "never"])
         .output()
         .expect("run default portrait audit");
     assert!(
@@ -1017,8 +993,7 @@ fn audit_default_policy_flags_portrait_chrome_zones_and_ignores_landscape() {
         .args([
             "--policy",
             "shorts",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "json",
             "--fail-on",
@@ -1053,8 +1028,7 @@ fn audit_default_policy_flags_portrait_chrome_zones_and_ignores_landscape() {
         .args([
             "--policy",
             "shorts",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--format",
             "json",
             "--fail-on",
@@ -1089,7 +1063,7 @@ fn audit_directory_resolves_main_amx() {
     let output = Command::new(target_bin())
         .arg("audit")
         .arg(&sub)
-        .args(["--tier", "fast", "--format", "json"])
+        .args(["--no-gpu", "--format", "json"])
         .output()
         .expect("run audit on directory");
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
@@ -1113,7 +1087,7 @@ left_title: Text, text: "Section Heading", at: (48, 120), text_anchor: left, fon
     let out = Command::new(target_bin())
         .arg("audit")
         .arg(&input)
-        .args(["--tier", "fast", "--format", "json", "--fail-on", "never"])
+        .args(["--no-gpu", "--format", "json", "--fail-on", "never"])
         .output()
         .expect("run alignment drift audit");
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));

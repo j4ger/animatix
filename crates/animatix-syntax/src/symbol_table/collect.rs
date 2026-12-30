@@ -249,7 +249,7 @@ impl SymbolTable {
                             "inputs",
                             &mut ignored,
                         ) {
-                            let inferred = decl.ty.to_static_type();
+                            let inferred = decl.static_type();
                             bind_in_collect_env(collect_env, &decl.name, &inferred);
                             self.labels.entry(decl.name.clone()).or_insert(LabelInfo {
                                 name: decl.name,

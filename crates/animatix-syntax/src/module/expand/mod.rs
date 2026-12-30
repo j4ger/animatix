@@ -4,12 +4,14 @@ use super::{
     Property, Stmt, TargetSegment,
 };
 use animatix_core::spatial::Domain;
-use context::{ComponentScopeMap, ExpansionCtx, MAX_EXPANSION_DEPTH};
+use context::{ComponentScopeMap, ExpansionCtx, MAX_EXPANSION_DEPTH, TypeAliasScopeMap};
 use std::sync::Arc;
 
 mod context;
 pub(super) use context::expand_function_context;
-pub(crate) use context::expand_statements_in_domain;
+pub(crate) use context::{
+    expand_statements_in_domain, expand_statements_in_domain_with_type_aliases,
+};
 
 #[cfg(test)]
 pub(super) fn expand_statements(
@@ -17,11 +19,21 @@ pub(super) fn expand_statements(
     components: &HashMap<String, ComponentEntry>,
 ) -> crate::module::ExpandedProgram {
     let mut diagnostics = Vec::new();
-    let output =
-        expand_statements_in_context(statements, components, ExpansionCtx::new(), &mut diagnostics);
+    let local_aliases: HashMap<String, crate::ast::TypeAnnotation> = statements
+        .iter()
+        .filter_map(|stmt| match stmt {
+            Stmt::TypeAlias {
+                name, annotation, ..
+            } => Some((name.clone(), annotation.clone())),
+            _ => None,
+        })
+        .collect();
+    let ctx = ExpansionCtx::new().with_fallback_type_aliases(local_aliases);
+    let output = expand_statements_in_context(statements, components, ctx, &mut diagnostics);
     finish_expansion(output, diagnostics).expect("fixture component expansion")
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn expand_statements_with_component_scopes(
     statements: &[Stmt],
     components: &HashMap<String, ComponentEntry>,
@@ -29,6 +41,23 @@ pub(crate) fn expand_statements_with_component_scopes(
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) -> crate::module::ExpandedProgram {
     expand_statements_in_domain(statements, components, scopes, diagnostics, Domain::Canvas)
+}
+
+pub(crate) fn expand_statements_with_scopes(
+    statements: &[Stmt],
+    components: &HashMap<String, ComponentEntry>,
+    scopes: Arc<ComponentScopeMap>,
+    type_aliases: Arc<TypeAliasScopeMap>,
+    diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
+) -> crate::module::ExpandedProgram {
+    expand_statements_in_domain_with_type_aliases(
+        statements,
+        components,
+        scopes,
+        type_aliases,
+        diagnostics,
+        Domain::Canvas,
+    )
 }
 
 fn expand_statements_in_context(

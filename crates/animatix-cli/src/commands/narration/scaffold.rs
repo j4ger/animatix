@@ -59,6 +59,8 @@ struct StubSpeechSegment<'a> {
     words: Vec<()>,
 }
 
+const STARTER_ANIMATIX_TOML: &str = "# Project configuration for Animatix.\n# Uncomment [narration] below to configure TTS before running `animatix narration build`.\n#\n# [narration]\n# provider = \"openai\"\n# voice = \"alloy\"\n";
+
 const RESERVED_AMX_KEYWORDS: &[&str] = &[
     "always",
     "as",
@@ -149,6 +151,9 @@ pub fn scaffold_project(
         let main_amx = render_main_amx(&scenes, theme, appearance);
         let main_path = output_dir.join("main.amx");
         write_new_file(&main_path, main_amx.as_bytes(), &mut created_files)?;
+
+        let config_path = output_dir.join("animatix.toml");
+        write_new_file(&config_path, STARTER_ANIMATIX_TOML.as_bytes(), &mut created_files)?;
         Ok(())
     })();
 
@@ -429,6 +434,8 @@ fn render_main_amx(
         config_fields.push(format!("appearance: {app}"));
     }
     config_fields.push("canvas: (1280, 720)".to_string());
+    config_fields.push("transition: dip".to_string());
+    config_fields.push("transition_duration: 400ms".to_string());
     out.push_str(&format!("config {{ {} }}\n\n", config_fields.join(", ")));
 
     for (idx, scene) in scenes.iter().enumerate() {
@@ -447,6 +454,7 @@ fn render_main_amx(
             escape_amx_string(&scene.name)
         ));
         out.push_str("    @main {\n");
+        out.push_str("      // TODO: replace or pair with visual/diagram actor(s) in @main\n");
         out.push_str(&format!(
             "      note_{}: Text(\"{}\"), role: roles::body, text_max_width: safe_width() * 0.85\n",
             scene.slug,
@@ -474,7 +482,7 @@ fn render_main_amx(
         }
 
         if let Some(next) = scenes.get(idx + 1) {
-            out.push_str(&format!("play {} [fade, 350ms]\n", next.ident));
+            out.push_str(&format!("#{est_duration:.1}s\nplay {}\n", next.ident));
         }
         out.push('\n');
     }
@@ -538,13 +546,14 @@ Thanks for watching.
         assert_eq!(scenes[0].sentences[0].markers[0].name, "launch");
         assert_eq!(scenes[0].sentences[0].markers[0].word, "Animatix");
         let amx = render_main_amx(&scenes, Some("paper"), Some("light"));
-        assert!(
-            amx.contains("config { theme: \"paper\", appearance: light, canvas: (1280, 720) }")
-        );
+        assert!(amx.contains(
+            "config { theme: \"paper\", appearance: light, canvas: (1280, 720), transition: dip, transition_duration: 400ms }"
+        ));
         assert!(amx.contains("voice: Audio, source: \"chapters/intro.wav\""));
         assert!(amx.contains("subs_intro: Captions, source: \"voice\""));
         assert!(amx.contains("#voice@launch"));
-        assert!(amx.contains("play Outro [fade, 350ms]"));
+        assert!(amx.contains("play Outro\n"));
+        assert!(!amx.contains("[fade, 350ms]"));
     }
 
     #[test]
@@ -577,9 +586,9 @@ Second dive with colliding slug.
         let amx = render_main_amx(&scenes, None, None);
         assert!(amx.contains("# Scene01\n"), "{amx}");
         assert!(amx.contains("title: \"开场介绍\""), "{amx}");
-        assert!(amx.contains("play Scene02 [fade, 350ms]"), "{amx}");
-        assert!(amx.contains("play S_1_Deep_Dive [fade, 350ms]"), "{amx}");
-        assert!(amx.contains("play S_1_Deep_Dive_2 [fade, 350ms]"), "{amx}");
+        assert!(amx.contains("play Scene02\n"), "{amx}");
+        assert!(amx.contains("play S_1_Deep_Dive\n"), "{amx}");
+        assert!(amx.contains("play S_1_Deep_Dive_2\n"), "{amx}");
     }
 
     #[test]

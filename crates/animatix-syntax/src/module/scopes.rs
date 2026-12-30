@@ -63,6 +63,11 @@ impl ModuleGraph {
                     true,
                     &mut Vec::new(),
                 )),
+                type_aliases: std::sync::Arc::new(self.collect_function_module_type_aliases(
+                    file_id,
+                    true,
+                    &mut Vec::new(),
+                )),
             },
         );
         visited.pop();
@@ -147,6 +152,69 @@ impl ModuleGraph {
         }
         visited.pop();
         components
+    }
+
+    /// Collect the type aliases visible from one source module. Imported
+    /// unaliased public aliases keep their simple names; aliased imports are
+    /// qualified so private definitions never leak into the caller's scope.
+    fn collect_function_module_type_aliases(
+        &self,
+        file_id: FileId,
+        include_private: bool,
+        visited: &mut Vec<FileId>,
+    ) -> HashMap<String, TypeAnnotation> {
+        if visited.contains(&file_id) {
+            return HashMap::new();
+        }
+        let Some(module) = self.files.get(&file_id) else {
+            return HashMap::new();
+        };
+        visited.push(file_id);
+        let mut aliases = HashMap::new();
+        for (import_id, alias) in module.resolved_imports.as_deref().unwrap_or_default() {
+            let imported = self.collect_function_module_type_aliases(*import_id, false, visited);
+            for (name, annotation) in imported {
+                let visible_name =
+                    alias.as_ref().map_or(name.clone(), |alias| format!("{alias}::{name}"));
+                aliases.insert(visible_name, annotation);
+            }
+        }
+        // Collect all local aliases first so transitive chains (even through private aliases)
+        // resolve within their defining module before crossing namespace boundaries.
+        let mut all_visible = aliases.clone();
+        let mut local_decls: Vec<(bool, String, TypeAnnotation)> = Vec::new();
+        for stmt in &module.statements {
+            if let Stmt::TypeAlias {
+                is_pub,
+                name,
+                annotation,
+                ..
+            } = stmt
+            {
+                all_visible.insert(name.clone(), annotation.clone());
+                local_decls.push((*is_pub, name.clone(), annotation.clone()));
+            }
+        }
+        for (is_pub, name, annotation) in local_decls {
+            if !include_private && !is_pub {
+                continue;
+            }
+            let mut resolved = annotation;
+            let mut seen = HashSet::new();
+            seen.insert(name.clone());
+            while let TypeAnnotation::Alias(ref target) = resolved {
+                if !seen.insert(target.clone()) {
+                    break;
+                }
+                let Some(next) = all_visible.get(target) else {
+                    break;
+                };
+                resolved = next.clone();
+            }
+            aliases.insert(name, resolved);
+        }
+        visited.pop();
+        aliases
     }
 
     fn collect_module_fns_at_path(

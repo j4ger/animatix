@@ -22,8 +22,7 @@ fn an_empty_time_header_is_the_base_of_a_relative_keyframe() {
         .arg("audit")
         .arg(&scene)
         .args([
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--at",
             "1.99,2.25",
             "--format",

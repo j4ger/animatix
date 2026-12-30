@@ -278,7 +278,7 @@ impl Timeline {
                 Diagnostic::error(
                     DiagnosticCode::UnknownActorType,
                     DiagnosticPhase::Build,
-                    format!("Unknown actor type '{}'", ty),
+                    super::unknown_actor_type_message(ty),
                 )
                 .with_subject(label),
             );

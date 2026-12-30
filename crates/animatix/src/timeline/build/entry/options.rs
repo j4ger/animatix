@@ -92,7 +92,7 @@ pub struct BuildOptions<'a> {
     pub theme_catalog: Option<Arc<crate::timeline::colorscheme::ThemeCatalog>>,
     /// Force synthesizing empty solid face slots even when this scene's own AST does not
     /// reference `.faces` (used by multi-scene compositions when another scene references `.faces`).
-    pub(crate) force_synthesize_faces: bool,
+    pub force_synthesize_faces: bool,
 }
 
 impl<'a> BuildOptions<'a> {

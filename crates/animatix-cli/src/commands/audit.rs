@@ -36,60 +36,69 @@ pub struct AuditArgs {
     /// Output format: text, brief (compact LLM JSON), json, or facts (measured facts JSON)
     #[arg(long, value_enum, default_value_t = AuditFormat::Text)]
     pub format: AuditFormat,
-    /// Rule policy profile
-    #[arg(long, value_enum, default_value = "default")]
-    pub policy: Policy,
-    /// Sample times: auto, keyframes, events, or a frame count
-    #[arg(long, default_value = "auto", value_parser = parse_sample_spec)]
-    pub samples: SampleSpec,
-    /// Upper bound on the automatic/regular sample grid
-    #[arg(long, default_value_t = 24)]
-    pub max_frames: usize,
-    /// Audit tier: fast (structure only), visual (one GPU pass), or deep (visual plus paint probes)
-    #[arg(long, value_enum, default_value = "visual")]
-    pub tier: AuditTier,
-    /// Opt-in directory for persistent rounds, receipts, snapshots, and state
-    #[arg(long)]
-    pub run_dir: Option<PathBuf>,
-    /// Print full per-sample frame facts in text mode (summary by default)
-    #[arg(long)]
-    pub full: bool,
-    /// Optional extra storyboard PNG
-    #[arg(long)]
-    pub storyboard: Option<PathBuf>,
-    /// Exit policy: error, warning, or never
-    #[arg(long, value_enum, default_value = "error")]
-    pub fail_on: FailOn,
-    /// Maximum number of brief anchors to report (default: 10)
-    #[arg(long, default_value_t = 10)]
-    pub anchors: usize,
-    /// Include Info-level candidates in findings/brief
-    #[arg(long, default_value_t = false)]
-    pub candidates: bool,
-    /// Optional directory for rendered issue frames
-    #[arg(long)]
-    pub evidence: Option<PathBuf>,
+    /// Skip GPU rendering and run static structural checks only
+    #[arg(long, conflicts_with = "deep")]
+    pub no_gpu: bool,
+    /// Include deep GPU paint-attribution probes (actor ink/reveal and text occlusion)
+    #[arg(long, conflicts_with = "no_gpu")]
+    pub deep: bool,
     /// Precise sample times (comma-separated, e.g. `0,1.5s,400ms`, overrides --samples)
     #[arg(long, value_delimiter = ',', value_parser = parse_time_literal)]
     pub at: Option<Vec<f64>>,
-    /// Intended display width in pixels, using the authored frame aspect ratio
-    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+
+    /// Rule policy profile
+    #[arg(
+        long,
+        value_enum,
+        default_value = "default",
+        help_heading = "Advanced / CI"
+    )]
+    pub policy: Policy,
+    /// Exit policy: error, warning, or never
+    #[arg(
+        long,
+        value_enum,
+        default_value = "error",
+        help_heading = "Advanced / CI"
+    )]
+    pub fail_on: FailOn,
+    /// Opt-in directory for persistent rounds, receipts, snapshots, and state
+    #[arg(long, help_heading = "Advanced / CI")]
+    pub run_dir: Option<PathBuf>,
+    /// Capture and verify exact frames from a JSON plan
+    #[arg(long, value_name = "PLAN_JSON", help_heading = "Advanced / CI")]
+    pub verify_frames: Option<PathBuf>,
+    /// Optional directory for rendered issue frames
+    #[arg(long, help_heading = "Advanced / CI")]
+    pub evidence: Option<PathBuf>,
+    /// Sample times: auto, keyframes, events, or a frame count
+    #[arg(long, default_value = "auto", value_parser = parse_sample_spec, help_heading = "Advanced / CI")]
+    pub samples: SampleSpec,
+    /// Upper bound on the automatic/regular sample grid
+    #[arg(long, default_value_t = 24, help_heading = "Advanced / CI")]
+    pub max_frames: usize,
+    /// Intended display width in pixels, using the authored frame aspect ratio (default: 960)
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..), help_heading = "Advanced / CI")]
     pub display_width: Option<u32>,
-    /// Flag visible text bounds shorter than this at --display-width (default: 8, notes: 6)
-    #[arg(long, requires = "display_width", value_parser = crate::review::types::parse_positive_text_height)]
-    pub min_text_height: Option<f64>,
+    /// Optional extra storyboard PNG
+    #[arg(long, help_heading = "Advanced / CI")]
+    pub storyboard: Option<PathBuf>,
+    /// Include Info-level candidates in findings/brief
+    #[arg(long, default_value_t = false, help_heading = "Advanced / CI")]
+    pub candidates: bool,
+    /// Print full per-sample frame facts in text mode and expand brief anchors
+    #[arg(long, help_heading = "Advanced / CI")]
+    pub full: bool,
+
     /// Path to a previous audit JSON for delta analysis
-    #[arg(long)]
+    #[arg(long, hide = true)]
     pub delta: Option<PathBuf>,
     /// Path to the audit budget JSON
-    #[arg(long)]
+    #[arg(long, hide = true)]
     pub budget: Option<PathBuf>,
     /// Update the audit budget with current findings
-    #[arg(long, requires = "budget")]
+    #[arg(long, requires = "budget", hide = true)]
     pub update_budget: bool,
-    /// Capture and verify exact frames from a JSON plan
-    #[arg(long, value_name = "PLAN_JSON")]
-    pub verify_frames: Option<PathBuf>,
 }
 
 fn emit_input_error(format: AuditFormat, message: &str) -> ! {
@@ -123,24 +132,23 @@ pub fn run(args: AuditArgs) {
         set,
         scene,
         format,
+        no_gpu,
+        deep,
+        at,
         policy,
+        fail_on,
+        run_dir,
+        verify_frames,
+        evidence,
         samples,
         max_frames,
-        tier,
-        run_dir,
-        full,
-        storyboard,
-        fail_on,
-        anchors,
-        candidates,
-        evidence,
-        at,
         display_width,
-        min_text_height,
+        storyboard,
+        candidates,
+        full,
         delta,
         budget,
         update_budget,
-        verify_frames,
     } = args;
 
     let resolved_input = match resolve_scene_input(&input) {
@@ -148,8 +156,16 @@ pub fn run(args: AuditArgs) {
         Err(err) => emit_input_error(format, &err),
     };
 
+    let tier = if no_gpu {
+        AuditTier::Fast
+    } else if deep {
+        AuditTier::Deep
+    } else {
+        AuditTier::Visual
+    };
     let facts_only = format == AuditFormat::Facts;
     let detail = if full { Detail::Full } else { Detail::Summary };
+    let anchors = if full { usize::MAX } else { 10 };
     let overrides = set.overrides();
     let options = ReviewOptions {
         scene,
@@ -162,7 +178,7 @@ pub fn run(args: AuditArgs) {
         fail_on,
         times: at,
         display_width,
-        min_text_height,
+        min_text_height: None,
         anchors,
         candidates,
         delta,

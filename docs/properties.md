@@ -455,7 +455,7 @@ They are marked `Applicable::Never` (rejected in authored scenes) and remain in
 | `fade_in` | `Duration` | `F32` | — | — | `Audio` |
 | `fade_out` | `Duration` | `F32` | — | — | `Audio` |
 | `playback_rate` | `Num` | `F32` | — | — | `Audio`, `Video` |
-| `duck_under` | `Str` | `String` | — | — | `Audio` |
+| `duck_under` | `Actor(Actor) \| Str` | `String` | — | — | `Audio` |
 | `duck_gain` | `Num` | `F32` | — | — | `Audio` |
 <!-- generated-property-table:media:end -->
 
@@ -581,7 +581,7 @@ match bars and captions by key.
 | `align` | `Enum(start, center, end)` | `Enum<start, center, end>` | — | — | `Row`, `Col`, `Grid`, `Stack` |
 | `cols` | `Num` | `U32` | — | — | `Grid` |
 | `gap` | `Num \| Enum(auto)` | `F32` | — | — | `BarChart`, `Row`, `Col`, `Grid`, `Group`, `Mask`, `Legend` |
-| `padding` | `Num` | `F32` | — | — | `Graph`, `Row`, `Col`, `Grid`, `Stack` |
+| `padding` | `Num \| Vec2 \| Vec4` | `F32` | — | — | `Graph`, `Row`, `Col`, `Grid`, `Stack` |
 | `vertical_align` | `Enum(center, baseline, top, bottom)` | `Enum<center, baseline, top, bottom>` | — | — | `Row`, `Col` |
 | `clip` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Mask` |
 | `isolate_opacity` | `Bool` | `Bool` | — | — | `Group` |

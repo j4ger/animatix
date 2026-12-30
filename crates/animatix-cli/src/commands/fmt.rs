@@ -26,12 +26,9 @@ pub fn run(paths: &[PathBuf], check: bool) {
 
     for path in paths {
         if path.is_dir() {
-            for entry in walkdir::WalkDir::new(path)
-                .into_iter()
-                .filter_map(|e| e.ok())
-                .filter(|e| e.path().extension().is_some_and(|ext| ext == "amx"))
-            {
-                process(entry.path());
+            let (discovered, _) = crate::commands::mcp::discover_amx_paths(path, None);
+            for file in discovered {
+                process(&file);
             }
         } else {
             process(path);

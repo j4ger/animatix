@@ -182,7 +182,9 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
             hint: None,
         });
     }
+    let mut unused_label_hints: Vec<McpDiagnostic> = Vec::new();
     for diag in semantic {
+        let code_str = diag.code.map(|c| c.to_string());
         let item = McpDiagnostic {
             severity: match diag.severity {
                 LintSeverity::Error => "error",
@@ -190,7 +192,7 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
                 LintSeverity::Info => "info",
                 LintSeverity::Hint => "hint",
             },
-            code: diag.code.map(|c| c.to_string()),
+            code: code_str.clone(),
             line: Some(diag.line + 1),
             column: Some(diag.col + 1),
             message: diag.message,
@@ -198,9 +200,38 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
         };
         if diag.severity == LintSeverity::Error {
             errors.push(item);
+        } else if diag.severity == LintSeverity::Hint && code_str.as_deref() == Some("unused-label")
+        {
+            unused_label_hints.push(item);
         } else {
             warnings.push(item);
         }
+    }
+    if unused_label_hints.len() <= 2 {
+        warnings.extend(unused_label_hints);
+    } else {
+        let count = unused_label_hints.len();
+        let first_line = unused_label_hints[0].line;
+        let sample_names: Vec<&str> = unused_label_hints
+            .iter()
+            .take(3)
+            .filter_map(|d| d.message.split('\'').nth(1))
+            .collect();
+        let preview = if sample_names.is_empty() {
+            String::new()
+        } else {
+            format!(" (e.g. {}, ...)", sample_names.join(", "))
+        };
+        warnings.push(McpDiagnostic {
+            severity: "hint",
+            code: Some("unused-label".into()),
+            line: first_line,
+            column: None,
+            message: format!(
+                "{count} unreferenced actor labels{preview}; omit labels or prefix with `_` on static decor"
+            ),
+            hint: None,
+        });
     }
 
     let ok = errors.is_empty();

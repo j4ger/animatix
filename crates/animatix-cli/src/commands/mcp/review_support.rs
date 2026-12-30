@@ -157,69 +157,7 @@ pub(super) fn insert_bounded_diagnostics<E: serde::Serialize, W: serde::Serializ
 }
 
 fn attach_diagnostic_hint(entry: &mut Value, source: Option<&str>) {
-    let Some(obj) = entry.as_object_mut() else {
-        return;
-    };
-    if obj.contains_key("hint") {
-        return;
-    }
-    let code = obj.get("code").and_then(Value::as_str).unwrap_or("");
-    let message = obj.get("message").and_then(Value::as_str).unwrap_or("");
-    let line_num = obj.get("line").and_then(Value::as_u64).map(|n| n as usize);
-
-    let hint = match code {
-        "UnsupportedAssignmentProperty" | "unsupported-assignment-property" => {
-            hint_for_unsupported_assignment(message)
-        },
-        "ParseError" | "parse-error" => source
-            .and_then(|src| {
-                line_num.and_then(|ln| ln.checked_sub(1).and_then(|i| src.lines().nth(i)))
-            })
-            .and_then(hint_for_parse_error_line),
-        _ => None,
-    };
-
-    if let Some(hint_text) = hint {
-        obj.insert("hint".into(), json!(hint_text));
-    }
-}
-
-fn hint_for_unsupported_assignment(message: &str) -> Option<&'static str> {
-    let rest = message.strip_prefix("Assignment property '")?;
-    let prop = rest.split('\'').next()?;
-    match prop {
-        "width" | "height" => Some(
-            "Animate `size = (w, h)` (or `scale`) instead of separate `width`/`height` properties.",
-        ),
-        "x" | "y" | "pos" | "position" => Some(
-            "Animate `at = (x, y)` (or `at += (dx, dy)`) instead of separate coordinate properties.",
-        ),
-        "fill" | "background" | "bg" | "text_color" => {
-            Some("Use `color` instead of `fill`/`background`/`text_color`.")
-        },
-        "alpha" => Some("Use `opacity` instead of `alpha`."),
-        "rotation" | "angle" | "rotate_deg" => {
-            Some("Use `rotate` (in radians, e.g. `pi / 4`) instead of `rotation`/`angle`.")
-        },
-        _ => None,
-    }
-}
-
-fn hint_for_parse_error_line(line: &str) -> Option<&'static str> {
-    let bytes = line.as_bytes();
-    for (idx, &b) in bytes.iter().enumerate() {
-        if b == b'(' {
-            let after = line[idx + 1..].trim_start();
-            let ident_len =
-                after.bytes().take_while(|c| c.is_ascii_alphanumeric() || *c == b'_').count();
-            if ident_len > 0 && after[ident_len..].trim_start().starts_with(':') {
-                return Some(
-                    "Named properties go outside parentheses with commas, e.g. `label: Arrow, from: (x1, y1), to: (x2, y2), stroke: ...` (or positional `Arrow((x1, y1), (x2, y2)), stroke: ...`).",
-                );
-            }
-        }
-    }
-    None
+    crate::diagnostics::attach_diagnostic_hint(entry, source);
 }
 
 pub(super) fn parse_audit_policy(raw: Option<&str>) -> Result<Policy, BackendError> {
@@ -511,15 +449,69 @@ pub(super) fn sha256_hex(source: &str) -> String {
     out
 }
 
+/// Returns true when `source` parses as a pure declaration-only library module
+/// (components, functions, type aliases, lets, imports, config — zero scenes,
+/// keyframes, actors, or play statements).
+fn is_declaration_only_module(source: &str) -> bool {
+    use animatix_syntax::ast::Stmt;
+    let (Some(stmts), errs) = animatix_syntax::parser::parse_source(source) else {
+        return false;
+    };
+    if !errs.is_empty() {
+        return false;
+    };
+    if stmts.is_empty() {
+        return false;
+    }
+    let mut has_decl = false;
+    for stmt in &stmts {
+        match stmt {
+            Stmt::ComponentDef(..)
+            | Stmt::FnDecl { .. }
+            | Stmt::TypeAlias { .. }
+            | Stmt::LetDecl { .. } => {
+                has_decl = true;
+            },
+            Stmt::Import { .. } | Stmt::Config { .. } => {},
+            _ => return false,
+        }
+    }
+    has_decl
+}
+
+fn library_module_commit_audit() -> Value {
+    json!({
+        "passed": true,
+        "next_action": "none",
+        "summary": {
+            "errors": 0,
+            "warnings": 0,
+            "infos": 0,
+            "candidates": 0,
+            "skipped": 0,
+            "waived": 0,
+            "suppressed": 0,
+            "new_since_prev": 0,
+        },
+        "anchors": [],
+        "omitted": 0,
+    })
+}
+
 pub(super) fn attach_commit_audit(payload: &mut Value, resolved: &Path, source: &str) {
     let Some(obj) = payload.as_object_mut() else {
         return;
     };
     obj.entry("source_sha256".to_string())
         .or_insert_with(|| json!(sha256_hex(source)));
-    if !obj.contains_key("audit")
-        && let Ok(audit) = run_fast_audit(resolved, Some(source), None, false)
-    {
+    if obj.contains_key("audit") {
+        return;
+    }
+    if is_declaration_only_module(source) {
+        obj.insert("audit".into(), library_module_commit_audit());
+        return;
+    }
+    if let Ok(audit) = run_fast_audit(resolved, Some(source), None, false) {
         obj.insert("audit".into(), compact_commit_audit(audit));
     }
 }
@@ -536,18 +528,23 @@ pub(super) fn attach_commit_audit_prebuilt(
     };
     obj.entry("source_sha256".to_string())
         .or_insert_with(|| json!(sha256_hex(source)));
-    if !obj.contains_key("audit")
-        && let Ok(report) = run_fast_audit_report_prebuilt(
-            resolved,
-            source,
-            compiled,
-            None,
-            false,
-            Policy::Default,
-            None,
-            None,
-        )
-    {
+    if obj.contains_key("audit") {
+        return;
+    }
+    if is_declaration_only_module(source) {
+        obj.insert("audit".into(), library_module_commit_audit());
+        return;
+    }
+    if let Ok(report) = run_fast_audit_report_prebuilt(
+        resolved,
+        source,
+        compiled,
+        None,
+        false,
+        Policy::Default,
+        None,
+        None,
+    ) {
         let brief = report.to_brief_json(BRIEF_ANCHORS_LIMIT, false);
         obj.insert("audit".into(), compact_commit_audit(brief));
     }

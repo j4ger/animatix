@@ -47,6 +47,8 @@ pub struct TypeEnv<'a> {
     /// Local variable, parameter, and loop binding names in scope (distinguishes
     /// `let x = 1; always { x = x + 1 }` from actor direct assignments).
     local_vars: HashSet<String>,
+    /// Work-level input names declared in `config { inputs: { ... } }`.
+    work_input_names: HashSet<String>,
     /// Read-only variable names exported from `evolve` blocks (`pub state`).
     readonly_vars: HashSet<String>,
     /// True while typechecking the step body of an `evolve` block.

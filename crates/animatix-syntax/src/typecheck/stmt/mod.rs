@@ -188,9 +188,10 @@ impl<'a> TypeEnv<'a> {
                             "inputs",
                             &mut ignored,
                         ) {
-                            let ty = decl.ty.to_static_type();
+                            let ty = decl.static_type();
                             self.typed.bind(&decl.name, ty.clone());
                             self.record_symbol_type(&decl.name, ty);
+                            self.work_input_names.insert(decl.name.clone());
                             self.mark_local(decl.name);
                         }
                     }
@@ -269,6 +270,30 @@ impl<'a> TypeEnv<'a> {
         self.end_scope();
     }
 
+    fn check_work_input_actor_collision(
+        &mut self,
+        label: &str,
+        span: Option<crate::ast::Span>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> bool {
+        if self.function_depth > 0 || !self.work_input_names.contains(label) {
+            return false;
+        }
+        self.has_errors = true;
+        diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidConfigValue,
+                DiagnosticPhase::Build,
+                format!(
+                    "Actor label '{label}' conflicts with work input '{label}' declared in `config {{ inputs }}`; rename the actor (for example `{label}_text` or `{label}_label`)."
+                ),
+            )
+            .with_ast_span(span)
+            .with_subject(label),
+        );
+        true
+    }
+
     /// Check an actor declaration: label/type bookkeeping, component props, children.
     fn check_actor_decl(
         &mut self,
@@ -281,19 +306,21 @@ impl<'a> TypeEnv<'a> {
         span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Track label → type for actor method lookup and direct assignment checks.
-        self.labels.insert(label.to_string(), ty.to_string());
-        self.unmark_local(label);
-        if has_array_index {
-            let elem = TypedType::Actor(ty.to_string());
-            self.typed.declare_array(label, elem.clone());
-            self.record_symbol_type(label, TypedType::List(Box::new(elem)));
-        } else if self.components.contains_key(ty) {
-            self.typed.declare_component_instance(label, ty);
-            self.record_symbol_type(label, TypedType::Component(ty.to_string()));
-        } else {
-            self.typed.declare_actor(label, ty);
-            self.record_symbol_type(label, TypedType::Actor(ty.to_string()));
+        if !self.check_work_input_actor_collision(label, span, diagnostics) {
+            // Track label → type for actor method lookup and direct assignment checks.
+            self.labels.insert(label.to_string(), ty.to_string());
+            self.unmark_local(label);
+            if has_array_index {
+                let elem = TypedType::Actor(ty.to_string());
+                self.typed.declare_array(label, elem.clone());
+                self.record_symbol_type(label, TypedType::List(Box::new(elem)));
+            } else if self.components.contains_key(ty) {
+                self.typed.declare_component_instance(label, ty);
+                self.record_symbol_type(label, TypedType::Component(ty.to_string()));
+            } else {
+                self.typed.declare_actor(label, ty);
+                self.record_symbol_type(label, TypedType::Actor(ty.to_string()));
+            }
         }
         self.check_actor_args_and_props(label, ty, positional_args, props, span, diagnostics);
         // Recurse into children
@@ -389,6 +416,7 @@ impl<'a> TypeEnv<'a> {
         self.typed.push_scope();
         self.typed.bind("self", TypedType::Component(def.name.clone()));
         let previous_labels = self.labels.clone();
+        let previous_work_inputs = std::mem::take(&mut self.work_input_names);
         self.begin_scope();
         for param in &def.params {
             let ty = param
@@ -408,6 +436,7 @@ impl<'a> TypeEnv<'a> {
         self.typed.pop_scope();
         self.end_scope();
         self.labels = previous_labels;
+        self.work_input_names = previous_work_inputs;
     }
 
     /// Check a function declaration: parameters, body and declared result.
@@ -531,18 +560,20 @@ impl<'a> TypeEnv<'a> {
                 children,
                 ..
             } => {
-                self.labels.insert(label.clone(), ty.clone());
-                self.unmark_local(label);
-                if array_index.is_some() {
-                    let elem = TypedType::Actor(ty.clone());
-                    self.typed.declare_array(label, elem.clone());
-                    self.record_symbol_type(label, TypedType::List(Box::new(elem)));
-                } else if self.components.contains_key(ty) {
-                    self.typed.declare_component_instance(label, ty);
-                    self.record_symbol_type(label, TypedType::Component(ty.clone()));
-                } else {
-                    self.typed.declare_actor(label, ty);
-                    self.record_symbol_type(label, TypedType::Actor(ty.clone()));
+                if !self.check_work_input_actor_collision(label, *span, diagnostics) {
+                    self.labels.insert(label.clone(), ty.clone());
+                    self.unmark_local(label);
+                    if array_index.is_some() {
+                        let elem = TypedType::Actor(ty.clone());
+                        self.typed.declare_array(label, elem.clone());
+                        self.record_symbol_type(label, TypedType::List(Box::new(elem)));
+                    } else if self.components.contains_key(ty) {
+                        self.typed.declare_component_instance(label, ty);
+                        self.record_symbol_type(label, TypedType::Component(ty.clone()));
+                    } else {
+                        self.typed.declare_actor(label, ty);
+                        self.record_symbol_type(label, TypedType::Actor(ty.clone()));
+                    }
                 }
                 self.check_actor_args_and_props(
                     label,

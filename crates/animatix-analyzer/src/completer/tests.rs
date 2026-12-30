@@ -549,7 +549,7 @@ fn config_value_completions_offer_theme_appearance_and_style_presets() {
     for (key, expected, is_quoted) in [
         ("theme", &["studio", "paper", "chalk", "blueprint", "print-neutral"][..], true),
         ("appearance", &["dark", "light", "auto"][..], false),
-        ("style", &["default", "editorial", "compact", "math-explainer"][..], true),
+        ("style", &["default", "editorial", "compact", "math_explainer"][..], false),
         (
             "render_style",
             &["none", "sketch", "risograph", "blueprint", "ink", "chalk"][..],
@@ -600,7 +600,7 @@ fn config_value_completions_trigger_inside_quoted_strings() {
         (
             "config {\n  style: \"ed\"\n}\n",
             "style: \"ed",
-            &["default", "editorial", "compact", "math-explainer"][..],
+            &["default", "editorial", "compact", "math_explainer"][..],
         ),
     ] {
         let items = complete_space(source, needle);

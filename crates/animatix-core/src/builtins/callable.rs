@@ -460,7 +460,7 @@ const CATALOG: &[ConstCallable] = &[
     callable!("list_filter", "Calculation", "Keep only elements for which predicate returns true.", LIST_ANY, false, &[&[req("list", LIST_ANY), req("predicate", ANY)]]),
     callable!("list_reduce", "Calculation", "Fold a list into a single value starting from initial.", ANY, false, &[&[req("initial", ANY), req("list", LIST_ANY), req("function", ANY)]]),
     callable!("stagger_each", "Calculation", "Build one timeline per item and offset their starts by a fixed interval.", TIMELINE, false, &[&[req("list", LIST_ANY), req("interval", DURATION), req("function", ANY)]]),
-    callable!("face", "Calculation", "Select a Box3D face or Cylinder cap by name.", ACTOR, false, &[&[req("box", ACTOR), req("name", STR)]]),
+    callable!("face", "Calculation", "Select a Box3D face or Cylinder cap by name.", ACTOR, false, &[&[req("box", ACTOR), req("name", ConstType::Union(&[ConstType::Enum(&crate::spatial::FACES), STR]))]]),
     callable!("ortho", "Calculation", "", VEC2, false, &[&[opt("azimuth_deg", NUM), opt("pitch_deg", NUM)]]),
     callable!("perspective", "Calculation", "Project a Space3D from a positive distance in model units.", VEC3, false, &[&[opt("azimuth_deg", NUM), opt("pitch_deg", NUM), req("distance", NUM)]]),
     callable!("contact", "Calculation", "", ANY, false, &[&[ req("receiver", ACTOR), req("footprint", VEC2), opt("point", VEC2_OR_VEC3), opt("fade_height", NUM), ]]),

@@ -40,7 +40,7 @@ animatix audit boom.amx --candidates --format brief --run-dir review
 animatix audit boom.amx --verify-frames clearance-plan.json --run-dir review --format brief
 ```
 
-In low-memory environments, auditing a 1280×720 3D scene can OOM on deep passes; use `animatix audit boom.amx --tier visual --max-frames 6 --format brief --run-dir review` or run `--tier fast --format brief` first.
+In low-memory environments, auditing a 1280×720 3D scene can OOM on deep passes; use `animatix audit boom.amx --max-frames 6 --format brief --run-dir review` or run `--no-gpu --format brief` first.
 
 `spatial.clearance` (`overlay-silhouette`) is **Warning**-level by default whenever a 2D `Text` overlaps a projected `Space3D` silhouette, so default `audit --format brief` surfaces it automatically.
 

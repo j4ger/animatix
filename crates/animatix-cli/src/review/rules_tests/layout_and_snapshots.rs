@@ -5,7 +5,7 @@ fn render_rules_skip_without_render_facts() {
     let facts = base_facts();
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert_eq!(run.skipped, 8);
-    assert_eq!(run.checked, 24);
+    assert_eq!(run.checked, 25);
     assert_eq!(
         run.skipped_rules,
         vec![
@@ -398,4 +398,100 @@ fn test_generated_batch_relation() {
         structural::overlap_relation(&content_actor, &decoration_actor, &dummy_frame),
         "decoration_layer"
     );
+}
+
+#[test]
+fn entrance_orphan_text_flags_visible_text_over_delayed_card_and_skips_stage_backdrop() {
+    let mut facts = base_facts();
+    facts.target.width = 1280;
+    facts.target.height = 720;
+    let card = actor("card");
+    let mut label = actor("card_title");
+    label.is_text = true;
+    let stage = actor("stage_bg");
+    let mut hero = actor("hero");
+    hero.is_text = true;
+    facts.actors = vec![card, label, stage, hero];
+    facts.actions = vec![crate::review::facts::ActionFact {
+        scene: "main".to_string(),
+        verb: "fade_in".to_string(),
+        targets: vec!["card".to_string(), "stage_bg".to_string()],
+        start_s: 0.5,
+        duration_s: 0.4,
+        category: animatix::timeline::ActionCategory::Entrance,
+    }];
+    let mut f0 = frame(
+        0.0,
+        vec![
+            actor_frame("card", 0.0, Some(Box2::new(100.0, 100.0, 420.0, 260.0))),
+            actor_frame("card_title", 1.0, Some(Box2::new(130.0, 130.0, 320.0, 170.0))),
+            actor_frame("stage_bg", 0.0, Some(Box2::new(0.0, 0.0, 1280.0, 720.0))),
+            actor_frame("hero", 1.0, Some(Box2::new(500.0, 500.0, 700.0, 540.0))),
+        ],
+    );
+    f0.draw_order = vec![
+        ("main".to_string(), "stage_bg".to_string()),
+        ("main".to_string(), "card".to_string()),
+        ("main".to_string(), "card_title".to_string()),
+        ("main".to_string(), "hero".to_string()),
+    ];
+    let mut f1 = frame(
+        1.0,
+        vec![
+            actor_frame("card", 1.0, Some(Box2::new(100.0, 100.0, 420.0, 260.0))),
+            actor_frame("card_title", 1.0, Some(Box2::new(130.0, 130.0, 320.0, 170.0))),
+            actor_frame("stage_bg", 1.0, Some(Box2::new(0.0, 0.0, 1280.0, 720.0))),
+            actor_frame("hero", 1.0, Some(Box2::new(500.0, 500.0, 700.0, 540.0))),
+        ],
+    );
+    f1.draw_order = f0.draw_order.clone();
+    facts.frames = vec![f0, f1];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    let orphans: Vec<_> =
+        run.issues.iter().filter(|i| i.rule_id == "entrance.orphan-text").collect();
+    assert_eq!(orphans.len(), 1, "expected only card_title orphan, got: {orphans:?}");
+    assert_eq!(orphans[0].actor.as_deref(), Some("card_title"));
+    assert_eq!(orphans[0].severity, Severity::Info);
+}
+
+#[test]
+fn text_small_at_display_flags_small_text_as_info_at_default_width() {
+    let mut facts = base_facts();
+    facts.display_width = Some(960);
+    let mut micro = actor("micro_badge");
+    micro.is_text = true;
+    let mut small = actor("eyebrow");
+    small.is_text = true;
+    facts.actors = vec![micro, small];
+
+    let mut af_micro = actor_frame("micro_badge", 1.0, Some(Box2::new(10.0, 10.0, 60.0, 16.0)));
+    af_micro.text_at_display = Some(crate::review::facts::DisplayTextFact {
+        width_px: 960,
+        bounds_height_px: 5.2,
+        text_bounds: Box2::new(10.0, 10.0, 60.0, 16.0),
+        role: None,
+    });
+    let mut af_small = actor_frame("eyebrow", 1.0, Some(Box2::new(10.0, 40.0, 120.0, 50.0)));
+    af_small.text_at_display = Some(crate::review::facts::DisplayTextFact {
+        width_px: 960,
+        bounds_height_px: 7.2,
+        text_bounds: Box2::new(10.0, 40.0, 120.0, 50.0),
+        role: None,
+    });
+    facts.frames = vec![frame(0.0, vec![af_micro, af_small])];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    let micro_issue = run
+        .issues
+        .iter()
+        .find(|i| i.rule_id == "text.small-at-display" && i.actor.as_deref() == Some("micro_badge"))
+        .expect("micro_badge issue");
+    let small_issue = run
+        .issues
+        .iter()
+        .find(|i| i.rule_id == "text.small-at-display" && i.actor.as_deref() == Some("eyebrow"))
+        .expect("eyebrow issue");
+    assert_eq!(micro_issue.severity, Severity::Info);
+    assert_eq!(small_issue.severity, Severity::Info);
 }

@@ -124,6 +124,9 @@ pub struct FunctionModule {
     /// Component definitions visible from this source file, with their exact
     /// defining paths and method templates.
     pub components: Arc<HashMap<String, ComponentEntry>>,
+    /// Type aliases visible from this source file (local, unaliased imports,
+    /// and namespace-qualified aliased imports).
+    pub type_aliases: Arc<HashMap<String, TypeAnnotation>>,
 }
 
 /// Lexical source data required by normal function evaluation.
@@ -140,6 +143,28 @@ pub struct FunctionContext {
 }
 
 impl FunctionContext {
+    pub(super) fn component_scopes(
+        &self,
+    ) -> Arc<HashMap<PathBuf, Arc<HashMap<String, ComponentEntry>>>> {
+        Arc::new(
+            self.modules
+                .iter()
+                .map(|(path, module)| (path.clone(), Arc::clone(&module.components)))
+                .collect(),
+        )
+    }
+
+    pub(super) fn type_alias_scopes(
+        &self,
+    ) -> Arc<HashMap<PathBuf, Arc<HashMap<String, TypeAnnotation>>>> {
+        Arc::new(
+            self.modules
+                .iter()
+                .map(|(path, module)| (path.clone(), Arc::clone(&module.type_aliases)))
+                .collect(),
+        )
+    }
+
     /// Expand one imported scene with the component scope of its defining file.
     ///
     /// The scene's prelude, configuration and body are expanded together so
@@ -170,20 +195,21 @@ impl FunctionContext {
             });
         }
         statements.extend(scene.body.clone());
-        let component_scopes: HashMap<PathBuf, Arc<HashMap<String, ComponentEntry>>> = self
-            .modules
-            .iter()
-            .map(|(path, module)| (path.clone(), Arc::clone(&module.components)))
-            .collect();
-        let component_scopes = Arc::new(component_scopes);
-        let mut expanded = super::expand::expand_statements_with_component_scopes(
+        let component_scopes = self.component_scopes();
+        let type_alias_scopes = self.type_alias_scopes();
+        let mut expanded = super::expand::expand_statements_with_scopes(
             &statements,
             &module.components,
             Arc::clone(&component_scopes),
+            Arc::clone(&type_alias_scopes),
             &mut diagnostics,
         );
-        expanded.expanded_function_context =
-            Some(super::expand::expand_function_context(self, component_scopes, &mut diagnostics));
+        expanded.expanded_function_context = Some(super::expand::expand_function_context(
+            self,
+            component_scopes,
+            type_alias_scopes,
+            &mut diagnostics,
+        ));
         super::expand::finish_expansion(expanded, diagnostics)
     }
 }

@@ -36,6 +36,14 @@ pub struct SpecArgs {
     pub full: bool,
 }
 
+fn map_write_err(err: io::Error, context: &str) -> Result<(), String> {
+    if err.kind() == io::ErrorKind::BrokenPipe {
+        Ok(())
+    } else {
+        Err(format!("{context}: {err}"))
+    }
+}
+
 /// Format plain uncolored output for `animatix spec` into `out` (used in pipes and tests).
 pub fn write_spec(args: &SpecArgs, out: &mut impl Write) -> Result<(), String> {
     write_spec_styled(args, out, false)
@@ -55,9 +63,9 @@ pub fn write_spec_styled(
     )?;
     if use_color {
         let styled = style_markdown_for_tty(&body);
-        writeln!(out, "{styled}").map_err(|err| format!("failed to write spec output: {err}"))
+        writeln!(out, "{styled}").or_else(|err| map_write_err(err, "failed to write spec output"))
     } else {
-        writeln!(out, "{body}").map_err(|err| format!("failed to write spec output: {err}"))
+        writeln!(out, "{body}").or_else(|err| map_write_err(err, "failed to write spec output"))
     }
 }
 
@@ -230,5 +238,26 @@ mod tests {
         let err = write_spec(&args, &mut buf).expect_err("unknown topic must fail");
         assert!(err.contains("unknown spec topic"));
         assert!(err.contains("syntax-card"));
+    }
+
+    #[test]
+    fn broken_pipe_returns_ok_cleanly() {
+        struct BrokenPipeWriter;
+        impl Write for BrokenPipeWriter {
+            fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let args = SpecArgs {
+            query: vec![],
+            filter: None,
+            list: false,
+            full: false,
+        };
+        let mut writer = BrokenPipeWriter;
+        assert!(write_spec(&args, &mut writer).is_ok());
     }
 }

@@ -846,3 +846,44 @@ badge: Badge(r: 25)
         .expect("promoted size prop on wrapper Group");
     assert!(matches!(&size_prop.value, Expr::Tuple(items) if items.len() == 2));
 }
+
+#[test]
+fn type_alias_enum_param_normalizes_bare_variant_comparisons() {
+    let source = r#"
+pub type BackdropKind = Enum(dot_grid, solid)
+
+pub component Bg(kind: BackdropKind = dot_grid) {
+  if kind == solid {
+    floor: Rect, size: (100, 100)
+  } else {
+    grid: Rect, size: (200, 200)
+  }
+}
+
+#0s
+bg: Bg(solid)
+"#;
+    let mut graph = crate::module::ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(std::path::Path::new("alias_enum_cmp.amx"), Some(source))
+        .expect("load program");
+    let expanded = program.expand_components().expect("expand components");
+    let mut found_eq = None;
+    crate::walk::walk_stmts(&expanded.statements, &mut |stmt| {
+        if let Stmt::Conditional { condition, .. } = stmt
+            && found_eq.is_none()
+        {
+            found_eq = Some(condition.clone());
+        }
+    });
+    let cond = found_eq.expect("expanded enum equality comparison");
+    assert_eq!(
+        cond,
+        Expr::Binary(
+            Box::new(Expr::Str("solid".to_string())),
+            crate::ast::BinaryOp::Eq,
+            Box::new(Expr::Str("solid".to_string())),
+        ),
+        "type-aliased enum parameter comparison must stringify both sides"
+    );
+}

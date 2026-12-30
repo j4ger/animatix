@@ -21,8 +21,7 @@ fn sorting_fixture_checks_and_audits_without_gpu() {
         .args([
             "--format",
             "json",
-            "--tier",
-            "fast",
+            "--no-gpu",
             "--fail-on",
             "warning",
             "--run-dir",

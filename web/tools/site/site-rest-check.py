@@ -122,7 +122,11 @@ def audit_facts(path: pathlib.Path, tier: str, times: list[float] | None = None)
     """Measured facts from the unified `audit --format facts` surface."""
     if not BIN.is_file():
         return None
-    args = [str(BIN), "audit", str(path), "--format", "facts", "--tier", tier]
+    args = [str(BIN), "audit", str(path), "--format", "facts"]
+    if tier == "fast":
+        args.append("--no-gpu")
+    elif tier == "deep":
+        args.append("--deep")
     if times:
         args += ["--at", ",".join(f"{t:.2f}" for t in times)]
     proc = subprocess.run(args, capture_output=True, text=True)
