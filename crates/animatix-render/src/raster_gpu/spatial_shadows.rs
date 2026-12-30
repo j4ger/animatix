@@ -16,8 +16,8 @@ use super::near_clip::{SECTION_PLANES, mesh_section_planes};
 use setup::{
     create_depth_texture, create_draw_bg, create_draw_bgl, create_draw_uniform_buffer,
     create_lighting_profiles_buffer, create_point_lights_buffer, create_sample_bg,
-    create_sample_bgl, create_shadow_pipelines, create_shadow_slot, create_unit_cylinder_buffer,
-    create_unit_sphere_buffer,
+    create_sample_bgl, create_shadow_pipeline, create_shadow_pipeline_layout, create_shadow_shader,
+    create_shadow_slot, create_unit_cylinder_buffer, create_unit_sphere_buffer,
 };
 
 pub(super) const SHADOW_MAP_SIZE: u32 = 1024;
@@ -74,8 +74,10 @@ struct ShadowSlot {
 pub(super) struct ShadowGpu {
     pub(super) sample_bgl: wgpu::BindGroupLayout,
     draw_bgl: wgpu::BindGroupLayout,
-    pipeline_fast: wgpu::RenderPipeline,
-    pipeline_sectioned: wgpu::RenderPipeline,
+    draw_layout: wgpu::PipelineLayout,
+    shadow_shader: Option<wgpu::ShaderModule>,
+    pipeline_fast: Option<wgpu::RenderPipeline>,
+    pipeline_sectioned: Option<wgpu::RenderPipeline>,
     compare_sampler: wgpu::Sampler,
     lighting_profiles_buf: wgpu::Buffer,
     lighting_profile_stride: u64,
@@ -108,7 +110,7 @@ impl ShadowGpu {
     pub(super) fn new(device: &Device) -> Self {
         let sample_bgl = create_sample_bgl(device);
         let draw_bgl = create_draw_bgl(device);
-        let (pipeline_fast, pipeline_sectioned) = create_shadow_pipelines(device, &draw_bgl);
+        let draw_layout = create_shadow_pipeline_layout(device, &draw_bgl);
 
         let fallback_depth_view = create_depth_texture(device, 1, 1);
         let compare_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -168,8 +170,10 @@ impl ShadowGpu {
         Self {
             sample_bgl,
             draw_bgl,
-            pipeline_fast,
-            pipeline_sectioned,
+            draw_layout,
+            shadow_shader: None,
+            pipeline_fast: None,
+            pipeline_sectioned: None,
             compare_sampler,
             lighting_profiles_buf,
             lighting_profile_stride,
@@ -263,6 +267,11 @@ impl ShadowGpu {
     }
 
     #[cfg(test)]
+    pub(super) fn compiled_pipelines(&self) -> (bool, bool) {
+        (self.pipeline_fast.is_some(), self.pipeline_sectioned.is_some())
+    }
+
+    #[cfg(test)]
     pub(super) fn slot_count(&self) -> usize {
         self.shadow_slots.len()
     }
@@ -341,6 +350,37 @@ impl ShadowGpu {
             bytemuck::cast_slice(&sample_uniform),
         );
 
+        let mut need_fast = false;
+        let mut need_sectioned = false;
+        for draw in &draws {
+            match draw {
+                ShadowCasterDraw::Mesh { sectioned, .. }
+                | ShadowCasterDraw::Faces { sectioned, .. } => {
+                    if *sectioned {
+                        need_sectioned = true;
+                    } else {
+                        need_fast = true;
+                    }
+                },
+                ShadowCasterDraw::Sphere { .. } | ShadowCasterDraw::Cylinder { .. } => {
+                    need_fast = true;
+                },
+            }
+        }
+        if (need_fast && self.pipeline_fast.is_none())
+            || (need_sectioned && self.pipeline_sectioned.is_none())
+        {
+            let shader = self.shadow_shader.get_or_insert_with(|| create_shadow_shader(device));
+            if need_fast && self.pipeline_fast.is_none() {
+                self.pipeline_fast =
+                    Some(create_shadow_pipeline(device, &self.draw_layout, shader, false));
+            }
+            if need_sectioned && self.pipeline_sectioned.is_none() {
+                self.pipeline_sectioned =
+                    Some(create_shadow_pipeline(device, &self.draw_layout, shader, true));
+            }
+        }
+
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial shadow map"),
             color_attachments: &[],
@@ -368,9 +408,11 @@ impl ShadowGpu {
                 } => {
                     if active_sectioned != Some(*sectioned) {
                         pass.set_pipeline(if *sectioned {
-                            &self.pipeline_sectioned
+                            self.pipeline_sectioned
+                                .as_ref()
+                                .expect("sectioned shadow pipeline compiled")
                         } else {
-                            &self.pipeline_fast
+                            self.pipeline_fast.as_ref().expect("fast shadow pipeline compiled")
                         });
                         active_sectioned = Some(*sectioned);
                     }
@@ -380,7 +422,9 @@ impl ShadowGpu {
                 },
                 ShadowCasterDraw::Sphere { dyn_offset } => {
                     if active_sectioned != Some(false) {
-                        pass.set_pipeline(&self.pipeline_fast);
+                        pass.set_pipeline(
+                            self.pipeline_fast.as_ref().expect("fast shadow pipeline compiled"),
+                        );
                         active_sectioned = Some(false);
                     }
                     pass.set_bind_group(0, &self.draw_bg, &[*dyn_offset]);
@@ -389,7 +433,9 @@ impl ShadowGpu {
                 },
                 ShadowCasterDraw::Cylinder { dyn_offset } => {
                     if active_sectioned != Some(false) {
-                        pass.set_pipeline(&self.pipeline_fast);
+                        pass.set_pipeline(
+                            self.pipeline_fast.as_ref().expect("fast shadow pipeline compiled"),
+                        );
                         active_sectioned = Some(false);
                     }
                     pass.set_bind_group(0, &self.draw_bg, &[*dyn_offset]);
@@ -406,9 +452,11 @@ impl ShadowGpu {
                     };
                     if active_sectioned != Some(*sectioned) {
                         pass.set_pipeline(if *sectioned {
-                            &self.pipeline_sectioned
+                            self.pipeline_sectioned
+                                .as_ref()
+                                .expect("sectioned shadow pipeline compiled")
                         } else {
-                            &self.pipeline_fast
+                            self.pipeline_fast.as_ref().expect("fast shadow pipeline compiled")
                         });
                         active_sectioned = Some(*sectioned);
                     }

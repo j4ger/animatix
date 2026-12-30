@@ -85,76 +85,80 @@ pub(super) fn create_analytic_bind_group(
     })
 }
 
-pub(super) fn create_analytic_pipelines(
+pub(super) fn create_analytic_pipeline_layout(
     device: &Device,
     analytic_bgl: &wgpu::BindGroupLayout,
     shadow_sample_bgl: &wgpu::BindGroupLayout,
-) -> [RenderPipeline; 3] {
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+) -> wgpu::PipelineLayout {
+    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Animatix spatial analytic pipeline layout"),
         bind_group_layouts: &[Some(analytic_bgl), Some(shadow_sample_bgl)],
         immediate_size: 0,
-    });
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+    })
+}
+
+pub(super) fn create_analytic_shader(device: &Device) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Animatix spatial analytic shader"),
         source: wgpu::ShaderSource::Wgsl(
             concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial_analytic.wgsl")).into(),
         ),
-    });
-    [
-        DepthPassMode::Opaque,
-        DepthPassMode::BlendLess,
-        DepthPassMode::BlendLessEqual,
-    ]
-    .map(|mode| {
-        let (blend, depth_write, depth_compare) = match mode {
-            DepthPassMode::Opaque => (None, true, CompareFunction::LessEqual),
-            DepthPassMode::BlendLess => (
-                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                false,
-                CompareFunction::Less,
-            ),
-            DepthPassMode::BlendLessEqual | DepthPassMode::BlendGreater => (
-                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                false,
-                CompareFunction::LessEqual,
-            ),
-        };
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Animatix spatial analytic"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24Plus,
-                depth_write_enabled: Some(depth_write),
-                depth_compare: Some(depth_compare),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: wgpu::MultisampleState {
-                count: 4,
-                mask: !0,
-                alpha_to_coverage_enabled: false,
-            },
-            multiview_mask: None,
-            cache: None,
-        })
+    })
+}
+
+pub(super) fn create_analytic_pipeline(
+    device: &Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    mode: DepthPassMode,
+) -> RenderPipeline {
+    let (blend, depth_write, depth_compare) = match mode {
+        DepthPassMode::Opaque => (None, true, CompareFunction::LessEqual),
+        DepthPassMode::BlendLess => (
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            false,
+            CompareFunction::Less,
+        ),
+        DepthPassMode::BlendLessEqual | DepthPassMode::BlendGreater => (
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            false,
+            CompareFunction::LessEqual,
+        ),
+    };
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Animatix spatial analytic"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: Default::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth24Plus,
+            depth_write_enabled: Some(depth_write),
+            depth_compare: Some(depth_compare),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: wgpu::MultisampleState {
+            count: 4,
+            mask: !0,
+            alpha_to_coverage_enabled: false,
+        },
+        multiview_mask: None,
+        cache: None,
     })
 }
 

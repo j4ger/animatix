@@ -653,3 +653,68 @@ stage: Space3D, at: (100, 86), view: perspective(38, 30, 240), light_dir: (0.45,
         "expected directional shadows from analytic perspective Cylinder & Sphere onto floor, got {darkened_pixels} darkened pixels"
     );
 }
+
+#[test]
+fn lazy_pipelines_compile_only_used_variants() {
+    let Some((device, queue)) =
+        pollster::block_on(crate::test_support::create_headless_device("spatial lazy pipelines"))
+    else {
+        return;
+    };
+    let mut spatial = SpatialGpu::new(&device);
+    assert!(spatial.quads.iter().all(Option::is_none));
+    assert!(spatial.analytic.iter().all(Option::is_none));
+    assert!(spatial.mesh.iter().all(Option::is_none));
+    assert!(spatial.dof.is_none());
+    assert!(spatial.npr.is_none());
+    assert_eq!(spatial.shadows.compiled_pipelines(), (false, false));
+
+    let layer = SpatialLayer {
+        bounds: Rect::new(0., 0., 64., 64.),
+        size: [64, 64],
+        quality: 1.0,
+        inverse_distance: 0.0,
+        patches: vec![SpatialPatch {
+            corners: [[8., 8., 0.], [56., 8., 0.], [8., 56., 0.], [56., 56., 0.]],
+            color: [0.8, 0.2, 0.2, 1.0],
+            shape: SpatialShape::Face,
+            section_planes: Vec::new(),
+            clip_positions: [[0.; 3]; 4],
+            artwork: None,
+            translucent: None,
+            face_shadow: None,
+        }],
+        shadows: None,
+        lighting: Default::default(),
+        point_lights: Default::default(),
+        fog: Default::default(),
+        dof: Default::default(),
+        npr: Default::default(),
+    };
+
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("spatial lazy pipelines test"),
+    });
+    spatial.begin_frame();
+    let grid = SpatialGrid::new(layer.bounds, Affine::IDENTITY, [64, 64], 1.0).unwrap();
+    let _ = spatial.encode(&device, &queue, &mut encoder, &layer, &[None], 0, grid, false);
+    queue.submit([encoder.finish()]);
+
+    assert!(spatial.quads[0].is_some(), "opaque quad pipeline should compile on first use");
+    assert!(
+        spatial.quads[1..].iter().all(Option::is_none),
+        "unused quad variants stay uncompiled"
+    );
+    assert!(
+        spatial.analytic.iter().all(Option::is_none),
+        "analytic pipelines stay uncompiled"
+    );
+    assert!(spatial.mesh.iter().all(Option::is_none), "mesh pipelines stay uncompiled");
+    assert!(spatial.dof.is_none(), "DoF subsystem stays uninitialized when inactive");
+    assert!(spatial.npr.is_none(), "NPR subsystem stays uninitialized when inactive");
+    assert_eq!(
+        spatial.shadows.compiled_pipelines(),
+        (false, false),
+        "shadow pipelines stay uncompiled"
+    );
+}
