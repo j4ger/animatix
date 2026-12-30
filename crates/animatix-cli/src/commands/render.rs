@@ -91,6 +91,31 @@ pub enum IncrementalMode {
 /// Flattened CLI argument bundle for `animatix render`.
 #[derive(ClapArgs, Debug)]
 pub struct RenderArgs {
+    #[command(flatten)]
+    pub target: RenderTargetArgs,
+
+    #[command(flatten)]
+    pub canvas: RenderCanvasArgs,
+
+    #[command(flatten)]
+    pub encode: RenderEncodeArgs,
+
+    #[command(flatten)]
+    pub poster: RenderPosterArgs,
+
+    #[command(flatten)]
+    pub embed: RenderEmbedArgs,
+
+    #[command(flatten)]
+    pub subtitles: RenderSubtitleArgs,
+
+    #[command(flatten)]
+    pub frames: RenderFramesArgs,
+}
+
+/// Input, output, format, preset, and chapter/still target selection for `animatix render`.
+#[derive(ClapArgs, Debug)]
+pub struct RenderTargetArgs {
     /// Input Animatix scene file (.amx) or project directory
     #[arg(default_value = ".")]
     pub input: PathBuf,
@@ -117,7 +142,11 @@ pub struct RenderArgs {
     /// Render a single still frame at this timestamp (e.g. `0`, `1.5`, `1.5s`, `400ms`)
     #[arg(long, value_name = "TIME", value_parser = parse_time_literal)]
     pub at: Option<f64>,
+}
 
+/// Output canvas dimensions, scaling, framerate, and timeline timing for `animatix render`.
+#[derive(ClapArgs, Debug)]
+pub struct RenderCanvasArgs {
     /// Output width in pixels (defaults to configured canvas size or preset)
     #[arg(long)]
     pub width: Option<u32>,
@@ -141,7 +170,11 @@ pub struct RenderArgs {
     /// Final frame hold duration: `auto` (1s single-scene, 0s multi-scene) or time literal
     #[arg(long, default_value = "auto", value_parser = parse_hold_spec)]
     pub hold: HoldSpec,
+}
 
+/// Video/audio/subtitle encoding, incremental caching, and debug options for `animatix render`.
+#[derive(ClapArgs, Debug)]
+pub struct RenderEncodeArgs {
     /// Omit the audio track(s) from video output
     #[arg(long)]
     pub no_audio: bool,
@@ -192,7 +225,11 @@ pub struct RenderArgs {
     /// Render with a transparent background (supported for webm, mov, png, webp, gif, frames)
     #[arg(long)]
     pub transparent: bool,
+}
 
+/// Resting-frame poster options shared by GIF and HTML embed exports.
+#[derive(ClapArgs, Debug)]
+pub struct RenderPosterArgs {
     /// Resting-frame PNG poster path (GIF) or fallback poster URL/path (HTML embed)
     #[arg(long, value_name = "PATH_OR_URL", help_heading = "GIF & Embed")]
     pub poster: Option<PathBuf>,
@@ -200,7 +237,11 @@ pub struct RenderArgs {
     /// Timestamp for the resting-frame PNG poster (defaults to end of timeline)
     #[arg(long, value_name = "TIME", value_parser = parse_time_literal, help_heading = "GIF & Embed")]
     pub poster_time: Option<f64>,
+}
 
+/// Interactive HTML `<amx-player>` embed options.
+#[derive(ClapArgs, Debug)]
+pub struct RenderEmbedArgs {
     /// URL or relative path to the `.amx` scene passed to `<amx-player src=...>`
     #[arg(long, value_name = "URL", help_heading = "HTML Embed")]
     pub src_url: Option<String>,
@@ -238,11 +279,19 @@ pub struct RenderArgs {
     /// Do not copy local `.amx` imports and referenced assets into a standalone HTML output folder
     #[arg(long, help_heading = "HTML Embed")]
     pub no_bundle: bool,
+}
 
+/// Subtitle export options (`.srt` / `.vtt`).
+#[derive(ClapArgs, Debug)]
+pub struct RenderSubtitleArgs {
     /// Select a Captions actor by label for `.srt` / `.vtt` export
     #[arg(long, value_name = "LABEL", help_heading = "Subtitles")]
     pub track: Option<String>,
+}
 
+/// Frame-sequence directory export options.
+#[derive(ClapArgs, Debug)]
+pub struct RenderFramesArgs {
     /// Frame image format for directory sequence export: `png` or `webp`
     #[arg(long, default_value = "png", help_heading = "Frame Sequence")]
     pub frame_format: FrameFormat,
@@ -350,15 +399,28 @@ fn image_sibling_output(resolved_input: &Path, ext: &str, at: Option<f64>) -> Pa
 }
 
 pub fn dispatch(args: RenderArgs) {
-    let format =
-        match resolve_render_format(args.format, args.output.as_deref(), args.at, args.preset) {
-            Ok(fmt) => fmt,
-            Err(err) => {
-                error!("{err}");
-                std::process::exit(2);
-            },
-        };
-    let resolved_input = match resolve_scene_input(&args.input) {
+    let RenderArgs {
+        target,
+        canvas,
+        encode,
+        poster,
+        embed,
+        subtitles,
+        frames,
+    } = args;
+    let format = match resolve_render_format(
+        target.format,
+        target.output.as_deref(),
+        target.at,
+        target.preset,
+    ) {
+        Ok(fmt) => fmt,
+        Err(err) => {
+            error!("{err}");
+            std::process::exit(2);
+        },
+    };
+    let resolved_input = match resolve_scene_input(&target.input) {
         Ok(path) if path == Path::new("-") => {
             error!(
                 "`animatix render` does not support stdin ('-'); pass a scene file or directory"
@@ -371,23 +433,23 @@ pub fn dispatch(args: RenderArgs) {
             std::process::exit(2);
         },
     };
-    let output_path = args
+    let output_path = target
         .output
         .clone()
-        .unwrap_or_else(|| default_output_path(&resolved_input, format, args.at));
+        .unwrap_or_else(|| default_output_path(&resolved_input, format, target.at));
     if let Err(err) =
         crate::fs_atomic::ensure_not_self_overwrite(&output_path, [resolved_input.as_path()])
     {
         error!("Error: {err}");
         std::process::exit(2);
     }
-    let theme = args.set.theme().map(str::to_owned);
-    let appearance = args.set.appearance().map(str::to_owned);
-    let overrides = args.set.clone().overrides();
+    let theme = target.set.theme().map(str::to_owned);
+    let appearance = target.set.appearance().map(str::to_owned);
+    let overrides = target.set.clone().overrides();
     let explicit_canvas = overrides.canvas.is_some();
-    let preset_name = args.preset.map(CliExportPreset::as_str);
+    let preset_name = target.preset.map(CliExportPreset::as_str);
 
-    if args.transparent
+    if encode.transparent
         && !matches!(
             format,
             RenderFormat::Webm
@@ -408,43 +470,43 @@ pub fn dispatch(args: RenderArgs) {
         RenderFormat::Png | RenderFormat::Webp | RenderFormat::Jpg => {
             run_image(
                 &resolved_input,
-                args.width,
-                args.height,
-                args.at.unwrap_or(0.0),
+                canvas.width,
+                canvas.height,
+                target.at.unwrap_or(0.0),
                 output_path,
-                args.debug_bounds,
-                args.grayscale,
-                args.transparent,
+                encode.debug_bounds,
+                encode.grayscale,
+                encode.transparent,
                 preset_name,
                 explicit_canvas,
                 &overrides,
             );
         },
         RenderFormat::Mp4 | RenderFormat::Webm | RenderFormat::Mov => {
-            let fps = args.fps.map(fps_to_u32).unwrap_or(30);
+            let fps = canvas.fps.map(fps_to_u32).unwrap_or(30);
             let incremental =
-                (args.incremental != IncrementalMode::Never).then_some(IncrementalRequest {
-                    mode: args.incremental,
-                    cache_dir: args.cache_dir.clone(),
-                    dependencies: args.dependency.clone(),
+                (encode.incremental != IncrementalMode::Never).then_some(IncrementalRequest {
+                    mode: encode.incremental,
+                    cache_dir: encode.cache_dir.clone(),
+                    dependencies: encode.dependency.clone(),
                 });
             run_video(
                 &resolved_input,
-                args.scene.as_deref(),
-                args.no_audio,
-                args.no_subtitles,
-                args.width,
-                args.height,
+                target.scene.as_deref(),
+                encode.no_audio,
+                encode.no_subtitles,
+                canvas.width,
+                canvas.height,
                 fps,
-                args.duration,
-                args.hold,
+                canvas.duration,
+                canvas.hold,
                 output_path,
-                args.debug_bounds,
+                encode.debug_bounds,
                 export::ExportSettings {
-                    max_render_threads: args.threads,
-                    video_codec: args.codec,
-                    h264_preset: args.encode_speed,
-                    transparent: args.transparent,
+                    max_render_threads: encode.threads,
+                    video_codec: encode.codec,
+                    h264_preset: encode.encode_speed,
+                    transparent: encode.transparent,
                 },
                 preset_name,
                 explicit_canvas,
@@ -453,68 +515,68 @@ pub fn dispatch(args: RenderArgs) {
             );
         },
         RenderFormat::Gif => {
-            let explicit_fps = args.fps.map(fps_to_u32);
+            let explicit_fps = canvas.fps.map(fps_to_u32);
             run_gif(
                 &resolved_input,
-                args.width,
-                args.height,
+                canvas.width,
+                canvas.height,
                 explicit_fps,
-                args.duration,
-                args.hold,
+                canvas.duration,
+                canvas.hold,
                 output_path,
-                args.debug_bounds,
-                args.threads,
-                args.transparent,
+                encode.debug_bounds,
+                encode.threads,
+                encode.transparent,
                 preset_name,
                 explicit_canvas,
-                args.poster,
-                args.poster_time,
+                poster.poster,
+                poster.poster_time,
                 &overrides,
             );
         },
         RenderFormat::Html => {
-            let fallback_poster = args.poster.map(|p| p.display().to_string());
+            let fallback_poster = poster.poster.map(|p| p.display().to_string());
             super::render_embed::run_embed(super::render_embed::EmbedOptions {
                 input: resolved_input,
                 output: output_path,
                 overrides,
                 theme,
                 appearance,
-                src_url: args.src_url,
-                sdk_url: args.sdk_url,
-                title: args.title,
-                gif: args.gif,
+                src_url: embed.src_url,
+                sdk_url: embed.sdk_url,
+                title: embed.title,
+                gif: embed.gif,
                 poster: fallback_poster,
-                no_auto_theme: args.no_auto_theme,
-                no_cues: args.no_cues,
-                no_loop: args.no_loop,
-                no_subtitles: args.no_subtitles,
-                no_bundle: args.no_bundle,
+                no_auto_theme: embed.no_auto_theme,
+                no_cues: embed.no_cues,
+                no_loop: embed.no_loop,
+                no_subtitles: encode.no_subtitles,
+                no_bundle: embed.no_bundle,
             });
         },
         RenderFormat::Frames => {
-            let fps = args.fps.unwrap_or_else(|| FpsRate::integer(30).expect("30 fps"));
+            let fps = canvas.fps.unwrap_or_else(|| FpsRate::integer(30).expect("30 fps"));
             super::render_frames::run_frames(super::render_frames::FramesOptions {
                 input: resolved_input,
                 output: output_path,
                 overrides,
                 fps,
-                format: args.frame_format,
-                start: args.start,
-                end: args.end,
-                include_end: args.include_end,
-                hold: args.hold,
-                pattern: args.pattern,
-                resume: args.resume,
-                manifest: args.manifest,
-                scale: args.scale,
-                width: args.width,
-                height: args.height,
+                format: frames.frame_format,
+                start: frames.start,
+                end: frames.end,
+                include_end: frames.include_end,
+                hold: canvas.hold,
+                pattern: frames.pattern,
+                resume: frames.resume,
+                manifest: frames.manifest,
+                scale: canvas.scale,
+                width: canvas.width,
+                height: canvas.height,
                 export_preset: preset_name.map(str::to_owned),
                 explicit_canvas,
-                debug_bounds: args.debug_bounds,
-                grayscale: args.grayscale,
-                transparent: args.transparent,
+                debug_bounds: encode.debug_bounds,
+                grayscale: encode.grayscale,
+                transparent: encode.transparent,
             });
         },
         RenderFormat::Srt | RenderFormat::Vtt => {
@@ -525,7 +587,7 @@ pub fn dispatch(args: RenderArgs) {
             if let Err(err) = run_subtitles(
                 &resolved_input,
                 &overrides,
-                args.track.as_deref(),
+                subtitles.track.as_deref(),
                 sub_format,
                 &output_path,
             ) {
@@ -534,9 +596,12 @@ pub fn dispatch(args: RenderArgs) {
             }
         },
         RenderFormat::M4a => {
-            if let Err(err) =
-                super::chapters::run_audio(&resolved_input, &overrides, args.duration, &output_path)
-            {
+            if let Err(err) = super::chapters::run_audio(
+                &resolved_input,
+                &overrides,
+                canvas.duration,
+                &output_path,
+            ) {
                 error!("{err}");
                 std::process::exit(1);
             }
@@ -1034,3 +1099,7 @@ pub(super) fn export_debug_options(draw_bounds: bool) -> DebugRenderOptions {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+#[path = "render_args_tests.rs"]
+mod tests;

@@ -24,15 +24,26 @@
 #              A row binds every body of that name in the file; keep names
 #              distinct if two same-named functions both need freezing.
 #
-# The allowlist is a ratchet: delete rows, never add one for new code, and
+#   mod.rs     non-allowlisted `mod.rs` files <= 100 lines (thin facade). A row
+#              in tools/quality/mod-size-allowlist.tsv freezes a legacy
+#              over-limit `mod.rs` at its current line count:
+#
+#                  path<TAB>max_lines
+#
+#              The actual line count may not exceed `max_lines`, and a row must
+#              be deleted when the file is shrunk to <= 100 lines or removed
+#              (the check fails on a stale row).
+#
+# The allowlists are ratchets: delete rows, never add one for new code, and
 # never raise a maximum. `--seed` refreshes the rows of the current tree but
 # refuses to add a row or raise an existing maximum, so it cannot launder a new
-# over-limit function into the baseline.
+# over-limit function or `mod.rs` into the baseline.
 #
 # Output:
 #   FAIL path:line fn name: N lines > max M
+#   FAIL path/mod.rs: N lines > max M ...
 #   FAIL stale row <allowlist>:<line>: ...
-#   structure: ok (X files, Y functions, Z allowlisted)
+#   structure: ok (X files, Y functions, Z allowlisted, W mod.rs allowlisted)
 #
 # Parser (embedded Perl — no python3/node dependency):
 #   * comments (`//`, nested `/* */`), normal/byte strings, raw strings
@@ -59,7 +70,7 @@
 # Usage:
 #   tools/quality/structure.sh            # check (the `structure` gate)
 #   tools/quality/structure.sh --list     # over-limit functions, longest first
-#   tools/quality/structure.sh --seed     # refresh allowlist (no adds/raises)
+#   tools/quality/structure.sh --seed     # refresh allowlists (no adds/raises)
 #   tools/quality/structure.sh --self-test
 #   tools/quality/structure.sh --help
 #
@@ -67,6 +78,9 @@
 #   PROD_FILE_MAX (1500)  TEST_FILE_MAX (2000)
 #   PROD_FILE_WARN (1200) TEST_FILE_WARN (1400)  (non-blocking soft watermarks; 0 disables)
 #   PROD_FN_MAX (250)     TEST_FN_MAX (300)
+#   MOD_RS_HARD_MAX (100)
+#   STRUCTURE_ALLOWLIST (tools/quality/function-size-allowlist.tsv)
+#   STRUCTURE_MOD_ALLOWLIST (tools/quality/mod-size-allowlist.tsv)
 # END USAGE
 set -euo pipefail
 
@@ -182,7 +196,9 @@ PROD_FILE_WARN="${PROD_FILE_WARN:-1200}" \
 TEST_FILE_WARN="${TEST_FILE_WARN:-1400}" \
 PROD_FN_MAX="${PROD_FN_MAX:-250}" \
 TEST_FN_MAX="${TEST_FN_MAX:-300}" \
+MOD_RS_HARD_MAX="${MOD_RS_HARD_MAX:-100}" \
 STRUCTURE_ALLOWLIST="${STRUCTURE_ALLOWLIST:-tools/quality/function-size-allowlist.tsv}" \
+STRUCTURE_MOD_ALLOWLIST="${STRUCTURE_MOD_ALLOWLIST:-tools/quality/mod-size-allowlist.tsv}" \
 perl - "${files[@]}" <<'PERL'
 use strict;
 use warnings;
@@ -194,12 +210,15 @@ my $PROD_FILE_WARN = $ENV{PROD_FILE_WARN};
 my $TEST_FILE_WARN = $ENV{TEST_FILE_WARN};
 my $PROD_FN_MAX    = $ENV{PROD_FN_MAX};
 my $TEST_FN_MAX    = $ENV{TEST_FN_MAX};
+my $MOD_RS_HARD_MAX = $ENV{MOD_RS_HARD_MAX};
 my $ALLOWLIST      = $ENV{STRUCTURE_ALLOWLIST};
+my $MOD_ALLOWLIST  = $ENV{STRUCTURE_MOD_ALLOWLIST};
 my @FILES          = @ARGV;
 
 for my $pair (['PROD_FILE_MAX', $PROD_FILE_MAX], ['TEST_FILE_MAX', $TEST_FILE_MAX],
               ['PROD_FILE_WARN', $PROD_FILE_WARN], ['TEST_FILE_WARN', $TEST_FILE_WARN],
-              ['PROD_FN_MAX', $PROD_FN_MAX], ['TEST_FN_MAX', $TEST_FN_MAX]) {
+              ['PROD_FN_MAX', $PROD_FN_MAX], ['TEST_FN_MAX', $TEST_FN_MAX],
+              ['MOD_RS_HARD_MAX', $MOD_RS_HARD_MAX]) {
   unless (defined $pair->[1] && $pair->[1] =~ /^[0-9]+$/) {
     print STDERR "error: $pair->[0] must be a non-negative integer, got '", ($pair->[1] // ''), "'\n";
     exit 2;
@@ -647,8 +666,10 @@ if ($MODE eq '--list') {
 
 # ── check ────────────────────────────────────────────────────────────────────
 my ($old_fn, $old_fn_line) = load_rows($ALLOWLIST, 'fn');
+my ($old_mod, $old_mod_line) = load_rows($MOD_ALLOWLIST, 'mod');
 
 my %active_fn;
+my %active_mod;
 
 # File ceilings (and non-blocking soft watermarks).
 for my $path (sort keys %files) {
@@ -661,6 +682,22 @@ for my $path (sort keys %files) {
     fail "FAIL $path: $info->{nlines} lines > max $max ($kind file; split it)";
   } elsif ($warn > 0 && $info->{nlines} > $warn) {
     print STDERR "WARN $path: $info->{nlines} lines > soft watermark $warn ($kind file; split before appending)\n";
+  }
+
+  # Thin-mod.rs ratchet: non-allowlisted mod.rs must be <= $MOD_RS_HARD_MAX lines;
+  # legacy allowlisted mod.rs may not exceed its frozen ceiling.
+  if ($path =~ m{(?:^|/)mod\.rs$} && $info->{nlines} > $MOD_RS_HARD_MAX) {
+    if (exists $old_mod->{$path}) {
+      $active_mod{$path} = 1;
+      if ($info->{nlines} > $old_mod->{$path}) {
+        fail "FAIL $path: $info->{nlines} lines > max $old_mod->{$path} "
+           . "(mod.rs allowlist frozen at $old_mod->{$path}; hard limit $MOD_RS_HARD_MAX — "
+           . "move implementation logic into named submodules and keep mod.rs <= $MOD_RS_HARD_MAX lines as a thin facade)";
+      }
+    } else {
+      fail "FAIL $path: $info->{nlines} lines > max $MOD_RS_HARD_MAX "
+         . "(move implementation logic into named submodules and keep mod.rs <= $MOD_RS_HARD_MAX lines as a thin facade)";
+    }
   }
 }
 
@@ -710,11 +747,26 @@ for my $key (sort keys %$old_fn) {
   }
 }
 
+# Stale mod.rs rows: the file must still exist and still be over $MOD_RS_HARD_MAX lines.
+for my $path (sort keys %$old_mod) {
+  my $lineno = $old_mod_line->{$path};
+  if (!exists $files{$path}) {
+    fail "FAIL stale row $MOD_ALLOWLIST:$lineno: $path — file is gone; delete the row";
+    next;
+  }
+  my $nlines = $files{$path}{nlines};
+  if ($nlines <= $MOD_RS_HARD_MAX) {
+    fail "FAIL stale row $MOD_ALLOWLIST:$lineno: $path — now $nlines lines "
+       . "(at or under threshold $MOD_RS_HARD_MAX); delete the row";
+  }
+}
+
 # ── summary ──────────────────────────────────────────────────────────────────
 if ($FAIL) {
   exit 1;
 }
 print "structure: ok (", scalar(keys %files), " files, $total_fns functions, ",
-      scalar(keys %active_fn), " allowlisted)\n";
+      scalar(keys %active_fn), " allowlisted, ",
+      scalar(keys %active_mod), " mod.rs allowlisted)\n";
 exit 0;
 PERL

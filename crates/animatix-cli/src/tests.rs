@@ -469,7 +469,9 @@ fn audit_cli_rejects_unknown_sample_mode() {
 
 #[test]
 fn flattened_render_and_init_from_parse_cleanly() {
-    use clap::Parser;
+    use clap::{CommandFactory, Parser};
+
+    crate::Args::command().debug_assert();
 
     let default_render =
         crate::Args::try_parse_from(["animatix", "render", "demo.amx"]).expect("default render");
@@ -478,7 +480,7 @@ fn flattened_render_and_init_from_parse_cleanly() {
     let still = crate::Args::try_parse_from(["animatix", "render", "demo.amx", "--at", "1.5s"])
         .expect("render --at");
     if let crate::Commands::Render(args) = still.command {
-        assert_eq!(args.at, Some(1.5));
+        assert_eq!(args.target.at, Some(1.5));
     } else {
         panic!("expected render command");
     }
@@ -491,7 +493,7 @@ fn flattened_render_and_init_from_parse_cleanly() {
     let embed = crate::Args::try_parse_from(["animatix", "render", "demo.amx", "-o", "out.html"])
         .expect("render -o out.html");
     if let crate::Commands::Render(args) = embed.command {
-        assert_eq!(args.output, Some(PathBuf::from("out.html")));
+        assert_eq!(args.target.output, Some(PathBuf::from("out.html")));
     } else {
         panic!("expected render command");
     }
@@ -499,7 +501,7 @@ fn flattened_render_and_init_from_parse_cleanly() {
     let frames = crate::Args::try_parse_from(["animatix", "render", "demo.amx", "-o", "frames/"])
         .expect("render -o frames/");
     if let crate::Commands::Render(args) = frames.command {
-        assert_eq!(args.output, Some(PathBuf::from("frames/")));
+        assert_eq!(args.target.output, Some(PathBuf::from("frames/")));
     } else {
         panic!("expected render command");
     }
