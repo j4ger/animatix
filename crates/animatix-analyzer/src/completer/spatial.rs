@@ -94,6 +94,12 @@ fn root_scope<'a>() -> Scope<'a> {
     }
 }
 
+pub(super) fn is_mask_owner(owner: Option<&str>) -> bool {
+    owner
+        .and_then(animatix_core::builtins::catalog::caps_for_type)
+        .is_some_and(|c| c.child_processing == animatix_core::caps::ChildProcessingKind::Mask)
+}
+
 fn push_brace_scope<'a>(
     tokens: &'a [Token],
     open: usize,
@@ -101,7 +107,7 @@ fn push_brace_scope<'a>(
     current: &Scope<'a>,
 ) -> (Scope<'a>, bool) {
     let (owner, label) = before_body(tokens, open, symbols);
-    let is_mask_clip = current.owner == Some("Mask")
+    let is_mask_clip = is_mask_owner(current.owner)
         && owner == Some("clip")
         && open >= 2
         && tokens[open - 2].kind == TokenKind::At;
@@ -125,7 +131,7 @@ fn push_brace_scope<'a>(
         Slot::root(domain)
     } else if is_mask_clip {
         Slot {
-            owner: Some(role_for_type("Mask")),
+            owner: current.owner.map(role_for_type),
             child_processing: Some(animatix_core::caps::ChildProcessingKind::Mask),
             domain: current.domain,
             name: Some(SlotName::Clip),
@@ -167,7 +173,9 @@ fn scopes_from_open_braces<'a>(
     let mut scopes = Vec::with_capacity(open_braces_rev.len() + 1);
     scopes.push(root_scope());
     for &open in open_braces_rev.iter().rev() {
-        let current = scopes.last().expect("canvas scope");
+        let Some(current) = scopes.last() else {
+            break;
+        };
         let (next, _) = push_brace_scope(tokens, open, symbols, current);
         scopes.push(next);
     }
@@ -280,8 +288,12 @@ impl<'a> CursorSpace<'a> {
                 {
                     let decl_braces = enclosing_open_braces(tokens, i);
                     let decl_scopes = scopes_from_open_braces(tokens, &decl_braces, symbols);
-                    let decl_domain = decl_scopes.last().expect("canvas scope").domain;
-                    let wanted = receiver.expect("wanted_leaf implies receiver");
+                    let Some(decl_domain) = decl_scopes.last().map(|s| s.domain) else {
+                        continue;
+                    };
+                    let Some(wanted) = receiver else {
+                        continue;
+                    };
                     let (is_exact, is_suffix) = match_qualified_target(&decl_scopes, label, wanted);
                     if is_exact {
                         exact_target = Some((ty, decl_domain));
@@ -298,7 +310,8 @@ impl<'a> CursorSpace<'a> {
         }
 
         let scopes = scopes_from_open_braces(tokens, &open_braces, symbols);
-        let current = scopes.last().expect("canvas scope");
+        let fallback = root_scope();
+        let current = scopes.last().unwrap_or(&fallback);
         Self {
             domain: current.domain,
             owner: current.owner,
@@ -323,7 +336,9 @@ impl<'a> CursorSpace<'a> {
         let wanted_leaf = receiver.and_then(|wanted| wanted.rsplit('.').next());
 
         for (i, t) in tokens[..end].iter().enumerate() {
-            let current = scopes.last().expect("canvas scope");
+            let Some(current) = scopes.last() else {
+                break;
+            };
             if let (Some(wanted), Some(label)) = (receiver, ident(t))
                 && wanted_leaf == Some(label)
                 && let Some(ty) = declared_type_after_colon(tokens, source, i + 1, symbols)
@@ -362,7 +377,8 @@ impl<'a> CursorSpace<'a> {
                 _ => {},
             }
         }
-        let current = scopes.last().expect("canvas scope");
+        let fallback = root_scope();
+        let current = scopes.last().unwrap_or(&fallback);
         let inside_always = scopes.iter().any(|s| s.is_always);
         Self {
             domain: current.domain,

@@ -46,14 +46,15 @@ pub enum BatchFormat {
 
 impl BatchFormat {
     pub const fn ext(self) -> &'static str {
+        use crate::output_format::OutputFormat;
         match self {
-            Self::Mp4 => "mp4",
-            Self::Webm => "webm",
-            Self::Mov => "mov",
-            Self::Png => "png",
-            Self::Webp => "webp",
-            Self::Jpg => "jpg",
-            Self::Gif => "gif",
+            Self::Mp4 => OutputFormat::Mp4.as_ext(),
+            Self::Webm => OutputFormat::Webm.as_ext(),
+            Self::Mov => OutputFormat::Mov.as_ext(),
+            Self::Png => OutputFormat::Png.as_ext(),
+            Self::Webp => OutputFormat::Webp.as_ext(),
+            Self::Jpg => OutputFormat::Jpg.as_ext(),
+            Self::Gif => OutputFormat::Gif.as_ext(),
         }
     }
 
@@ -496,19 +497,19 @@ fn resolve_batch_format(
         return Ok(fmt);
     }
     if let Some(out) = output
-        && let Some(ext) = out.extension().and_then(|e| e.to_str())
+        && let Some(ext) = crate::output_format::normalized_ext(out)
         && !ext.contains('{')
     {
-        return match ext.to_ascii_lowercase().as_str() {
-            "mp4" => Ok(BatchFormat::Mp4),
-            "webm" => Ok(BatchFormat::Webm),
-            "mov" => Ok(BatchFormat::Mov),
-            "png" => Ok(BatchFormat::Png),
-            "webp" => Ok(BatchFormat::Webp),
-            "jpg" | "jpeg" => Ok(BatchFormat::Jpg),
-            "gif" => Ok(BatchFormat::Gif),
-            other => Err(format!(
-                "unsupported batch output extension '.{other}'; expected .mp4, .webm, .mov, .png, .webp, .jpg, or .gif"
+        return match crate::output_format::OutputFormat::from_ext(&ext) {
+            Some(crate::output_format::OutputFormat::Mp4) => Ok(BatchFormat::Mp4),
+            Some(crate::output_format::OutputFormat::Webm) => Ok(BatchFormat::Webm),
+            Some(crate::output_format::OutputFormat::Mov) => Ok(BatchFormat::Mov),
+            Some(crate::output_format::OutputFormat::Png) => Ok(BatchFormat::Png),
+            Some(crate::output_format::OutputFormat::Webp) => Ok(BatchFormat::Webp),
+            Some(crate::output_format::OutputFormat::Jpg) => Ok(BatchFormat::Jpg),
+            Some(crate::output_format::OutputFormat::Gif) => Ok(BatchFormat::Gif),
+            _ => Err(format!(
+                "unsupported batch output extension '.{ext}'; expected .mp4, .webm, .mov, .png, .webp, .jpg, or .gif"
             )),
         };
     }

@@ -96,7 +96,7 @@ impl From<AudioSegment> for AudioInput {
 /// request is ineligible (non-`.mp4`, `--scene`, stdin `-`, single-scene, fewer
 /// than two scenes, or remote `http://`/`https://` asset URLs).
 pub fn try_run_incremental(options: IncrementalOptions) -> Result<bool, String> {
-    if options.output.extension().and_then(|ext| ext.to_str()) != Some("mp4") {
+    if !crate::output_format::is_mp4_path(&options.output) {
         return Ok(false);
     }
     if options.scene.is_some() || options.input == Path::new("-") {

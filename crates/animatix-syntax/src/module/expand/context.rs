@@ -90,12 +90,71 @@ impl ExpansionCtx {
         })
     }
 
+    /// Advance `anon_counter` past any user-authored `__anon_<N>` labels/idents
+    /// in `statements` so synthesized anonymous labels never collide.
+    pub(super) fn seed_anon_counter(&mut self, statements: &[Stmt]) {
+        if let Some(max_seen) = max_existing_anon_index(statements) {
+            self.anon_counter = self.anon_counter.max(max_seen.saturating_add(1));
+        }
+    }
+
     /// Generate a unique label for an anonymous component instance.
     pub(super) fn next_anon_label(&mut self) -> String {
         let label = format!("__anon_{}", self.anon_counter);
         self.anon_counter += 1;
         label
     }
+}
+
+fn note_anon_name(name: &str, max_seen: &mut Option<usize>) {
+    if let Some(suffix) = name.strip_prefix("__anon_")
+        && !suffix.is_empty()
+        && suffix.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(idx) = suffix.parse::<usize>()
+    {
+        *max_seen = Some(max_seen.map_or(idx, |prev| prev.max(idx)));
+    }
+}
+
+fn scan_anon_names_in_stmts(statements: &[Stmt], max_seen: &mut Option<usize>) {
+    use crate::visit::AstVisitor;
+
+    struct AnonNameScanner<'a> {
+        max_seen: &'a mut Option<usize>,
+    }
+
+    impl<'ast> AstVisitor<'ast> for AnonNameScanner<'_> {
+        fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+            match stmt {
+                Stmt::ActorDecl { label, .. } => {
+                    note_anon_name(label, self.max_seen);
+                },
+                Stmt::LetDecl { name, .. } => {
+                    note_anon_name(name, self.max_seen);
+                },
+                _ => {},
+            }
+            crate::visit::walk_stmt(self, stmt);
+        }
+
+        fn visit_expr(&mut self, expr: &'ast crate::ast::Expr) {
+            if let crate::ast::Expr::Ident(name) = expr {
+                note_anon_name(name, self.max_seen);
+            }
+            crate::visit::walk_expr(self, expr);
+        }
+    }
+
+    let mut scanner = AnonNameScanner { max_seen };
+    for stmt in statements {
+        scanner.visit_stmt(stmt);
+    }
+}
+
+fn max_existing_anon_index(statements: &[Stmt]) -> Option<usize> {
+    let mut max_seen = None;
+    scan_anon_names_in_stmts(statements, &mut max_seen);
+    max_seen
 }
 
 /// Expand module functions and values against the component scope at origin.
@@ -121,6 +180,7 @@ pub(in crate::module) fn expand_function_context(
     for (path, module) in context.modules.iter() {
         let mut statements = if has_embedded_plans(&module.statements) {
             let mut ctx = ExpansionCtx::with_scopes(Arc::clone(&scopes), Arc::clone(&type_aliases));
+            ctx.seed_anon_counter(&module.statements);
             let statements =
                 expand_embedded_plans_in_stmts(&module.statements, &module.components, &mut ctx);
             diagnostics.extend(ctx.diagnostics);
@@ -238,6 +298,7 @@ fn expand_template(
         return;
     };
     let mut ctx = ExpansionCtx::with_scopes(Arc::clone(scopes), Arc::clone(type_aliases));
+    ctx.seed_anon_counter(&template.body);
     for param in &mut template.params {
         param.default = param.default.take().map(|expr| expand_expr(&expr, components, &mut ctx));
     }

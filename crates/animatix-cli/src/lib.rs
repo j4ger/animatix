@@ -8,4 +8,5 @@ pub mod diagnostics;
 pub mod frame_source;
 pub mod fs_atomic;
 pub mod io_paths;
+pub mod output_format;
 pub mod review;

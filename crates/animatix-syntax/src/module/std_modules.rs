@@ -9,10 +9,34 @@ use std::path::{Component, Path, PathBuf};
 const STD_VIRTUAL_DIR: &str = "__std__";
 const STD_VIRTUAL_PREFIX: &str = "/__std__/";
 
-const STD_LAYOUT_SOURCE: &str = include_str!("../std_lib/layout.amx");
-const STD_DIAGRAM_SOURCE: &str = include_str!("../std_lib/diagram.amx");
-const STD_MEDIA_SOURCE: &str = include_str!("../std_lib/media.amx");
-const STD_FX_SOURCE: &str = include_str!("../std_lib/fx.amx");
+struct StdModuleDef {
+    canonical: &'static str,
+    stem: &'static str,
+    source: &'static str,
+}
+
+const STD_MODULES: &[StdModuleDef] = &[
+    StdModuleDef {
+        canonical: "std/layout",
+        stem: "layout",
+        source: include_str!("../std_lib/layout.amx"),
+    },
+    StdModuleDef {
+        canonical: "std/diagram",
+        stem: "diagram",
+        source: include_str!("../std_lib/diagram.amx"),
+    },
+    StdModuleDef {
+        canonical: "std/media",
+        stem: "media",
+        source: include_str!("../std_lib/media.amx"),
+    },
+    StdModuleDef {
+        canonical: "std/fx",
+        stem: "fx",
+        source: include_str!("../std_lib/fx.amx"),
+    },
+];
 
 /// Canonical import names of all built-in standard library modules.
 pub const STD_MODULE_NAMES: &[&str] = &["std/layout", "std/diagram", "std/media", "std/fx"];
@@ -25,25 +49,17 @@ pub const STD_MODULE_NAMES: &[&str] = &["std/layout", "std/diagram", "std/media"
 pub fn normalize_std_import(import_path: &str) -> Option<&'static str> {
     let trimmed = import_path.trim().trim_matches('"');
     let without_ext = trimmed.strip_suffix(".amx").unwrap_or(trimmed);
-    match without_ext {
-        "std/layout" => Some("std/layout"),
-        "std/diagram" => Some("std/diagram"),
-        "std/media" => Some("std/media"),
-        "std/fx" => Some("std/fx"),
-        _ => None,
-    }
+    STD_MODULES
+        .iter()
+        .find(|def| def.canonical == without_ext)
+        .map(|def| def.canonical)
 }
 
 /// Return the embedded `.amx` source for a built-in std module name (with or
 /// without the `.amx` suffix).
 pub fn std_module_source(name: &str) -> Option<&'static str> {
-    match normalize_std_import(name)? {
-        "std/layout" => Some(STD_LAYOUT_SOURCE),
-        "std/diagram" => Some(STD_DIAGRAM_SOURCE),
-        "std/media" => Some(STD_MEDIA_SOURCE),
-        "std/fx" => Some(STD_FX_SOURCE),
-        _ => None,
-    }
+    let canonical = normalize_std_import(name)?;
+    STD_MODULES.iter().find(|def| def.canonical == canonical).map(|def| def.source)
 }
 
 /// Map a canonical std module name (e.g. `"std/layout"`) to its synthetic
@@ -72,14 +88,31 @@ pub fn std_source_for_virtual_path(path: &Path) -> Option<&'static str> {
             None,
         ) if dir == STD_VIRTUAL_DIR => {
             let stem = file.to_str()?.strip_suffix(".amx")?;
-            match stem {
-                "layout" => Some(STD_LAYOUT_SOURCE),
-                "diagram" => Some(STD_DIAGRAM_SOURCE),
-                "media" => Some(STD_MEDIA_SOURCE),
-                "fx" => Some(STD_FX_SOURCE),
-                _ => None,
-            }
+            STD_MODULES.iter().find(|def| def.stem == stem).map(|def| def.source)
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn std_module_names_matches_ssot_table() {
+        let from_table: Vec<&str> = STD_MODULES.iter().map(|def| def.canonical).collect();
+        assert_eq!(STD_MODULE_NAMES, from_table.as_slice());
+        for def in STD_MODULES {
+            assert_eq!(normalize_std_import(def.canonical), Some(def.canonical));
+            assert_eq!(
+                normalize_std_import(&format!("{}.amx", def.canonical)),
+                Some(def.canonical)
+            );
+            assert_eq!(std_module_source(def.canonical), Some(def.source));
+            assert_eq!(
+                std_source_for_virtual_path(&std_virtual_path(def.canonical)),
+                Some(def.source)
+            );
+        }
     }
 }

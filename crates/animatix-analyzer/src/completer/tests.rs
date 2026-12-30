@@ -792,3 +792,32 @@ fn namespace_completion_offers_domain_roots_and_strips_prefix_after_double_colon
         .expect("expected `phys` namespace");
     assert_eq!(phys_ns.insert_text.as_deref(), Some("phys::"));
 }
+
+#[test]
+fn pathological_inputs_never_panic_and_mask_completes_clip() {
+    let symbols = SymbolTable::build_from_ast(&[]);
+    let manifest = ExtensionManifest::default();
+
+    for source in [
+        "}}}",
+        "scene A { }} } @clip {",
+        "foo.bar.",
+        "Mask { @",
+        "a: Rect\n#0s\na.",
+    ] {
+        let tokens = animatix_syntax::token::tokenize(source);
+        let _ = completions_at(&symbols, &tokens, source, 0, source.len(), &manifest);
+        let last_line = source.lines().count().saturating_sub(1);
+        let last_col = source.lines().last().map_or(0, str::len);
+        let _ = completions_at(&symbols, &tokens, source, last_line, last_col, &manifest);
+    }
+
+    let mask_src = "m: Mask {\n  @\n}\n";
+    let mask_tokens = animatix_syntax::token::tokenize(mask_src);
+    let items = completions_at(&symbols, &mask_tokens, mask_src, 1, 3, &manifest);
+    assert!(
+        items.iter().any(|item| item.label == "clip"),
+        "expected `@clip` completion inside Mask, got: {:?}",
+        items.iter().map(|i| &i.label).collect::<Vec<_>>()
+    );
+}

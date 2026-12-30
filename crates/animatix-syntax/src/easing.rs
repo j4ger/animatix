@@ -37,6 +37,13 @@ fn numeric_args(args: &[crate::ast::CallArgument]) -> Option<Vec<f64>> {
         .collect()
 }
 
+/// Canonical DSL function name for cubic-bezier easing calls.
+pub const EASING_CUBIC_BEZIER: &str = "cubic_bezier";
+/// Canonical DSL name/function for spring easing.
+pub const EASING_SPRING: &str = "spring";
+/// Canonical DSL function name for spring easing with initial velocity.
+pub const EASING_SPRING_V0: &str = "spring_v0";
+
 /// The modifier value that parses back to this easing: an identifier for named
 /// curves, a call for parameterized ones. Lives here so editors cannot invent
 /// their own name table (the GUI's did, and dropped custom curves onto `linear`).
@@ -44,14 +51,14 @@ pub fn easing_to_expr(easing: Easing) -> crate::ast::Expr {
     use crate::ast::Expr;
     match easing {
         Easing::CubicBezier(cp) => Expr::Call(
-            Box::new(Expr::Ident("cubic_bezier".to_string())),
+            Box::new(Expr::Ident(EASING_CUBIC_BEZIER.to_string())),
             cp.iter()
                 .map(|v| crate::ast::CallArgument::positional(Expr::Num(f64::from(*v))))
                 .collect(),
         ),
         Easing::Spring { damping, frequency } | Easing::SpringOut { damping, frequency } => {
             Expr::Call(
-                Box::new(Expr::Ident("spring".to_string())),
+                Box::new(Expr::Ident(EASING_SPRING.to_string())),
                 vec![
                     crate::ast::CallArgument::positional(Expr::Num(f64::from(damping))),
                     crate::ast::CallArgument::positional(Expr::Num(f64::from(frequency))),
@@ -68,7 +75,7 @@ pub fn easing_to_expr(easing: Easing) -> crate::ast::Expr {
             frequency,
             v0,
         } => Expr::Call(
-            Box::new(Expr::Ident("spring_v0".to_string())),
+            Box::new(Expr::Ident(EASING_SPRING_V0.to_string())),
             vec![
                 crate::ast::CallArgument::positional(Expr::Num(f64::from(damping))),
                 crate::ast::CallArgument::positional(Expr::Num(f64::from(frequency))),
