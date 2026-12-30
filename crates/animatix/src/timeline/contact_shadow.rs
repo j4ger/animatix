@@ -16,6 +16,23 @@ pub(crate) struct ContactShadow {
     fade_height: f64,
 }
 
+impl ContactShadow {
+    pub(crate) fn receiver(&self) -> EntityId {
+        self.receiver
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(receiver: EntityId) -> Self {
+        Self {
+            receiver,
+            footprint: [1.0, 1.0],
+            point: [0.0, 0.0, 0.0],
+            implicit_point: true,
+            fade_height: 1.0,
+        }
+    }
+}
+
 pub(super) fn register(env: &mut Environment) {
     env.set(
         "contact",

@@ -170,7 +170,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     super::validate::validate_opacity_isolation(timeline, diagnostics);
     timeline.finalize_relative_bindings(diagnostics);
     bind_actor_points(timeline, diagnostics);
-    super::validate::validate_canvas_occlusion(timeline, diagnostics);
+    super::occlusion::validate_canvas_occlusion(timeline, diagnostics);
     timeline.resolve_audio_volume_envelopes();
 }
 

@@ -128,6 +128,18 @@ mod prop_ids {
     pub const DOUBLE_SIDED: PropertyId = const_descriptor_id("double_sided");
     pub const CLIP_VIEWPORT: PropertyId = const_descriptor_id("clip_viewport");
     pub const VISIBLE: PropertyId = const_descriptor_id("visible");
+    pub const SHADOWS: PropertyId = const_descriptor_id("shadows");
+    pub const SHADOW_BIAS: PropertyId = const_descriptor_id("shadow_bias");
+    pub const FOG_COLOR: PropertyId = const_descriptor_id("fog_color");
+    pub const FOG_DENSITY: PropertyId = const_descriptor_id("fog_density");
+    pub const FOG_NEAR: PropertyId = const_descriptor_id("fog_near");
+    pub const FOG_FAR: PropertyId = const_descriptor_id("fog_far");
+    pub const DOF_BLUR: PropertyId = const_descriptor_id("dof_blur");
+    pub const DOF_RANGE: PropertyId = const_descriptor_id("dof_range");
+    pub const DOF_FOCUS: PropertyId = const_descriptor_id("dof_focus");
+    pub const SILHOUETTE_STROKE: PropertyId = const_descriptor_id("silhouette_stroke");
+    pub const SILHOUETTE_WIDTH: PropertyId = const_descriptor_id("silhouette_width");
+    pub const CREASE_DEG: PropertyId = const_descriptor_id("crease_deg");
 }
 
 impl<'a> ProjectionProp<'a> {
@@ -353,17 +365,22 @@ impl<'a> ProjectionProp<'a> {
                 _ if kind == Kind::Space => Err(PropError::Both("visible must be a boolean")),
                 _ => Err(PropError::IgnoreApply),
             },
-            _ => Self::parse_lighting_and_fog(kind, key, value),
+            _ => Self::parse_lighting_and_fog(kind, prop_id, key, value),
         }
     }
 
-    fn parse_lighting_and_fog(kind: Kind, key: &str, value: &'a Value) -> Result<Self, PropError> {
-        match key {
-            "shadows" => match value {
+    fn parse_lighting_and_fog(
+        kind: Kind,
+        prop_id: animatix_core::property::PropertyId,
+        key: &str,
+        value: &'a Value,
+    ) -> Result<Self, PropError> {
+        match prop_id {
+            prop_ids::SHADOWS => match value {
                 Value::Bool(b) if kind == Kind::Space => Ok(Self::Shadows(*b)),
                 _ => Err(PropError::IgnoreApply),
             },
-            "shadow_bias" => match value {
+            prop_ids::SHADOW_BIAS => match value {
                 Value::Num(b) if kind == Kind::Space && finite_f32(*b) && *b >= 0. => {
                     Ok(Self::ShadowBias((*b as f32).clamp(0.0, 0.05)))
                 },
@@ -372,7 +389,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "fog_color" => match value {
+            prop_ids::FOG_COLOR => match value {
                 Value::Color(c) if kind == Kind::Space && c.iter().all(|v| v.is_finite()) => {
                     Ok(Self::FogColor(c.map(|v| v as f32)))
                 },
@@ -382,13 +399,13 @@ impl<'a> ProjectionProp<'a> {
                 _ if kind == Kind::Space => Err(PropError::Both("fog_color must be a valid Color")),
                 _ => Err(PropError::IgnoreApply),
             },
-            "fog_density" | "fog_near" | "fog_far" => match value {
+            prop_ids::FOG_DENSITY | prop_ids::FOG_NEAR | prop_ids::FOG_FAR => match value {
                 Value::Num(v) if kind == Kind::Space && finite_f32(*v) && *v >= 0. => {
                     let v = *v as f32;
-                    Ok(match key {
-                        "fog_density" => Self::FogDensity(v),
-                        "fog_near" => Self::FogNear(v),
-                        "fog_far" => Self::FogFar(v),
+                    Ok(match prop_id {
+                        prop_ids::FOG_DENSITY => Self::FogDensity(v),
+                        prop_ids::FOG_NEAR => Self::FogNear(v),
+                        prop_ids::FOG_FAR => Self::FogFar(v),
                         _ => unreachable!(),
                     })
                 },
@@ -397,10 +414,10 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "dof_blur" | "dof_range" => match value {
+            prop_ids::DOF_BLUR | prop_ids::DOF_RANGE => match value {
                 Value::Num(v) if kind == Kind::Space && finite_f32(*v) && *v >= 0. => {
                     let v = *v as f32;
-                    Ok(if key == "dof_blur" {
+                    Ok(if prop_id == prop_ids::DOF_BLUR {
                         Self::DofBlur(v.clamp(0.0, 32.0))
                     } else {
                         Self::DofRange(v)
@@ -411,7 +428,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "dof_focus" => match value {
+            prop_ids::DOF_FOCUS => match value {
                 Value::Num(v) if kind == Kind::Space && finite_f32(*v) => {
                     Ok(Self::DofFocus(*v as f32))
                 },
@@ -420,7 +437,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "silhouette_stroke" => match value {
+            prop_ids::SILHOUETTE_STROKE => match value {
                 Value::Color(c) if kind == Kind::Space => {
                     Ok(Self::SilhouetteStroke(c.map(|v| v as f32)))
                 },
@@ -429,7 +446,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "silhouette_width" => match value {
+            prop_ids::SILHOUETTE_WIDTH => match value {
                 Value::Num(v) if kind == Kind::Space && finite_f32(*v) && *v >= 0. => {
                     Ok(Self::SilhouetteWidth(*v as f32))
                 },
@@ -438,7 +455,7 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "crease_deg" => match value {
+            prop_ids::CREASE_DEG => match value {
                 Value::Num(v) if kind == Kind::Space && finite_f32(*v) => {
                     Ok(Self::CreaseDeg((*v as f32).clamp(0.0, 180.0)))
                 },
@@ -447,49 +464,53 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "spot_dir" => match value {
-                Value::Vec3(a) if kind == Kind::Light && a.iter().all(|v| finite_f32(*v)) => {
-                    Ok(Self::SpotDir(a.map(|v| v as f32)))
+            _ => match key {
+                "spot_dir" => match value {
+                    Value::Vec3(a) if kind == Kind::Light && a.iter().all(|v| finite_f32(*v)) => {
+                        Ok(Self::SpotDir(a.map(|v| v as f32)))
+                    },
+                    _ if kind == Kind::Light => {
+                        Err(PropError::Both("spot_dir must be a finite Vec3"))
+                    },
+                    _ => Err(PropError::IgnoreApply),
                 },
-                _ if kind == Kind::Light => Err(PropError::Both("spot_dir must be a finite Vec3")),
+                "cone_deg" => match value {
+                    Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
+                        Ok(Self::ConeDeg((*v as f32).clamp(0.0, 179.0)))
+                    },
+                    _ if kind == Kind::Light => {
+                        Err(PropError::Both("cone_deg must be a finite non-negative number"))
+                    },
+                    _ => Err(PropError::IgnoreApply),
+                },
+                "penumbra" => match value {
+                    Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
+                        Ok(Self::Penumbra((*v as f32).clamp(0.0, 1.0)))
+                    },
+                    _ if kind == Kind::Light => {
+                        Err(PropError::Both("penumbra must be a finite number in 0..=1"))
+                    },
+                    _ => Err(PropError::IgnoreApply),
+                },
+                "intensity" => match value {
+                    Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
+                        Ok(Self::Intensity(*v as f32))
+                    },
+                    _ if kind == Kind::Light => {
+                        Err(PropError::Both("intensity must be a finite non-negative number"))
+                    },
+                    _ => Err(PropError::IgnoreApply),
+                },
+                "shade" => match value {
+                    Value::Str(s)
+                        if kind.is_shaded_solid() && matches!(s.as_str(), "flat" | "matte") =>
+                    {
+                        Ok(Self::FlatShade(s == "flat"))
+                    },
+                    _ => Err(PropError::IgnoreApply),
+                },
                 _ => Err(PropError::IgnoreApply),
             },
-            "cone_deg" => match value {
-                Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
-                    Ok(Self::ConeDeg((*v as f32).clamp(0.0, 179.0)))
-                },
-                _ if kind == Kind::Light => {
-                    Err(PropError::Both("cone_deg must be a finite non-negative number"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "penumbra" => match value {
-                Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
-                    Ok(Self::Penumbra((*v as f32).clamp(0.0, 1.0)))
-                },
-                _ if kind == Kind::Light => {
-                    Err(PropError::Both("penumbra must be a finite number in 0..=1"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "intensity" => match value {
-                Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
-                    Ok(Self::Intensity(*v as f32))
-                },
-                _ if kind == Kind::Light => {
-                    Err(PropError::Both("intensity must be a finite non-negative number"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "shade" => match value {
-                Value::Str(s)
-                    if kind.is_shaded_solid() && matches!(s.as_str(), "flat" | "matte") =>
-                {
-                    Ok(Self::FlatShade(s == "flat"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            _ => Err(PropError::IgnoreApply),
         }
     }
 

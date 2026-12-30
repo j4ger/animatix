@@ -75,17 +75,24 @@ impl FfmpegCapabilities {
     pub fn has_encoder(&self, name: &str) -> bool {
         self.encoders.contains(name)
     }
+}
 
+/// Software MP4/H.264 encoder preference order shared by export and `doctor`.
+pub const MP4_SW_ENCODERS: &[&str] = &["libx264", "libopenh264", "mpeg4"];
+/// VP9 encoder preference order shared by export and `doctor`.
+pub const VP9_ENCODERS: &[&str] = &["libvpx-vp9", "vp9"];
+
+impl FfmpegCapabilities {
     /// Pick the best available H.264 software encoder for `.mp4`.
     /// Handles distros like Fedora `ffmpeg-free` or LGPL static builds where
     /// GPL `libx264` is absent but `libopenh264` or `mpeg4` is present.
     pub fn best_mp4_software_encoder(&self) -> Option<&'static str> {
-        ["libx264", "libopenh264", "mpeg4"].into_iter().find(|&c| self.has_encoder(c))
+        MP4_SW_ENCODERS.iter().copied().find(|&c| self.has_encoder(c))
     }
 
     /// Pick the best available VP9 encoder for `.webm`.
     pub fn best_vp9_encoder(&self) -> Option<&'static str> {
-        ["libvpx-vp9", "vp9"].into_iter().find(|&c| self.has_encoder(c))
+        VP9_ENCODERS.iter().copied().find(|&c| self.has_encoder(c))
     }
 }
 

@@ -42,8 +42,7 @@ pub(super) fn evict_lru(cache: &Path, max_bytes: u64) {
         if !path.is_file() {
             continue;
         }
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if ext != "mp4" && ext != "m4a" {
+        if !crate::output_format::is_cache_artifact_path(&path) {
             continue;
         }
         if let Ok(meta) = entry.metadata() {

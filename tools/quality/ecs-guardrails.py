@@ -34,7 +34,10 @@ INFO_IMPL_PATH = ROOT / "crates" / "animatix-core" / "src" / "builtins" / "catal
 PRIMITIVE_NAME_RE = re.compile(
     r'pub static [A-Z0-9_]+:\s*PrimitiveInfo\s*=\s*PrimitiveInfo::[a-z_]+\(\s*\n?\s*"([A-Z][A-Za-z0-9]+)"'
 )
-CFG_TEST_ATTR_RE = re.compile(r"#\[cfg\(test\)\]")
+CFG_TEST_ATTR_RE = re.compile(
+    r"#\[cfg\((?:test\b|all\((?:[^()]|\([^()]*\))*\btest\b(?:[^()]|\([^()]*\))*\))\)\]"
+)
+BARE_TEST_ATTR_RE = re.compile(r"^\s*#\[(?:[a-zA-Z0-9_]+::)?test\]")
 
 EFFECT_ID_RE = re.compile(r'EffectId::new\(\s*"')
 SSOT_PROP_CONST_RE = re.compile(
@@ -50,8 +53,8 @@ FULL_FRAME_BLEND_RE = re.compile(
 )
 MATCH_ACTOR_TYPE_HEAD_RE = re.compile(
     r"\bmatch\s+(?:"
-    r"\([^)\n{]*\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name)\b[^)\n{]*\)"
-    r"|\*?\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name|s)\b[^\n{]*"
+    r"\([^)\n{]*\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name|owner)\b[^)\n{]*\)"
+    r"|\*?(?:[A-Za-z_][A-Za-z0-9_]*\.)?\b(?:actor_type|ty|actor_ty|canonical|canonical_ty|parent_type|type_name|owner|s)\b[^\n{]*"
     r")"
 )
 
@@ -79,16 +82,89 @@ def build_actor_type_regexes() -> tuple[re.Pattern[str], re.Pattern[str], re.Pat
     cmp_re = re.compile(
         rf"(?:"
         rf"(?:actor_type\([^)]*\)|actor_type(?:\(\))?(?:\.as_str\(\)|\.as_deref\(\))?"
-        rf"|\*?\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name|actor|t|name)\b(?:\.as_str\(\)|\.as_deref\(\))?"
+        rf"|\*?(?:[A-Za-z_][A-Za-z0-9_]*\.)?\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name|actor|t|name|owner)\b(?:\.as_str\(\)|\.as_deref\(\))?"
         rf"|self\.0|self\.name(?:\.as_ref\(\)|\.as_str\(\))?"
         rf"|info\.ty(?:\.as_str\(\)|\.as_deref\(\))?|def\.name(?:\.as_ref\(\))?|actor_types\.get\([^)]*\)(?:\.as_ref\(\))?)"
         rf'\s*(?:(?:==|!=)\s*(?:Some\()?"(?:{type_alt})"|\.eq_ignore_ascii_case\(\s*"(?:{type_alt})"\s*\))'
-        rf"|matches!\s*\([^;]*(?:actor_type|\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name)\b|info\.ty|self\.0|self\.name)[^;]*,\s*(?:Some\(\s*|\(\s*(?:Some\(\s*)?)?\"(?:{type_alt})\""
+        rf'|role_for_type\(\s*"(?:{type_alt})"\s*\)'
+        rf"|matches!\s*\([^;]*(?:actor_type|\b(?:ty|actor_ty|canonical|canonical_ty|parent_type|type_name|owner)\b|info\.ty|self\.0|self\.name)[^;]*,\s*(?:Some\(\s*|\(\s*(?:Some\(\s*)?)?\"(?:{type_alt})\""
         rf")"
     )
     match_arm_re = re.compile(rf'(?:^|\||\()\s*"(?:{type_alt})"\s*(?:\||,|\)|=>|if\b)')
     quoted_type_re = re.compile(rf'"({type_alt})"')
     return cmp_re, match_arm_re, quoted_type_re
+
+
+CFG_TEST_SUBMOD_RE = re.compile(
+    r"""#\[cfg\((?:test\b|all\([^)]*\btest\b[^)]*\))\)\]\s*"""
+    r"""(?:#\[path\s*=\s*"([^"]+)"\]\s*)?"""
+    r"""(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;"""
+)
+
+
+def _skip_rust_token(text: str, i: int, n: int) -> tuple[int, int]:
+    """Advance past strings, raw strings, comments, char literals, or one char; return (next_i, brace_delta)."""
+    ch = text[i]
+    # Line comment
+    if ch == "/" and i + 1 < n and text[i + 1] == "/":
+        j = text.find("\n", i + 2)
+        return (n if j == -1 else j + 1), 0
+    # Block comment (nested in Rust)
+    if ch == "/" and i + 1 < n and text[i + 1] == "*":
+        depth = 1
+        j = i + 2
+        while j + 1 < n and depth > 0:
+            if text[j] == "/" and text[j + 1] == "*":
+                depth += 1
+                j += 2
+            elif text[j] == "*" and text[j + 1] == "/":
+                depth -= 1
+                j += 2
+            else:
+                j += 1
+        return j, 0
+    # Raw string r#"..."# or br#"..."#
+    raw_start = None
+    if ch == "r" and i + 1 < n and text[i + 1] in ('"', "#"):
+        raw_start = i + 1
+    elif ch == "b" and i + 2 < n and text[i + 1] == "r" and text[i + 2] in ('"', "#"):
+        raw_start = i + 2
+    if raw_start is not None:
+        hashes = 0
+        j = raw_start
+        while j < n and text[j] == "#":
+            hashes += 1
+            j += 1
+        if j < n and text[j] == '"':
+            close = '"' + ("#" * hashes)
+            end_idx = text.find(close, j + 1)
+            return (n if end_idx == -1 else end_idx + len(close)), 0
+    # Normal or byte string "..." / b"..."
+    if ch == '"' or (ch == "b" and i + 1 < n and text[i + 1] == '"'):
+        j = i + (2 if ch == "b" else 1)
+        while j < n:
+            if text[j] == "\\":
+                j += 2
+            elif text[j] == '"':
+                return j + 1, 0
+            else:
+                j += 1
+        return n, 0
+    # Char literal 'x' / '\x' / b'x' (distinguished from lifetime 'a)
+    if ch == "'" or (ch == "b" and i + 1 < n and text[i + 1] == "'"):
+        q = i + (1 if ch == "b" else 0)
+        if q + 2 < n and text[q + 1] == "\\":
+            end_q = text.find("'", q + 3)
+            if end_q != -1 and end_q - q <= 10:
+                return end_q + 1, 0
+        elif q + 2 < n and text[q + 2] == "'":
+            return q + 3, 0
+        return i + 1, 0
+    if ch == "{":
+        return i + 1, 1
+    if ch == "}":
+        return i + 1, -1
+    return i + 1, 0
 
 
 def strip_cfg_test(text: str) -> str:
@@ -103,7 +179,7 @@ def strip_cfg_test(text: str) -> str:
         start = match.start()
         i = match.end()
         while i < n and text[i] not in ";{":
-            i += 1
+            i, _ = _skip_rust_token(text, i, n)
         if i >= n:
             break
         if text[i] == ";":
@@ -111,32 +187,15 @@ def strip_cfg_test(text: str) -> str:
         else:
             depth = 1
             i += 1
-            in_str = False
-            escape = False
             while i < n and depth > 0:
-                ch = text[i]
-                if in_str:
-                    if escape:
-                        escape = False
-                    elif ch == "\\":
-                        escape = True
-                    elif ch == '"':
-                        in_str = False
-                else:
-                    if ch == '"':
-                        in_str = True
-                    elif ch == "{":
-                        depth += 1
-                    elif ch == "}":
-                        depth -= 1
-                i += 1
+                i, delta = _skip_rust_token(text, i, n)
+                depth += delta
             end = i
         for k in range(start, end):
             if out[k] != "\n":
                 out[k] = " "
         pos = end
     return "".join(out)
-
 
 def is_test_path(path: Path) -> bool:
     for part in path.parts:
@@ -145,10 +204,28 @@ def is_test_path(path: Path) -> bool:
     return path.name == "tests.rs" or path.name.endswith("_tests.rs")
 
 
+def collect_cfg_test_submodule_paths(all_rs: list[Path]) -> set[Path]:
+    gated: set[Path] = set()
+    for path in all_rs:
+        text = path.read_text(encoding="utf-8")
+        base_dir = path.parent if path.name in ("lib.rs", "main.rs", "mod.rs") else path.with_suffix("")
+        for explicit_rel, mod_name in CFG_TEST_SUBMOD_RE.findall(text):
+            if explicit_rel:
+                gated.add((path.parent / explicit_rel).resolve())
+                gated.add((base_dir / explicit_rel).resolve())
+            else:
+                for root_dir in (path.parent, base_dir):
+                    gated.add((root_dir / f"{mod_name}.rs").resolve())
+                    gated.add((root_dir / mod_name / "mod.rs").resolve())
+    return gated
+
+
 def iter_production_rs_files() -> list[tuple[str, str]]:
+    all_rs = sorted(CRATES_DIR.rglob("*.rs"))
+    cfg_test_submods = collect_cfg_test_submodule_paths(all_rs)
     files: list[tuple[str, str]] = []
-    for path in sorted(CRATES_DIR.rglob("*.rs")):
-        if is_test_path(path):
+    for path in all_rs:
+        if is_test_path(path) or path.resolve() in cfg_test_submods:
             continue
         rel = path.relative_to(ROOT).as_posix()
         prod = strip_cfg_test(path.read_text(encoding="utf-8"))
@@ -291,6 +368,64 @@ def check_web_keyword_highlighter_sync(failures: list[str]) -> None:
         )
 
 
+def check_no_bare_test_attrs(files: list[tuple[str, str]], failures: list[str]) -> None:
+    for rel, prod in files:
+        for lineno, line in enumerate(prod.splitlines(), 1):
+            if BARE_TEST_ATTR_RE.match(line):
+                failures.append(
+                    f"{rel}:{lineno}: bare `#[test]` attribute outside `#[cfg(test)]` / `#[cfg(all(test, ...))]` module"
+                )
+
+
+def check_web_enum_highlighter_sync(failures: list[str]) -> None:
+    ts_path = ROOT / "web" / "app" / "src" / "lib" / "amx-static-highlight.ts"
+    if not ts_path.exists():
+        return
+    text = ts_path.read_text(encoding="utf-8")
+    kw_match = re.search(r"KEYWORDS\s*=\s*new Set\(\[(.*?)\]\);", text, re.S)
+    enum_match = re.search(r"ENUM_LITERALS\s*=\s*new Set\(\[(.*?)\]\);", text, re.S)
+    if kw_match is None or enum_match is None:
+        failures.append(
+            "web/app/src/lib/amx-static-highlight.ts: failed to parse KEYWORDS or ENUM_LITERALS table"
+        )
+        return
+    kws = set(re.findall(r"""['"]([^'"]+)['"]""", kw_match.group(1)))
+    enums = set(re.findall(r"""['"]([^'"]+)['"]""", enum_match.group(1)))
+    if not enums:
+        failures.append("web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS is empty")
+        return
+    invalid = sorted(e for e in enums if not re.match(r"^[a-z][a-z0-9_]*$", e))
+    if invalid:
+        failures.append(
+            f"web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS contains invalid snake_case identifiers ({invalid})"
+        )
+    overlap = sorted(enums & kws)
+    if overlap:
+        failures.append(
+            f"web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS overlaps KEYWORDS ({overlap})"
+        )
+    required = {
+        "linear",
+        "ease_in",
+        "ease_out",
+        "in_out",
+        "spring",
+        "normal",
+        "multiply",
+        "screen",
+        "center",
+        "left",
+        "right",
+        "top",
+        "bottom",
+    }
+    missing = sorted(required - enums)
+    if missing:
+        failures.append(
+            f"web/app/src/lib/amx-static-highlight.ts: ENUM_LITERALS missing core literals ({missing})"
+        )
+
+
 def main() -> int:
     failures: list[str] = []
     files = iter_production_rs_files()
@@ -300,14 +435,16 @@ def main() -> int:
     check_no_duplicate_ssot_property_consts(files, failures)
     check_no_raw_transition_blend_matching(files, failures)
     check_no_duplicate_actor_type_arrays(files, quoted_type_re, failures)
+    check_no_bare_test_attrs(files, failures)
     check_web_keyword_highlighter_sync(failures)
+    check_web_enum_highlighter_sync(failures)
 
     if failures:
         for item in failures:
             print(f"FAIL {item}", file=sys.stderr)
         return 1
 
-    print("ecs-guardrails: ok (6 zero-exception invariants verified)")
+    print("ecs-guardrails: ok (8 zero-exception invariants verified)")
     return 0
 
 

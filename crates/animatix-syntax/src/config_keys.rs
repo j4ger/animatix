@@ -511,7 +511,7 @@ pub const EASE_PRESETS: &[&str] = &[
     "ease_in_out",
     "expo_out",
     "expo_in_out",
-    "spring",
+    crate::easing::EASING_SPRING,
     "spring_snappy",
     "spring_smooth",
     "spring_gentle",

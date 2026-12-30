@@ -1,6 +1,7 @@
 pub(crate) mod alignment;
 pub(crate) mod assertions;
 pub(crate) mod basic;
+pub(crate) mod entrance;
 pub(crate) mod evaluate;
 pub(crate) mod occlusion;
 pub(crate) mod render_dependent;

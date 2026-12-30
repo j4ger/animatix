@@ -117,168 +117,68 @@ impl DofGpu {
         quad_attrs: &[wgpu::VertexAttribute],
         mesh_attrs: &[wgpu::VertexAttribute],
     ) -> Self {
-        let coc_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Animatix spatial DoF CoC layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: true,
-                    min_binding_size: NonZeroU64::new(COC_UNIFORM_BYTES),
-                },
-                count: None,
-            }],
-        });
-        let coc_buf = create_uniform_buf(device, "Animatix spatial DoF CoC uniform");
-        let coc_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Animatix spatial DoF CoC group"),
-            layout: &coc_bgl,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &coc_buf,
-                    offset: 0,
-                    size: NonZeroU64::new(COC_UNIFORM_BYTES),
-                }),
-            }],
-        });
-        let coc_quad = create_coc_pipeline(
-            device,
-            quad_bgl,
-            &coc_bgl,
-            COC_QUAD_WGSL,
-            Some(VertexBufferLayout {
-                array_stride: QUAD_BYTES,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: quad_attrs,
-            }),
-            true,
-            "Animatix spatial DoF CoC quad",
-        );
-        let coc_quad_blend = create_coc_pipeline(
-            device,
-            quad_bgl,
-            &coc_bgl,
-            COC_QUAD_WGSL,
-            Some(VertexBufferLayout {
-                array_stride: QUAD_BYTES,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: quad_attrs,
-            }),
-            false,
-            "Animatix spatial DoF CoC quad translucent",
-        );
-        let coc_analytic = create_coc_pipeline(
-            device,
-            analytic_bgl,
-            &coc_bgl,
-            COC_ANALYTIC_WGSL,
-            None,
-            true,
-            "Animatix spatial DoF CoC analytic",
-        );
-        let coc_analytic_blend = create_coc_pipeline(
-            device,
-            analytic_bgl,
-            &coc_bgl,
-            COC_ANALYTIC_WGSL,
-            None,
-            false,
-            "Animatix spatial DoF CoC analytic translucent",
-        );
-        let coc_mesh = create_coc_pipeline(
-            device,
-            mesh_bgl,
-            &coc_bgl,
-            COC_MESH_WGSL,
-            Some(VertexBufferLayout {
-                array_stride: 32,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: mesh_attrs,
-            }),
-            true,
-            "Animatix spatial DoF CoC mesh",
-        );
-        let coc_mesh_blend = create_coc_pipeline(
-            device,
-            mesh_bgl,
-            &coc_bgl,
-            COC_MESH_WGSL,
-            Some(VertexBufferLayout {
-                array_stride: 32,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: mesh_attrs,
-            }),
-            false,
-            "Animatix spatial DoF CoC mesh translucent",
-        );
+        let CocStage {
+            coc_quad,
+            coc_quad_blend,
+            coc_analytic,
+            coc_analytic_blend,
+            coc_mesh,
+            coc_mesh_blend,
+            coc_bg,
+            coc_buf,
+        } = create_coc_stage(device, quad_bgl, analytic_bgl, mesh_bgl, quad_attrs, mesh_attrs);
 
-        let prefilter_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Animatix spatial DoF prefilter layout"),
-            entries: &[
+        let (prefilter_bgl, prefilter, prefilter_buf) = create_fullscreen_stage(
+            device,
+            "Animatix spatial DoF prefilter",
+            &[
                 tex_entry(0),
                 tex_entry(1),
                 uniform_entry(2, PASS_UNIFORM_BYTES),
             ],
-        });
-        let prefilter = create_fullscreen_pipeline(
-            device,
-            &prefilter_bgl,
             include_str!("spatial_dof_prefilter.wgsl"),
             &[
                 wgpu::TextureFormat::Rgba16Float,
                 wgpu::TextureFormat::Rgba16Float,
             ],
-            "Animatix spatial DoF prefilter",
+            "Animatix spatial DoF prefilter uniform",
         );
-        let prefilter_buf = create_uniform_buf(device, "Animatix spatial DoF prefilter uniform");
-
-        let gather_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Animatix spatial DoF gather layout"),
-            entries: &[
+        let (gather_bgl, gather, gather_buf) = create_fullscreen_stage(
+            device,
+            "Animatix spatial DoF gather",
+            &[
                 tex_entry(0),
                 tex_entry(1),
                 sampler_entry(2),
                 uniform_entry(3, PASS_UNIFORM_BYTES),
             ],
-        });
-        let gather = create_fullscreen_pipeline(
-            device,
-            &gather_bgl,
             include_str!("spatial_dof.wgsl"),
             &[
                 wgpu::TextureFormat::Rgba16Float,
                 wgpu::TextureFormat::Rgba16Float,
             ],
-            "Animatix spatial DoF half-res gather",
+            "Animatix spatial DoF gather uniform",
         );
-        let gather_buf = create_uniform_buf(device, "Animatix spatial DoF gather uniform");
-
-        let postfilter_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Animatix spatial DoF postfilter layout"),
-            entries: &[
+        let (postfilter_bgl, postfilter, postfilter_buf) = create_fullscreen_stage(
+            device,
+            "Animatix spatial DoF 3x3 tent postfilter",
+            &[
                 tex_entry(0),
                 tex_entry(1),
                 tex_entry(2),
                 uniform_entry(3, POST_UNIFORM_BYTES),
             ],
-        });
-        let postfilter = create_fullscreen_pipeline(
-            device,
-            &postfilter_bgl,
             include_str!("spatial_dof_postfilter.wgsl"),
             &[
                 wgpu::TextureFormat::Rgba16Float,
                 wgpu::TextureFormat::Rgba16Float,
             ],
-            "Animatix spatial DoF 3x3 tent postfilter",
+            "Animatix spatial DoF postfilter uniform",
         );
-        let postfilter_buf = create_uniform_buf(device, "Animatix spatial DoF postfilter uniform");
-
-        let composite_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Animatix spatial DoF composite layout"),
-            entries: &[
+        let (composite_bgl, composite, composite_buf) = create_fullscreen_stage(
+            device,
+            "Animatix spatial DoF full-res composite",
+            &[
                 tex_entry(0),
                 tex_entry(1),
                 tex_entry(2),
@@ -288,15 +188,10 @@ impl DofGpu {
                 sampler_entry(6),
                 uniform_entry(7, PASS_UNIFORM_BYTES),
             ],
-        });
-        let composite = create_fullscreen_pipeline(
-            device,
-            &composite_bgl,
             include_str!("spatial_dof_composite.wgsl"),
             &[wgpu::TextureFormat::Rgba8Unorm],
-            "Animatix spatial DoF full-res composite",
+            "Animatix spatial DoF composite uniform",
         );
-        let composite_buf = create_uniform_buf(device, "Animatix spatial DoF composite uniform");
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Animatix spatial DoF linear sampler"),
@@ -1101,4 +996,148 @@ impl DofGpu {
         drop(pass);
         dst
     }
+}
+
+struct CocStage {
+    coc_quad: RenderPipeline,
+    coc_quad_blend: RenderPipeline,
+    coc_analytic: RenderPipeline,
+    coc_analytic_blend: RenderPipeline,
+    coc_mesh: RenderPipeline,
+    coc_mesh_blend: RenderPipeline,
+    coc_bg: wgpu::BindGroup,
+    coc_buf: wgpu::Buffer,
+}
+
+fn create_coc_stage(
+    device: &Device,
+    quad_bgl: &wgpu::BindGroupLayout,
+    analytic_bgl: &wgpu::BindGroupLayout,
+    mesh_bgl: &wgpu::BindGroupLayout,
+    quad_attrs: &[wgpu::VertexAttribute],
+    mesh_attrs: &[wgpu::VertexAttribute],
+) -> CocStage {
+    let coc_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Animatix spatial DoF CoC layout"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: true,
+                min_binding_size: NonZeroU64::new(COC_UNIFORM_BYTES),
+            },
+            count: None,
+        }],
+    });
+    let coc_buf = create_uniform_buf(device, "Animatix spatial DoF CoC uniform");
+    let coc_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Animatix spatial DoF CoC group"),
+        layout: &coc_bgl,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: &coc_buf,
+                offset: 0,
+                size: NonZeroU64::new(COC_UNIFORM_BYTES),
+            }),
+        }],
+    });
+    let coc_quad = create_coc_pipeline(
+        device,
+        quad_bgl,
+        &coc_bgl,
+        COC_QUAD_WGSL,
+        Some(VertexBufferLayout {
+            array_stride: QUAD_BYTES,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: quad_attrs,
+        }),
+        true,
+        "Animatix spatial DoF CoC quad",
+    );
+    let coc_quad_blend = create_coc_pipeline(
+        device,
+        quad_bgl,
+        &coc_bgl,
+        COC_QUAD_WGSL,
+        Some(VertexBufferLayout {
+            array_stride: QUAD_BYTES,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: quad_attrs,
+        }),
+        false,
+        "Animatix spatial DoF CoC quad translucent",
+    );
+    let coc_analytic = create_coc_pipeline(
+        device,
+        analytic_bgl,
+        &coc_bgl,
+        COC_ANALYTIC_WGSL,
+        None,
+        true,
+        "Animatix spatial DoF CoC analytic",
+    );
+    let coc_analytic_blend = create_coc_pipeline(
+        device,
+        analytic_bgl,
+        &coc_bgl,
+        COC_ANALYTIC_WGSL,
+        None,
+        false,
+        "Animatix spatial DoF CoC analytic translucent",
+    );
+    let coc_mesh = create_coc_pipeline(
+        device,
+        mesh_bgl,
+        &coc_bgl,
+        COC_MESH_WGSL,
+        Some(VertexBufferLayout {
+            array_stride: 32,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: mesh_attrs,
+        }),
+        true,
+        "Animatix spatial DoF CoC mesh",
+    );
+    let coc_mesh_blend = create_coc_pipeline(
+        device,
+        mesh_bgl,
+        &coc_bgl,
+        COC_MESH_WGSL,
+        Some(VertexBufferLayout {
+            array_stride: 32,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: mesh_attrs,
+        }),
+        false,
+        "Animatix spatial DoF CoC mesh translucent",
+    );
+    CocStage {
+        coc_quad,
+        coc_quad_blend,
+        coc_analytic,
+        coc_analytic_blend,
+        coc_mesh,
+        coc_mesh_blend,
+        coc_bg,
+        coc_buf,
+    }
+}
+
+fn create_fullscreen_stage(
+    device: &Device,
+    label: &str,
+    entries: &[wgpu::BindGroupLayoutEntry],
+    shader: &str,
+    targets: &[wgpu::TextureFormat],
+    uniform_label: &str,
+) -> (wgpu::BindGroupLayout, RenderPipeline, wgpu::Buffer) {
+    let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some(label),
+        entries,
+    });
+    let pipeline = create_fullscreen_pipeline(device, &bgl, shader, targets, label);
+    let buf = create_uniform_buf(device, uniform_label);
+    (bgl, pipeline, buf)
 }

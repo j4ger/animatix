@@ -887,3 +887,70 @@ bg: Bg(solid)
         "type-aliased enum parameter comparison must stringify both sides"
     );
 }
+
+#[test]
+fn anonymous_component_label_skips_user_authored_anon_label() {
+    let source = r#"
+pub component Badge() {
+  r: Rect, size: (10, 10)
+}
+__anon_0: Rect, size: (20, 20)
+holder: Group {
+  Badge
+}
+"#;
+    let (stmts, errors) = crate::parser::parse_source(source);
+    assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
+    let stmts = stmts.unwrap();
+    let mut components = std::collections::HashMap::new();
+    for stmt in &stmts {
+        if let Stmt::ComponentDef(def, _) = stmt {
+            components.insert(
+                def.name.clone(),
+                super::super::ComponentEntry {
+                    definition: def.clone(),
+                    methods: Default::default(),
+                    source_path: std::path::PathBuf::new(),
+                },
+            );
+        }
+    }
+    let expanded = expand_statements(&stmts, &components).statements;
+    let mut actor_labels = Vec::new();
+    fn collect_inline_labels<'a>(items: &'a [InlineItem], out: &mut Vec<&'a str>) {
+        for item in items {
+            match item {
+                InlineItem::Labeled {
+                    label, children, ..
+                } => {
+                    out.push(label.as_str());
+                    collect_inline_labels(children, out);
+                },
+                InlineItem::Anonymous { children, .. } => {
+                    collect_inline_labels(children, out);
+                },
+                _ => {},
+            }
+        }
+    }
+    for stmt in &expanded {
+        if let Stmt::ActorDecl {
+            label, children, ..
+        } = stmt
+        {
+            actor_labels.push(label.as_str());
+            collect_inline_labels(children, &mut actor_labels);
+        }
+    }
+    assert!(actor_labels.contains(&"__anon_0"), "user label preserved: {actor_labels:?}");
+    let unique: std::collections::HashSet<&str> = actor_labels.iter().copied().collect();
+    assert_eq!(
+        unique.len(),
+        actor_labels.len(),
+        "actor labels must not collide: {actor_labels:?}"
+    );
+    assert!(
+        actor_labels.iter().any(|l| l.starts_with("__anon_") && *l != "__anon_0"),
+        "expected synthesized __anon_1+ label: {actor_labels:?}"
+    );
+}

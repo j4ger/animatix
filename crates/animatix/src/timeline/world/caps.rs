@@ -57,6 +57,18 @@ impl World {
     /// any capability override. The `Highlight`/`Math` tier condition lives
     /// here once instead of in each caller.
     pub(crate) fn apply_identity(&mut self, id: EntityId, actor_type: &str) {
+        let caps = self.apply_core_identity(id, actor_type);
+        self.seed_default_optional_tiers(id, caps);
+    }
+
+    /// Write an entity's core identity (actor type, catalog-derived caps and
+    /// behavior) and clear any capability override without seeding optional
+    /// tier stores.
+    pub(crate) fn apply_core_identity(
+        &mut self,
+        id: EntityId,
+        actor_type: &str,
+    ) -> animatix_core::caps::ActorCaps {
         self.ensure_len();
         *self.actor_types.get_mut(id) = animatix_core::builtins::catalog_lookup(actor_type)
             .filter(|info| info.type_name.as_ref() == actor_type)
@@ -69,6 +81,10 @@ impl World {
         *self.behavior.get_mut(id) = crate::timeline::behavior::behavior_id_for_builtin(actor_type)
             .unwrap_or(crate::timeline::behavior::BehaviorId::UNKNOWN);
         self.caps_overrides.remove(id);
+        caps
+    }
+
+    fn seed_default_optional_tiers(&mut self, id: EntityId, caps: animatix_core::caps::ActorCaps) {
         if caps.is_shape || caps.shape.is_some() || caps.connector || caps.callout {
             self.ensure_shape(id);
         }

@@ -1,5 +1,6 @@
 import { playerLabels } from "./labels.js";
 import * as core from "./core.js";
+import { AMX_EVENTS } from "./events.js";
 const {
   FRAME_RATE, REDUCED_MOTION, SAVE_DATA, instances,
   ensureLoop, SCROLL_SETTLE_MS, parkInstance, unparkInstance,
@@ -45,7 +46,7 @@ export const playbackMethods = {
     this._player = null;
     this._freePlayer(oldPlayer);
     this._invalidateRestFrame();
-    this.dispatchEvent(new CustomEvent("amxbackendlost", {
+    this.dispatchEvent(new CustomEvent(AMX_EVENTS.BACKEND_LOST, {
       bubbles: true,
       detail: { backend: detail.backend ?? runtime.backend?.(), reason: detail.reason ?? "device-lost", message: detail.message ?? "Graphics device lost" },
     }));
@@ -89,7 +90,7 @@ export const playbackMethods = {
           ensureLoop();
         }
         this._syncControls();
-        this.dispatchEvent(new CustomEvent("amxbackendrecovered", {
+        this.dispatchEvent(new CustomEvent(AMX_EVENTS.BACKEND_RECOVERED, {
           bubbles: true,
           detail: { backend: runtime.backend?.(), generation: runtime.backendGeneration?.() },
         }));
@@ -261,7 +262,7 @@ export const playbackMethods = {
       const cue = this._activeCue;
       if (cue?.id === this._reportedCue?.id && cue?.t === this._reportedCue?.t) return;
       this._reportedCue = cue;
-      this.dispatchEvent(new CustomEvent("amxcuechange", {
+      this.dispatchEvent(new CustomEvent(AMX_EVENTS.CUE_CHANGE, {
         bubbles: true,
         detail: Object.freeze({ cue, time: this._cueChangeTime }),
       }));
@@ -326,7 +327,7 @@ export const playbackMethods = {
       if (this._state !== "ready" || this._frameDiagnosticTime === undefined ||
           this._frameDiagnosticKey === (this._reportedFrameDiagnosticKey ?? "")) return;
       this._reportedFrameDiagnosticKey = this._frameDiagnosticKey;
-      this.dispatchEvent(new CustomEvent("amxframediagnostics", {
+      this.dispatchEvent(new CustomEvent(AMX_EVENTS.FRAME_DIAGNOSTICS, {
         bubbles: true,
         detail: this._frameDiagnosticSnapshot ?? Object.freeze({
           time: this._frameDiagnosticTime, diagnostics: Object.freeze([]),

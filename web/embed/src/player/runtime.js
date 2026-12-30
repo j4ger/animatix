@@ -1,5 +1,6 @@
 // Shared loader for the single unified Animatix Wasm runtime with on-demand
 // external fonts. The runtime module is page scoped; player instances remain element scoped.
+import { AMX_EVENTS } from "./events.js";
 import { playerError } from "./errors.js";
 import { loadVideo } from "./video.js";
 import {
@@ -232,7 +233,7 @@ function registerRuntimePlayer(player) {
   };
   if (state.selectedBackend === "webgl2") {
     canvas?.addEventListener?.("webglcontextlost", onContextLost);
-    canvas?.addEventListener?.("amxwebgl2devicelost", onDeviceLost);
+    canvas?.addEventListener?.(AMX_EVENTS.WEBGL2_DEVICE_LOST, onDeviceLost);
     if (canvas?.__amxWebglLost) {
       queueMicrotask(() => notifyLocalWebglLoss("device-lost", "The WebGL2 device was lost during initialization"));
     }
@@ -240,7 +241,7 @@ function registerRuntimePlayer(player) {
   return () => {
     state.players.delete(player);
     canvas?.removeEventListener?.("webglcontextlost", onContextLost);
-    canvas?.removeEventListener?.("amxwebgl2devicelost", onDeviceLost);
+    canvas?.removeEventListener?.(AMX_EVENTS.WEBGL2_DEVICE_LOST, onDeviceLost);
   };
 }
 

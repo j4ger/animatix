@@ -435,21 +435,26 @@ fn record_with(
     });
 }
 
-#[test]
-fn parser_records_declaration_occurrences() {
-    let (ast, _errors, occurrences) =
-        crate::parser::parse_source_with_occurrences("title: Text, size: (100, 100)\nlet x = 1\n");
-    assert!(ast.is_some());
-    let kinds: Vec<(String, OccurrenceKind)> =
-        occurrences.iter().map(|o| (o.name.clone(), o.kind)).collect();
-    assert!(kinds.iter().any(|(n, k)| n == "title" && *k == OccurrenceKind::Label));
-    assert!(kinds.iter().any(|(n, k)| n == "Text" && *k == OccurrenceKind::Type));
-    assert!(kinds.iter().any(|(n, k)| n == "x" && *k == OccurrenceKind::Variable));
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[test]
-fn parser_records_expression_target_and_closure_occurrences() {
-    let source = r#"
+    #[test]
+    fn parser_records_declaration_occurrences() {
+        let (ast, _errors, occurrences) = crate::parser::parse_source_with_occurrences(
+            "title: Text, size: (100, 100)\nlet x = 1\n",
+        );
+        assert!(ast.is_some());
+        let kinds: Vec<(String, OccurrenceKind)> =
+            occurrences.iter().map(|o| (o.name.clone(), o.kind)).collect();
+        assert!(kinds.iter().any(|(n, k)| n == "title" && *k == OccurrenceKind::Label));
+        assert!(kinds.iter().any(|(n, k)| n == "Text" && *k == OccurrenceKind::Type));
+        assert!(kinds.iter().any(|(n, k)| n == "x" && *k == OccurrenceKind::Variable));
+    }
+
+    #[test]
+    fn parser_records_expression_target_and_closure_occurrences() {
+        let source = r#"
 let f = (x) => x
 let result = mix(a, b)
 let mapped = graph.map(mx, my)
@@ -459,94 +464,96 @@ always {
     ball.visible := flag
 }
 "#;
-    let (ast, errors, occurrences) = crate::parser::parse_source_with_occurrences(source);
-    assert!(ast.is_some(), "expected source to parse");
-    assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
+        let (ast, errors, occurrences) = crate::parser::parse_source_with_occurrences(source);
+        assert!(ast.is_some(), "expected source to parse");
+        assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
 
-    let kind =
-        |name: &str, k: OccurrenceKind| occurrences.iter().any(|o| o.name == name && o.kind == k);
-    assert!(kind("x", OccurrenceKind::Parameter), "closure parameter should be recorded");
-    assert!(kind("mix", OccurrenceKind::Function), "call name should be a function");
-    assert!(kind("graph", OccurrenceKind::Variable), "method receiver should be a variable");
-    assert!(kind("map", OccurrenceKind::Function), "method name should be a function");
-    assert!(kind("Widget", OccurrenceKind::Type), "constructor should be a type");
-    assert!(
-        kind("size", OccurrenceKind::Property),
-        "constructor property should be recorded"
-    );
-    assert!(kind("ball", OccurrenceKind::Label), "assignment target should be a label");
-    assert!(
-        kind("color", OccurrenceKind::Property),
-        "assignment property should be recorded"
-    );
-    assert!(
-        kind("visible", OccurrenceKind::Property),
-        "reactive property should be recorded"
-    );
-    assert!(
-        kind("flag", OccurrenceKind::Variable),
-        "reactive value identifier should be recorded"
-    );
+        let kind = |name: &str, k: OccurrenceKind| {
+            occurrences.iter().any(|o| o.name == name && o.kind == k)
+        };
+        assert!(kind("x", OccurrenceKind::Parameter), "closure parameter should be recorded");
+        assert!(kind("mix", OccurrenceKind::Function), "call name should be a function");
+        assert!(kind("graph", OccurrenceKind::Variable), "method receiver should be a variable");
+        assert!(kind("map", OccurrenceKind::Function), "method name should be a function");
+        assert!(kind("Widget", OccurrenceKind::Type), "constructor should be a type");
+        assert!(
+            kind("size", OccurrenceKind::Property),
+            "constructor property should be recorded"
+        );
+        assert!(kind("ball", OccurrenceKind::Label), "assignment target should be a label");
+        assert!(
+            kind("color", OccurrenceKind::Property),
+            "assignment property should be recorded"
+        );
+        assert!(
+            kind("visible", OccurrenceKind::Property),
+            "reactive property should be recorded"
+        );
+        assert!(
+            kind("flag", OccurrenceKind::Variable),
+            "reactive value identifier should be recorded"
+        );
 
-    let closure_param = occurrences
-        .iter()
-        .find(|o| o.name == "x" && o.kind == OccurrenceKind::Parameter)
-        .expect("closure parameter");
-    let closure_body_ref = occurrences
-        .iter()
-        .find(|o| o.name == "x" && o.kind == OccurrenceKind::Variable)
-        .expect("closure body reference");
-    assert_eq!(closure_param.scope_id, closure_body_ref.scope_id);
-    assert!(closure_param.declaration);
-    assert!(!closure_body_ref.declaration);
-}
+        let closure_param = occurrences
+            .iter()
+            .find(|o| o.name == "x" && o.kind == OccurrenceKind::Parameter)
+            .expect("closure parameter");
+        let closure_body_ref = occurrences
+            .iter()
+            .find(|o| o.name == "x" && o.kind == OccurrenceKind::Variable)
+            .expect("closure body reference");
+        assert_eq!(closure_param.scope_id, closure_body_ref.scope_id);
+        assert!(closure_param.declaration);
+        assert!(!closure_body_ref.declaration);
+    }
 
-#[test]
-fn parser_assigns_distinct_scopes_to_shadowed_block_variables() {
-    let source =
-        "let value = 1\nalways {\n    let value = 2\n    result = value\n}\nother = value\n";
-    let (ast, errors, occurrences) = crate::parser::parse_source_with_occurrences(source);
-    assert!(ast.is_some(), "expected source to parse");
-    assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
+    #[test]
+    fn parser_assigns_distinct_scopes_to_shadowed_block_variables() {
+        let source =
+            "let value = 1\nalways {\n    let value = 2\n    result = value\n}\nother = value\n";
+        let (ast, errors, occurrences) = crate::parser::parse_source_with_occurrences(source);
+        assert!(ast.is_some(), "expected source to parse");
+        assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
 
-    let always_at = source.find("always").unwrap();
-    let inner_decl = occurrences
-        .iter()
-        .find(|o| o.name == "value" && o.declaration && o.span.start > always_at)
-        .expect("inner declaration");
-    let inner_ref = occurrences
-        .iter()
-        .find(|o| o.name == "value" && !o.declaration && o.span.start > always_at)
-        .expect("inner reference");
-    let outer_decl = occurrences
-        .iter()
-        .find(|o| o.name == "value" && o.declaration && o.span.start < always_at)
-        .expect("outer declaration");
-    let block_end = source.find('}').unwrap();
-    let outer_ref = occurrences
-        .iter()
-        .find(|o| o.name == "value" && !o.declaration && o.span.start > block_end)
-        .expect("outer reference");
+        let always_at = source.find("always").unwrap();
+        let inner_decl = occurrences
+            .iter()
+            .find(|o| o.name == "value" && o.declaration && o.span.start > always_at)
+            .expect("inner declaration");
+        let inner_ref = occurrences
+            .iter()
+            .find(|o| o.name == "value" && !o.declaration && o.span.start > always_at)
+            .expect("inner reference");
+        let outer_decl = occurrences
+            .iter()
+            .find(|o| o.name == "value" && o.declaration && o.span.start < always_at)
+            .expect("outer declaration");
+        let block_end = source.find('}').unwrap();
+        let outer_ref = occurrences
+            .iter()
+            .find(|o| o.name == "value" && !o.declaration && o.span.start > block_end)
+            .expect("outer reference");
 
-    assert_eq!(inner_decl.scope_id, inner_ref.scope_id);
-    assert_eq!(outer_decl.scope_id, outer_ref.scope_id);
-    assert_ne!(inner_decl.scope_id, outer_decl.scope_id);
-    assert!(inner_decl.scope_id.is_some());
-    assert!(outer_decl.scope_id.is_some());
-}
+        assert_eq!(inner_decl.scope_id, inner_ref.scope_id);
+        assert_eq!(outer_decl.scope_id, outer_ref.scope_id);
+        assert_ne!(inner_decl.scope_id, outer_decl.scope_id);
+        assert!(inner_decl.scope_id.is_some());
+        assert!(outer_decl.scope_id.is_some());
+    }
 
-#[test]
-fn with_occurrences_restores_recording_state_on_panic() {
-    assert!(!is_recording());
-    let stack_len_before = PARSER_STATE.with(|s| s.borrow().len());
-    let res = std::panic::catch_unwind(|| {
-        with_occurrences(|| -> () {
-            assert!(is_recording());
-            panic!("boom inside with_occurrences");
-        })
-    });
-    assert!(res.is_err());
-    assert!(!is_recording(), "RECORDING must be restored after panic");
-    let stack_len_after = PARSER_STATE.with(|s| s.borrow().len());
-    assert_eq!(stack_len_after, stack_len_before, "PARSER_STATE must be popped after panic");
+    #[test]
+    fn with_occurrences_restores_recording_state_on_panic() {
+        assert!(!is_recording());
+        let stack_len_before = PARSER_STATE.with(|s| s.borrow().len());
+        let res = std::panic::catch_unwind(|| {
+            with_occurrences(|| -> () {
+                assert!(is_recording());
+                panic!("boom inside with_occurrences");
+            })
+        });
+        assert!(res.is_err());
+        assert!(!is_recording(), "RECORDING must be restored after panic");
+        let stack_len_after = PARSER_STATE.with(|s| s.borrow().len());
+        assert_eq!(stack_len_after, stack_len_before, "PARSER_STATE must be popped after panic");
+    }
 }

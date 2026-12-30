@@ -298,21 +298,21 @@ pub fn resolve_render_format(
         if raw.ends_with('/') || raw.ends_with('\\') || out.is_dir() || out.extension().is_none() {
             return Ok(RenderFormat::Frames);
         }
-        let ext = out.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        return match ext.as_str() {
-            "mp4" => Ok(RenderFormat::Mp4),
-            "webm" => Ok(RenderFormat::Webm),
-            "mov" => Ok(RenderFormat::Mov),
-            "png" => Ok(RenderFormat::Png),
-            "webp" => Ok(RenderFormat::Webp),
-            "jpg" | "jpeg" => Ok(RenderFormat::Jpg),
-            "gif" => Ok(RenderFormat::Gif),
-            "html" | "htm" => Ok(RenderFormat::Html),
-            "srt" => Ok(RenderFormat::Srt),
-            "vtt" => Ok(RenderFormat::Vtt),
-            "m4a" => Ok(RenderFormat::M4a),
-            other => Err(format!(
-                "unsupported render output extension '.{other}'; expected .mp4, .webm, .mov, .png, .webp, .jpg, .gif, .html, .srt, .vtt, .m4a, or a directory for frames"
+        let ext = crate::output_format::normalized_ext(out).unwrap_or_default();
+        return match crate::output_format::OutputFormat::from_ext(&ext) {
+            Some(crate::output_format::OutputFormat::Mp4) => Ok(RenderFormat::Mp4),
+            Some(crate::output_format::OutputFormat::Webm) => Ok(RenderFormat::Webm),
+            Some(crate::output_format::OutputFormat::Mov) => Ok(RenderFormat::Mov),
+            Some(crate::output_format::OutputFormat::Png) => Ok(RenderFormat::Png),
+            Some(crate::output_format::OutputFormat::Webp) => Ok(RenderFormat::Webp),
+            Some(crate::output_format::OutputFormat::Jpg) => Ok(RenderFormat::Jpg),
+            Some(crate::output_format::OutputFormat::Gif) => Ok(RenderFormat::Gif),
+            Some(crate::output_format::OutputFormat::Html) => Ok(RenderFormat::Html),
+            Some(crate::output_format::OutputFormat::Srt) => Ok(RenderFormat::Srt),
+            Some(crate::output_format::OutputFormat::Vtt) => Ok(RenderFormat::Vtt),
+            Some(crate::output_format::OutputFormat::M4a) => Ok(RenderFormat::M4a),
+            None => Err(format!(
+                "unsupported render output extension '.{ext}'; expected .mp4, .webm, .mov, .png, .webp, .jpg, .gif, .html, .srt, .vtt, .m4a, or a directory for frames"
             )),
         };
     }

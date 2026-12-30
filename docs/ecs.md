@@ -66,6 +66,8 @@ EntityId(u32) ── tracks: EntityStore { label ↔ id maps }
                        ├── snapshots:       ComponentStore<Box<Snapshot>>
                        ├── emitters:        ComponentStore<Emitter>
                        ├── video_clips:     ComponentStore<VideoClip>
+                       ├── along_paths:     ComponentStore<AlongPath>
+                       ├── text_subunits:   ComponentStore<TextSubUnitTracks>
                        ├── persistence:     ComponentStore<PersistenceComponent>
                        ├── plan_ownership:  ComponentStore<PlanOwnership>
                        ├── method_table_id: ComponentStore<MethodTableId>
@@ -76,6 +78,7 @@ EntityId(u32) ── tracks: EntityStore { label ↔ id maps }
                        ├── effects:         ComponentStore<EffectChainTrack>
                        ├── property_plan:   ComponentStore<PropertyPlan>
                        ├── decl_span:       ComponentStore<Span>
+                       ├── provenance:      ComponentStore<ActorProvenance>
                        └── caps_overrides:  ComponentStore<ActorCaps>
 ```
 

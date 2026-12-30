@@ -517,242 +517,283 @@ impl LayoutEngine {
         font_context: Option<&crate::renderer::text::FontContext>,
         highlight_palette: Option<&crate::renderer::text::HighlightPalette>,
     ) -> (Option<[f32; 2]>, bool) {
-        use crate::timeline::Value;
-        use crate::timeline::property_engine::PropertyValue;
-        use crate::timeline::property_registry::ActorField;
-
         let node_ov = overrides.get_by_id(world, child_id);
-        if let Some(ov) = node_ov {
-            let mut size_ov: Option<[f32; 2]> = match ov.get("size").or_else(|| ov.get("extent")) {
-                Some(Value::Vec2([w, h])) if w.is_finite() && h.is_finite() => {
-                    Some([(*w as f32).abs() * 0.5, (*h as f32).abs() * 0.5])
-                },
-                Some(Value::Num(s)) if s.is_finite() => {
-                    let half = (*s as f32).abs() * 0.5;
-                    Some([half, half])
-                },
-                _ => None,
-            };
-            if let Some(Value::Num(r)) = ov.get("radius")
-                && r.is_finite()
-            {
-                let half = (*r as f32).abs();
-                size_ov = Some([half, half]);
-            }
-            let has_rx = matches!(ov.get("radius_x"), Some(Value::Num(v)) if v.is_finite());
-            let has_ry = matches!(ov.get("radius_y"), Some(Value::Num(v)) if v.is_finite());
-            if has_rx || has_ry {
-                let mut base = size_ov.unwrap_or_else(|| {
-                    world.geometry(child_id).layout_size.get(time_ms, [0.0, 0.0])
-                });
-                if let Some(Value::Num(rx)) = ov.get("radius_x")
-                    && rx.is_finite()
-                {
-                    base[0] = (*rx as f32).abs();
-                }
-                if let Some(Value::Num(ry)) = ov.get("radius_y")
-                    && ry.is_finite()
-                {
-                    base[1] = (*ry as f32).abs();
-                }
-                size_ov = Some(base);
-            }
-            if let Some(half) = size_ov {
-                return (Some(half), true);
-            }
+        if let Some(ov) = node_ov
+            && let Some(half) = Self::resolve_size_override(child_id, time_ms, world, ov)
+        {
+            return (Some(half), true);
         }
 
         // Live Counter half-size in O(1) without regenerating glyph paths.
         if let Some(text) = world.text(child_id)
             && let Some(data) = text.counter_data.as_ref()
         {
-            let has_override = node_ov.is_some();
-            let value = match node_ov.and_then(|ov| ov.get("value")) {
-                Some(Value::Num(n)) if n.is_finite() => *n as f32,
-                _ => {
-                    match world.read_property_value(child_id, ActorField::Tagged("value"), time_ms)
-                    {
-                        Some(PropertyValue::F32(n)) => n,
-                        _ => data.initial_value,
-                    }
-                },
-            };
-            let decimals = match node_ov.and_then(|ov| ov.get("decimals")) {
-                Some(Value::Num(n)) if n.is_finite() => (*n).clamp(0.0, 9.0) as u32,
-                _ => match world.read_property_value(
-                    child_id,
-                    ActorField::Tagged("decimals"),
-                    time_ms,
-                ) {
-                    Some(PropertyValue::U32(n)) => n,
-                    _ => data.decimals,
-                },
-            };
-            let use_comma = match node_ov.and_then(|ov| ov.get("comma")) {
-                Some(Value::Bool(b)) => *b,
-                _ => {
-                    match world.read_property_value(child_id, ActorField::Tagged("comma"), time_ms)
-                    {
-                        Some(PropertyValue::Bool(b)) => b,
-                        _ => data.use_comma,
-                    }
-                },
-            };
-            let roll = match node_ov.and_then(|ov| ov.get("roll")) {
-                Some(Value::Bool(b)) => *b,
-                _ => match world.read_property_value(child_id, ActorField::Tagged("roll"), time_ms)
-                {
-                    Some(PropertyValue::Bool(b)) => b,
-                    _ => true,
-                },
-            };
-            let prefix_width = node_ov.and_then(|ov| ov.get("prefix")).and_then(|v| match v {
-                Value::Str(s) if s != &data.prefix_text => font_context
-                    .and_then(|fc| {
-                        crate::primitives::counter::compile_counter_affix(s, data, fc).ok()
-                    })
-                    .map(|(_, w)| w),
-                _ => None,
-            });
-            let suffix_width = node_ov.and_then(|ov| ov.get("suffix")).and_then(|v| match v {
-                Value::Str(s) if s != &data.suffix_text => font_context
-                    .and_then(|fc| {
-                        crate::primitives::counter::compile_counter_affix(s, data, fc).ok()
-                    })
-                    .map(|(_, w)| w),
-                _ => None,
-            });
-            let mut half = crate::primitives::counter::counter_half_size(
+            let half = Self::resolve_counter_half_size(
+                child_id,
+                time_ms,
+                world,
+                text,
                 data,
-                value,
-                decimals,
-                use_comma,
-                roll,
-                prefix_width,
-                suffix_width,
+                node_ov,
+                font_context,
             );
-            let font_size = match node_ov.and_then(|ov| ov.get("font_size")) {
-                Some(Value::Num(n)) if n.is_finite() && *n > 0.0 => *n as f32,
-                _ => text.font_size.get(time_ms, data.font_size),
-            };
-            if data.font_size > 0.0 && (font_size - data.font_size).abs() > 1e-3 {
-                let scale = font_size / data.font_size;
-                half[0] *= scale;
-                half[1] *= scale;
-            }
-            return (Some(half), true || has_override);
+            return (Some(half), true);
         }
 
         // Live Text/Math/Code size when an `always` override changes text content or typography.
         if let Some(ov) = node_ov
             && let Some(text) = world.text(child_id)
             && let Some(fc) = font_context
-            && (ov.contains_key("text")
-                || ov.contains_key("code")
-                || ov.contains_key("font_size")
-                || ov.contains_key("font_family")
-                || ov.contains_key("font_weight")
-                || ov.contains_key("font_style")
-                || ov.contains_key("line_height")
-                || ov.contains_key("letter_spacing")
-                || ov.contains_key("word_spacing")
-                || ov.contains_key("text_max_width")
-                || ov.contains_key("text_align")
-                || ov.contains_key("overflow")
-                || ov.contains_key("language"))
+            && let Some(half) = Self::resolve_overridden_text_half_size(
+                child_id,
+                time_ms,
+                world,
+                text,
+                ov,
+                fc,
+                highlight_palette,
+            )
         {
-            let kind = match world.caps(child_id).text {
-                Some(animatix_core::caps::TextKind::Math) => crate::renderer::text::TextKind::Math,
-                Some(animatix_core::caps::TextKind::Code) => crate::renderer::text::TextKind::Code,
-                _ => crate::renderer::text::TextKind::Text,
-            };
-            let default_size = crate::renderer::text::default_font_size(kind);
-            use std::borrow::Cow;
-            let content: Cow<'_, str> = match ov.get("text").or_else(|| ov.get("code")) {
-                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
-                _ => Cow::Owned(text.text_content.get(time_ms, String::new())),
-            };
-            let font_family_cow: Cow<'_, str> = match ov.get("font_family") {
-                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
-                _ => Cow::Owned(text.font_family.get(time_ms, String::new())),
-            };
-            let font_family = if font_family_cow.is_empty() {
-                crate::renderer::text::DEFAULT_FONT_FAMILY
-            } else {
-                font_family_cow.as_ref()
-            };
-            let font_size = match ov.get("font_size") {
-                Some(Value::Num(n)) if n.is_finite() && *n > 0.0 => *n as f32,
-                _ => text.font_size.get(time_ms, default_size),
-            };
-            let font_weight = match ov.get("font_weight") {
-                Some(Value::Num(n)) if n.is_finite() => *n as f32,
-                Some(Value::Str(s)) => crate::renderer::text::parse_font_weight(s),
-                _ => text.font_weight.get(time_ms, 400.0),
-            };
-            let font_style: Cow<'_, str> = match ov.get("font_style") {
-                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
-                _ => Cow::Owned(text.font_style.get(time_ms, "normal".to_string())),
-            };
-            let line_height = match ov.get("line_height") {
-                Some(Value::Num(n)) if n.is_finite() => *n as f32,
-                _ => text.line_height.get(time_ms, 1.2),
-            };
-            let letter_spacing = match ov.get("letter_spacing") {
-                Some(Value::Num(n)) if n.is_finite() => *n as f32,
-                _ => text.letter_spacing.get(time_ms, 0.0),
-            };
-            let word_spacing = match ov.get("word_spacing") {
-                Some(Value::Num(n)) if n.is_finite() => *n as f32,
-                _ => text.word_spacing.get(time_ms, 0.0),
-            };
-            let max_width = match ov.get("text_max_width") {
-                Some(Value::Num(n)) if n.is_finite() => *n as f32,
-                _ => text.text_max_width.get(time_ms, 0.0),
-            };
-            let text_align: Cow<'_, str> = match ov.get("text_align") {
-                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
-                _ => Cow::Owned(text.text_align.get(time_ms, "left".to_string())),
-            };
-            let overflow: Cow<'_, str> = match ov.get("overflow") {
-                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
-                _ => Cow::Owned(text.overflow.get(time_ms, "visible".to_string())),
-            };
-            let language: Cow<'_, str> = match ov.get("language") {
-                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
-                _ => Cow::Owned(text.language.get(time_ms, String::new())),
-            };
-            let color =
-                crate::primitives::styling::override_color(ov, "color").unwrap_or_else(|| {
-                    world.style(child_id).color.get(time_ms, crate::timeline::DEFAULT_WHITE)
-                });
-            let request = crate::renderer::text::TextCompileRequest {
-                code: text.code_options,
-                kind,
-                content: content.as_ref(),
-                language: language.as_ref(),
-                palette: highlight_palette,
-                style: crate::renderer::text::TextStyle {
-                    font_family,
-                    font_size,
-                    font_weight,
-                    font_style: font_style.as_ref(),
-                    line_height,
-                    letter_spacing,
-                    word_spacing,
-                    color,
-                },
-                max_width,
-                max_lines: None,
-                text_align: text_align.as_ref(),
-                overflow: overflow.as_ref(),
-            };
-            if let Ok(compiled) = crate::renderer::text::compile_text_cached(&request, fc) {
-                return (Some(compiled.half_size), true);
-            }
+            return (Some(half), true);
         }
 
         (world.geometry(child_id).layout_size_get(time_ms), false)
+    }
+
+    fn resolve_size_override(
+        child_id: crate::timeline::EntityId,
+        time_ms: u64,
+        world: &crate::timeline::World,
+        ov: crate::timeline::modifiers::NodeOverrides<'_>,
+    ) -> Option<[f32; 2]> {
+        use crate::timeline::Value;
+
+        let mut size_ov: Option<[f32; 2]> = match ov.get("size").or_else(|| ov.get("extent")) {
+            Some(Value::Vec2([w, h])) if w.is_finite() && h.is_finite() => {
+                Some([(*w as f32).abs() * 0.5, (*h as f32).abs() * 0.5])
+            },
+            Some(Value::Num(s)) if s.is_finite() => {
+                let half = (*s as f32).abs() * 0.5;
+                Some([half, half])
+            },
+            _ => None,
+        };
+        if let Some(Value::Num(r)) = ov.get("radius")
+            && r.is_finite()
+        {
+            let half = (*r as f32).abs();
+            size_ov = Some([half, half]);
+        }
+        let has_rx = matches!(ov.get("radius_x"), Some(Value::Num(v)) if v.is_finite());
+        let has_ry = matches!(ov.get("radius_y"), Some(Value::Num(v)) if v.is_finite());
+        if has_rx || has_ry {
+            let mut base = size_ov
+                .unwrap_or_else(|| world.geometry(child_id).layout_size.get(time_ms, [0.0, 0.0]));
+            if let Some(Value::Num(rx)) = ov.get("radius_x")
+                && rx.is_finite()
+            {
+                base[0] = (*rx as f32).abs();
+            }
+            if let Some(Value::Num(ry)) = ov.get("radius_y")
+                && ry.is_finite()
+            {
+                base[1] = (*ry as f32).abs();
+            }
+            size_ov = Some(base);
+        }
+        size_ov
+    }
+
+    fn resolve_counter_half_size(
+        child_id: crate::timeline::EntityId,
+        time_ms: u64,
+        world: &crate::timeline::World,
+        text: &crate::timeline::TextTracks,
+        data: &crate::primitives::counter::CounterData,
+        node_ov: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
+        font_context: Option<&crate::renderer::text::FontContext>,
+    ) -> [f32; 2] {
+        use crate::timeline::Value;
+        use crate::timeline::property_engine::PropertyValue;
+        use crate::timeline::property_registry::ActorField;
+
+        let value = match node_ov.and_then(|ov| ov.get("value")) {
+            Some(Value::Num(n)) if n.is_finite() => *n as f32,
+            _ => match world.read_property_value(child_id, ActorField::Tagged("value"), time_ms) {
+                Some(PropertyValue::F32(n)) => n,
+                _ => data.initial_value,
+            },
+        };
+        let decimals = match node_ov.and_then(|ov| ov.get("decimals")) {
+            Some(Value::Num(n)) if n.is_finite() => (*n).clamp(0.0, 9.0) as u32,
+            _ => match world.read_property_value(child_id, ActorField::Tagged("decimals"), time_ms)
+            {
+                Some(PropertyValue::U32(n)) => n,
+                _ => data.decimals,
+            },
+        };
+        let use_comma = match node_ov.and_then(|ov| ov.get("comma")) {
+            Some(Value::Bool(b)) => *b,
+            _ => match world.read_property_value(child_id, ActorField::Tagged("comma"), time_ms) {
+                Some(PropertyValue::Bool(b)) => b,
+                _ => data.use_comma,
+            },
+        };
+        let roll = match node_ov.and_then(|ov| ov.get("roll")) {
+            Some(Value::Bool(b)) => *b,
+            _ => match world.read_property_value(child_id, ActorField::Tagged("roll"), time_ms) {
+                Some(PropertyValue::Bool(b)) => b,
+                _ => true,
+            },
+        };
+        let prefix_width = node_ov.and_then(|ov| ov.get("prefix")).and_then(|v| match v {
+            Value::Str(s) if s != &data.prefix_text => font_context
+                .and_then(|fc| crate::primitives::counter::compile_counter_affix(s, data, fc).ok())
+                .map(|(_, w)| w),
+            _ => None,
+        });
+        let suffix_width = node_ov.and_then(|ov| ov.get("suffix")).and_then(|v| match v {
+            Value::Str(s) if s != &data.suffix_text => font_context
+                .and_then(|fc| crate::primitives::counter::compile_counter_affix(s, data, fc).ok())
+                .map(|(_, w)| w),
+            _ => None,
+        });
+        let mut half = crate::primitives::counter::counter_half_size(
+            data,
+            value,
+            decimals,
+            use_comma,
+            roll,
+            prefix_width,
+            suffix_width,
+        );
+        let font_size = match node_ov.and_then(|ov| ov.get("font_size")) {
+            Some(Value::Num(n)) if n.is_finite() && *n > 0.0 => *n as f32,
+            _ => text.font_size.get(time_ms, data.font_size),
+        };
+        if data.font_size > 0.0 && (font_size - data.font_size).abs() > 1e-3 {
+            let scale = font_size / data.font_size;
+            half[0] *= scale;
+            half[1] *= scale;
+        }
+        half
+    }
+
+    fn resolve_overridden_text_half_size(
+        child_id: crate::timeline::EntityId,
+        time_ms: u64,
+        world: &crate::timeline::World,
+        text: &crate::timeline::TextTracks,
+        ov: crate::timeline::modifiers::NodeOverrides<'_>,
+        fc: &crate::renderer::text::FontContext,
+        highlight_palette: Option<&crate::renderer::text::HighlightPalette>,
+    ) -> Option<[f32; 2]> {
+        use crate::timeline::Value;
+        use std::borrow::Cow;
+
+        let touches_text = ov.contains_key("text")
+            || ov.contains_key("code")
+            || ov.contains_key("font_size")
+            || ov.contains_key("font_family")
+            || ov.contains_key("font_weight")
+            || ov.contains_key("font_style")
+            || ov.contains_key("line_height")
+            || ov.contains_key("letter_spacing")
+            || ov.contains_key("word_spacing")
+            || ov.contains_key("text_max_width")
+            || ov.contains_key("text_align")
+            || ov.contains_key("overflow")
+            || ov.contains_key("language");
+        if !touches_text {
+            return None;
+        }
+        let kind = match world.caps(child_id).text {
+            Some(animatix_core::caps::TextKind::Math) => crate::renderer::text::TextKind::Math,
+            Some(animatix_core::caps::TextKind::Code) => crate::renderer::text::TextKind::Code,
+            _ => crate::renderer::text::TextKind::Text,
+        };
+        let default_size = crate::renderer::text::default_font_size(kind);
+        let content: Cow<'_, str> = match ov.get("text").or_else(|| ov.get("code")) {
+            Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+            _ => Cow::Owned(text.text_content.get(time_ms, String::new())),
+        };
+        let font_family_cow: Cow<'_, str> = match ov.get("font_family") {
+            Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+            _ => Cow::Owned(text.font_family.get(time_ms, String::new())),
+        };
+        let font_family = if font_family_cow.is_empty() {
+            crate::renderer::text::DEFAULT_FONT_FAMILY
+        } else {
+            font_family_cow.as_ref()
+        };
+        let font_size = match ov.get("font_size") {
+            Some(Value::Num(n)) if n.is_finite() && *n > 0.0 => *n as f32,
+            _ => text.font_size.get(time_ms, default_size),
+        };
+        let font_weight = match ov.get("font_weight") {
+            Some(Value::Num(n)) if n.is_finite() => *n as f32,
+            Some(Value::Str(s)) => crate::renderer::text::parse_font_weight(s),
+            _ => text.font_weight.get(time_ms, 400.0),
+        };
+        let font_style: Cow<'_, str> = match ov.get("font_style") {
+            Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+            _ => Cow::Owned(text.font_style.get(time_ms, "normal".to_string())),
+        };
+        let line_height = match ov.get("line_height") {
+            Some(Value::Num(n)) if n.is_finite() => *n as f32,
+            _ => text.line_height.get(time_ms, 1.2),
+        };
+        let letter_spacing = match ov.get("letter_spacing") {
+            Some(Value::Num(n)) if n.is_finite() => *n as f32,
+            _ => text.letter_spacing.get(time_ms, 0.0),
+        };
+        let word_spacing = match ov.get("word_spacing") {
+            Some(Value::Num(n)) if n.is_finite() => *n as f32,
+            _ => text.word_spacing.get(time_ms, 0.0),
+        };
+        let max_width = match ov.get("text_max_width") {
+            Some(Value::Num(n)) if n.is_finite() => *n as f32,
+            _ => text.text_max_width.get(time_ms, 0.0),
+        };
+        let text_align: Cow<'_, str> = match ov.get("text_align") {
+            Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+            _ => Cow::Owned(text.text_align.get(time_ms, "left".to_string())),
+        };
+        let overflow: Cow<'_, str> = match ov.get("overflow") {
+            Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+            _ => Cow::Owned(text.overflow.get(time_ms, "visible".to_string())),
+        };
+        let language: Cow<'_, str> = match ov.get("language") {
+            Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+            _ => Cow::Owned(text.language.get(time_ms, String::new())),
+        };
+        let color = crate::primitives::styling::override_color(ov, "color").unwrap_or_else(|| {
+            world.style(child_id).color.get(time_ms, crate::timeline::DEFAULT_WHITE)
+        });
+        let request = crate::renderer::text::TextCompileRequest {
+            code: text.code_options,
+            kind,
+            content: content.as_ref(),
+            language: language.as_ref(),
+            palette: highlight_palette,
+            style: crate::renderer::text::TextStyle {
+                font_family,
+                font_size,
+                font_weight,
+                font_style: font_style.as_ref(),
+                line_height,
+                letter_spacing,
+                word_spacing,
+                color,
+            },
+            max_width,
+            max_lines: None,
+            text_align: text_align.as_ref(),
+            overflow: overflow.as_ref(),
+        };
+        crate::renderer::text::compile_text_cached(&request, fc)
+            .ok()
+            .map(|c| c.half_size)
     }
 
     fn sample_dynamic_inputs(

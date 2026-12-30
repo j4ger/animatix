@@ -66,6 +66,7 @@ fn expand_statements_in_context(
     mut ctx: ExpansionCtx,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) -> crate::module::ExpandedProgram {
+    ctx.seed_anon_counter(statements);
     let mut expanded = crate::module::ExpandedProgram::default();
     for stmt in statements {
         if let Stmt::Scene { name, .. } = stmt {

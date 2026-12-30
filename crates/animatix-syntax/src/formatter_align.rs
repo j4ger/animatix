@@ -394,9 +394,9 @@ fn match_easing_shorthand(source: &[&Token], formatted: &[&Token]) -> Option<(us
     let src_word = word_of(source[0])?;
     let fmt_word = word_of(formatted[0])?;
     let src_is_easing = crate::easing::parse_easing_name(src_word).is_some()
-        || matches!(src_word, "spring_v0" | "cubic_bezier");
+        || matches!(src_word, crate::easing::EASING_SPRING_V0 | crate::easing::EASING_CUBIC_BEZIER);
     let fmt_is_easing = crate::easing::parse_easing_name(fmt_word).is_some()
-        || matches!(fmt_word, "spring_v0" | "cubic_bezier");
+        || matches!(fmt_word, crate::easing::EASING_SPRING_V0 | crate::easing::EASING_CUBIC_BEZIER);
     if !src_is_easing || !fmt_is_easing {
         return None;
     }

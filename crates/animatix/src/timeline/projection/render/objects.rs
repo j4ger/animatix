@@ -68,26 +68,8 @@ impl Timeline {
             mesh.is_some(),
             has_face_children,
         );
-        let surface_wireframe = g.surface().and_then(|surface| {
-            let style = sample_shape_style(tracks, self.world.caps(id), t, overrides);
-            let width = style.stroke_width;
-            if !(width.is_finite() && width > 0.0) {
-                return None;
-            }
-            let (stroke_color, _) = self.model_colors(id, t, true, opacity, overrides);
-            if stroke_color[3] <= 0.0 {
-                return None;
-            }
-            let scale_px = (items.raster_scale * patches::magnification(world)).max(1e-3) as f32;
-            Some((
-                f64::from(width),
-                SpatialWireframe {
-                    color: stroke_color,
-                    width_px: width * scale_px,
-                    cells: surface.resolution().saturating_sub(1) as f32,
-                },
-            ))
-        });
+        let surface_wireframe =
+            self.resolve_surface_wireframe(id, g, t, opacity, tracks, overrides, world, items);
         let any_surface_ink = color[3] > 0. || surface_wireframe.is_some();
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
@@ -123,37 +105,21 @@ impl Timeline {
             }
             bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
             if color[3] > 0. {
-                if stroke && let Some(patches) = &mut items.patches {
-                    let piece_sections =
-                        cuts.filter(|_| piece_cut == Cut::Intersects).map(Arc::as_ref);
-                    if gpu_strokes::push_line_piece(
-                        patches,
-                        id,
-                        &geometry,
-                        world,
-                        cam,
-                        color,
-                        piece_sections,
-                    ) {
-                        if patches.len() > patches::MAX_PATCHES {
-                            items.patches = None;
-                        }
-                    } else {
-                        items.patches = None;
-                    }
-                }
-                items.solids.push((
-                    items.serial,
-                    Solid {
-                        id,
-                        bounds: piece_bounds,
-                        sections: cuts.filter(|_| piece_cut == Cut::Intersects).cloned(),
-                        paint: paint.unwrap_or_else(|| {
-                            SolidPaint::new(color, stroke || g.flat, &geometry, light, cam)
-                        }),
-                        geometry,
-                    },
-                ));
+                push_solid_geometry(
+                    items,
+                    id,
+                    stroke,
+                    g.flat,
+                    geometry,
+                    piece_bounds,
+                    world,
+                    cam,
+                    color,
+                    piece_cut,
+                    cuts,
+                    light,
+                    paint,
+                );
             }
         };
         if let Some(path) = g.path() {
@@ -257,6 +223,40 @@ impl Timeline {
                 items,
             );
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_surface_wireframe(
+        &self,
+        id: EntityId,
+        g: &ProjectedGeometry,
+        t: u64,
+        opacity: f32,
+        tracks: &crate::timeline::animation_track::StyleTracks,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
+        world: Affine,
+        items: &Contents,
+    ) -> Option<(f64, SpatialWireframe)> {
+        g.surface().and_then(|surface| {
+            let style = sample_shape_style(tracks, self.world.caps(id), t, overrides);
+            let width = style.stroke_width;
+            if !(width.is_finite() && width > 0.0) {
+                return None;
+            }
+            let (stroke_color, _) = self.model_colors(id, t, true, opacity, overrides);
+            if stroke_color[3] <= 0.0 {
+                return None;
+            }
+            let scale_px = (items.raster_scale * patches::magnification(world)).max(1e-3) as f32;
+            Some((
+                f64::from(width),
+                SpatialWireframe {
+                    color: stroke_color,
+                    width_px: width * scale_px,
+                    cells: surface.resolution().saturating_sub(1) as f32,
+                },
+            ))
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1111,4 +1111,43 @@ impl DeferredMesh {
         items.deferred_meshes.push(self);
         bounds
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_solid_geometry(
+    items: &mut Contents,
+    id: EntityId,
+    stroke: bool,
+    flat: bool,
+    geometry: Geometry,
+    piece_bounds: Rect,
+    world: Affine,
+    cam: Camera,
+    color: [f32; 4],
+    piece_cut: Cut,
+    cuts: Option<&Arc<[SectionPlane]>>,
+    light: V3,
+    paint: Option<SolidPaint>,
+) {
+    if stroke && let Some(patches) = &mut items.patches {
+        let piece_sections = cuts.filter(|_| piece_cut == Cut::Intersects).map(Arc::as_ref);
+        if gpu_strokes::push_line_piece(patches, id, &geometry, world, cam, color, piece_sections) {
+            if patches.len() > patches::MAX_PATCHES {
+                items.patches = None;
+            }
+        } else {
+            items.patches = None;
+        }
+    }
+    items.solids.push((
+        items.serial,
+        Solid {
+            id,
+            bounds: piece_bounds,
+            sections: cuts.filter(|_| piece_cut == Cut::Intersects).cloned(),
+            paint: paint
+                .unwrap_or_else(|| SolidPaint::new(color, stroke || flat, &geometry, light, cam)),
+            geometry,
+        },
+    ));
 }

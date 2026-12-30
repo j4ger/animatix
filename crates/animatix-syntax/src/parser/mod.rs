@@ -71,20 +71,8 @@ mod tests_extra;
 pub(crate) mod token_parser;
 pub(crate) mod top_level;
 
-// The parser test corpus (`tests.rs`) pulls its AST vocabulary in through
-// `use super::*`; rustc's unused-import analysis does not follow that glob
-// chain, so these reads look unused on their own.
-#[allow(unused_imports)]
-use chumsky::prelude::*;
-#[allow(unused_imports)]
-use std::cell::RefCell;
-#[allow(unused_imports)]
-use std::rc::Rc;
-
-#[allow(unused_imports)]
+#[cfg(test)]
 use crate::ast::*;
-#[allow(unused_imports)]
-use crate::diagnostics::Diagnostic;
 
 pub use api::{
     parse_snippet, parse_source, parse_source_complete, parse_source_with_occurrences,

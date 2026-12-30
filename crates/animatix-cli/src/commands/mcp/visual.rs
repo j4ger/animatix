@@ -313,31 +313,27 @@ fn resolve_image_format(
         return normalize_image_format(fmt);
     }
     if let Some(raw) = output_path
-        && let Some(ext) = Path::new(raw).extension().and_then(|e| e.to_str())
+        && let Some(ext) = crate::output_format::normalized_ext(Path::new(raw))
+        && let Some(norm) = crate::output_format::normalize_image_format(&ext)
     {
-        match ext.to_ascii_lowercase().as_str() {
-            "png" => return Ok("png"),
-            "jpg" | "jpeg" => return Ok("jpeg"),
-            _ => {},
-        }
+        return Ok(norm);
     }
     Ok("jpeg")
 }
 
 fn normalize_image_format(format: &str) -> Result<&'static str, BackendError> {
-    match format.to_ascii_lowercase().as_str() {
-        "jpeg" | "jpg" => Ok("jpeg"),
-        "png" => Ok("png"),
-        other => Err(BackendError::InvalidParams(format!(
-            "unsupported image format '{other}'; expected 'jpeg' or 'png'"
-        ))),
-    }
+    crate::output_format::normalize_image_format(format).ok_or_else(|| {
+        BackendError::InvalidParams(format!(
+            "unsupported image format '{}'; expected 'jpeg' or 'png'",
+            format.to_ascii_lowercase()
+        ))
+    })
 }
 
 fn validate_image_output_path(dest: &Path, raw: &str, format: &str) -> Result<(), BackendError> {
-    let ext = dest.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    let ext = crate::output_format::normalized_ext(dest);
     let valid =
-        matches!((format, ext.as_deref()), ("jpeg", Some("jpg" | "jpeg")) | ("png", Some("png")));
+        ext.as_deref().and_then(crate::output_format::normalize_image_format) == Some(format);
     if !valid {
         return Err(BackendError::InvalidParams(format!(
             "`output_path` '{raw}' must have an image extension matching format '{format}'"

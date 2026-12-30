@@ -1,6 +1,7 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
 import { cancellationError, dispatchPlayerError } from "./errors.js";
+import { AMX_EVENTS } from "./events.js";
 import { runtimeLoadStage } from "./runtime.js";
 const { FRAME_RATE, DEBUG_BY_URL, instances, ensureLoop, dequeueLoad, ASPECTS } = core;
 
@@ -460,7 +461,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._loadStage = stage;
     if (typeof CustomEvent === "function" && typeof this.dispatchEvent === "function") {
       try {
-        this.dispatchEvent(new CustomEvent("amxloadstage", {
+        this.dispatchEvent(new CustomEvent(AMX_EVENTS.LOAD_STAGE, {
           bubbles: true,
           detail: { stage: this.loadStage },
         }));
