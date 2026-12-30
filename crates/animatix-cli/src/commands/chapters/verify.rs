@@ -47,6 +47,7 @@ fn probe_with_ffprobe(ffprobe: &Path, path: &Path) -> Result<serde_json::Value, 
             "json",
         ])
         .arg(path)
+        .stdin(std::process::Stdio::null())
         .output()
         .map_err(|err| format!("cannot run ffprobe: {err}"))?;
     if !output.status.success() {
@@ -64,8 +65,9 @@ fn probe_with_ffprobe(ffprobe: &Path, path: &Path) -> Result<serde_json::Value, 
 /// stream lines are inspected from stderr.
 fn probe_stderr_with_ffmpeg(ffmpeg: &FfmpegBinary, path: &Path) -> Result<String, String> {
     let output = ffmpeg_sidecar::command_for(ffmpeg)
-        .args(["-hide_banner", "-i"])
+        .args(["-hide_banner", "-nostdin", "-i"])
         .arg(path)
+        .stdin(std::process::Stdio::null())
         .output()
         .map_err(|err| format!("cannot run ffmpeg for validation: {err}"))?;
     Ok(String::from_utf8_lossy(&output.stderr).into_owned())

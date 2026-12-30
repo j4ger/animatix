@@ -74,7 +74,10 @@ export const playbackMethods = {
         this._invalidateRestFrame();
         const rendered = this._renderScene();
         const presented = rendered instanceof Promise ? await rendered : rendered;
-        if (!this._isCurrentOperation(operation)) return;
+        if (!this._isCurrentOperation(operation)) {
+          this._discardRecoveryCanvas();
+          return;
+        }
         if (!presented) {
           throw new Error("recovered backend did not present a frame");
         }
@@ -103,10 +106,12 @@ export const playbackMethods = {
           this._scheduleVarsRebuild();
         }
       } catch (error) {
-        if (candidate && !this._destroyed) this._freePlayer(candidate);
-        this._backendUnregister?.();
-        this._backendUnregister = null;
-        this._player = null;
+        if (candidate) this._freePlayer(candidate);
+        if (this._player === candidate || !this._player) {
+          this._backendUnregister?.();
+          this._backendUnregister = null;
+          this._player = null;
+        }
         if (this._destroyed) return;
         if (!this._isCurrentOperation(operation)) {
           this._backendSuspended = false;

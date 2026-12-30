@@ -408,7 +408,6 @@ fn encode_gif(
     let encode_frame = |frame, scene_frame: crate::offscreen::RenderedFrame| {
         let delay_cs = gif_delay_centiseconds(frame as u32, fps);
         writer.push_frame(scene_frame.width, scene_frame.height, scene_frame.rgba, delay_cs)?;
-        print!("\rEncoding GIF frame {}/{}", frame + 1, total_frames);
         Ok(())
     };
 
@@ -442,12 +441,6 @@ fn encode_gif(
             )?
         },
     }
-    println!();
-    {
-        use std::io::Write;
-        let _ = std::io::stdout().flush();
-    }
-
     let emitted = writer.finish()?;
     #[cfg(not(target_arch = "wasm32"))]
     output.finish(cancel)?;

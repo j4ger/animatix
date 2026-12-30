@@ -792,8 +792,7 @@ pub fn builtin_caps(name: &str) -> BuiltinCaps {
     }
     match bare {
         // Polymorphic numeric / vector builtins
-        "abs" | "min" | "max" | "clamp" | "lerp" => C_ALL,
-        "mix" => BuiltinCaps::CONST_FOLDABLE.union(BuiltinCaps::VM_CAPABLE),
+        "abs" | "min" | "max" | "clamp" | "lerp" | "mix" => C_ALL,
         "length" | "normalize" | "dot" | "cross" | "distance" => C_PURE_VM,
         "rotate_vec2" | "reflect" | "project" | "angle_between" => {
             C_PURE_SAMPLER.union(BuiltinCaps::VM_CAPABLE)
@@ -856,7 +855,7 @@ pub fn canonical_fast_builtin_name(name: &str) -> Option<&'static str> {
         "min" => Some("min"),
         "max" => Some("max"),
         "clamp" => Some("clamp"),
-        "lerp" => Some("lerp"),
+        "lerp" | "mix" => Some("lerp"),
         "format" => Some("format"),
         "list_swap" => Some("list_swap"),
         "list_set" => Some("list_set"),

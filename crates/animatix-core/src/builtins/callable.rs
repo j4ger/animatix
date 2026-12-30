@@ -384,6 +384,7 @@ const CATALOG: &[ConstCallable] = &[
     callable!("normal_cdf", "Calculation", "Normal distribution cumulative probability N(mu, sigma^2) at x.", NUM, false, &[&[req("x", NUM), req("mu", NUM), req("sigma", NUM)]]),
     callable!("clamp", "Calculation", "", NUM, false, &[&[req("value", NUM), req("min", NUM), req("max", NUM)]]),
     callable!("lerp", "Calculation", "", ANY, false, &[&[req("from", ANY), req("to", ANY), req("t", NUM)]]),
+    callable!("mix", "Calculation", "Alias for lerp(from, to, t).", ANY, false, &[&[req("from", ANY), req("to", ANY), req("t", NUM)]]),
     callable!("dot", "Calculation", "", NUM, false, &[&[req("a", ANY), req("b", ANY)]]),
     callable!("cross", "Calculation", "", VEC3, false, &[&[req("a", VEC3), req("b", VEC3)]]),
     callable!("length", "Calculation", "", NUM, false, &[&[req("v", ANY)]]),

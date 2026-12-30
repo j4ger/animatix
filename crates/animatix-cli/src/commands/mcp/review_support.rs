@@ -1,7 +1,6 @@
 //! Shared audit, layout serialization, diagnostic formatting, and bridge-error
 //! normalization helpers for the dual-mode MCP backend.
 
-use std::io::Write;
 use std::path::Path;
 
 use animatix::composition::BuildTarget;
@@ -499,31 +498,7 @@ pub(super) fn write_bytes_atomic_preserving_mode(
     dest: &Path,
     bytes: &[u8],
 ) -> Result<(), BackendError> {
-    if let Some(parent) = dest.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent).map_err(|err| {
-            BackendError::ToolError(format!(
-                "cannot create directory '{}': {err}",
-                parent.display()
-            ))
-        })?;
-    }
-    let existing_perms = std::fs::metadata(dest).ok().map(|m| m.permissions());
-    let parent = dest.parent().unwrap_or_else(|| Path::new("."));
-    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|err| {
-        BackendError::ToolError(format!("cannot create temp file in '{}': {err}", parent.display()))
-    })?;
-    tmp.write_all(bytes).map_err(|err| {
-        BackendError::ToolError(format!("failed writing '{}': {err}", dest.display()))
-    })?;
-    if let Some(perms) = existing_perms {
-        let _ = tmp.as_file().set_permissions(perms);
-    }
-    tmp.persist(dest).map_err(|err| {
-        BackendError::ToolError(format!("failed persisting '{}': {err}", dest.display()))
-    })?;
-    Ok(())
+    crate::fs_atomic::write_bytes_atomic(dest, bytes).map_err(BackendError::ToolError)
 }
 
 pub(super) fn sha256_hex(source: &str) -> String {

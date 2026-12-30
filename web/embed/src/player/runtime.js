@@ -142,12 +142,11 @@ function announceBackendLoss(detail) {
   // WebGPU is a shared page device: every embed must rebuild together. GL
   // devices are per canvas, so their context-lost event is routed only to its
   // owning player by the element's canvas listener.
-  if (lost.backend === "webgpu") {
-    state.selectedBackend = null;
-    state.backendSelection = null;
-    state.webgpuInitialized = false;
-    state.webgpuInitPromise = null;
-  }
+  if (lost.backend !== "webgpu") return;
+  state.selectedBackend = null;
+  state.backendSelection = null;
+  state.webgpuInitialized = false;
+  state.webgpuInitPromise = null;
   for (const player of [...state.players]) {
     try { player._handleBackendLost?.(lost); }
     catch (error) { console.error("amx-player: backend loss handler failed", error); }
@@ -208,20 +207,40 @@ export async function createRuntimePlayer(
 function registerRuntimePlayer(player) {
   state.players.add(player);
   const canvas = player._canvas;
-  const onContextLost = (event) => {
-    event.preventDefault();
+  let handledLocalLoss = false;
+  const notifyLocalWebglLoss = (reason, message) => {
+    if (handledLocalLoss) return;
+    handledLocalLoss = true;
     player._handleBackendLost?.({
       backend: "webgl2",
       generation: state.backendGeneration,
-      reason: "webglcontextlost",
-      message: "The WebGL2 context was lost",
+      reason,
+      message,
       local: true,
     });
   };
-  if (state.selectedBackend === "webgl2") canvas?.addEventListener?.("webglcontextlost", onContextLost);
+  const onContextLost = (event) => {
+    event.preventDefault?.();
+    notifyLocalWebglLoss("webglcontextlost", "The WebGL2 context was lost");
+  };
+  const onDeviceLost = (event) => {
+    const detail = event?.detail ?? {};
+    notifyLocalWebglLoss(
+      detail.reason ?? "device-lost",
+      detail.message ?? "The WebGL2 device was lost",
+    );
+  };
+  if (state.selectedBackend === "webgl2") {
+    canvas?.addEventListener?.("webglcontextlost", onContextLost);
+    canvas?.addEventListener?.("amxwebgl2devicelost", onDeviceLost);
+    if (canvas?.__amxWebglLost) {
+      queueMicrotask(() => notifyLocalWebglLoss("device-lost", "The WebGL2 device was lost during initialization"));
+    }
+  }
   return () => {
     state.players.delete(player);
     canvas?.removeEventListener?.("webglcontextlost", onContextLost);
+    canvas?.removeEventListener?.("amxwebgl2devicelost", onDeviceLost);
   };
 }
 

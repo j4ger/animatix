@@ -44,6 +44,26 @@ fn spawn_replacing_keeps_the_id_and_resets_hierarchy() {
 }
 
 #[test]
+fn spawn_replacing_detaches_former_children_without_promoting_ghost_roots() {
+    let mut world = World::new();
+    let parent = world.spawn("group", "Group");
+    let child_a = world.spawn("a", "Rect");
+    let child_b = world.spawn("b", "Circle");
+    world.link(parent, child_a);
+    world.link(parent, child_b);
+    assert_eq!(world.hierarchy(child_a).parent, Some(parent));
+    assert_eq!(world.hierarchy(child_b).parent, Some(parent));
+
+    let replaced = world.spawn_replacing("group", "Rect");
+    assert_eq!(replaced, parent);
+    assert!(world.hierarchy(parent).children.is_empty());
+    assert_eq!(world.hierarchy(child_a).parent, None);
+    assert_eq!(world.hierarchy(child_b).parent, None);
+    assert!(!world.is_root(child_a), "detached former child must not become a ghost root");
+    assert!(!world.is_root(child_b), "detached former child must not become a ghost root");
+}
+
+#[test]
 fn spawn_replacing_clears_the_coordinate_frame() {
     let mut world = World::new();
     let id = world.spawn("g", "Graph");

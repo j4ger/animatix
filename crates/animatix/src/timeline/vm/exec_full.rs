@@ -77,6 +77,16 @@ impl CompiledProgram {
     }
 }
 
+#[inline]
+fn checked_vm_index(raw: f64, len: usize) -> Option<usize> {
+    if raw.is_finite() && raw >= 0.0 && raw.fract() == 0.0 && raw < (len as f64) {
+        let idx = raw as usize;
+        (idx < len).then_some(idx)
+    } else {
+        None
+    }
+}
+
 fn exec_list_op(prog: &CompiledProgram, instr: Instr, f: &mut [f64], o: &mut [ObjVal]) {
     let d = instr.dst as usize;
     let a = instr.a as usize;
@@ -151,27 +161,33 @@ fn exec_list_op(prog: &CompiledProgram, instr: Instr, f: &mut [f64], o: &mut [Ob
             } else {
                 &o[a]
             };
-            let idx = if f[b] >= 0.0 {
-                f[b] as usize
-            } else {
-                usize::MAX
-            };
+            let raw_idx = f[b];
             if let ObjVal::List(list) = src {
                 match list {
-                    TypedList::Scalar(xs) => f[d] = xs.get(idx).copied().unwrap_or(f64::NAN),
+                    TypedList::Scalar(xs) => {
+                        f[d] = checked_vm_index(raw_idx, xs.len())
+                            .map(|idx| xs[idx])
+                            .unwrap_or(f64::NAN);
+                    },
                     TypedList::Vec2(xs) => {
-                        let v = xs.get(idx).copied().unwrap_or([f64::NAN; 2]);
+                        let v = checked_vm_index(raw_idx, xs.len())
+                            .map(|idx| xs[idx])
+                            .unwrap_or([f64::NAN; 2]);
                         f[d] = v[0];
                         f[d + 1] = v[1];
                     },
                     TypedList::Vec3(xs) => {
-                        let v = xs.get(idx).copied().unwrap_or([f64::NAN; 3]);
+                        let v = checked_vm_index(raw_idx, xs.len())
+                            .map(|idx| xs[idx])
+                            .unwrap_or([f64::NAN; 3]);
                         f[d] = v[0];
                         f[d + 1] = v[1];
                         f[d + 2] = v[2];
                     },
                     TypedList::Vec4(xs) => {
-                        let v = xs.get(idx).copied().unwrap_or([f64::NAN; 4]);
+                        let v = checked_vm_index(raw_idx, xs.len())
+                            .map(|idx| xs[idx])
+                            .unwrap_or([f64::NAN; 4]);
                         f[d] = v[0];
                         f[d + 1] = v[1];
                         f[d + 2] = v[2];
@@ -187,18 +203,14 @@ fn exec_list_op(prog: &CompiledProgram, instr: Instr, f: &mut [f64], o: &mut [Ob
             } else {
                 &o[a]
             };
-            let idx = if f[b] >= 0.0 {
-                f[b] as usize
-            } else {
-                usize::MAX
-            };
+            let raw_idx = f[b];
             o[d] = match src {
-                ObjVal::List(TypedList::Str(xs)) => {
-                    xs.get(idx).map(|s| ObjVal::Str(Arc::clone(s))).unwrap_or(ObjVal::Empty)
-                },
-                ObjVal::List(TypedList::Handle(xs)) => {
-                    xs.get(idx).copied().map(ObjVal::Handle).unwrap_or(ObjVal::Empty)
-                },
+                ObjVal::List(TypedList::Str(xs)) => checked_vm_index(raw_idx, xs.len())
+                    .map(|idx| ObjVal::Str(Arc::clone(&xs[idx])))
+                    .unwrap_or(ObjVal::Empty),
+                ObjVal::List(TypedList::Handle(xs)) => checked_vm_index(raw_idx, xs.len())
+                    .map(|idx| ObjVal::Handle(xs[idx]))
+                    .unwrap_or(ObjVal::Empty),
                 _ => ObjVal::Empty,
             };
         },

@@ -278,7 +278,8 @@ export class AmxPlayerBase extends HTMLElement {
   }
 
   _freePlayer(player = this._player) {
-    if (!player) return;
+    if (!player || player.__amxFreed) return;
+    player.__amxFreed = true;
     try {
       player.free?.();
     } catch (error) {

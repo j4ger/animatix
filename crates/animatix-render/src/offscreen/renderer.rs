@@ -770,11 +770,31 @@ impl OffscreenRenderer {
     }
 
     pub(super) fn ensure_targets(&mut self, dimensions: SceneDimensions) -> Result<(), String> {
+        if dimensions.width == 0 || dimensions.height == 0 {
+            return Err("offscreen target dimensions must be greater than zero".to_string());
+        }
+        let limits = self.device.limits();
+        let max_dim = limits.max_texture_dimension_2d.min(u32::from(u16::MAX));
+        if dimensions.width > max_dim || dimensions.height > max_dim {
+            return Err(format!(
+                "offscreen target {}x{} exceeds device texture limit (1..={max_dim})",
+                dimensions.width, dimensions.height
+            ));
+        }
         let bytes_per_row = u64::from(dimensions.width)
             .checked_mul(4)
             .and_then(|b| b.checked_next_multiple_of(256))
             .and_then(|b| u32::try_from(b).ok())
             .ok_or_else(|| "dimensions exceed u32 aligned row stride".to_string())?;
+        let buffer_size = u64::from(bytes_per_row)
+            .checked_mul(u64::from(dimensions.height))
+            .ok_or_else(|| "dimensions overflow readback buffer size".to_string())?;
+        if buffer_size > limits.max_buffer_size {
+            return Err(format!(
+                "offscreen target {}x{} readback buffer ({buffer_size} bytes) exceeds device max_buffer_size ({})",
+                dimensions.width, dimensions.height, limits.max_buffer_size
+            ));
+        }
         if self.dimensions == dimensions
             && self.output_texture.is_some()
             && self.texture_a.is_some()
@@ -847,4 +867,51 @@ fn create_rgba_target(
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     (texture, view)
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod dimension_guard_tests {
+    use super::*;
+
+    #[test]
+    fn ensure_targets_rejects_zero_oversized_texture_and_oversized_readback_buffer() {
+        let mut renderer = OffscreenRenderer::new_noop(64, 64).expect("init noop renderer");
+        assert!(
+            renderer
+                .ensure_targets(SceneDimensions {
+                    width: 0,
+                    height: 64
+                })
+                .is_err()
+        );
+        assert!(
+            renderer
+                .ensure_targets(SceneDimensions {
+                    width: 64,
+                    height: 0
+                })
+                .is_err()
+        );
+        assert!(
+            renderer
+                .ensure_targets(SceneDimensions {
+                    width: u32::from(u16::MAX) + 1,
+                    height: 64,
+                })
+                .is_err()
+        );
+        let limits = renderer.device.limits();
+        let max_dim = limits.max_texture_dimension_2d.min(u32::from(u16::MAX));
+        let max_bytes = u64::from(max_dim) * 4 * u64::from(max_dim);
+        if max_bytes > limits.max_buffer_size {
+            assert!(
+                renderer
+                    .ensure_targets(SceneDimensions {
+                        width: max_dim,
+                        height: max_dim,
+                    })
+                    .is_err()
+            );
+        }
+    }
 }

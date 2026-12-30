@@ -566,3 +566,90 @@ fn compiled_program_cache_reuses_across_span_and_comment_changes() {
     assert_eq!(cache.len(), 1);
     assert!(Arc::ptr_eq(&p1, &p2));
 }
+
+#[test]
+fn vm_list_indexing_rejects_fractional_negative_nan_and_oob_indices() {
+    let ctx = CompileContext::default().with_param("idx", HirTy::Scalar);
+    let list_expr = Expr::List(vec![Expr::Num(10.0), Expr::Num(20.0), Expr::Num(30.0)]);
+    let str_list_expr = Expr::List(vec![Expr::Str("a".into()), Expr::Str("b".into())]);
+    let body = vec![
+        assign_prop(
+            "dot",
+            "opacity",
+            AssignOp::Set,
+            Expr::Index(Box::new(list_expr), Box::new(ident("idx"))),
+        ),
+        assign_prop(
+            "label",
+            "text",
+            AssignOp::Set,
+            Expr::Index(Box::new(str_list_expr), Box::new(ident("idx"))),
+        ),
+    ];
+    let prog = compile_modifier_block(&body, &ctx).expect("compile list index block");
+    let idx_reg = prog.param_slot("idx").unwrap().reg as usize;
+
+    let eval_at = |raw_idx: f64| -> (f64, ObjVal) {
+        let mut host = MockHost {
+            f_props: HashMap::new(),
+            o_props: HashMap::new(),
+            written_ids: Vec::new(),
+        };
+        let mut f_regs = vec![0.0; prog.f_reg_count as usize];
+        let mut o_regs = vec![ObjVal::Empty; prog.o_reg_count as usize];
+        f_regs[idx_reg] = raw_idx;
+        prog.exec_full(&mut f_regs, &mut o_regs, &mut host);
+        let num = host.f_props[&("dot".into(), "opacity".into())][0];
+        let text = host
+            .o_props
+            .get(&("label".into(), "text".into()))
+            .cloned()
+            .unwrap_or(ObjVal::Empty);
+        (num, text)
+    };
+
+    assert_eq!(eval_at(0.0), (10.0, ObjVal::Str(Arc::from("a"))));
+    assert_eq!(eval_at(-0.0), (10.0, ObjVal::Str(Arc::from("a"))));
+    assert_eq!(eval_at(1.0), (20.0, ObjVal::Str(Arc::from("b"))));
+
+    for bad in [1.9, 0.5, -1.0, f64::NAN, f64::INFINITY, 99.0] {
+        let (num, text) = eval_at(bad);
+        assert!(num.is_nan(), "expected NaN for scalar list index {bad}, got {num}");
+        assert_eq!(text, ObjVal::Empty, "expected Empty for str list index {bad}");
+    }
+}
+
+#[test]
+fn mix_parity_and_interp_nan_safety_in_shared_evaluator() {
+    use crate::timeline::Value;
+    use crate::timeline::eval_shared::eval_builtin_fn;
+
+    let mix_num = eval_builtin_fn("mix", &[Value::Num(10.0), Value::Num(30.0), Value::Num(0.25)])
+        .expect("mix scalar");
+    assert_eq!(mix_num, Value::Num(15.0));
+
+    let mix_vec2 = eval_builtin_fn(
+        "mix",
+        &[
+            Value::Vec2([0.0, 10.0]),
+            Value::Vec2([20.0, 30.0]),
+            Value::Num(0.5),
+        ],
+    )
+    .expect("mix vec2");
+    assert_eq!(mix_vec2, Value::Vec2([10.0, 20.0]));
+
+    let nan_xs = eval_builtin_fn(
+        "interp",
+        &[
+            Value::Num(0.5),
+            Value::List(vec![Value::Num(0.0), Value::Num(f64::NAN), Value::Num(1.0)].into()),
+            Value::List(vec![Value::Num(10.0), Value::Num(20.0), Value::Num(30.0)].into()),
+        ],
+    )
+    .expect("interp with NaN xs should not panic");
+    match nan_xs {
+        Value::Num(v) => assert!(v.is_nan()),
+        other => panic!("expected Value::Num(NaN), got {other:?}"),
+    }
+}

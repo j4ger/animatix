@@ -198,6 +198,21 @@ impl Backend {
         }
     }
 
+    /// Refresh imported symbols across all currently open buffers and republish diagnostics.
+    async fn refresh_open_imports_and_republish(&self) {
+        {
+            let mut analyzers = self.analyzers.lock().await;
+            let overrides: Vec<(PathBuf, String)> = analyzers
+                .values()
+                .filter_map(|a| a.path().map(|p| (p.to_path_buf(), a.source().to_string())))
+                .collect();
+            for analyzer in analyzers.values_mut() {
+                analyzer.merge_import_symbols_with_overrides(&overrides);
+            }
+        }
+        self.republish_all_diagnostics().await;
+    }
+
     /// Republish after save/watch because importers may gain new diagnostics.
     async fn republish_all_diagnostics(&self) {
         let uris: Vec<String> = self.analyzers.lock().await.keys().cloned().collect();
@@ -356,17 +371,7 @@ impl LanguageServer for Backend {
 
     async fn did_save(&self, _: DidSaveTextDocumentParams) {
         // Save refreshes cached imported symbols while preserving open unsaved buffers.
-        {
-            let mut analyzers = self.analyzers.lock().await;
-            let overrides: Vec<(PathBuf, String)> = analyzers
-                .values()
-                .filter_map(|a| a.path().map(|p| (p.to_path_buf(), a.source().to_string())))
-                .collect();
-            for analyzer in analyzers.values_mut() {
-                analyzer.merge_import_symbols_with_overrides(&overrides);
-            }
-        }
-        self.republish_all_diagnostics().await;
+        self.refresh_open_imports_and_republish().await;
     }
 
     async fn did_change_watched_files(&self, params: DidChangeWatchedFilesParams) {
@@ -380,22 +385,16 @@ impl LanguageServer for Backend {
             return;
         }
 
-        {
-            let mut analyzers = self.analyzers.lock().await;
-            let overrides: Vec<(PathBuf, String)> = analyzers
-                .values()
-                .filter_map(|a| a.path().map(|p| (p.to_path_buf(), a.source().to_string())))
-                .collect();
-            for analyzer in analyzers.values_mut() {
-                analyzer.merge_import_symbols_with_overrides(&overrides);
-            }
-        }
-        self.republish_all_diagnostics().await;
+        self.refresh_open_imports_and_republish().await;
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         let uri = params.text_document.uri.to_string();
         self.remove_analyzer(&uri).await;
+        if let Ok(url) = Url::parse(&uri) {
+            self.client.publish_diagnostics(url, Vec::new(), None).await;
+        }
+        self.refresh_open_imports_and_republish().await;
     }
 
     async fn semantic_tokens_full(

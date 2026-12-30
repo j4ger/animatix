@@ -32,6 +32,10 @@ impl World {
         // in sync even when `spawn` just added a brand-new entity as a root.
         self.unlink(id);
         self.ensure_len();
+        let former_children: Vec<EntityId> = self.hierarchy(id).children.to_vec();
+        for child in former_children {
+            self.unlink(child);
+        }
         for_each_store!(reset_stores_at, self, id);
         self.apply_identity(id, actor_type);
         // `apply_identity` seeds the optional tiers a fresh `spawn` would;

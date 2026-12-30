@@ -71,6 +71,14 @@ impl Gpu {
         device.on_uncaptured_error(Arc::new(|error| {
             web_sys::console::error_1(&format!("wgpu WebGL2 uncaptured error: {error}").into());
         }));
+        let lost_canvas = canvas.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            web_sys::console::error_1(
+                &format!("wgpu WebGL2 device lost: {reason:?} — {message}").into(),
+            );
+            let reason_str = format!("{reason:?}");
+            dispatch_canvas_webgl2_lost(&lost_canvas, &reason_str, &message);
+        });
         let mut config = surface
             .get_default_config(&adapter, width, height)
             .ok_or_else(|| "no WebGL2 surface configuration".to_string())?;
@@ -94,6 +102,37 @@ impl Gpu {
                 frame_gpu: RefCell::new(frame_gpu),
             },
         ))
+    }
+}
+
+/// Notify only the owning `<canvas>` when a per-canvas WebGL2 `wgpu::Device` is lost.
+fn dispatch_canvas_webgl2_lost(canvas: &HtmlCanvasElement, reason: &str, message: &str) {
+    use wasm_bindgen::JsCast;
+
+    let _ = js_sys::Reflect::set(canvas.as_ref(), &"__amxWebglLost".into(), &JsValue::TRUE);
+    let global = js_sys::global();
+    let Ok(constructor) = js_sys::Reflect::get(&global, &"CustomEvent".into())
+        .and_then(|value| value.dyn_into::<js_sys::Function>())
+    else {
+        return;
+    };
+    let detail = js_sys::Object::new();
+    for (key, value) in [
+        ("backend", JsValue::from_str("webgl2")),
+        ("reason", JsValue::from_str(reason)),
+        ("message", JsValue::from_str(message)),
+    ] {
+        let _ = js_sys::Reflect::set(&detail, &JsValue::from_str(key), &value);
+    }
+    let init = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&init, &"detail".into(), &detail);
+    let args = js_sys::Array::new();
+    args.push(&"amxwebgl2devicelost".into());
+    args.push(&init);
+    if let Ok(event) = js_sys::Reflect::construct(&constructor, &args)
+        && let Ok(event) = event.dyn_into::<web_sys::Event>()
+    {
+        let _ = canvas.dispatch_event(&event);
     }
 }
 

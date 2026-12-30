@@ -302,7 +302,7 @@ fn decode_wav_reader_to_24k_mono<R: std::io::Read>(mut reader: WavReader<R>) -> 
             .collect()
     };
 
-    let resampled = resample_f32(&mono, spec.sample_rate, SAMPLE_RATE);
+    let resampled = resample_f32(&mono, spec.sample_rate, SAMPLE_RATE)?;
     Ok(f32_to_i16(&resampled))
 }
 
@@ -396,7 +396,7 @@ pub fn normalize_audio_bytes(
 }
 
 /// Resample 24 kHz mono `i16` PCM to 16 kHz mono `f32` (`[-1.0, 1.0]`) in pure Rust.
-pub fn resample_24k_to_16k_f32(pcm_24k: &[i16]) -> Vec<f32> {
+pub fn resample_24k_to_16k_f32(pcm_24k: &[i16]) -> Result<Vec<f32>> {
     let floats: Vec<f32> = pcm_24k.iter().map(|&s| f32::from(s) / 32768.0).collect();
     resample_f32(&floats, SAMPLE_RATE, ASR_SAMPLE_RATE)
 }
@@ -417,18 +417,25 @@ pub fn f32_to_i16(samples: &[f32]) -> Vec<i16> {
 }
 
 /// Pure-Rust linear resampler for mono `f32` audio.
-pub fn resample_f32(input: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> {
-    if input.is_empty() || from_rate == 0 || to_rate == 0 {
-        return Vec::new();
+pub fn resample_f32(input: &[f32], from_rate: u32, to_rate: u32) -> Result<Vec<f32>> {
+    if from_rate == 0 || to_rate == 0 {
+        return Err(NarrationError::InvalidInput(format!(
+            "resample sample rates must be non-zero (got {from_rate} Hz -> {to_rate} Hz)"
+        )));
+    }
+    if input.is_empty() {
+        return Ok(Vec::new());
     }
     if from_rate == to_rate {
-        return input.to_vec();
+        return Ok(input.to_vec());
     }
     const MAX_RESAMPLED_SAMPLES: usize = 24_000 * 3_600 * 4;
     let ratio = f64::from(from_rate) / f64::from(to_rate);
     let raw_out_len = (input.len() as f64 / ratio).round();
     if !raw_out_len.is_finite() || raw_out_len > MAX_RESAMPLED_SAMPLES as f64 {
-        return Vec::new();
+        return Err(NarrationError::InvalidInput(format!(
+            "resampled audio length ({raw_out_len} samples) exceeds 4-hour safety cap ({MAX_RESAMPLED_SAMPLES})"
+        )));
     }
     let out_len = (raw_out_len as usize).max(1);
     let mut out = Vec::with_capacity(out_len);
@@ -440,5 +447,27 @@ pub fn resample_f32(input: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> {
         let b = input[(idx + 1).min(input.len() - 1)];
         out.push(a + (b - a) * frac);
     }
-    out
+    Ok(out)
+}
+
+#[cfg(test)]
+mod resample_tests {
+    use super::*;
+
+    #[test]
+    fn resample_f32_rejects_zero_rates_and_oversized_outputs() {
+        assert!(matches!(
+            resample_f32(&[0.1, -0.1], 0, SAMPLE_RATE),
+            Err(NarrationError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            resample_f32(&[0.1, -0.1], SAMPLE_RATE, 0),
+            Err(NarrationError::InvalidInput(_))
+        ));
+        assert_eq!(resample_f32(&[], SAMPLE_RATE, ASR_SAMPLE_RATE).unwrap(), Vec::<f32>::new());
+
+        // 1,000 samples upsampled by 24,000 * 400 -> exceeds MAX_RESAMPLED_SAMPLES without big alloc.
+        let small = vec![0.25_f32; 1_000];
+        assert!(matches!(resample_f32(&small, 1, 400_000), Err(NarrationError::InvalidInput(_))));
+    }
 }

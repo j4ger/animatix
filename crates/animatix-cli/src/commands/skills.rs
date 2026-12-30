@@ -656,25 +656,7 @@ fn read_manifest(path: &Path) -> InstalledManifest {
 }
 
 fn write_file_atomic(dest: &Path, contents: &[u8]) -> Result<(), String> {
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("failed to create directory {}: {e}", parent.display()))?;
-    }
-    let file_name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("skill.tmp");
-    let staged = dest.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-    fs::write(&staged, contents)
-        .map_err(|e| format!("failed to write {}: {e}", staged.display()))?;
-    if let Err(err) = fs::rename(&staged, dest) {
-        if cfg!(windows) && dest.exists() {
-            let _ = fs::remove_file(dest);
-            if fs::rename(&staged, dest).is_ok() {
-                return Ok(());
-            }
-        }
-        let _ = fs::remove_file(&staged);
-        return Err(format!("failed to move {} into {}: {err}", staged.display(), dest.display()));
-    }
-    Ok(())
+    crate::fs_atomic::write_bytes_atomic(dest, contents)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {

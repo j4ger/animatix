@@ -340,7 +340,9 @@ fn run_with_loaded(
             }))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    if inputs.paths().any(|path| path.as_path() == output) {
+    if crate::fs_atomic::ensure_not_self_overwrite(&output, inputs.paths().map(PathBuf::as_path))
+        .is_err()
+    {
         return Err("the output path is also an input".into());
     }
 
@@ -523,38 +525,31 @@ fn assemble(
         staged_subs.push((sub_path, track));
     }
 
-    let parent = output.parent().unwrap_or(Path::new("."));
-    let staging_dir = tempfile::Builder::new()
-        .prefix(".animatix-assemble-")
-        .tempdir_in(parent)
-        .map_err(|err| format!("cannot create staging dir in {}: {err}", parent.display()))?;
-    let staged = staging_dir.path().join("assembled.mp4");
+    let (staged, resolved_output) =
+        crate::fs_atomic::stage_temp_output_path(output, ".animatix-assembled-", ".mp4")?;
     let expected_audio = audio.map_or(0, |(_, count)| count);
-    let result = (|| {
-        run_ffmpeg_with_metadata(
-            ffmpeg,
-            concat_file.path(),
-            audio.map(|(p, _)| p),
-            &staged_subs,
-            &metadata,
-            &staged,
-        )?;
-        let frames = plan.chapters.last().map_or(0, |chapter| chapter.end_frame);
-        verify::validate_video(
-            ffmpeg,
-            &staged,
-            plan,
-            frames,
-            expected_audio,
-            staged_subs.len(),
-            &plan.chapters,
-        )?;
-        inputs.verify()?;
-        std::fs::rename(&staged, output)
-            .map_err(|err| format!("cannot replace {}: {err}", output.display()))
-    })();
-    drop(staging_dir);
-    result
+    run_ffmpeg_with_metadata(
+        ffmpeg,
+        concat_file.path(),
+        audio.map(|(p, _)| p),
+        &staged_subs,
+        &metadata,
+        &staged,
+    )?;
+    let frames = plan.chapters.last().map_or(0, |chapter| chapter.end_frame);
+    verify::validate_video(
+        ffmpeg,
+        &staged,
+        plan,
+        frames,
+        expected_audio,
+        staged_subs.len(),
+        &plan.chapters,
+    )?;
+    inputs.verify()?;
+    staged
+        .persist(&resolved_output)
+        .map_err(|err| format!("cannot replace {}: {}", resolved_output.display(), err.error))
 }
 
 fn run_ffmpeg_with_metadata(
