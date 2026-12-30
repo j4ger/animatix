@@ -438,3 +438,28 @@ always {
 
     assert!(parse_err("always { r.color = match floor(t) % 2 { 0 => red \n _ => blue } }"));
 }
+
+#[test]
+fn inline_all_caps_constants_and_expr_continuations_parse_as_props() {
+    let stmt = parse_single_stmt(
+        r#"crank: Group {
+            journal: Cylinder,
+                radius: CRANK_R * 2,
+                color: MAT_CRANK_STEEL,
+                offset: Radius + 1
+            b: Rect, size: 20
+            ui: UI { child: Text }
+        }"#,
+    );
+    let (_, _, children) = actor_parts(stmt);
+    assert_eq!(children.len(), 3, "expected 3 child actors, got {children:#?}");
+    assert_eq!(labeled_item(&children[0]), ("journal", "Cylinder"));
+    assert_eq!(labeled_item(&children[1]), ("b", "Rect"));
+    assert_eq!(labeled_item(&children[2]), ("ui", "UI"));
+    if let InlineItem::Labeled { props, .. } = &children[0] {
+        let names: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["radius", "color", "offset"]);
+    } else {
+        panic!("expected Labeled journal");
+    }
+}

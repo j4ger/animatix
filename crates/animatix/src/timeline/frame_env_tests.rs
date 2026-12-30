@@ -198,3 +198,39 @@ fn declaration_scope_fast_paths_semantic_tokens_and_local_vars() {
     let shadowed = tl.build_declaration_eval_env("Text", &props, 0);
     assert!(shadowed.get("first.size").is_some() && shadowed.get("unrelated").is_some());
 }
+
+#[test]
+fn loop_and_inline_let_variable_named_t_is_not_shadowed_by_scene_time() {
+    let (stmts, errors) = animatix_syntax::parser::parse_source(
+        r#"
+config { duration: 2 }
+#0s
+gear: Group {
+    for t in range(0, 4) {
+        tooth[t]: Rect, size: (10, 10), at: (t * 20, 0)
+    }
+    let t = 7
+    marker[t]: Rect, size: (5, 5), at: (t * 10, 20)
+}
+"#,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&stmts.unwrap(), &Default::default());
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "{:?}",
+        report.diagnostics
+    );
+    let timeline = report.output;
+    for i in 0..4 {
+        let label = format!("tooth__{i}");
+        assert!(
+            timeline.get_entity_id(&label).is_some(),
+            "expected distinct indexed actor {label}"
+        );
+    }
+    assert!(
+        timeline.get_entity_id("marker__7").is_some(),
+        "expected inline `let t = 7` to produce gear.marker__7"
+    );
+}

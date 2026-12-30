@@ -135,6 +135,7 @@ pub(in crate::module) fn expand_function_context(
                 statements,
                 functions,
                 visible_functions,
+                visible_lets: module.visible_lets.clone(),
                 namespaces,
                 components: Arc::clone(&module.components),
             },

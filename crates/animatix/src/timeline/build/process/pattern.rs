@@ -6,7 +6,9 @@ use crate::timeline::env::{Environment, Value};
 /// Add time to an environment for array indexing outside a Timeline.
 pub(super) fn build_eval_env_static(env: &Environment, time_ms: u64) -> Environment {
     let mut eval_env = env.clone();
-    eval_env.set("t", Value::Num(time_ms as f64 / 1000.0));
+    if !env.has_authored_t_binding() {
+        eval_env.set("t", Value::Num(time_ms as f64 / 1000.0));
+    }
     eval_env
 }
 

@@ -405,14 +405,17 @@ fn seed_component_methods(
 }
 
 fn module_lets(module: &crate::module::FunctionModule) -> HashMap<String, &Expr> {
-    module
-        .statements
+    let mut lets: HashMap<String, &Expr> = module
+        .visible_lets
         .iter()
-        .filter_map(|statement| match statement {
-            Stmt::LetDecl { name, value, .. } => Some((name.clone(), value)),
-            _ => None,
-        })
-        .collect()
+        .map(|(name, value)| (name.clone(), value))
+        .collect();
+    for statement in &module.statements {
+        if let Stmt::LetDecl { name, value, .. } = statement {
+            lets.insert(name.clone(), value);
+        }
+    }
+    lets
 }
 
 /// Identifiers a function body reads, transitively extended through the
@@ -1059,6 +1062,7 @@ pub(crate) fn context_from_ast_at(
         statements: ast.to_vec(),
         functions: functions.clone(),
         visible_functions: functions.clone(),
+        visible_lets: Default::default(),
         components: Default::default(),
         namespaces: namespaces.clone(),
     };

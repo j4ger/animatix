@@ -19,6 +19,7 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let mut saved_lets: Vec<(String, Option<Value>)> = Vec::new();
+        let saved_authored_t = self.env.has_authored_t_binding();
         for (index, item) in items.iter().enumerate() {
             match item {
                 crate::ast::InlineItem::Anonymous {
@@ -138,7 +139,11 @@ impl Timeline {
                         name,
                     ) {
                         saved_lets.push((name.clone(), self.env.get(name)));
-                        self.env.set(name, evaluated);
+                        if name == "t" {
+                            self.env.set_authored_t(evaluated);
+                        } else {
+                            self.env.set(name, evaluated);
+                        }
                     }
                 },
                 crate::ast::InlineItem::SlotMarker | crate::ast::InlineItem::SlotFill { .. } => {
@@ -157,5 +162,6 @@ impl Timeline {
                 },
             }
         }
+        self.env.set_authored_t_binding(saved_authored_t);
     }
 }

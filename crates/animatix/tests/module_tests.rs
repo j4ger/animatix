@@ -1209,3 +1209,58 @@ fn contains_actor(stmts: &[Stmt], label: &str, ty: &str) -> bool {
         _ => false,
     })
 }
+
+#[test]
+fn always_fn_reads_unaliased_imported_pub_let_constants() {
+    let program = load_scene(&[
+        (
+            "constants.amx",
+            r#"
+pub let CRANK_R = 26.0
+pub let ROD_L = 94.0
+"#,
+        ),
+        (
+            "scene.amx",
+            r#"
+import "./constants.amx"
+
+config { duration: 2 }
+
+fn piston_y(phase: Num) -> Num {
+    CRANK_R * phase + ROD_L
+}
+
+#0s
+piston: Rect, size: (20, 20), at: (0, 0)
+
+always {
+    piston.opacity = (piston_y(0.5) - 100.0) / 10.0
+}
+"#,
+        ),
+    ]);
+
+    let timeline = build_expanded(&program);
+    let mut filter_backend = None;
+    let frame = timeline.evaluate_program_with_debug(
+        0.5,
+        SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+        DebugRenderOptions::default(),
+        &mut filter_backend,
+    );
+    let item = frame
+        .items
+        .iter()
+        .find(|item| item.label == "piston")
+        .expect("piston actor must render");
+    // piston_y(0.5) = 26 * 0.5 + 94 = 107 -> (107 - 100) / 10 = 0.7
+    assert!(
+        (item.opacity - 0.7).abs() < 1e-4,
+        "expected opacity 0.7 from imported pub let constants in always fn, got {}",
+        item.opacity
+    );
+}

@@ -380,7 +380,25 @@ fn inline_start<'src>(
                 Some(TokenKind::Ident(name))
                     if name.chars().next().is_some_and(|c| c.is_uppercase()) =>
                 {
-                    Some(InlineStart::Labeled)
+                    let has_lowercase = name.chars().any(|c| c.is_lowercase());
+                    let _ = inp.next_maybe();
+                    let next = peek_kind(inp);
+                    if is_expr_continuation(next) {
+                        Some(InlineStart::Property)
+                    } else if has_lowercase
+                        || matches!(
+                            next,
+                            Some(
+                                TokenKind::LParen
+                                    | TokenKind::LBrace
+                                    | TokenKind::ColonColon
+                            )
+                        )
+                    {
+                        Some(InlineStart::Labeled)
+                    } else {
+                        Some(InlineStart::Property)
+                    }
                 },
                 _ => Some(InlineStart::Property),
             }
@@ -399,4 +417,30 @@ fn peek_kind<'a, 'src>(
         Some(chumsky::util::Maybe::Ref(token)) => Some(*token),
         _ => None,
     }
+}
+
+fn is_expr_continuation(token: Option<&TokenKind>) -> bool {
+    matches!(
+        token,
+        Some(
+            TokenKind::Plus
+                | TokenKind::Minus
+                | TokenKind::Star
+                | TokenKind::Slash
+                | TokenKind::PercentOp
+                | TokenKind::Caret
+                | TokenKind::Eq
+                | TokenKind::Neq
+                | TokenKind::Lt
+                | TokenKind::Gt
+                | TokenKind::Le
+                | TokenKind::Ge
+                | TokenKind::And
+                | TokenKind::Or
+                | TokenKind::Dot
+                | TokenKind::LBracket
+                | TokenKind::RangeInclusive
+                | TokenKind::Pipe
+        )
+    )
 }
