@@ -1,4 +1,5 @@
 use super::*;
+use animatix_render::frame_sequence::FrameFormat;
 use clap::{CommandFactory, Parser};
 
 #[derive(Parser, Debug)]
