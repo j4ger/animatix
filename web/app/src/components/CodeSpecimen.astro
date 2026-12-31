@@ -1,0 +1,226 @@
+---
+import {pageUrl} from '../lib/content';
+import {choose, pageLanguage} from '../lib/language';
+import {ui} from '../lib/ui';
+
+const language = pageLanguage(Astro.currentLocale);
+const {t} = ui(language);
+const copy = (en: string, zh: string) => choose(language, en, zh);
+
+interface SpecimenTab {
+  id: string;
+  sceneId: string;
+  kicker: string;
+  label: string;
+  title: string;
+  summary: string;
+  tokens: readonly string[];
+  code: string;
+}
+
+// Placeholder specimens backed by existing interactive micro-labs.
+// Swap to excerpts from the upcoming Route A flagship scenes once authored.
+const specimens: SpecimenTab[] = [
+  {
+    id: 'formula',
+    sceneId: 'micro-formula',
+    kicker: '01 / FORMULA · PLOT',
+    label: copy('Math & Graph', '公式与曲线'),
+    title: copy('Link equation terms to live curves', '公式项与函数曲线直接联动'),
+    summary: copy(
+      'Declare a LaTeX equation and a PlotCurve once, then keyframe parameter transitions with #0.3s and #>0.3s relative beats.',
+      '声明一次公式与曲线，用 #0.3s 和 #>0.3s 相对节拍驱动高亮与函数变形，无需手写逐帧插值。',
+    ),
+    tokens: ['@amp{A}', 'highlight()', '#>0.3s'],
+    code: `let freq = 2
+let amp  = 1.2
+
+#0s
+  eq: Math, text: "y = @amp{A} sin(@freq{k} x)", at: (400, 74)
+  graph: Graph, at: (400, 272), x_domain: (-3.14, 3.14), y_domain: (-2.2, 2.2) {
+    wave: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: #ffad08
+  }
+
+#0.3s
+  highlight(eq, term: "amp", color: #ffad08) [500ms]
+  graph.wave.func = (x) => amp * sin(x) [1.3s]
+
+#>0.3s
+  highlight(eq, term: "freq", color: #00cdd6) [500ms]
+  graph.wave.func = (x) => amp * sin(freq * x) [1.8s]`,
+  },
+  {
+    id: 'section',
+    sceneId: 'micro-section',
+    kicker: '02 / SPACE3D · CUTAWAY',
+    label: copy('3D Cutaway', '三维剖切'),
+    title: copy('Slice a procedural 3D assembly in 12 lines', '十几行代码切开三维装配体'),
+    summary: copy(
+      'Compose parametric Box3D, Cylinder, and Sphere parts inside Space3D, then sweep section_offset and camera view on the timeline.',
+      '在 Space3D 中组合参数化几何体，直接用时间轴推进 section_offset 剖切平面与正交视角。',
+    ),
+    tokens: ['Space3D', 'section_offset', 'ortho()'],
+    code: `let cut   = 0
+let pitch = 24
+
+#0s
+  rig: Space3D, at: (400, 224), view: ortho(-24, pitch),
+    section_normal: (1, 0, 0), section_offset: -75, section_hatch: true {
+    base:   Box3D,    xyz: (0, 0, -56), size: (116, 116, 14), bevel: 2.5
+    collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, metallic: 0.55
+    core:   Cylinder, xyz: (0, 0, 4),   radius: 22, height: 52, metallic: 0.72
+    orb:    Sphere,   xyz: (0, 0, 30),  radius: 17, color: #fbbf24, emissive: 1.6
+  }
+
+#0.2s
+  rig.section_offset = cut [1.8s]
+#1.6s
+  rig.view = ortho(-62, pitch + 12) [2.6s]`,
+  },
+  {
+    id: 'physics',
+    sceneId: 'micro-physics',
+    kicker: '03 / EVOLVE · RK4',
+    label: copy('Physics evolve', '物理演进'),
+    title: copy('Integrate ODEs and plot the trajectory live', '内置 RK4 求解器与轨迹同步'),
+    summary: copy(
+      'Write differential equations directly inside an evolve block and bind published state trajectories straight into a Graph.',
+      '在 evolve 块中直接写微分方程与碰撞边界，再把 pub state 轨迹实时绑定到坐标系曲线。',
+    ),
+    tokens: ['evolve', 'rk4 {}', 'trail.domain :='],
+    code: `let damping     = 0.35
+let restitution = 0.82
+
+evolve [dt: 1/240] {
+  pub state ball_y  = 210.0
+  pub state ball_vy = 0.0
+
+  rk4 {
+    d(ball_y)  = ball_vy
+    d(ball_vy) = -980.0 - damping * ball_vy
+  }
+
+  if ball_y <= 0.0 {
+    ball_y  = 0.0
+    ball_vy = -ball_vy * restitution
+  }
+}`,
+  },
+];
+
+const first = specimens[0];
+---
+<section class="specimen-chapter" id="how-it-works" aria-labelledby="specimen-heading" data-code-specimen>
+  <header class="specimen-head">
+    <h2 id="specimen-heading" class="specimen-heading">
+      {copy('How a scene is written', '一段动画代码长什么样')}
+    </h2>
+    <a class="specimen-ref-link" href={pageUrl(language, 'docs/reference/')}>
+      {t('web-nav-reference')} <span aria-hidden="true">→</span>
+    </a>
+  </header>
+
+  <div class="swiss-specimen-frame">
+    <div class="swiss-specimen-bar">
+      <div class="specimen-tabs" role="tablist" aria-label={copy('AMX code specimens', 'AMX 代码示例')}>
+        {specimens.map((item, idx) => (
+          <button
+            type="button"
+            role="tab"
+            id={`specimen-tab-${item.id}`}
+            aria-controls={`specimen-panel-${item.id}`}
+            aria-selected={idx === 0 ? 'true' : 'false'}
+            tabindex={idx === 0 ? 0 : -1}
+            data-specimen-tab={item.id}
+            data-playground-href={pageUrl(language, `playground/?scene=${item.sceneId}`)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div class="specimen-bar-actions">
+        <button
+          type="button"
+          class="swiss-mini-copy"
+          data-specimen-copy
+          data-copied-label={t('web-install-copied')}
+        >{t('web-install-copy')}</button>
+        <a
+          class="specimen-run-link"
+          href={pageUrl(language, `playground/?scene=${first.sceneId}`)}
+          data-specimen-run
+        >
+          {copy('Run in Playground', '去在线编辑器运行')} <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+
+    {specimens.map((item, idx) => (
+      <div
+        class="swiss-specimen-body"
+        role="tabpanel"
+        id={`specimen-panel-${item.id}`}
+        aria-labelledby={`specimen-tab-${item.id}`}
+        data-specimen-panel={item.id}
+        hidden={idx !== 0}
+      >
+        <pre class="swiss-specimen-code"><code data-specimen-code>{item.code}</code></pre>
+        <aside class="swiss-specimen-aside">
+          <div class="specimen-aside-top">
+            <span class="specimen-kicker">{item.kicker}</span>
+            <h3 class="specimen-title">{item.title}</h3>
+            <p class="specimen-summary">{item.summary}</p>
+            <div class="specimen-tokens" aria-label={copy('Key syntax', '核心语法')}>
+              {item.tokens.map(token => (
+                <code class="specimen-token">{token}</code>
+              ))}
+            </div>
+          </div>
+          <a
+            class="swiss-btn ghost specimen-aside-cta"
+            href={pageUrl(language, `playground/?scene=${item.sceneId}`)}
+          >
+            {copy('Open with live sliders', '打开并拖动实时参数')} <span aria-hidden="true">→</span>
+          </a>
+        </aside>
+      </div>
+    ))}
+  </div>
+</section>
+
+<script>
+  import {bindCopyButton, bindTablist} from '../scripts/ui-controls';
+
+  const root = document.querySelector<HTMLElement>('[data-code-specimen]');
+  if (root) {
+    const tablist = root.querySelector<HTMLElement>('.specimen-tabs[role="tablist"]');
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-specimen-panel]')];
+    const runLink = root.querySelector<HTMLAnchorElement>('[data-specimen-run]');
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-specimen-copy]');
+
+    const activate = (tab: HTMLElement) => {
+      const targetId = tab.dataset.specimenTab;
+      panels.forEach(panel => {
+        panel.hidden = panel.dataset.specimenPanel !== targetId;
+      });
+      if (runLink && tab.dataset.playgroundHref) {
+        runLink.href = tab.dataset.playgroundHref;
+      }
+    };
+
+    if (tablist) {
+      bindTablist(tablist, tab => activate(tab));
+    }
+
+    if (copyBtn) {
+      bindCopyButton(
+        copyBtn,
+        () => {
+          const activePanel = panels.find(panel => !panel.hidden);
+          return activePanel?.querySelector<HTMLElement>('[data-specimen-code]')?.textContent ?? '';
+        },
+        {copiedLabel: copyBtn.dataset.copiedLabel},
+      );
+    }
+  }
+</script>

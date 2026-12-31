@@ -8,6 +8,13 @@ const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const filmsById = new Map(galleryFilms(language).map(film => [film.id, film]));
 
+// Placeholder lineup backed by existing showcase scenes.
+// Planned 70% Route A + 30% B/C range-proof slots after DSL cleanup:
+//   01 quiet-carriage (A · Scroll-synced)
+//   02 fourier-sketchbook (A · Sketch math)
+//   03 attention-mask / consistent-hashing (B · AI & Systems)
+//   04 simpsons-paradox (C · Data journalism)
+//   05 typography-illusions (C · Bilingual typography)
 const filmSpecs: {id: string; tagEn: string; tagZh: string}[] = [
   {id: 'valve-cutaway', tagEn: '3D · Cutaway', tagZh: '三维剖切'},
   {id: 'responsive-story', tagEn: 'Layout · Mask · Captions', tagZh: '布局与字幕'},
@@ -20,6 +27,7 @@ const items = [
     no: '01',
     id: 'quiet-carriage',
     href: pageUrl(language, 'journey/'),
+    playgroundHref: pageUrl(language, 'playground/?scene=quiet-carriage'),
     title: t('web-spread-story-title'),
     desc: t('web-spread-story-desc'),
     tag: choose(language, 'Scroll-synced', '滚动同步'),
@@ -36,6 +44,7 @@ const items = [
       no: String(idx + 2).padStart(2, '0'),
       id: spec.id,
       href: pageUrl(language, `films/${spec.id}/`),
+      playgroundHref: pageUrl(language, `playground/?scene=${spec.id}`),
       title: film?.title ?? spec.id,
       desc: film?.summary ?? '',
       tag: choose(language, spec.tagEn, spec.tagZh),
@@ -51,9 +60,14 @@ const first = items[0];
 ---
 <section id="examples" class="swiss-index-section editorial-spreads" data-testid="featured-gallery" aria-labelledby="spread-projection-title" data-swiss-index>
   <header class="spreads-head">
-    <h2 id="spread-projection-title" class="spreads-heading">
-      {choose(language, 'Selected scenes', '精选示例')}
-    </h2>
+    <div class="spreads-head-left">
+      <h2 id="spread-projection-title" class="spreads-heading">
+        {choose(language, 'Selected scenes', '精选示例')}
+      </h2>
+      <span class="scrub-hint-text">
+        {choose(language, 'Hover preview to scrub', '悬停右侧画布可拖动进度')}
+      </span>
+    </div>
     <a class="spreads-all-link" href={pageUrl(language, 'showcase/')}>
       {t('web-gallery-all')} <span aria-hidden="true">→</span>
     </a>
@@ -84,6 +98,7 @@ const first = items[0];
             data-aspect={item.aspect}
             data-cta={item.cta}
             data-href={item.href}
+            data-playground-href={item.playgroundHref}
             data-poster={item.poster}
             data-source={item.source}
           >
@@ -120,9 +135,14 @@ const first = items[0];
           <h3 data-stage-title>{first.title}</h3>
           <p data-stage-desc>{first.desc}</p>
         </div>
-        <a class="swiss-btn ghost" href={first.href} data-stage-cta>
-          <span data-stage-cta-label>{first.cta}</span> <span aria-hidden="true">→</span>
-        </a>
+        <div class="swiss-preview-actions">
+          <a class="swiss-btn ghost" href={first.href} data-stage-cta>
+            <span data-stage-cta-label>{first.cta}</span> <span aria-hidden="true">→</span>
+          </a>
+          <a class="swiss-preview-play" href={first.playgroundHref} data-stage-playground>
+            {choose(language, 'Playground', '在线编辑')} <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </div>
     </div>
   </div>
@@ -143,6 +163,7 @@ const first = items[0];
     const descEl = root.querySelector<HTMLElement>('[data-stage-desc]');
     const ctaEl = root.querySelector<HTMLAnchorElement>('[data-stage-cta]');
     const ctaLabel = root.querySelector<HTMLElement>('[data-stage-cta-label]');
+    const playgroundEl = root.querySelector<HTMLAnchorElement>('[data-stage-playground]');
     const scrubFill = root.querySelector<HTMLElement>('[data-scrub-fill]');
     const moduleUrl = mount?.dataset.module;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -243,6 +264,7 @@ const first = items[0];
       if (titleEl) titleEl.textContent = row.dataset.title ?? '';
       if (descEl) descEl.textContent = row.dataset.desc ?? '';
       if (ctaEl && row.dataset.href) ctaEl.href = row.dataset.href;
+      if (playgroundEl && row.dataset.playgroundHref) playgroundEl.href = row.dataset.playgroundHref;
       if (mediaBox && row.dataset.href) {
         mediaBox.href = row.dataset.href;
         mediaBox.setAttribute('aria-label', row.dataset.title ?? '');
