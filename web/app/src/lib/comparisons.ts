@@ -11,8 +11,6 @@ export interface BilingualText {
 export interface ComparisonEntry {
   readonly id: string;
   readonly ecosystem: ComparisonEcosystem;
-  readonly competitor: string;
-  readonly upstreamName: string;
   readonly upstreamUrl: string;
   readonly accentColor: string;
   readonly width: number;
@@ -22,8 +20,6 @@ export interface ComparisonEntry {
   readonly posterPath: string;
   readonly title: BilingualText;
   readonly summary: BilingualText;
-  readonly tag: BilingualText;
-  readonly stackNote: BilingualText;
   readonly highlights: readonly BilingualText[];
   readonly tryEdit: {
     readonly code: string;
@@ -46,8 +42,6 @@ export const comparisons: readonly ComparisonEntry[] = [
   {
     id: 'manim-streamlines-field',
     ecosystem: 'manim',
-    competitor: 'Manim Community',
-    upstreamName: 'ContinuousMotion (StreamLines)',
     upstreamUrl: 'https://docs.manim.community/en/stable/reference/manim.mobject.vector_field.StreamLines.html',
     accentColor: '#58c4dd',
     width: 960,
@@ -62,11 +56,6 @@ export const comparisons: readonly ComparisonEntry[] = [
     summary: {
       en: '60 integral curves with magnitude-mapped colour, Bloom glow, and stateless phase advection.',
       zh: '60 条积分流线结合速度色带、Bloom 辉光与无状态相位平流，支持任意时间点拖拽。',
-    },
-    tag: {en: 'Vector field', zh: '矢量场'},
-    stackNote: {
-      en: 'Python + Cairo + NumPy + FFmpeg',
-      zh: 'Python + Cairo + NumPy + FFmpeg',
     },
     highlights: [
       {
@@ -98,8 +87,6 @@ class ContinuousMotion(Scene):
   {
     id: 'manim-equation-derivation',
     ecosystem: 'manim',
-    competitor: 'Manim Community',
-    upstreamName: 'MatchingEquationParts (TransformMatchingTex)',
     upstreamUrl: 'https://docs.manim.community/en/stable/reference/manim.animation.transform_matching_parts.TransformMatchingTex.html',
     accentColor: '#f7d96f',
     width: 960,
@@ -115,18 +102,13 @@ class ContinuousMotion(Scene):
       en: 'Named @term{} spans track variables across substitution, rearrangement, and factoring with zero LaTeX.',
       zh: '通过 @term{} 命名词项在代换、移项与因式分解间平滑追踪符号，零外部 LaTeX 依赖。',
     },
-    tag: {en: 'Math morph', zh: '公式变形'},
-    stackNote: {
-      en: 'Python + Cairo + LaTeX + FFmpeg',
-      zh: 'Python + Cairo + LaTeX + FFmpeg',
-    },
     highlights: [
       {
         en: 'Animatix compiles AsciiMath with bundled Fira Math OpenType MATH tables in Rust, cutting out dvisvgm/TeX subprocesses.',
         zh: 'Animatix 内置纯 Rust AsciiMath 解析器与 Fira Math 字体，省去外部 TeX/dvisvgm 编译链路。',
       },
       {
-        en: 'Term highlights target named @a/@b/@c spans directly and compose cleanly with timed formula transitions.',
+        en: 'Term highlights target named @a/@b/@c spans directly and compose with timed formula transitions.',
         zh: 'highlight 可直接锁定 @a/@b/@c 命名词项，并与定时公式变形自然衔接。',
       },
     ],
@@ -157,8 +139,6 @@ class MatchingEquationParts(Scene):
   {
     id: 'manim-sine-curve-unit-circle',
     ecosystem: 'manim',
-    competitor: 'Manim Community',
-    upstreamName: 'SineCurveUnitCircle',
     upstreamUrl: 'https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/docs/source/examples.rst#L762',
     accentColor: '#ffd27a',
     width: 960,
@@ -174,14 +154,9 @@ class MatchingEquationParts(Scene):
       en: 'A revolving point on the unit circle projects horizontally to trace a growing sine wave in lockstep.',
       zh: '单位圆上的动点实时水平投影并绘制正弦曲线，全程由解析相位驱动。',
     },
-    tag: {en: 'Parametric', zh: '参数曲线'},
-    stackNote: {
-      en: 'Python + Cairo + NumPy + LaTeX + FFmpeg',
-      zh: 'Python + Cairo + NumPy + LaTeX + FFmpeg',
-    },
     highlights: [
       {
-        en: 'Uses a clamped analytic domain instead of an imperative dt updater, so the trace reaches the exact endpoint and scrubs cleanly.',
+        en: 'Uses a clamped analytic domain instead of an imperative dt updater, so the trace reaches the exact endpoint and scrubs without drift.',
         zh: '采用固定采样域与解析端点截断，而非命令式 dt 累加器，终点精确且支持任意拖拽。',
       },
       {
@@ -240,8 +215,6 @@ class SineCurveUnitCircle(Scene):
   {
     id: 'manim-warp-square',
     ecosystem: 'manim',
-    competitor: 'Manim Community',
-    upstreamName: 'WarpSquare',
     upstreamUrl: 'https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/example_scenes/basic.py#L87',
     accentColor: '#a78bfa',
     width: 960,
@@ -256,11 +229,6 @@ class SineCurveUnitCircle(Scene):
     summary: {
       en: 'Pointwise complex map z ↦ e^z deforms all four square edges while transporting Bézier handles.',
       zh: '用复指数映射 z ↦ e^z 逐点变形正方形四边，同步传输贝塞尔切向控制柄。',
-    },
-    tag: {en: 'Path map', zh: '路径映射'},
-    stackNote: {
-      en: 'Python + Cairo + NumPy + FFmpeg',
-      zh: 'Python + Cairo + NumPy + FFmpeg',
     },
     highlights: [
       {
@@ -295,8 +263,6 @@ class WarpSquare(Scene):
   {
     id: 'manim-moving-camera-on-graph',
     ecosystem: 'manim',
-    competitor: 'Manim Community',
-    upstreamName: 'MovingCameraOnGraph',
     upstreamUrl: 'https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/scene/moving_camera_scene.py#L48',
     accentColor: '#34d399',
     width: 960,
@@ -309,13 +275,8 @@ class WarpSquare(Scene):
       zh: '相机沿正弦曲线推拉追踪',
     },
     summary: {
-      en: 'Zoom 2× into the first zero crossing, pan cleanly along sin(x) to 3π, then pull back to the overview.',
+      en: 'Zoom 2× into the first zero crossing, pan along sin(x) to 3π, then pull back to the overview.',
       zh: '先 2 倍推近首个零点，再沿 sin(x) 平移追踪至 3π，最后平滑拉回全景。',
-    },
-    tag: {en: 'Camera rig', zh: '镜头推拉'},
-    stackNote: {
-      en: 'Python + Cairo + NumPy + FFmpeg',
-      zh: 'Python + Cairo + NumPy + FFmpeg',
     },
     highlights: [
       {
@@ -355,8 +316,6 @@ class MovingCameraOnGraph(MovingCameraScene):
   {
     id: 'manim-rotating-different-axis',
     ecosystem: 'manim',
-    competitor: 'Manim Community',
-    upstreamName: 'RotatingDifferentAxis',
     upstreamUrl: 'https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/animation/rotation.py#L68',
     accentColor: '#38bdf8',
     width: 960,
@@ -372,18 +331,13 @@ class MovingCameraOnGraph(MovingCameraScene):
       en: 'A translucent 3D cube and face-mounted arrow execute sequential half-turns with true depth tinting.',
       zh: '半透明 3D 立方体与表面箭头依次绕三根世界坐标轴旋转 180°，支持真实深度混合。',
     },
-    tag: {en: '3D depth', zh: '3D 深度'},
-    stackNote: {
-      en: 'Python + Cairo + NumPy + FFmpeg',
-      zh: 'Python + Cairo + NumPy + FFmpeg',
-    },
     highlights: [
       {
         en: 'When the gold arrow swings behind the cube, Animatix tints it through the glass faces—whereas Manim Cairo paints it on top.',
         zh: '当金色箭头转到立方体背面时，Animatix 会正确穿过玻璃面混合着色，而 Manim Cairo 会错误覆盖在最顶层。',
       },
       {
-        en: 'Nested 3D groups compose world-axis half-turns cleanly inside a shared perspective 3D camera.',
+        en: 'Nested 3D groups compose world-axis half-turns inside a shared perspective 3D camera.',
         zh: '嵌套 3D 分组在共享透视相机中干净地组合三次世界轴半周旋转。',
       },
     ],
@@ -413,8 +367,6 @@ class RotatingDifferentAxis(ThreeDScene):
   {
     id: 'manim-tex-and-numbers',
     ecosystem: 'manim',
-    competitor: 'ManimGL (3b1b)',
-    upstreamName: 'TexAndNumbersExample',
     upstreamUrl: 'https://github.com/3b1b/manim/blob/fafa083a4fb274bba9cabde0b6e2f50ba6da0622/example_scenes.py#L503',
     accentColor: '#f58282',
     width: 960,
@@ -429,11 +381,6 @@ class RotatingDifferentAxis(ThreeDScene):
     summary: {
       en: 'Squared radius updates live as the circle shrinks, then morphs into the quartic |x|^p + |y|^p = 4.',
       zh: '圆半径平方实时更新并高亮指数项，随后隐函数平滑演化为四次超椭圆 |x|^p + |y|^p = 4。',
-    },
-    tag: {en: 'Implicit plot', zh: '隐函数'},
-    stackNote: {
-      en: 'Python + ModernGL/OpenGL + LaTeX + FFmpeg',
-      zh: 'Python + ModernGL/OpenGL + LaTeX + FFmpeg',
     },
     highlights: [
       {
@@ -489,8 +436,6 @@ class TexAndNumbersExample(Scene):
   {
     id: 'remotion-bar-chart-race',
     ecosystem: 'remotion',
-    competitor: 'Remotion',
-    upstreamName: 'BarChartKeyFrames',
     upstreamUrl: 'https://github.com/hylarucoder/remotion-bar-race-chart',
     accentColor: '#fb923c',
     width: 960,
@@ -505,11 +450,6 @@ class TexAndNumbersExample(Scene):
     summary: {
       en: 'Seven series overtake smoothly along a soft-rank curve while the x-axis rescales and a Counter rolls the year.',
       zh: '7 个数据系列沿平滑排名曲线互相超车，x 轴刻度实时重标定，右下角 Counter 滚动播报年份。',
-    },
-    tag: {en: 'Data race', zh: '数据竞速'},
-    stackNote: {
-      en: 'React + TypeScript + D3 + Headless Chromium + FFmpeg',
-      zh: 'React + TypeScript + D3 + 无头 Chromium + FFmpeg',
     },
     highlights: [
       {
@@ -578,8 +518,6 @@ export const BarChartKeyFrames: React.FC<{
   {
     id: 'remotion-karaoke-captions',
     ecosystem: 'remotion',
-    competitor: 'Remotion',
-    upstreamName: 'CaptionedVideo (template-tiktok)',
     upstreamUrl: 'https://github.com/remotion-dev/template-tiktok',
     accentColor: '#39e508',
     width: 540,
@@ -594,11 +532,6 @@ export const BarChartKeyFrames: React.FC<{
     summary: {
       en: 'Portrait Shorts layout using native Captions, Cue timings, and word_backdrop_transition for a gliding highlight pill with zero sibling reflow.',
       zh: '竖屏短视频字幕，采用原生 Captions、Cue 时间轴与 word_backdrop_transition，高亮药丸随词滑动且绝不挤压同行字距。',
-    },
-    tag: {en: '9:16 Captions', zh: '竖屏字幕'},
-    stackNote: {
-      en: 'React + TypeScript + @remotion/captions + Headless Chromium',
-      zh: 'React + TypeScript + @remotion/captions + 无头 Chromium',
     },
     highlights: [
       {
@@ -667,8 +600,6 @@ export const CaptionedVideo: React.FC<{ subtitles: Caption[] }> = ({ subtitles }
   {
     id: 'cavalry-falloff-duplicator',
     ecosystem: 'cavalry',
-    competitor: 'Cavalry',
-    upstreamName: 'Duplicator + Radial Falloff',
     upstreamUrl: 'https://cavalry.studio/docs/nodes/shapes/duplicator/',
     accentColor: '#fb923c',
     width: 960,
@@ -683,11 +614,6 @@ export const CaptionedVideo: React.FC<{ subtitles: Caption[] }> = ({ subtitles }
     summary: {
       en: 'One orbiting radial distance field modulates scale, orientation, opacity, and colour across 180 capsules.',
       zh: '单个巡航径向衰减场实时驱动 180 个胶囊单元的缩放、朝向、透明度与色阶。',
-    },
-    tag: {en: 'Procedural grid', zh: '程序化阵列'},
-    stackNote: {
-      en: 'Cavalry GUI node graph (.cv binary) or JavaScript Editor API',
-      zh: 'Cavalry 桌面节点图（.cv 专有格式）或内置 JavaScript API',
     },
     highlights: [
       {
@@ -733,8 +659,6 @@ api.connect(valueId, "id", duplicatorId, "shapeScale.y");`,
   {
     id: 'jitter-kinetic-mask-reveal',
     ecosystem: 'jitter',
-    competitor: 'Jitter',
-    upstreamName: "Drop It Like It's Hot: Mask + Glitch 01",
     upstreamUrl: 'https://jitter.video/template/drop-it-like-it-s-hot-mask/',
     accentColor: '#fb7185',
     width: 960,
@@ -749,11 +673,6 @@ api.connect(valueId, "id", duplicatorId, "shapeScale.y");`,
     summary: {
       en: 'Three display lines slice out of tight vector Mask apertures, punctuated by transient ChromaticAberration bursts.',
       zh: '三行大字从紧贴基线的矢量 Mask 窗口交错切出，配合瞬态 ChromaticAberration 色差故障爆发。',
-    },
-    tag: {en: 'Kinetic type', zh: '动态排版'},
-    stackNote: {
-      en: 'Jitter browser GUI (MP4/Lottie export) · CSS equivalent shown',
-      zh: 'Jitter 网页端 GUI 模板（导出 MP4/Lottie）· 右侧为等价 CSS 实现',
     },
     highlights: [
       {
@@ -828,8 +747,8 @@ const groupMeta: readonly {
     id: 'remotion',
     label: {en: 'Remotion', zh: 'Remotion'},
     lead: {
-      en: 'Programmatic data races and 9:16 portrait captions without headless Chrome.',
-      zh: '无需无头浏览器的程序化数据竞速与 9:16 竖屏逐词字幕。',
+      en: 'Programmatic bar chart races and 9:16 portrait captions without headless Chrome.',
+      zh: '无需无头浏览器的动态柱状图排行与 9:16 竖屏逐词字幕。',
     },
   },
   {
@@ -837,7 +756,7 @@ const groupMeta: readonly {
     label: {en: 'Cavalry', zh: 'Cavalry'},
     lead: {
       en: 'Field-driven procedural grids authored as plain-text Git-diffable code.',
-      zh: '以纯文本 Git 友好源码实现的衰减场驱动高密程序化阵列。',
+      zh: '纯文本、可做 Git diff 的衰减场程序化阵列。',
     },
   },
   {

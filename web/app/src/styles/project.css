@@ -161,7 +161,7 @@
 
 .docs-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr);
+  grid-template-columns: 1fr;
   gap: 1px;
   align-items: stretch;
   background: var(--line);
@@ -469,18 +469,6 @@
   min-height: 112px;
   padding-inline: 28px;
   text-align: center;
-}
-.footer-seal {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 116px;
-  height: 116px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  user-select: none;
-  color: var(--ink);
-  opacity: .09;
 }
 .footer-colophon-text {
   position: relative;

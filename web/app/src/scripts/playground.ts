@@ -5,6 +5,7 @@ import {insertionId, insertionSteps} from '../lib/insertion-steps';
 import {takeEditorTransfer, transferEditor} from '../lib/editor-transfer';
 import {clientUi} from '../lib/client-ui';
 import {editableScene} from './editable-scene';
+import {initPlaygroundSliders, type SliderControlSpec} from './param-sliders';
 
 const VALID_THEMES = new Set(['studio', 'paper', 'chalk', 'blueprint', 'print-neutral']);
 const VALID_APPEARANCES = new Set(['dark', 'light', 'auto']);
@@ -404,6 +405,17 @@ function installPlayground(root: HTMLElement) {
   const t = clientUi();
   const sample = root.querySelector<HTMLElement>('[data-sample]')!;
   const scene = editableScene(sample);
+  const controlsPayloadEl = root.querySelector<HTMLScriptElement>('[data-playground-controls]');
+  let curatedControls = new Map<string, readonly SliderControlSpec[]>();
+  if (controlsPayloadEl?.textContent) {
+    try {
+      const parsed = JSON.parse(controlsPayloadEl.textContent) as Record<string, SliderControlSpec[]>;
+      curatedControls = new Map(Object.entries(parsed));
+    } catch {
+      curatedControls = new Map();
+    }
+  }
+  const sliders = initPlaygroundSliders(sample, scene, curatedControls);
   const selector = root.querySelector<HTMLSelectElement>('#scene-choice')!;
   const editor = sample.querySelector<HTMLTextAreaElement>('.source-editor textarea');
   const themeSelect = document.getElementById('theme-choice') as HTMLSelectElement | null;
@@ -483,6 +495,7 @@ function installPlayground(root: HTMLElement) {
       syncThemeLock();
       scene.replaceScene({id, path, title: option.text, canonical, source, draft, time});
       syncThemeControls();
+      sliders?.renderForScene(id);
       if (step) {
         const line = source.split('\n')[step.line - 1];
         const match = /\[([\d.]+(?:ms|s))/.exec(line);

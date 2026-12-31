@@ -1,7 +1,6 @@
 ---
 import Page from '../../layouts/Page.astro';
 import DocsBackLink from '../../components/DocsBackLink.astro';
-import CodeBlock from '../../components/CodeBlock.astro';
 import ApiReferenceBrowser from '../../components/ApiReferenceBrowser.astro';
 import {apiReference, totalPropertyRows} from '../../lib/api-reference';
 import {github, pageUrl} from '../../lib/content';
@@ -10,164 +9,113 @@ import {ui} from '../../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t, reference} = ui(language);
-const copyLabel = t('web-install-copy');
-const copiedLabel = t('web-install-copied');
 
-const sections: Array<{
+const specs: Array<{
   id: string;
-  index: string;
   title: string;
   href: string;
   badge: string;
   summary: string;
-  snippetLabel: string;
-  snippetLang: 'html' | 'amx' | 'bash';
-  snippet: string;
 }> = [
   {
     id: 'sdk',
-    index: '02',
     title: t('web-sdk-guide-title'),
     href: pageUrl(language, 'docs/web-sdk/'),
-    badge: choose(language, 'Guide', '指南'),
+    badge: choose(language, 'Guide →', '指南 →'),
     summary: choose(
       language,
-      'Embed <amx-player> directly in HTML, jump to named #cue markers, or rebuild drafts live via applySource().',
-      '直接在 HTML 中嵌入 <amx-player>，跳转到具名 #cue 标记，或通过 applySource() 实时重编草稿。',
+      'Embed <amx-player> in HTML, jump to #cue markers, presentation stops, and runtime APIs.',
+      '在 HTML 中嵌入 <amx-player>、跳转 #cue 锚点、演示停点与运行时 API。',
     ),
-    snippetLabel: 'HTML',
-    snippetLang: 'html',
-    snippet: '<amx-player src="scene.amx" controls></amx-player>',
   },
   {
     id: 'syntax',
-    index: '03',
     title: t('web-language-syntax'),
     href: github + '/blob/main/docs/spec.md',
     badge: t('web-github'),
     summary: choose(
       language,
-      'Absolute (#2s), relative (#+0.5s), and tail (#>0.5s) keyframe headers, scoped declarations, and module imports.',
-      '绝对时刻（#2s）、相对时刻（#+0.5s）与尾随时刻（#>0.5s）关键帧语法、作用域声明与模块导入。',
+      'Absolute (#2s), relative (#+0.5s), and tail (#>0.5s) keyframe headers, scoped declarations, and imports.',
+      '绝对时刻（#2s）、相对时刻（#+0.5s）与尾随时刻（#>0.5s）关键帧、作用域声明与模块导入。',
     ),
-    snippetLabel: 'AMX',
-    snippetLang: 'amx',
-    snippet: 'config { duration: 4, canvas: (1280, 720) }\n#0s\ndot: Circle, radius: 24, at: (360, 360)\n#2s\ndot.at = (920, 360) [1.2s, ease_out]',
   },
   {
     id: 'primitives',
-    index: '04',
     title: t('web-primitives'),
     href: github + '/blob/main/docs/primitives.md',
     badge: t('web-github'),
     summary: choose(
       language,
-      '2D vector shapes, curves, text, math formulas, images, layout containers (Row/Col/Grid), and 3D scene primitives.',
-      '二维矢量图形、曲线、文本、数学公式、图像、布局容器（Row/Col/Grid）与三维场景图元。',
+      '2D shapes, curves, text, math formulas, images, layout containers (Row/Col/Grid), and 3D primitives.',
+      '二维矢量图形、曲线、文本、数学公式、图像、布局容器（Row/Col/Grid）与三维图元。',
     ),
-    snippetLabel: 'AMX',
-    snippetLang: 'amx',
-    snippet: 'stage: Row, gap: 24 {\n  card: Rect, size: (160, 96), color: #ffffff\n  label: Text, text: "Frame 01"\n}',
   },
   {
     id: 'properties',
-    index: '05',
     title: t('web-properties'),
     href: github + '/blob/main/docs/properties.md',
     badge: t('web-github'),
     summary: choose(
       language,
-      'Position, transform, stroke, fill, opacity, typography, and numeric input parameters that animate across keyframes.',
-      '可在关键帧间平滑插值的位置、变换、描边、填充、透明度、排版与可调数值参数。',
+      'Position, transform, stroke, fill, opacity, typography, and animated numeric parameters.',
+      '位置、变换、描边、填充、透明度、排版与可插值数值参数。',
     ),
-    snippetLabel: 'AMX',
-    snippetLang: 'amx',
-    snippet: 'let speed = 1.0\nring.opacity = 0.85 [0.4s, ease_out]\nring.scale = 1.15 [0.4s, ease_out]',
   },
   {
     id: 'effects',
-    index: '06',
     title: t('web-effects'),
     href: github + '/blob/main/docs/effects.md',
     badge: t('web-github'),
     summary: choose(
       language,
-      'Path trimming, morphing, camera motion, depth-of-field, and shader-driven visual transitions.',
-      '路径裁剪、形状变形、镜头运动、景深与着色器驱动的视觉过渡效果。',
+      'Path trimming, morphing, camera motion, depth-of-field, and shader transitions.',
+      '路径裁剪、形状变形、镜头运动、景深与着色器转场。',
     ),
-    snippetLabel: 'AMX',
-    snippetLang: 'amx',
-    snippet: 'bg: Filter {\n  soft: Blur, radius: 10\n  card: Rect, size: (240, 120), color: #ffffff\n}\n#1s\nbg.soft.radius = 24 [0.8s, ease_in_out]',
   },
   {
     id: 'narration',
-    index: '07',
     title: t('web-narration'),
     href: github + '/blob/main/docs/narration.md',
     badge: t('web-github'),
     summary: choose(
       language,
-      'Named #cue anchors, presentation #step/#pause stops, synchronized voiceover tracks, and timed captions.',
+      'Named #cue anchors, presentation #step/#pause stops, voiceover tracks, and timed captions.',
       '具名 #cue 锚点、演示停点 #step/#pause、同步旁白音轨与时间轴字幕。',
     ),
-    snippetLabel: 'AMX',
-    snippetLang: 'amx',
-    snippet: '#8s\n#cue:speaker\n#step',
   },
   {
     id: 'themes',
-    index: '08',
     title: choose(language, 'Themes & Appearance', '主题与明暗模式'),
     href: github + '/blob/main/docs/spec.md#built-in-themes--appearance',
     badge: t('web-github'),
     summary: choose(
       language,
-      'Five bipolar built-in themes (studio, paper, chalk, blueprint, print-neutral) with dark, light, or auto appearance and unified theme.color.*, theme.shape.*, and theme.motion.* tokens.',
-      '内置五套双极性主题（studio、paper、chalk、blueprint、print-neutral），支持 dark、light、auto 明暗切换，并提供统一的 theme.color.*、theme.shape.* 与 theme.motion.* 语义令牌。',
+      'Five light/dark themes (studio, paper, chalk, blueprint, print-neutral) and theme.color.* / shape.* / motion.* variables.',
+      '内置 5 套明暗双色主题（studio、paper、chalk、blueprint、print-neutral）及 theme.color.*、theme.shape.*、theme.motion.* 样式变量。',
     ),
-    snippetLabel: 'AMX',
-    snippetLang: 'amx',
-    snippet: 'config {\n  theme: "studio",\n  appearance: dark,\n  canvas: (1280, 720),\n}\n\n#0s\ncard: Rect((320, 140)), color: theme.color.surface, corner_radius: theme.shape.radius\nlabel: Text("Studio Dark"), color: theme.color.ink',
   },
   {
     id: 'stdlib',
-    index: '09',
     title: choose(language, 'Standard Library (std/*)', '标准库模块（std/*）'),
     href: github + '/blob/main/docs/spec.md#built-in-std-standard-library-modules',
     badge: t('web-github'),
     summary: choose(
       language,
-      'Built-in virtual modules resolved with zero local files: std/layout (Frame, Split, Focus, GridStage, Overlay), std/diagram (Node, Edge, Badge, CalloutCard, PlanarArrow3D), std/media (CodeFrame, FormulaCard, SubtitleBar), and std/fx (Atmosphere, GlassPanel).',
-      '内置免配置虚拟标准库模块：std/layout（Frame、Split、Focus、GridStage、Overlay）、std/diagram（Node、Edge、Badge、CalloutCard、PlanarArrow3D）、std/media（CodeFrame、FormulaCard、SubtitleBar）与 std/fx（Atmosphere、GlassPanel）。',
+      'Built-in virtual modules: std/layout, std/diagram, std/media, and std/fx (export locally with animatix eject).',
+      '内置免配置标准库：std/layout、std/diagram、std/media 与 std/fx（可用 animatix eject 导出到本地修改）。',
     ),
-    snippetLabel: 'AMX',
-    snippetLang: 'amx',
-    snippet: 'config { theme: "paper", appearance: light, canvas: (1280, 720) }\nimport "std/layout"\nimport "std/diagram"\n\n#0s\nstage: Frame, title: "Dataflow" {\n  a: Node, label: "Input"\n  b: Node, label: "Output"\n}',
   },
   {
     id: 'native-tools',
-    index: '10',
     title: t('web-native-tools-and-video-export'),
     href: github + '/blob/main/docs/video.md',
     badge: t('web-github'),
     summary: choose(
       language,
-      'Project scaffolding (13 templates including minimal, article, explainer, code, algorithm, derivation, architecture, metrics, mechanism-3d, narrated, launch, shorts, square), std/* module ejection, CLI validation, deterministic PNG frames, and MP4 export.',
-      '项目模板初始化（内置 13 套模板：minimal、article、explainer、code、algorithm、derivation、architecture、metrics、mechanism-3d、narrated、launch、shorts、square）、std/* 模块弹射到本地、命令行校验、确定性 PNG 帧渲染与 MP4 导出。',
+      'Project templates (animatix init), CLI checks, frame-identical PNG stills, and MP4 export.',
+      '项目模板初始化（animatix init）、命令行校验、逐帧一致的 PNG 单帧与 MP4 导出。',
     ),
-    snippetLabel: 'CLI',
-    snippetLang: 'bash',
-    snippet: 'animatix init --template explainer --theme studio --appearance dark\nanimatix spec --list\nanimatix eject std/layout\nanimatix check scene.amx\nanimatix render scene.amx -o scene.mp4',
   },
-];
-
-const tocItems = [
-  {
-    id: 'api-reference',
-    index: '01',
-    title: choose(language, 'Interactive API Catalog', '交互式 API 速查表'),
-  },
-  ...sections.map(({id, index, title}) => ({id, index, title})),
 ];
 
 const totalActors = apiReference.actors.length + apiReference.aliases.length;
@@ -188,104 +136,50 @@ const statsSummary = choose(
   <div class="docs-layout docs-reference">
     <DocsBackLink/>
     <div class="docs-head">
-      <span class="docs-index-label">{choose(language, 'REFERENCE INDEX / 10', '参考目录 / 10')}</span>
       <h1>{reference}</h1>
       <p class="api-ref-stats-line">{statsSummary}</p>
     </div>
 
-    <div class="docs-ref-shell">
-      <nav class="docs-toc" aria-label={choose(language, 'On this page', '本页目录')} data-docs-toc>
-        <p class="docs-toc-label">{choose(language, 'Contents', '目录')}</p>
-        <ul>
-          {tocItems.map((item, idx) => (
-            <li>
-              <a href={`#${item.id}`} class:list={[{'is-active': idx === 0}]} aria-current={idx === 0 ? 'location' : undefined}>
-                <span class="docs-toc-num">{item.index}</span>
-                <span>{item.title}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
+    <ApiReferenceBrowser language={language} />
 
-      <div class="docs-ref-list">
-        <ApiReferenceBrowser language={language} />
-
-        {sections.map(section => (
-          <section id={section.id} class="docs-ref-section" aria-labelledby={`${section.id}-title`} data-docs-section>
-            <div class="docs-ref-section-head">
-              <span class="docs-link-index">{section.index}</span>
-              <h2 id={`${section.id}-title`}>{section.title}</h2>
-              <a class="docs-ref-link" href={section.href}>
-                <span>{section.badge}</span>
-                {!section.badge.includes('↗') && <span aria-hidden="true">→</span>}
-              </a>
-            </div>
-            <p class="docs-ref-summary">{section.summary}</p>
-            <CodeBlock
-              code={section.snippet}
-              lang={section.snippetLang}
-              label={section.snippetLabel}
-              copyLabel={copyLabel}
-              copiedLabel={copiedLabel}
-            />
-          </section>
-        ))}
+    <section class="docs-spec-index" aria-labelledby="spec-docs-title">
+      <h2 id="spec-docs-title">{choose(language, 'Full specifications & guides', '完整规范与专题指南')}</h2>
+      <div class="docs-table-wrap">
+        <table class="docs-api-table">
+          <thead>
+            <tr>
+              <th>{choose(language, 'Topic', '主题')}</th>
+              <th>{choose(language, 'Scope', '涵盖内容')}</th>
+              <th>{choose(language, 'Document', '文档')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {specs.map(spec => (
+              <tr id={spec.id}>
+                <td><strong>{spec.title}</strong></td>
+                <td>{spec.summary}</td>
+                <td><a class="docs-ref-link" href={spec.href}>{spec.badge}</a></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </div>
+    </section>
   </div>
 </Page>
 
-<script>
-  const toc = document.querySelector<HTMLElement>('[data-docs-toc]');
-  const tocLinks = toc ? [...toc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')] : [];
-  const sections = [...document.querySelectorAll<HTMLElement>('[data-docs-section]')];
-
-  if (tocLinks.length && sections.length) {
-    const linkById = new Map(tocLinks.map(link => [link.getAttribute('href')!.slice(1), link]));
-    let activeId = sections[0].id;
-    let raf = 0;
-
-    const setActive = (id: string) => {
-      if (!id || id === activeId && linkById.get(id)?.classList.contains('is-active')) return;
-      activeId = id;
-      for (const link of tocLinks) {
-        const current = link.getAttribute('href') === `#${id}`;
-        link.classList.toggle('is-active', current);
-        if (current) link.setAttribute('aria-current', 'location');
-        else link.removeAttribute('aria-current');
-      }
-    };
-
-    const syncFromScroll = () => {
-      raf = 0;
-      const scrollBottom = window.scrollY + window.innerHeight;
-      if (scrollBottom >= document.documentElement.scrollHeight - 4) {
-        setActive(sections[sections.length - 1].id);
-        return;
-      }
-      const threshold = 132;
-      let current = sections[0].id;
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top <= threshold) current = section.id;
-        else break;
-      }
-      setActive(current);
-    };
-
-    const scheduleSync = () => {
-      if (!raf) raf = requestAnimationFrame(syncFromScroll);
-    };
-
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver(scheduleSync, {
-        rootMargin: '-12% 0px -70% 0px',
-        threshold: [0, 0.25, 1],
-      });
-      for (const section of sections) observer.observe(section);
-    }
-    window.addEventListener('scroll', scheduleSync, {passive: true});
-    window.addEventListener('resize', scheduleSync);
-    syncFromScroll();
+<style>
+  .docs-spec-index {
+    margin-top: clamp(32px, 4vw, 52px);
+    display: grid;
+    gap: 14px;
   }
-</script>
+  .docs-spec-index h2 {
+    margin: 0;
+    font-size: clamp(1.2rem, 2vw, 1.5rem);
+    letter-spacing: -.02em;
+  }
+  .docs-spec-index td:last-child {
+    white-space: nowrap;
+  }
+</style>

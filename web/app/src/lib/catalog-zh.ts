@@ -87,10 +87,10 @@ export const techniqueCopy: Record<string, LessonCopy & {rule: string; alt: stri
     rule: '相关位置用同一个表达式派生。', alt: '水平轨道右端有一个点，竖直引线通向上方的标签。',
   },
   sketch: {
-    title: '用内置预设切换画面风格', goal: '通过 render_style 一键切换手绘、孔版印刷、蓝图、水墨与粉笔 5 种风格。',
+    title: '用内置预设切换画面风格', goal: '通过 render_style 切换手绘、孔版印刷、蓝图、水墨与粉笔 5 种风格。',
     explanation: 'render_style 将确定性抖动、填充纹理（hachure、dots、wash）、错版偏移、蓝图过冲与可变宽笔刷（tapered、calligraphy、chalk）打包为统一预设，支持单元素、分组或全局 config 继承。',
     exercise: '把任意卡片的 render_style 在 sketch、risograph、blueprint、ink、chalk 之间切换，或把 stroke_brush 改成 calligraphy。',
-    rule: '让画面风格服务于内容气质——机械工程用 blueprint、编辑插画用 ink 或 risograph，同时保持文字清晰。',
+    rule: '按内容选风格：机械工程用 blueprint，插画用 ink 或 risograph，同时保持文字可读。',
     alt: '五张卡片并排展示 sketch、risograph、blueprint、ink 与 chalk 五种内置矢量画面风格。',
   },
   'text-path': {
@@ -101,7 +101,7 @@ export const techniqueCopy: Record<string, LessonCopy & {rule: string; alt: stri
     alt: '左侧文字沿 S 形贝塞尔曲线排布，右侧文字沿圆形轨道正向环绕。',
   },
   'data-coords': {
-    title: '在数据空间锚定标注', goal: '直接用数学坐标在 Graph 内定位点位与标签，告别手动像素换算。',
+    title: '在数据空间锚定标注', goal: '直接用数学坐标在 Graph 内定位点位与标签，无需手动换算像素。',
     explanation: '给 Graph 子节点设置 coord: data 后，at 会自动通过坐标系定义域映射；调整画框大小或边距时，标注仍紧贴曲线。',
     exercise: '修改 x_domain 或图表 padding，验证 coord: data 锚点不会偏离曲线。',
     rule: '凡属坐标系内的标注都优先用 coord: data 绑定数学值，而非硬算像素偏移。',

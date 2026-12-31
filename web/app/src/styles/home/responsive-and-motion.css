@@ -45,13 +45,6 @@
 }
 
 @media (max-width: 900px) {
-  .lab-studio .sample[data-source-open] {
-    display: block;
-  }
-  .lab-studio .sample[data-source-open] .sample-preview {
-    border-right: 0;
-    border-bottom: 1px solid var(--edge);
-  }
   .swiss-spec-trio,
   .swiss-dual-output {
     grid-template-columns: minmax(0, 1fr);
@@ -131,69 +124,6 @@
   }
 }
 
-/* Hide redundant inspect toggle inside always-split CodeLab */
-.lab-studio .sample-controls .inspect {
-  display: none;
-}
-
-/* Zero-radius Swiss mechanical range sliders (generous vertical hit target) */
-.lab-slider-field input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 28px;
-  background: transparent;
-  border-radius: 0;
-  outline: none;
-  cursor: pointer;
-}
-.lab-slider-field input[type="range"]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.lab-slider-field input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  background: var(--line);
-  border-radius: 0;
-}
-.lab-slider-field input[type="range"]::-moz-range-track {
-  height: 4px;
-  background: var(--line);
-  border-radius: 0;
-}
-.lab-slider-field input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 10px;
-  height: 18px;
-  margin-top: -7px;
-  border-radius: 0;
-  background: var(--accent);
-  border: 0;
-  cursor: pointer;
-}
-.lab-slider-field input[type="range"]::-moz-range-thumb {
-  width: 10px;
-  height: 18px;
-  border-radius: 0;
-  background: var(--accent);
-  border: 0;
-  cursor: pointer;
-}
-@media (pointer: coarse) {
-  .lab-slider-field input[type="range"] {
-    height: 44px;
-  }
-  .lab-slider-field input[type="range"]::-webkit-slider-thumb {
-    width: 14px;
-    height: 24px;
-    margin-top: -10px;
-  }
-  .lab-slider-field input[type="range"]::-moz-range-thumb {
-    width: 14px;
-    height: 24px;
-  }
-}
-
 /* Mobile landscape: keep hero stage compact inside short viewports */
 @media (max-height: 500px) and (orientation: landscape) {
   .swiss-hero {
@@ -235,8 +165,7 @@
   .delivery-pill,
   .delivery-drawer-head,
   .swiss-table-head,
-  .row-tag,
-  .swiss-stage-bar
+  .row-tag
 ),
 :lang(zh) :is(
   .swiss-btn,
@@ -251,8 +180,7 @@
   .delivery-pill,
   .delivery-drawer-head,
   .swiss-table-head,
-  .row-tag,
-  .swiss-stage-bar
+  .row-tag
 ) {
   font-family: inherit;
   letter-spacing: 0.01em;
@@ -273,19 +201,8 @@
   }
 }
 
-.lab-studio .source-editor .source-guide-line.is-line-pulsed,
-.lab-studio .source-editor .source-line.is-line-pulsed {
-  animation: lab-line-pulse 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.lab-studio .source-editor .source-guide-line.is-line-pulsed::before {
-  color: var(--accent);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .swiss-stage-frame.is-shutter,
-  .lab-studio .source-editor .source-guide-line.is-line-pulsed,
-  .lab-studio .source-editor .source-line.is-line-pulsed {
+  .swiss-stage-frame.is-shutter {
     animation: none;
   }
 

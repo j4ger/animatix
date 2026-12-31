@@ -5,18 +5,16 @@ import {comparisonGroups, comparisons, pickText} from '../../lib/comparisons';
 import {choose, pageLanguage} from '../../lib/language';
 
 const language = pageLanguage(Astro.currentLocale);
-const title = choose(language, 'Competitor Comparisons', '竞品复刻与代码对比');
+const title = choose(language, 'Side-by-Side Comparisons', '效果与代码对比');
 const lead = choose(
   language,
   `${comparisons.length} scenes recreated from Manim, Remotion, Cavalry, and Jitter — rendered live on WebGPU with side-by-side source code comparisons.`,
   `精选 ${comparisons.length} 个对标 Manim、Remotion、Cavalry 与 Jitter 的代表性动画，全部在浏览器 WebGPU 实时渲染，并附双栏源码对比。`,
 );
 
-const sections = comparisonGroups().map((group, groupIndex) => ({
+const sections = comparisonGroups().map(group => ({
   id: group.id,
-  num: String(groupIndex + 1).padStart(2, '0'),
   label: pickText(language, group.label),
-  lead: pickText(language, group.lead),
   items: group.entries.map(entry => ({
     id: entry.id,
     accentColor: entry.accentColor,
@@ -35,7 +33,7 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     <header class="compare-head">
       <h1>{title}</h1>
       <p>{lead}</p>
-      <nav class="compare-nav" aria-label={choose(language, 'Competitor ecosystems', '竞品生态分类')}>
+      <nav class="compare-nav" aria-label={choose(language, 'Comparison categories', '对比工具分类')}>
         {sections.map(section => (
           <a class="compare-pill" href={`#compare-${section.id}`}>
             <span>{section.label}</span>
@@ -48,14 +46,7 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     {sections.map((section, sectionIndex) => (
       <section class="compare-section" aria-labelledby={`compare-${section.id}`}>
         <div class="compare-section-head">
-          <div>
-            <div class="compare-section-title">
-              <span class="compare-section-num" aria-hidden="true">{section.num}</span>
-              <h2 id={`compare-${section.id}`}>{section.label}</h2>
-            </div>
-            <p class="compare-section-lead">{section.lead}</p>
-          </div>
-          <span class="compare-count">{String(section.items.length).padStart(2, '0')}</span>
+          <h2 id={`compare-${section.id}`}>{section.label}</h2>
         </div>
 
         <div class="compare-grid">
@@ -221,21 +212,10 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
-  .compare-section-title { display: flex; align-items: baseline; gap: 12px; }
-  .compare-section-num,
-  .compare-count {
-    font: 600 .82rem/1 var(--mono);
-    color: var(--muted);
-  }
-  .compare-section-title h2 {
+  .compare-section-head h2 {
     margin: 0;
     font-size: clamp(1.3rem, 2.2vw, 1.7rem);
     letter-spacing: -.025em;
-  }
-  .compare-section-lead {
-    margin: 6px 0 0;
-    color: var(--muted);
-    font-size: .92rem;
   }
   .compare-grid {
     display: grid;

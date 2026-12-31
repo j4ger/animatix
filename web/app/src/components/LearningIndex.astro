@@ -30,10 +30,11 @@ const hasPosters = items.some(item => Boolean(item.poster));
           </span>
         )}
         <div class="learning-copy">
-          <div class="learning-copy-meta">
-            {!numbered && <span class="learning-item-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}
-            {item.tag && <span class="learning-tag">{item.tag}</span>}
-          </div>
+          {item.tag && (
+            <div class="learning-copy-meta">
+              <span class="learning-tag">{item.tag}</span>
+            </div>
+          )}
           <h2>{item.title}</h2>
           <p>{item.goal}</p>
         </div>
@@ -119,15 +120,6 @@ const hasPosters = items.some(item => Boolean(item.poster));
     align-items: center;
     gap: 10px;
   }
-  .learning-item-index {
-    font-family: var(--mono);
-    font-size: .72rem;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: .08em;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
   .learning-tag {
     width: fit-content;
     padding: 2px 7px;
@@ -159,7 +151,7 @@ const hasPosters = items.some(item => Boolean(item.poster));
     font-size: 1.05rem;
     transition: transform .15s ease, color .15s ease;
   }
-  .learning-list a:is(:hover, :focus-visible) :is(h2, .learning-arrow, .lesson-number, .learning-item-index) { color: var(--accent); }
+  .learning-list a:is(:hover, :focus-visible) :is(h2, .learning-arrow, .lesson-number) { color: var(--accent); }
   .learning-list a:is(:hover, :focus-visible) .learning-arrow { transform: translateX(3px); }
   @media (max-width: 768px) {
     .learning-list a { padding: 18px 12px; }

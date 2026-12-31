@@ -347,7 +347,7 @@ export function galleryDomainLabel(domain: GalleryDomain, language: Language): s
     case 'math':
       return copy('Math & algorithms', '数学与算法');
     case 'spatial':
-      return copy('3D & motion design', '3D 空间与视觉编排');
+      return copy('3D & motion design', '3D 与动效设计');
     case 'interactive':
       return copy('Interactive labs', '交互式微演示');
   }
@@ -378,7 +378,7 @@ export function galleryEntries(language: Language): GalleryEntry[] {
     route: `showcase/${work.id}/`,
     posterPath: `content/posters/${work.id}.png`,
     aspect: '1280:720',
-    meta: language === 'zh' ? workCopy[work.id].category : work.category,
+    meta: '',
     tag: language === 'zh' ? workCopy[work.id].category : work.category,
     featured: false,
   }));
@@ -394,4 +394,16 @@ export function galleryGroups(language: Language): GalleryGroup[] {
     label: galleryDomainLabel(domain, language),
     entries: all.filter(entry => entry.domain === domain),
   }));
+}
+
+export function smallExamples(language: Language) {
+  const title = (en: string, zh: string) => (language === 'zh' ? zh : en);
+  return [
+    {id: 'first-beat', edit: '(3.5, 2.5)', title: title('Move the ripple’s origin', '移动涟漪的起点')},
+    {id: 'technique-sketch', edit: 'calligraphy', title: title('Switch render_style presets & brushes', '切换内置画面风格与笔刷')},
+    {id: 'technique-labels', edit: '(260, 60)', title: title('Move a label with its subject', '让标签跟着物体走')},
+    {id: 'sunlight-travel', edit: '1.000', title: title('Change Earth’s distance from the Sun', '改变地球与太阳的距离')},
+    {id: 'orbit-a-coil', edit: '90', title: title('Angle where a coil projects as a circle', '把螺旋旋转到正圆视角')},
+    {id: 'trace-a-route', edit: '2s', title: title('Set the pace of a route', '改变路线的描绘速度')},
+  ];
 }

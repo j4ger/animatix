@@ -24,11 +24,12 @@ interface Props {
   deferred?: boolean;
   sourceOpen?: boolean;
   bare?: boolean;
+  hideSourceToggle?: boolean;
 }
 const {
   id, title, source, posterAlt = '', posterPath = `content/posters/${id}.png`,
   width = 1280, height = 720, autoplay = false,
-  project = false, duration, download = false, playgroundHref, workspace = false, deferred = false, sourceOpen = false, bare = false,
+  project = false, duration, download = false, playgroundHref, workspace = false, deferred = false, sourceOpen = false, bare = false, hideSourceToggle = false,
 } = Astro.props;
 const openSource = workspace || sourceOpen;
 const sourcePanel = `${id}-source`;
@@ -93,7 +94,7 @@ const poster = url(posterPath);
       <Timeline label={t('web-scene-time-in-seconds')} max={duration}/>
       <output class="sample-clock amx-time" data-testid="scene-clock" aria-hidden="true">0.00s</output>
       <button type="button" class="sample-error-badge" data-collapsed-errors hidden></button>
-      <button type="button" class="inspect" data-testid="source-toggle" aria-expanded={openSource ? 'true' : 'false'} aria-controls={sourcePanel}><b aria-hidden="true">&lt;/&gt;</b> <span>{openSource ? labels.hideSource : labels.viewSource}</span></button>
+      {!hideSourceToggle && <button type="button" class="inspect" data-testid="source-toggle" aria-expanded={openSource ? 'true' : 'false'} aria-controls={sourcePanel}><b aria-hidden="true">&lt;/&gt;</b> <span>{openSource ? labels.hideSource : labels.viewSource}</span></button>}
     </div>
     <slot name="presets"/>
   </div>

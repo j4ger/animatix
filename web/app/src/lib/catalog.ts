@@ -79,7 +79,7 @@ export const catalogSpecimens: readonly CatalogSpecimen[] = [
     title: {en: 'Fade & Directional Wipe', zh: '淡入、擦除与淡出'},
     description: {
       en: 'Layered opacity fades and directional edge wipes staged across explicit time markers.',
-      zh: '以显式时间标记编排透明度淡入、定向擦除揭示与干净退场。',
+      zh: '用显式时间标记控制淡入、定向擦除与淡出。',
     },
   },
   {
@@ -123,7 +123,7 @@ export const catalogSpecimens: readonly CatalogSpecimen[] = [
     title: {en: 'Rack Focus Blur', zh: '景深高斯模糊'},
     description: {
       en: 'Scoped Gaussian Blur stage animating its radius from soft defocus down to sharp zero.',
-      zh: '作用域高斯模糊滤镜，将模糊半径从虚化平滑收敛至清晰零值。',
+      zh: '作用域高斯模糊滤镜，将模糊半径从虚化过渡到 0（完全清晰）。',
     },
   },
   {

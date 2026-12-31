@@ -1,6 +1,6 @@
 ---
 import Film from '../../films/[id].astro';
-import {homeFilms} from '../../../lib/home-films';
+import {galleryFilms as homeFilms} from '../../../lib/gallery';
 
 export function getStaticPaths() {
   return homeFilms('zh').map(({id}) => ({params: {id}, props: {id}}));

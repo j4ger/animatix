@@ -73,10 +73,10 @@ export function buildDocsCatalogData(language: Language) {
     openPlaygroundLabel: choose(language, 'Open in Playground', '在编辑器中打开'),
     allLabel: choose(language, 'All', '全部'),
     stageLoadingLabel: choose(language, 'Initializing WebGPU stage…', '正在初始化画布…'),
-    stageAriaLabel: choose(language, 'Shared live preview stage', '共享实时预览舞台'),
+    stageAriaLabel: choose(language, 'Shared live preview stage', '实时预览画布'),
     scrubberAriaLabel: choose(language, 'Timeline position in seconds', '时间轴进度（秒）'),
-    sourceAriaLabel: choose(language, 'Selected specimen source', '当前标本源码'),
-    browserAriaLabel: choose(language, 'Specimen index', '标本索引'),
+    sourceAriaLabel: choose(language, 'Selected specimen source', '当前示例源码'),
+    browserAriaLabel: choose(language, 'Specimen index', '示例索引'),
     filterAriaLabel: choose(language, 'Filter by category', '按分类筛选'),
   };
 }

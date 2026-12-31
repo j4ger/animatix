@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import {readdirSync, readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
-import {fileURLToPath} from 'node:url';
 
 const stubExports = {
   '../lib/confirm-dialog': 'export const confirmDialog = async () => false;',
@@ -12,6 +11,7 @@ const stubExports = {
   '../lib/editor-transfer': 'export const takeEditorTransfer = () => undefined; export const transferEditor = () => {};',
   '../lib/client-ui': 'export const clientUi = () => k => k;',
   './editable-scene': 'export const editableScene = () => ({});',
+  './param-sliders': 'export const initPlaygroundSliders = () => ({ sync: () => {}, loadScene: () => {} });',
 };
 
 registerHooks({

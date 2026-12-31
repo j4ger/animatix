@@ -38,11 +38,11 @@ test('playgroundSceneGroups covers all 53 public AMX scenes plus 16 visual catal
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');
 
-  assert.equal(enGroups.length, 7);
-  assert.equal(zhGroups.length, 7);
+  assert.equal(enGroups.length, 8);
+  assert.equal(zhGroups.length, 8);
   assert.deepEqual(
     enGroups.map(group => group.id),
-    ['getting-started', 'physics', 'math', 'spatial', 'interactive', 'comparisons', 'catalog'],
+    ['interactive', 'getting-started', 'physics', 'math', 'spatial', 'techniques', 'comparisons', 'catalog'],
   );
 
   for (let i = 0; i < enGroups.length; i++) {

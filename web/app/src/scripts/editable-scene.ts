@@ -557,6 +557,18 @@ function bindEditableScene(sample: HTMLElement) {
     return player ? buildDraft() : busy ? Promise.resolve() : start(false);
   }
 
+  function applyEditedSource(source: string) {
+    if (source === editor.value) return Promise.resolve();
+    cancelQueuedBuild();
+    diag.clear();
+    if (presetStatus) presetStatus.textContent = '';
+    editor.value = source;
+    renderSource();
+    updateControls();
+    buildPending = true;
+    return player ? buildDraft() : busy ? Promise.resolve() : start(false);
+  }
+
   if (workspace || (sample.hasAttribute('data-source-open') && !sample.hasAttribute('data-deferred'))) highlight.setVisible(true);
   bindEditableSceneEvents({
     sample, dom, media, workspace, t,
@@ -658,7 +670,7 @@ function bindEditableScene(sample: HTMLElement) {
   const deferred = sample.hasAttribute('data-deferred');
   if (id && !deferred) void start(autoplay && !transferred && !media.matches);
   return {
-    seek, pause, play, showSource, selectLine, changeParameter, snapshot, hasUnsaved, setReading, sourceError, replaceScene,
+    seek, pause, play, showSource, selectLine, changeParameter, applyEditedSource, snapshot, hasUnsaved, setReading, sourceError, replaceScene,
     enableHighlight: () => highlight.setVisible(true),
     mount: (auto = false) => {
       if (!panel.hidden) highlight.setVisible(true);

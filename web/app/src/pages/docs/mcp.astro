@@ -124,7 +124,7 @@ const mcpTools = [
   {
     name: 'check_scene',
     en: 'Zero-GPU compile, typecheck, and semantic analysis with optional bounded brief static audit (supports unsaved Live Studio buffers, scene scoping, entry_path, and 3D candidates).',
-    zh: '零 GPU 编译、类型与语义检查，可选运行有界 brief 静态审计（支持 Studio 未保存草稿、单章节 scene、跨模块 entry_path 与 3D candidates）。',
+    zh: '无需 GPU 的编译、类型与语义检查，可选运行静态排版与语法审计（支持 Studio 未保存草稿、单章节与跨模块入口）。',
   },
   {
     name: 'apply_patch',
@@ -175,34 +175,14 @@ const mcpTools = [
       <CodeBlock
         code={quickWriteCmd}
         lang="bash"
-        label={en ? 'One-step project or global MCP setup' : '一键写入项目级或全局 MCP 配置'}
+        label={en ? 'Project or global MCP setup' : '写入项目级或全局 MCP 配置'}
         {copyLabel}
         {copiedLabel}
       />
 
       <p>{en
-        ? <>Prefer to inspect or paste a snippet manually? Print the configuration for any client format:</>
-        : <>如果想先查看或手动粘贴配置片段，可按客户端格式打印：</>}</p>
-
-      <CodeBlock
-        code={printConfigCmd}
-        lang="bash"
-        label={en ? 'Print config snippets' : '打印配置片段'}
-        {copyLabel}
-        {copiedLabel}
-      />
-
-      <p>{en
-        ? <>Most MCP clients share the <code>mcpServers</code> JSON shape (VS Code uses <code>servers</code> with <code>"type": "stdio"</code>). Project-scoped <code>--write</code> uses portable <code>"animatix"</code> on <code>PATH</code> and relative workspace root <code>"."</code> so configs can be committed cleanly to Git (pass <code>--pin-exe</code> if a GUI host does not inherit your shell <code>PATH</code>). Global <code>--write --global</code> pins the resolved executable path automatically and omits <code>--workspace</code> so each window binds to its open folder:</>
-        : <>多数客户端共享 <code>mcpServers</code> JSON 结构（VS Code 使用带 <code>"type": "stdio"</code> 的 <code>servers</code>）。项目级 <code>--write</code> 默认写入可移植的 <code>"animatix"</code> 与相对工作区 <code>"."</code>，便于直接提交 Git 团队共享（若桌面 GUI 未继承终端 <code>PATH</code>，可加 <code>--pin-exe</code> 锁定绝对路径）；全局 <code>--write --global</code> 则会自动锁定二进制绝对路径并省略 <code>--workspace</code>，使每个窗口自动绑定各自打开的项目目录：</>}</p>
-
-      <CodeBlock
-        code={universalJson}
-        lang="json"
-        label=".mcp.json"
-        {copyLabel}
-        {copiedLabel}
-      />
+        ? <>Project-scoped <code>--write</code> uses portable <code>"animatix"</code> on <code>PATH</code> and relative workspace root <code>"."</code> for Git sharing (add <code>--pin-exe</code> if a GUI host skips your shell <code>PATH</code>). Global <code>--write --global</code> pins the binary path and omits <code>--workspace</code> so each window binds to its open folder.</>
+        : <>项目级 <code>--write</code> 写入可移植的 <code>"animatix"</code> 与相对路径 <code>"."</code>，便于提交 Git（若 GUI 未继承终端 <code>PATH</code> 可加 <code>--pin-exe</code>）；全局 <code>--write --global</code> 会自动锁定二进制路径并省略 <code>--workspace</code>，让每个窗口绑定当前项目目录。</>}</p>
 
       <div class="docs-table-wrap">
         <table class="docs-api-table">
@@ -229,37 +209,44 @@ const mcpTools = [
         </table>
       </div>
 
-      <h3>{en ? 'Two client-specific shortcuts' : '两个客户端特例'}</h3>
-      <p>{en
-        ? <><strong>Codex CLI</strong> uses TOML in <code>.codex/config.toml</code> (or <code>~/.codex/config.toml</code>) — write it in place via <code>animatix mcp --write --client codex</code> (add <code>--global</code> for user-wide setup) or print via <code>animatix mcp --print-config --format toml</code>:</>
-        : <><strong>Codex CLI</strong> 在 <code>.codex/config.toml</code>（或 <code>~/.codex/config.toml</code>）中使用 TOML 格式，可直接用 <code>animatix mcp --write --client codex</code>（全局配置加 <code>--global</code>）无损合并，或用 <code>animatix mcp --print-config --format toml</code> 打印：</>}</p>
-
-      <CodeBlock
-        code={codexToml}
-        lang="toml"
-        label=".codex/config.toml"
-        {copyLabel}
-        {copiedLabel}
-      />
-
-      <p>{en
-        ? <><strong>Claude Code</strong> also supports registering a stdio server via its own CLI:</>
-        : <><strong>Claude Code</strong> 也可以用自带的 CLI 命令直接注册 stdio 服务：</>}</p>
-
-      <CodeBlock
-        code={claudeCliCmd}
-        lang="bash"
-        label="Claude Code CLI"
-        {copyLabel}
-        {copiedLabel}
-      />
+      <details>
+        <summary>{en ? 'Manual config snippets (JSON, Codex TOML, Claude CLI)' : '手动配置片段（JSON、Codex TOML 与 Claude CLI）'}</summary>
+        <CodeBlock
+          code={printConfigCmd}
+          lang="bash"
+          label={en ? 'Print config snippets' : '打印配置片段'}
+          {copyLabel}
+          {copiedLabel}
+        />
+        <CodeBlock
+          code={universalJson}
+          lang="json"
+          label=".mcp.json"
+          {copyLabel}
+          {copiedLabel}
+        />
+        <CodeBlock
+          code={codexToml}
+          lang="toml"
+          label=".codex/config.toml"
+          {copyLabel}
+          {copiedLabel}
+        />
+        <CodeBlock
+          code={claudeCliCmd}
+          lang="bash"
+          label="Claude Code CLI"
+          {copyLabel}
+          {copiedLabel}
+        />
+      </details>
     </section>
 
     <section id="modes" aria-labelledby="modes-title">
       <h2 id="modes-title">{en ? '2. Headless vs. Live Studio mode' : '2. Headless 与 Live Studio 双模式'}</h2>
       <p>{en
-        ? <>By default, <code>animatix mcp</code> auto-discovers a running Animatix Studio window for the same workspace and upgrades transparently to <strong>Live Studio</strong> mode. If Studio is closed, it falls back cleanly to <strong>Headless</strong> mode — use <code>--headless</code> or <code>--studio-only</code> to lock either mode.</>
-        : <>默认情况下，<code>animatix mcp</code> 会自动发现同一工作区正在运行的 Animatix Studio 窗口并无缝切换到 <strong>Live Studio</strong> 模式；如果 Studio 未打开，则平滑降级为 <strong>Headless</strong> 模式。也可以传入 <code>--headless</code> 或 <code>--studio-only</code> 锁定模式。</>}</p>
+        ? <>By default, <code>animatix mcp</code> auto-discovers a running Animatix Studio window for the same workspace and connects in <strong>Live Studio</strong> mode; when Studio is closed, it falls back to <strong>Headless</strong> mode. Pass <code>--headless</code> or <code>--studio-only</code> to lock either mode.</>
+        : <>默认情况下，<code>animatix mcp</code> 会自动连接同一工作区打开的 Animatix Studio（<strong>Live Studio</strong> 模式）；若 Studio 未打开，则回退到 <strong>Headless</strong> 模式。也可传入 <code>--headless</code> 或 <code>--studio-only</code> 锁定模式。</>}</p>
 
       <div class="docs-table-wrap">
         <table class="docs-api-table">
@@ -306,7 +293,7 @@ const mcpTools = [
       <h2 id="tools-title">{en ? '3. Built-in tools & resources' : '3. 内置工具与资源'}</h2>
       <p>{en
         ? <>The server exposes <strong>7 focused tools</strong> and <strong>10 read-only resources</strong> (<code>animatix://spec/*</code>, <code>animatix://studio/state</code>, and <code>animatix://studio/active-source</code>).</>
-        : <>服务端共暴露 <strong>7 个精简工具</strong> 与 <strong>10 个只读资源</strong>（<code>animatix://spec/*</code>、<code>animatix://studio/state</code> 与 <code>animatix://studio/active-source</code>）。</>}</p>
+        : <>服务端暴露 <strong>7 个核心工具</strong>与 <strong>10 个只读资源</strong>（<code>animatix://spec/*</code>、<code>animatix://studio/state</code> 与 <code>animatix://studio/active-source</code>）。</>}</p>
 
       <div class="docs-table-wrap">
         <table class="docs-api-table">
@@ -331,28 +318,27 @@ const mcpTools = [
     <section id="skills" aria-labelledby="skills-title">
       <h2 id="skills-title">{en ? '4. Pair with Agent Skills (Dual-Track)' : '4. 搭配 Agent Skills 使用（双轨安装）'}</h2>
       <p>{en
-        ? <>MCP gives your agent live tools; <strong>Agent Skills</strong> teach it Animatix craft — scene routing, layout clearance, bounded repair loops, and multi-chapter production. All three skills (<code>animatix-scene</code>, <code>animatix-component</code>, <code>animatix-explainer</code>) are compiled directly into the <code>animatix</code> binary so you can install and upgrade them offline with zero Node.js dependency:</>
-        : <>MCP 提供实时执行工具，<strong>Agent Skills</strong> 则教会 Agent 制作方法论——场景模板路由、排版避让、有界修复循环与多章节交付。三套官方 Skill（<code>animatix-scene</code>、<code>animatix-component</code>、<code>animatix-explainer</code>）已随编译直接内置于 <code>animatix</code> 二进制中，零 Node.js 依赖、离线即可一键安装与版本校验：</>}</p>
+        ? <>MCP gives your agent live tools; <strong>Agent Skills</strong> supply authoring and debugging rules (scene templates, layout clearance, repair loops, and multi-chapter structure). All three skills (<code>animatix-scene</code>, <code>animatix-component</code>, <code>animatix-explainer</code>) are compiled into the <code>animatix</code> binary and install offline without Node.js:</>
+        : <>MCP 提供执行工具，<strong>Agent Skills</strong> 提供场景编写与排错规范（模板选择、排版避让、校验修复与多章节结构）。三套内置 Skill（<code>animatix-scene</code>、<code>animatix-component</code>、<code>animatix-explainer</code>）直接打包在 <code>animatix</code> 二进制中，不依赖 Node.js，离线即可安装与校验：</>}</p>
 
       <CodeBlock
         code={builtinSkillsCmd}
         lang="bash"
-        label={en ? 'Track A: Built-in zero-Node installer (recommended)' : '轨道 A：CLI 内置零依赖安装与校验（推荐）'}
+        label={en ? 'Built-in CLI installer (recommended)' : 'CLI 内置安装与校验（推荐）'}
         {copyLabel}
         {copiedLabel}
       />
 
-      <p>{en
-        ? <>Using open ecosystem skill managers or Claude Code plugins? The repository also supports standard GitHub-hosted skill discovery:</>
-        : <>习惯使用开源生态的通用 Skill 管理器或 Claude Code 插件？主仓同时兼容标准 GitHub 发现协议：</>}</p>
-
-      <CodeBlock
-        code={ecosystemSkillsCmd}
-        lang="bash"
-        label={en ? 'Track B: Open ecosystem installers & Claude plugin' : '轨道 B：通用生态安装器与 Claude 插件'}
-        {copyLabel}
-        {copiedLabel}
-      />
+      <details>
+        <summary>{en ? 'Alternative installers (npx skills, gh skill, Claude Code plugin)' : '其他安装方式（npx skills、gh skill、Claude Code 插件）'}</summary>
+        <CodeBlock
+          code={ecosystemSkillsCmd}
+          lang="bash"
+          label={en ? 'Ecosystem installers & Claude plugin' : '生态安装器与 Claude 插件'}
+          {copyLabel}
+          {copiedLabel}
+        />
+      </details>
 
       <p>{en
         ? <>Air-gapped archives (<code>animatix-skills-*.tar.gz</code>) are also attached to every <a href={releasesUrl}>GitHub Release</a>, and you can prototype in the browser <a href={pageUrl(language, 'playground/')}>Playground</a> and export a project ZIP to continue locally. Need CLI install steps first? See <a href={pageUrl(language, 'docs/quickstart/')}>Quickstart</a>.</>
