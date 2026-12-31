@@ -321,6 +321,7 @@ impl<'a> StmtExpander<'a> {
             },
             Stmt::ActorDecl {
                 is_pub,
+                is_anonymous,
                 label,
                 array_index,
                 ty,
@@ -369,6 +370,7 @@ impl<'a> StmtExpander<'a> {
                     .collect::<Vec<_>>();
                 self.expand_actor_decl(
                     *is_pub,
+                    *is_anonymous,
                     label,
                     &array_index,
                     ty,
@@ -701,6 +703,7 @@ impl<'a> StmtExpander<'a> {
     fn expand_actor_decl(
         &mut self,
         is_pub: bool,
+        is_anonymous: bool,
         label: &str,
         array_index: &Option<Expr>,
         ty: &str,
@@ -711,19 +714,25 @@ impl<'a> StmtExpander<'a> {
         span: Option<Span>,
     ) {
         if let Some(component) = self.components.get(ty) {
+            let synthetic_anon_label = if is_anonymous && (label == "_" || label.is_empty()) {
+                Some(self.ctx.next_anon_label())
+            } else {
+                None
+            };
+            let instance_label = synthetic_anon_label.as_deref().unwrap_or(label);
             let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args_cow(
                 ty,
                 positional_args,
                 props,
                 Some(&component.definition.params),
-                label,
+                instance_label,
                 span,
                 crate::diagnostics::DiagnosticPhase::Build,
             );
             self.ctx.diagnostics.extend(pos_diags);
             let first_diagnostic = self.ctx.diagnostics.len();
             let (instance_stmts, instance_registry) = expand_component_instance(
-                label,
+                instance_label,
                 array_index,
                 &resolved_props,
                 children,
@@ -738,7 +747,12 @@ impl<'a> StmtExpander<'a> {
                     *diagnostic = diagnostic.clone().with_ast_span(span);
                 }
             }
-            let instance_stmts = carry_instance_declaration(instance_stmts, array_index, span);
+            let instance_stmts = carry_instance_declaration(
+                instance_stmts,
+                is_anonymous || synthetic_anon_label.is_some(),
+                array_index,
+                span,
+            );
             merge_registry(self.registry, instance_registry);
             self.output.extend(instance_stmts);
         } else {
@@ -766,7 +780,7 @@ impl<'a> StmtExpander<'a> {
             );
             self.output.push(Stmt::ActorDecl {
                 is_pub,
-                is_anonymous: false,
+                is_anonymous,
                 label: label.to_string(),
                 array_index: array_index.clone(),
                 ty: canonical_ty.clone(),
