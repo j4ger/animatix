@@ -101,7 +101,7 @@ fn axis_angle_to_euler([kx, ky, kz]: [f64; 3], theta: f64) -> [f64; 3] {
     let sy = (-u[2]).clamp(-1.0, 1.0);
     let ry = sy.asin();
     if ry.cos().abs() > 1e-6 {
-        let rx = (t * ky * kz - s * kx).atan2(n_z);
+        let rx = v[2].atan2(n_z);
         let rz = u[1].atan2(u[0]);
         [rx, ry, rz]
     } else {

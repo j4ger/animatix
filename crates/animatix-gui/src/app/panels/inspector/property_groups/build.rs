@@ -175,12 +175,16 @@ fn registry_entry(
     let value_type = timeline.world().property_value_type(id, schema);
     let kind = match (schema.name, value_type, value) {
         ("view", _, PropertyValue::Vec3([azimuth, pitch, distance])) => {
+            let az_deg = azimuth.to_degrees();
+            let pitch_deg = pitch.to_degrees();
             PropertyKind::Text(format!(
-                "perspective(azimuth:{azimuth:.2}deg, pitch:{pitch:.2}deg, distance:{distance:.2})"
+                "perspective(azimuth:{az_deg:.2}deg, pitch:{pitch_deg:.2}deg, distance:{distance:.2})"
             ))
         },
         ("view", _, PropertyValue::Vec2([azimuth, pitch])) => {
-            PropertyKind::Text(format!("ortho(azimuth:{azimuth:.2}deg, pitch:{pitch:.2}deg)"))
+            let az_deg = azimuth.to_degrees();
+            let pitch_deg = pitch.to_degrees();
+            PropertyKind::Text(format!("ortho(azimuth:{az_deg:.2}deg, pitch:{pitch_deg:.2}deg)"))
         },
         (_, ValueType::Union(variants), value) => PropertyKind::Union { variants, value },
         (_, ValueType::Sum(variants), value) => PropertyKind::Sum { variants, value },

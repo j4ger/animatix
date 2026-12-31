@@ -282,7 +282,7 @@ pub fn property_documentation(name: &str) -> Option<&str> {
             Some("Local-space aim direction vector for Light when cone > 0 (default (0, 0, -1))")
         },
         "cone" => Some(
-            "Outer half-angle in degrees for Light cone (0 = omnidirectional point light; > 0 = spotlight)",
+            "Outer half-angle in radians for Light cone (e.g. `45deg`; 0 = omnidirectional point light; > 0 = spotlight)",
         ),
         "penumbra" => {
             Some("Soft outer falloff fraction in [0, 1] for Light spotlight cone (default 0.3)")

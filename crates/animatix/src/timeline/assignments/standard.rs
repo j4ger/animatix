@@ -169,6 +169,46 @@ impl Timeline {
                     }
                     return;
                 },
+                (crate::timeline::ActorField::Scale, Value::Num(_)) => {
+                    if let Some(scale_id) = ids.scale {
+                        let has_slot =
+                            self.world.property_plan(plan.track_id).get(scale_id).is_some();
+                        if has_slot {
+                            let world = std::sync::Arc::make_mut(&mut self.world);
+                            let prop_plan = world.property_plan_mut(plan.track_id);
+                            crate::timeline::property_engine::write_property_plan_slot(
+                                prop_plan,
+                                scale_id,
+                                crate::timeline::PropertyKind::Vec2,
+                                crate::timeline::property_engine::PropertyValue::Vec2([1.0, 1.0]),
+                                plan.t_start_ms,
+                                plan.t_end_ms,
+                                plan.easing,
+                            );
+                        }
+                    }
+                },
+                (crate::timeline::ActorField::Rotation, Value::Num(z)) => {
+                    if let Some(rotate_id) = ids.rotate {
+                        let has_slot =
+                            self.world.property_plan(plan.track_id).get(rotate_id).is_some();
+                        if has_slot {
+                            let world = std::sync::Arc::make_mut(&mut self.world);
+                            let prop_plan = world.property_plan_mut(plan.track_id);
+                            crate::timeline::property_engine::write_property_plan_slot(
+                                prop_plan,
+                                rotate_id,
+                                crate::timeline::PropertyKind::Generic,
+                                crate::timeline::property_engine::PropertyValue::Vec3([
+                                    0.0, 0.0, z as f32,
+                                ]),
+                                plan.t_start_ms,
+                                plan.t_end_ms,
+                                plan.easing,
+                            );
+                        }
+                    }
+                },
                 _ => {},
             }
         }

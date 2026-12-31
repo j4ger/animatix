@@ -1186,11 +1186,12 @@ fn space3d_rotate_axis_constructor() {
 #0s
   stage: Space3D, at: (320, 180), view: ortho(0deg, 0deg) {
     cube: Box3D, size: (50, 50, 50), rotate: axis((0, 1, 0), 90deg), color: #f9b980
+    cube_x: Box3D, size: (50, 50, 50), rotate: axis((1, 0, 0), 35deg), color: #f9b980
   }
 "#,
     );
-    let id = timeline.world().get_id("cube").expect("cube entity");
     let schema = crate::timeline::property_registry::lookup_property("rotate").unwrap();
+    let id = timeline.world().get_id("cube").expect("cube entity");
     let val = timeline.world().read_property_value_or_default(id, schema, 0);
     let crate::timeline::PropertyValue::Vec3([rx, ry, rz]) = val else {
         panic!("expected Vec3 rotation from axis((0, 1, 0), 90deg), got {val:?}");
@@ -1198,5 +1199,15 @@ fn space3d_rotate_axis_constructor() {
     assert!(
         rx.abs() < 1e-4 && (ry - std::f32::consts::FRAC_PI_2).abs() < 1e-4 && rz.abs() < 1e-4,
         "expected (0, FRAC_PI_2, 0) from axis((0, 1, 0), 90deg), got ({rx}, {ry}, {rz})"
+    );
+    let id_x = timeline.world().get_id("cube_x").expect("cube_x entity");
+    let val_x = timeline.world().read_property_value_or_default(id_x, schema, 0);
+    let crate::timeline::PropertyValue::Vec3([rx2, ry2, rz2]) = val_x else {
+        panic!("expected Vec3 rotation from axis((1, 0, 0), 35deg), got {val_x:?}");
+    };
+    let expected_x = 35.0_f32.to_radians();
+    assert!(
+        (rx2 - expected_x).abs() < 1e-4 && ry2.abs() < 1e-4 && rz2.abs() < 1e-4,
+        "expected (+35deg, 0, 0) from axis((1, 0, 0), 35deg), got ({rx2}, {ry2}, {rz2})"
     );
 }

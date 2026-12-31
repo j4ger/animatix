@@ -827,6 +827,48 @@ impl Timeline {
                             }
                             continue;
                         },
+                        (crate::timeline::ActorField::Scale, Value::Num(_)) => {
+                            if let Some(scale_id) = ids.scale {
+                                let has_slot =
+                                    self.world.property_plan(track_id).get(scale_id).is_some();
+                                if has_slot {
+                                    let world = std::sync::Arc::make_mut(&mut self.world);
+                                    let plan = world.property_plan_mut(track_id);
+                                    crate::timeline::property_engine::write_property_plan_slot(
+                                        plan,
+                                        scale_id,
+                                        crate::timeline::PropertyKind::Vec2,
+                                        crate::timeline::property_engine::PropertyValue::Vec2([
+                                            1.0, 1.0,
+                                        ]),
+                                        t_start_ms,
+                                        t_end_ms,
+                                        easing,
+                                    );
+                                }
+                            }
+                        },
+                        (crate::timeline::ActorField::Rotation, Value::Num(z)) => {
+                            if let Some(rotate_id) = ids.rotate {
+                                let has_slot =
+                                    self.world.property_plan(track_id).get(rotate_id).is_some();
+                                if has_slot {
+                                    let world = std::sync::Arc::make_mut(&mut self.world);
+                                    let plan = world.property_plan_mut(track_id);
+                                    crate::timeline::property_engine::write_property_plan_slot(
+                                        plan,
+                                        rotate_id,
+                                        crate::timeline::PropertyKind::Generic,
+                                        crate::timeline::property_engine::PropertyValue::Vec3([
+                                            0.0, 0.0, z as f32,
+                                        ]),
+                                        t_start_ms,
+                                        t_end_ms,
+                                        easing,
+                                    );
+                                }
+                            }
+                        },
                         _ => {},
                     }
                 }

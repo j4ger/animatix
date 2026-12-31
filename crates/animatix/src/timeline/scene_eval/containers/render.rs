@@ -83,23 +83,6 @@ impl Timeline {
     ) {
         let id = self.world.get_id(label);
         let node_overrides = overrides.get(&self.world, label);
-        let read_scale = |entity_id: EntityId,
-                          name: &'static str,
-                          field: crate::timeline::property_registry::ActorField|
-         -> f64 {
-            node_overrides
-                .and_then(|values| match values.get(name) {
-                    Some(crate::timeline::Value::Num(s)) if s.is_finite() => Some(s.abs()),
-                    _ => None,
-                })
-                .or_else(|| match self.world.read_property_value(entity_id, field, time_ms) {
-                    Some(crate::timeline::PropertyValue::F32(s)) if s.is_finite() => {
-                        Some(f64::from(s.abs()))
-                    },
-                    _ => None,
-                })
-                .unwrap_or(1.0)
-        };
         let local_scale = id.map_or(1.0, |entity_id| {
             let from_override = node_overrides.and_then(|ov| match ov.get("scale") {
                 Some(crate::timeline::Value::Num(s)) if s.is_finite() => Some(s.abs()),
@@ -112,7 +95,6 @@ impl Timeline {
                 _ => None,
             });
             from_override.unwrap_or_else(|| {
-                let _ = &read_scale;
                 let (px, py) = self.world.sample_plan_scale_xy(entity_id, time_ms);
                 let plan_max = px.abs().max(py.abs());
                 let scalar = match self.world.read_property_value(

@@ -24,15 +24,13 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `min_width`: `Num` [AS, !always] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `offset`: `Vec2` [AS, !always] — all 2D actors except Anchor
 - `position`: `Vec2` [AS] — all 2D actors except Anchor
-- `rotation`: `Num` [AS] — all 2D actors except Anchor
-- `scale`: `Num` [AS] — all 2D actors except Anchor
+- `rotate`: `Num | Vec3` [AS] — all actors except Anchor
+- `scale`: `Num | Vec2 | Vec3` [AS] — all actors except Anchor
 - `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Light, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
 - `size`: `Vec3` [AS] — Box3D
 - `transform`: `Vec2 | Vec4 | (Num, Num, Num, Num, Num, Num)` [AS] — all 2D actors except Anchor
 - `width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `corner_radius`: `Num` [AS] — Rect, Image, Group, Mask, Filter, Connector
-- `rotate`: `Num` [AS] — all 2D actors except Anchor
-- `rotate`: `Num` [AS] — all 2D actors except Anchor
 - `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
 - `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Light, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
@@ -59,8 +57,6 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `clip_viewport`: `Bool` [I] — Space3D
 - `op`: `Enum(union, subtract, intersect)` [AS] — Boolean
 - `pivot`: `Vec2` [AS] — all except Anchor
-- `scale`: `Num` [AS] — all except Anchor
-- `scale`: `Num` [AS] — all except Anchor
 - `coord`: `Enum(local, data)` [AS] — all except Anchor
 - `anchor_z`: `Enum(center, bottom, top)` [I] — Box3D, Sphere, Cylinder, Mesh3D, Torus, Extrude
 - `dof_blur`: `Num` [AS] — Space3D

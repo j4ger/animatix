@@ -154,7 +154,7 @@ window: Mask, size:(1600,80), at:(960,48), clip:window_shape {
   rear: Space3D, at:(0,0), view:"front" {
     rear_block: Box3D, size:(1800,62,8), shade:"flat", color:hex_color("dd493d")
   }
-  front: Space3D, at:(0,0), rotation:8, view:"front" {
+  front: Space3D, at:(0,0), rotate:8, view:"front" {
     front_block: Box3D, size:(1000,50,8), xyz:(0,0,1), shade:"flat", color:hex_color("276eea")
   }
 }
