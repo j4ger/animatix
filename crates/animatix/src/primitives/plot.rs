@@ -102,7 +102,7 @@ impl Primitive for PlotCurvePrimitive {
     fn default_props(&self, _scene: &SceneDimensions) -> Vec<Property> {
         let mut props = base_default_props();
         props.extend([
-            Property::new("t_domain", Expr::Tuple(vec![Expr::Num(-10.0), Expr::Num(10.0)])),
+            Property::new("domain", Expr::Tuple(vec![Expr::Num(-10.0), Expr::Num(10.0)])),
             Property::new("kind", Expr::Str("cartesian".into())),
             Property::new(
                 "func",
@@ -189,11 +189,11 @@ path_plot_primitive!(
     "NumberPlane",
     [
         Property::new(
-            "x_range",
+            "x_domain",
             Expr::Tuple(vec![Expr::Num(-10.0), Expr::Num(10.0), Expr::Num(2.0)]),
         ),
         Property::new(
-            "y_range",
+            "y_domain",
             Expr::Tuple(vec![Expr::Num(-10.0), Expr::Num(10.0), Expr::Num(2.0)]),
         ),
     ]
@@ -237,7 +237,7 @@ mod tests {
                 "size",
                 "x_domain",
                 "y_domain",
-                "t_domain",
+                "domain",
                 "kind",
                 "func",
                 "tolerance",
@@ -267,7 +267,7 @@ mod tests {
         );
         assert_default_names(
             &NUMBER_PLANE,
-            &["at", "size", "x_domain", "y_domain", "x_range", "y_range"],
+            &["at", "size", "x_domain", "y_domain", "x_domain", "y_domain"],
         );
     }
 }

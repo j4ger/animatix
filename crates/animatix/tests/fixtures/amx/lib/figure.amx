@@ -6,7 +6,7 @@
 // and each re-derivation drifted a few pixels: headers at y=44 vs y=48,
 // titles 48px under the 56px house floor, band labels left-anchored at x=96
 // floating above content rows centred on x=640 (the "weird padding" defect),
-// info-card sublabels squeezed by per-scene text_max_width guesses until
+// info-card sublabels squeezed by per-scene max_width guesses until
 // `animatix review` reported text.overflow. This kit pins those structures
 // once, at the measured house coordinates, so scenes compose content instead
 // of re-laying-out chrome.
@@ -43,8 +43,8 @@
 // opacity switch keeps the layout gap honest either way.
 pub component FigHead(kicker: Str = "", title: Str, accent: Color = theme.color.accent, title_size: Num = 56) {
   root: Col, size: (1088, 220), gap: 10, padding: (0, 0, 0, 11), align: start, at: (640, 120), opacity: 1 {
-  kicker_text: Text, text: kicker, font_size: 18, font_weight: 600, color: accent, text_max_width: 1088, text_align: left, opacity: if kicker == "" { 0 } else { 1 }
-  title_text: Text, text: title, font_size: title_size, font_weight: bold, color: theme.color.ink, text_max_width: 1088, text_align: left, opacity: 1
+  kicker_text: Text, text: kicker, font_size: 18, font_weight: 600, color: accent, max_width: 1088, text_align: left, opacity: if kicker == "" { 0 } else { 1 }
+  title_text: Text, text: title, font_size: title_size, font_weight: bold, color: theme.color.ink, max_width: 1088, text_align: left, opacity: 1
   rule: Rect, size: (96, 4), color: accent, opacity: 1
     }
 }
@@ -58,7 +58,7 @@ pub component FigHead(kicker: Str = "", title: Str, accent: Color = theme.color.
 // the band reserves label height (20) + gap (12) above them.
 pub component Band(label: Str, width: Num = 1088, label_color: Color = theme.color.ink_muted) {
   root: Col, size: (width, 160), gap: 12, padding: (0, 0, 0, 13), align: start, opacity: 1 {
-  label_text: Text, text: label, font_size: 16, font_weight: 600, color: label_color, text_max_width: width, text_align: left, opacity: 1
+  label_text: Text, text: label, font_size: 16, font_weight: 600, color: label_color, max_width: width, text_align: left, opacity: 1
   row: Row, gap: 16, align: center, opacity: 1 {
   @slot
   slot_fallback: Text, text: "Band content", font_size: 16, color: theme.color.ink_muted
@@ -69,7 +69,7 @@ pub component Band(label: Str, width: Num = 1088, label_color: Color = theme.col
 // ── InfoCard ────────────────────────────────────────────────────────────────
 // A small annotated data card: title line (accent, 20 px semibold) over a
 // subline (16 px muted) on a rounded surface plate. The subline's
-// text_max_width is derived from the card width (width - 36), which is the
+// max_width is derived from the card width (width - 36), which is the
 // inner padding — the per-scene magic numbers (180, 210, …) that produced the
 // overflow warnings were hand-deriving exactly this.
 //
@@ -79,8 +79,8 @@ pub component InfoCard(title: Str, sub: Str = "", width: Num = 200, height: Num 
   root: Stack, size: (width, height), opacity: 1 {
   bg: Rect, size: (width, height), corner_radius: 14, color: theme.color.surface, stroke: theme.color.ink, stroke_width: 1.4
   content: Col, size: (width - 36, auto), gap: 4, padding: (0, 0, 0, 5), align: center, opacity: 1 {
-  title_text: Text, text: title, font_size: 20, font_weight: 600, color: accent, text_max_width: width - 36, text_align: center
-  sub_text: Text, text: sub, font_size: 16, color: theme.color.ink_muted, text_max_width: width - 36, text_align: center, opacity: if sub == "" { 0 } else { 1 }
+  title_text: Text, text: title, font_size: 20, font_weight: 600, color: accent, max_width: width - 36, text_align: center
+  sub_text: Text, text: sub, font_size: 16, color: theme.color.ink_muted, max_width: width - 36, text_align: center, opacity: if sub == "" { 0 } else { 1 }
       }
     }
 }

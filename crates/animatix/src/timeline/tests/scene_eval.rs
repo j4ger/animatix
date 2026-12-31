@@ -583,7 +583,7 @@ fn transient_property_overrides_bypass_cache_and_override_evaluation() {
 fn captions_cue_start_end_and_active_color_reach_the_primitive() {
     let timeline = build_timeline(
         r##"
-subs: Captions, at: (960, 900), font_size: 21, text_max_width: 640 {
+subs: Captions, at: (960, 900), font_size: 21, max_width: 640 {
     cue: Cue, text: "Hello captions", start: 0.5, end: 1.5, active_color: hex_color("ff8800")
 }
 "##,

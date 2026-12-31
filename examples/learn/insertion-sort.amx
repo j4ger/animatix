@@ -23,7 +23,7 @@ let slot = (index, y) => (w / 2 + (index - (slot_count - 1) / 2) * spacing, y)
   paper: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
     fill_gradient: radial((0.25, 0.22), 0.9, {lerp_color_oklab(theme.color.bg, theme.color.surface, 0.72), theme.color.bg})
   caption: Text("Where does 3 fit?"), role: roles::title, at: (w / 2, 121),
-    text_max_width: content_width(), text_align: center
+    max_width: content_width(), text_align: center
   for i in range(0, slot_count) {
     let slot_center = slot(i, row_y + card_size[1] / 2 + 24)
     let half = card_size[0] / 2 - 8

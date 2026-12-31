@@ -54,7 +54,7 @@ fade_in(target: t2, duration: 400ms)
 - **Narration safety**: `///` lines drive voice takes and `#narration@__narration_v2_*` anchors. Never delete or edit `///` prose unless explicitly asked.
 
 ## 3. Common Actors & Shorthands
-- `Text("...")` — `at`, `font_size`, `color`, `text_anchor: left | center | right`, `text_max_width`
+- `Text("...")` — `at`, `font_size`, `color`, `text_anchor: left | center | right`, `max_width`
 - `Rect((w, h))` — `at`, `color`, `stroke`, `stroke_width`, `corner_radius`
 - `Circle(r)` / `Ellipse((rx, ry))` — `at`, `color`, `stroke`, `stroke_width`
 - `Line((x1, y1), (x2, y2))` or `Line, from: (x1, y1), to: (x2, y2), stroke, stroke_width`

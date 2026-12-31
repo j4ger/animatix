@@ -13,11 +13,11 @@ config { duration: 4 }
     @main {
       hook_center: Col, gap: theme.gap * 0.6, align: center {
         hero_badge: Badge, label: "v1.0 RELEASE"
-        hero_line: Text("Code once. Render crisp video, slides, and docs."), role: roles::body, text_max_width: safe_width() * 0.85
+        hero_line: Text("Code once. Render crisp video, slides, and docs."), role: roles::body, max_width: safe_width() * 0.85
       }
     }
     @footer {
-      hook_cta: Text("Fast local engine · deterministic output"), role: roles::note, color: theme.color.ink_muted, text_max_width: safe_width()
+      hook_cta: Text("Fast local engine · deterministic output"), role: roles::note, color: theme.color.ink_muted, max_width: safe_width()
     }
   }
 play Mechanism [fade, 350ms]

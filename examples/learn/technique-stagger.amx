@@ -14,7 +14,7 @@ let entrance = 600ms
   page: Frame, eyebrow: "STAGGER", title: "One entrance. A shared rhythm." {
     @footer {
       takeaway: Text("Each starts {step / 1ms} ms after the last."), role: roles::body,
-        text_max_width: content_width(), text_align: center
+        max_width: content_width(), text_align: center
     }
   }
   row: Row, anchor: center, offset: (0, -10), gap: 70, align: center {

@@ -60,9 +60,9 @@ title: Text, at: center + (0, -90), text: "Legacy Title", color: hex_color("ffff
     cube: Box3D, size: (30, 30, 30), color: hex_color("a1d8cb")
   }
   img_src: Image, src: "assets/a.png", at: (80, 80)
-  img_url: Image, url: "assets/b.png", at: (80, 160)
+  img_url: Image, source: "assets/b.png", at: (80, 160)
   svg_src: Svg, src: "assets/c.svg", at: (720, 80)
-  svg_url: Svg, url: "assets/d.svg", at: (720, 160)
+  svg_url: Svg, source: "assets/d.svg", at: (720, 160)
 
 #1s
   fade_in(target: title, duration: 1s, ease: ease_out)
@@ -216,7 +216,7 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 #0s
   scene.background_color = hex_color("202c39")
   coil: Space3D, anchor: scene.center, view: ortho(azimuth_deg: 0, pitch_deg: 0) {
-    wire: Tube, func: helix, t_domain: (0, 3*tau/2), radius: 5, color: hex_color("f9b980")
+    wire: Tube, func: helix, domain: (0, 3*tau/2), radius: 5, color: hex_color("f9b980")
   }
   angle: Text, at: (50%, 85%), text: format("View elevation  {}°", pitch), font_size: 22, color: hex_color("c4d2df"), opacity: 0
 #0.7s

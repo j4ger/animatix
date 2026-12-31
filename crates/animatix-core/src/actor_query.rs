@@ -181,11 +181,8 @@ impl<'a> Actor<'a> {
         if property_name != "scale" {
             return false;
         }
-        match crate::spatial::role_for_type(self.ty) {
-            crate::spatial::SpatialRole::Group3D => true,
-            crate::spatial::SpatialRole::Group => self.domain == Some(Domain::Model),
-            _ => false,
-        }
+        matches!(crate::spatial::role_for_type(self.ty), crate::spatial::SpatialRole::Group)
+            && self.domain == Some(Domain::Model)
     }
 
     pub fn supports(self, operation: Operation<'_>) -> Support {
@@ -230,13 +227,12 @@ impl<'a> Actor<'a> {
         if !property.applies_to(&caps, self.ty) {
             return Support::Denied(Restriction::MissingMember);
         }
-        if matches!(
-            crate::spatial::role_for_type(self.ty),
-            crate::spatial::SpatialRole::Group | crate::spatial::SpatialRole::Group3D
-        ) && matches!(
-            property.name,
-            "section_normal" | "section_offset" | "section_cap_color" | "section_hatch"
-        ) {
+        if crate::spatial::role_for_type(self.ty) == crate::spatial::SpatialRole::Group
+            && matches!(
+                property.name,
+                "section_normal" | "section_offset" | "section_cap_color" | "section_hatch"
+            )
+        {
             match self.domain {
                 Some(Domain::Model) => {},
                 Some(_) => {
@@ -248,8 +244,6 @@ impl<'a> Actor<'a> {
             }
         }
         if self.domain.is_none()
-            && !(crate::spatial::role_for_type(self.ty) == crate::spatial::SpatialRole::Group3D
-                && property.name == "scale")
             && [Domain::Canvas, Domain::Model]
                 .iter()
                 .any(|domain| domain.property_error(property.name).is_some())
@@ -343,12 +337,8 @@ pub fn frame_override(
         (SpatialRole::Curve | SpatialRole::Tube | SpatialRole::HeightField, "func") if model => {
             true
         },
-        (SpatialRole::Curve, "kind" | "domain" | "t_domain" | "tolerance" | "max_depth")
-            if model =>
-        {
-            false
-        },
-        (SpatialRole::Tube, "domain" | "t_domain") if model => false,
+        (SpatialRole::Curve, "kind" | "domain" | "tolerance" | "max_depth") if model => false,
+        (SpatialRole::Tube, "domain") if model => false,
         (SpatialRole::HeightField, "x_domain" | "y_domain" | "resolution") if model => false,
         (SpatialRole::Line | SpatialRole::Arrow, "from" | "to") if model => true,
         (SpatialRole::Cylinder, "height") if model => true,
@@ -357,7 +347,7 @@ pub fn frame_override(
                 && !property.flags.contains(PropertyFlags::NO_FRAME_OVERRIDE)
                 && !(caps.child_processing == ChildProcessingKind::Backdrop
                     && property.name == "corner_radius")
-                && !(caps.legend_host && matches!(property.name, "font_size" | "text_max_width"))
+                && !(caps.legend_host && matches!(property.name, "font_size" | "max_width"))
         },
     }
 }

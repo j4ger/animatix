@@ -77,7 +77,7 @@ function encodeFramePng(frame) {
 const config = 'config { canvas_size: (128, 72), duration: 2 }\n';
 const graphics = `${config}let side = 40\nlet tall = 24\nbox: Rect, size: (side, tall), color: (0.9, 0.1, 0.1, 1), at: (64, 36), opacity: 1\n`;
 const solid = color => `${config}box: Rect, size: (80, 48), color: ${color}, at: (64, 36), opacity: 1\n`;
-const text = value => `${config}label: Text, text: ${JSON.stringify(value)}, font_size: 14, text_max_width: 112, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`;
+const text = value => `${config}label: Text, text: ${JSON.stringify(value)}, font_size: 14, max_width: 112, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`;
 const svg = color => `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="${color}"/></svg>`;
 const rasterPixels = Buffer.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
 let rasterHash = 2166136261;
@@ -88,8 +88,8 @@ const fixtures = new Map([
   ['palette.amx', 'import "./nested/value.amx" as value\npub let tint = value::tint\n'],
   ['nested/value.amx', 'pub let tint = (0.1, 0.8, 0.2, 1)\n'],
   ['slow.amx', 'pub let tint = (0.2, 0.3, 0.9, 1)\n'],
-  ['left/module.amx', 'pub component Left { icon: Svg, url: "icon.data", size: (40, 40), opacity: 1 }\n'],
-  ['right/module.amx', 'pub component Right { icon: Svg, url: "icon.data", size: (40, 40), opacity: 1 }\n'],
+  ['left/module.amx', 'pub component Left { icon: Svg, source: "icon.data", size: (40, 40), opacity: 1 }\n'],
+  ['right/module.amx', 'pub component Right { icon: Svg, source: "icon.data", size: (40, 40), opacity: 1 }\n'],
   ['subtitles/caption.amx', 'pub component ChineseCaptions { subs: Captions, transcript: "valid.vtt", at: (64, 52), caption_mode: line, color: (1, 1, 1, 1), font_size: 14, backdrop: false, opacity: 1 }\n'],
   ['subtitles/missing-caption.amx', 'pub component MissingCaptions { subs: Captions, transcript: "missing.vtt", at: (64, 52), caption_mode: line, color: (1, 1, 1, 1), font_size: 14, backdrop: false, opacity: 1 }\n'],
   ['subtitles/malformed-caption.amx', 'pub component MalformedCaptions { subs: Captions, transcript: "malformed.vtt", at: (64, 52), caption_mode: line, color: (1, 1, 1, 1), font_size: 14, backdrop: false, opacity: 1 }\n'],
@@ -997,12 +997,12 @@ async function main() {
       sharedProgress: readFileSync(join(ROOT, 'crates/animatix/tests/fixtures/amx/data/shared_progress_math.amx'), 'utf8'),
       slow: `${config}import "./slow.amx" as slow\nbox: Rect, size: (60, 40), at: (64, 36), color: slow::tint, opacity: 1\n`,
       latest: solid('(0.1, 0.8, 0.2, 1)'),
-      missingAsset: `${config}pic: Svg, url: "missing.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
+      missingAsset: `${config}pic: Svg, source: "missing.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
       relativeAssets: `${config}import "./left/module.amx"\nimport "./right/module.amx"\nleft: Left, at: (32, 36), opacity: 1\nright: Right, at: (96, 36), opacity: 1\n`,
       mathAndCode: `${config}eq: Math, text: "@lhs{E} = @rhs{m c^2}", font_size: 18, color: (1, 1, 1, 1), at: (64, 24), opacity: 1\ncode: Code, text: "let x = 42;", font_size: 14, color: (1, 1, 1, 1), at: (64, 52), opacity: 1\n`,
-      media: `${config}pic: Svg, url: "shared.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
-      image: `${config}pic: Image, url: "raster.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
-      brokenImage: `${config}pic: Image, url: "broken-image.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
+      media: `${config}pic: Svg, source: "shared.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
+      image: `${config}pic: Image, source: "raster.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
+      brokenImage: `${config}pic: Image, source: "broken-image.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
       overlayText: `${config}label: Text, text: "MMMMWWiiii", font_family: "Open Sans", font_size: 40, font_weight: 400, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
     };
     let suiteTimer;

@@ -42,8 +42,6 @@ pub enum SpatialRole {
     #[default]
     Planar,
     Group,
-    /// A 3D local coordinate hierarchy container with uniform `scale`.
-    Group3D,
     Space,
     Plane,
     /// A named, non-visual point in the coordinate domain inherited from its parent.
@@ -109,8 +107,7 @@ impl SpatialRole {
     pub const fn model_only(self) -> bool {
         matches!(
             self,
-            Self::Group3D
-                | Self::Plane
+            Self::Plane
                 | Self::Box
                 | Self::Sphere
                 | Self::HeightField
@@ -149,7 +146,6 @@ impl Domain {
                 Some("Place 2D artwork inside a Plane or a solid's face slot")
             },
             (Self::Model, _) => None,
-            (_, SpatialRole::Group3D) => Some("Group3D requires a Space3D parent"),
             (_, SpatialRole::Light) => Some("Light requires a Space3D parent"),
             (_, role) if role.model_only() => Some("This actor requires a Space3D parent"),
             _ => None,
@@ -164,7 +160,7 @@ impl Domain {
                 | "right_of" | "rotation" | "transform" | "rotate_x" | "rotate_y" | "elevation",
             ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
             (Self::Model, "scale") => Some(
-                "Model-space actors are rigid bodies and cannot be scaled directly; animate geometry dimensions (radius, tube_radius, size, height), wrap in a Group or Group3D, or scale the enclosing Space3D instead",
+                "Model-space actors are rigid bodies and cannot be scaled directly; animate geometry dimensions (radius, tube_radius, size, height), wrap in a Group, or scale the enclosing Space3D instead",
             ),
             (Self::Model, "blend") => Some("Model-space blending is not implemented"),
             (Self::Canvas | Self::Surface, "hidden_stroke") => {

@@ -541,7 +541,7 @@ fn letchain_evaluates_with_shadowing_and_restores_env() {
     let source = r#"
 config { theme: "studio", canvas_size: (480, 270) }
 
-label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
+label: Text, text: "init", font_size: 18, anchor: scene.center, max_width: 440
 
 #0.2s
 fade_in(target: label, duration: 100ms)
@@ -625,7 +625,7 @@ fn is_animating_guards_on_property_state() {
     let source = r#"
 config { theme: "studio", canvas_size: (640, 360) }
 
-status: Text, text: "idle", font_size: 18, anchor: scene.center, text_max_width: 500
+status: Text, text: "idle", font_size: 18, anchor: scene.center, max_width: 500
 
 box: Rect, size: (80, 40), color: theme.color.accent, anchor: scene.center
 
@@ -705,7 +705,7 @@ fn letchain_closure_captures_let_binding() {
     let source = r#"
 config { theme: "studio", canvas_size: (480, 270) }
 
-label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
+label: Text, text: "init", font_size: 18, anchor: scene.center, max_width: 440
 
 #0.2s
 fade_in(target: label, duration: 100ms)
@@ -831,11 +831,11 @@ fn text_max_width_binds_to_text_tracks_for_declaration_and_assignment() {
     let source = r#"
 config { theme: "studio", canvas_size: (640, 360) }
 
-long: Text, text: "The quick brown fox jumps over the lazy dog", font_size: 20, text_max_width: 100, opacity: 1.0, at: (320, 100)
-unwrapped: Text, text: "The quick brown fox jumps over the lazy dog", font_size: 20, text_max_width: 0, opacity: 1.0, at: (320, 220)
+long: Text, text: "The quick brown fox jumps over the lazy dog", font_size: 20, max_width: 100, opacity: 1.0, at: (320, 100)
+unwrapped: Text, text: "The quick brown fox jumps over the lazy dog", font_size: 20, max_width: 0, opacity: 1.0, at: (320, 220)
 
 #1s
-long.text_max_width = 60
+long.max_width = 60
     "#;
     let timeline = build_clean(source);
     let long_id = timeline.world.get_id("long").expect("long text track");

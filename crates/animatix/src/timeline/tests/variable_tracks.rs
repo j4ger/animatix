@@ -121,8 +121,7 @@ fn test_keyframe_scoped_variables_injected_into_frame_env() {
                 "tracker",
                 "Ellipse",
                 vec![
-                    prop("radius_x", Expr::Num(10.0)),
-                    prop("radius_y", Expr::Num(10.0)),
+                    prop("size", Expr::Tuple(vec![Expr::Num(20.0), Expr::Num(20.0)])),
                     prop("at", vec2(0.0, 0.0)),
                 ],
             ),

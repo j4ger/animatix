@@ -67,7 +67,7 @@ pub component ChapterHeader(eyebrow: Str, heading: Str, title_id: Str = "") {
   header: Group, at: (theme.margin, theme.margin) {
     category: Text, text: eyebrow, role: roles::eyebrow, text_anchor: left, at: (0, 14 * unit())
     heading_ink: Text, text: heading, role: roles::title, text_anchor: left,
-      text_max_width: content_width(), fit_min_size: 32 * unit(), fit_max_lines: 2,
+      max_width: content_width(), fit_min_size: 32 * unit(), fit_max_lines: 2,
       fit_max_height: (if tall() { 144 } else { 132 }) * unit(),
       at: (0, heading_y()), shared_id: title_id
   }
@@ -90,7 +90,7 @@ pub component Panel(size: Any = (auto, auto), face: Color = theme.color.surface,
 pub component CaptionPlate(text: Str, level: Str = roles::body, width: Num = content_width()) {
   pub default self.label.text
   label: Text, text: text, role: level, text_align: center,
-    text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 20 * unit(), fit_max_lines: 3, backdrop: true,
+    max_width: max(1, width - 2 * theme.inset), fit_min_size: 20 * unit(), fit_max_lines: 3, backdrop: true,
     backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
     backdrop_padding: (theme.inset, theme.inset * 0.5)
 }
@@ -103,11 +103,11 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
   card: Panel, size: (width, height), align: start, gap: 8 * unit(), raised: raised,
     border: lerp_color_oklab(theme.color.surface, theme.color.ink_secondary, 0.3) {
     @content {
-      card_label: Text, text: label, role: roles::note, text_max_width: max(1, width - 2 * theme.inset),
+      card_label: Text, text: label, role: roles::note, max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 16 * unit(), fit_max_lines: 1
-      card_value: Text, text: value, role: roles::metric, color: ink, text_max_width: max(1, width - 2 * theme.inset),
+      card_value: Text, text: value, role: roles::metric, color: ink, max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 24 * unit(), fit_max_lines: 1
-      card_detail: Text, text: detail, role: roles::note, text_max_width: max(1, width - 2 * theme.inset),
+      card_detail: Text, text: detail, role: roles::note, max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 16 * unit(), fit_max_lines: 2
     }
   }
@@ -120,7 +120,7 @@ pub component SceneCaption(text: Str, level: Str = roles::body, plate: Bool = fa
     return #{ soft_entrance(self.caption, motion: motion) }
   }
   caption: Text, text: text, role: level, at: placement,
-    text_max_width: content_width() - (if plate { 2 * theme.inset } else { 0 }), text_align: center,
+    max_width: content_width() - (if plate { 2 * theme.inset } else { 0 }), text_align: center,
     fit_min_size: 20 * unit(), fit_max_lines: 2,
     backdrop: plate, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
     backdrop_padding: (theme.inset, theme.inset * 0.5)
@@ -192,7 +192,7 @@ pub component ExplainerLayout(eyebrow: Str, heading: Str, takeaway: Str, with_no
       @slot
     }
     conclusion: Text, text: takeaway, role: roles::body, text_anchor: left,
-      text_max_width: content_width(), at: (theme.margin, takeaway_y())
+      max_width: content_width(), at: (theme.margin, takeaway_y())
   }
 }
 
@@ -226,7 +226,7 @@ pub component ReadingField(label: Str, detail: Str, width: Num) {
   pub self.copy.text as detail
   field: Col, size: (width, auto), gap: theme.gap * 0.3, align: start {
     name: Text, text: label, role: roles::eyebrow
-    copy: Text, text: detail, role: roles::body, text_max_width: width
+    copy: Text, text: detail, role: roles::body, max_width: width
   }
 }
 

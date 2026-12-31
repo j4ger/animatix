@@ -120,7 +120,7 @@ cd web/tools && npm install && npm run build:embed
 ### Capabilities and limitations
 
 - **Multi-scene transitions**: GPU `TransitionCompositor` blends `play` edges and interpolates `shared_id` FLIP overlays.
-- **Dynamic fetching**: transitive `.amx` imports (`missing_imports` / `add_module`), literal `Image`/`Svg` URLs, `Code` `text_file`/`diff_file`, and `config { font_files }` / `data-fonts` TTF/OTF faces (WOFF2 unsupported; browser fonts are not scanned) are fetched and cached per page.
+- **Dynamic fetching**: transitive `.amx` imports (`missing_imports` / `add_module`), literal `Image`/`Svg` URLs, `Code` `source`/`diff_file`, and `config { font_files }` / `data-fonts` TTF/OTF faces (WOFF2 unsupported; browser fonts are not scanned) are fetched and cached per page.
 - **Video & audio**: `Video` actors use browser `<video>` decoding (same-origin or anonymous CORS; `await player.seek(seconds)` waits for the sampled frame; see [Video authoring guide](../docs/video.md)). Audio tracks and `Video` audio are muted.
 - **Export**: video export is native-only (FFmpeg); the web SDK exposes `encode_rgba_png` for RGBA readbacks.
 

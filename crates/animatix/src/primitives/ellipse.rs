@@ -16,9 +16,8 @@ pub const ELLIPSE: EllipsePrimitive = EllipsePrimitive;
 
 /// A percentage radius is a fraction of a canvas axis in pixels.
 ///
-/// `radius` is a scalar half-extent, so it uses the shorter canvas axis;
-/// `radius_x`/`radius_y` use the canvas width/height they map to.
-fn radius_percent_basis(name: &str, env: &Environment) -> f64 {
+/// `radius` is a scalar half-extent, so it uses the shorter canvas axis.
+fn radius_percent_basis(env: &Environment) -> f64 {
     let canvas = SceneDimensions::default();
     let axis = |key: &str, fallback: u32| match env.get(key) {
         Some(Value::Num(value)) if value.is_finite() && value > 0.0 => value,
@@ -26,11 +25,7 @@ fn radius_percent_basis(name: &str, env: &Environment) -> f64 {
     };
     let width = axis("scene_width", canvas.width);
     let height = axis("scene_height", canvas.height);
-    match name {
-        "radius_x" => width,
-        "radius_y" => height,
-        _ => width.min(height),
-    }
+    width.min(height)
 }
 
 /// A bare percentage radius expressed in canvas pixels.
@@ -88,32 +83,15 @@ impl Primitive for EllipsePrimitive {
         let VectorShapeState::Ellipse(ellipse) = state else {
             return false;
         };
-        if !matches!(name, "radius" | "radius_x" | "radius_y") {
+        if name != "radius" {
             return false;
         }
-        let resolved = resolve_percent_radius(value, radius_percent_basis(name, env));
+        let resolved = resolve_percent_radius(value, radius_percent_basis(env));
         let value = resolved.as_ref().unwrap_or(value);
-        match name {
-            "radius" => {
-                let v = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
-                    .unwrap_or(Value::Num(ellipse.size[0] as f64));
-                let r = v.as_num() as f32;
-                ellipse.size = [r, r];
-                true
-            },
-            "radius_x" => {
-                let v = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
-                    .unwrap_or(Value::Num(ellipse.size[0] as f64));
-                ellipse.size[0] = v.as_num() as f32;
-                true
-            },
-            "radius_y" => {
-                let v = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
-                    .unwrap_or(Value::Num(ellipse.size[1] as f64));
-                ellipse.size[1] = v.as_num() as f32;
-                true
-            },
-            _ => false, // Only the three radius properties reach this block.
-        }
+        let v = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
+            .unwrap_or(Value::Num(ellipse.size[0] as f64));
+        let r = v.as_num() as f32;
+        ellipse.size = [r, r];
+        true
     }
 }

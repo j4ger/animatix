@@ -226,7 +226,7 @@ impl Requirements<'_> {
                 self.text_value(&Property::new(prop_name.to_owned(), value.clone()));
                 true
             },
-            None if ty.is_none() && matches!(prop_name, "url" | "src") => {
+            None if ty.is_none() && matches!(prop_name, "source" | "src") => {
                 self.asset("image", value, label);
                 true
             },

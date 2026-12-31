@@ -137,7 +137,7 @@ const NO_DISPLAY_LANES: &[&str] = &[
     "line_height",
     "letter_spacing",
     "word_spacing",
-    "text_max_width",
+    "max_width",
     "text_align",
     "text_anchor",
     "overflow",
@@ -479,7 +479,7 @@ mod tests {
         let previous =
             TimelineFingerprint::from_document(&load_session("#0s\nbox: Rect, size: (100, 100)\n"));
         let current = TimelineFingerprint::from_document(&load_session(
-            "#0s\nbox: Rect, size: (100, 100)\ncircle: Ellipse, radius_x: 20, radius_y: 20\n",
+            "#0s\nbox: Rect, size: (100, 100)\ncircle: Ellipse, size: (40, 40)\n",
         ));
 
         let diff = TimelineDiff::between(&previous, &current);

@@ -185,7 +185,6 @@ fn typed_keys_match_descriptors_and_value_kinds() {
         keys::ORIENTATION,
         keys::UNIT,
         keys::TRANSCRIPT,
-        keys::TEXT_FILE,
         keys::DIFF_FROM,
         keys::DIFF_FILE,
     ] {

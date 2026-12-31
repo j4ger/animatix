@@ -37,7 +37,7 @@ let bar_h = 46
 
 #0s
   kicker: Text("MOTION CORPUS · RANK OVERTAKING"), at: (80, 56), text_anchor: left, role: roles::eyebrow, color: theme.color.ink_muted
-  title: Text(headline), at: (80, 98), text_anchor: left, role: roles::title, color: theme.color.ink, text_max_width: 880, fit_min_size: 26, fit_max_lines: 1
+  title: Text(headline), at: (80, 98), text_anchor: left, role: roles::title, color: theme.color.ink, max_width: 880, fit_min_size: 26, fit_max_lines: 1
   release_tag: Counter, value: 1, decimals: 0, prefix: "v", roll: true, at: (1140, 88), font_size: 44, font_weight: 700, color: theme.color.ok
   for i in range(0, 4) {
     let y0 = top_y + i * pitch_y
@@ -58,7 +58,7 @@ let bar_h = 46
       val_txt[i] = format("{:.0} MB/s", v)
     }
   }
-  foot: Text("Composed: logistic soft-rank y-interpolation + dynamic list_max axis scaling · Native: rolling Counter"), at: (640, 668), role: roles::note, color: theme.color.ink_muted, text_max_width: 1120, fit_min_size: 14, fit_max_lines: 1
+  foot: Text("Composed: logistic soft-rank y-interpolation + dynamic list_max axis scaling · Native: rolling Counter"), at: (640, 668), role: roles::note, color: theme.color.ink_muted, max_width: 1120, fit_min_size: 14, fit_max_lines: 1
 
 #0.4s
   release_tag.value = 4 [4.2s, ease: linear]

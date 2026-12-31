@@ -150,10 +150,10 @@ let view_badge_text = if view_mode == 1 {
       // 3D orthogonal projection traces mounted just above the floor & wall planes
       floor_cos: PlotCurve, kind: parametric,
         func: (u) => (hx1(u), hy(u), floor_z + 0.8),
-        t_domain: (0, 1), stroke: amber, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
+        domain: (0, 1), stroke: amber, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
       wall_sin: PlotCurve, kind: parametric,
         func: (u) => (wall_x - 0.8, hy(u), hz1(u)),
-        t_domain: (0, 1), stroke: cyan, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
+        domain: (0, 1), stroke: cyan, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
 
       // Front phasor reference circle plane (y = -half_len, facing +Y)
       phasor_cap: Plane, mount: back, xyz: (0, -half_len, 0) {
@@ -168,7 +168,7 @@ let view_badge_text = if view_mode == 1 {
         stroke: axis_ink, stroke_width: 1.5, head_size: 8
 
       // Fundamental carrier helix (ghost reference when harmonics >= 2)
-      carrier_helix: PlotCurve, kind: parametric, func: helix1, t_domain: (0, 1),
+      carrier_helix: PlotCurve, kind: parametric, func: helix1, domain: (0, 1),
         stroke: amber, stroke_width: 2.2, stroke_progress: 0.14, tolerance: 0.22,
         opacity: if h_count == 1 { 0.0 } else { 0.34 }
 
@@ -176,14 +176,14 @@ let view_badge_text = if view_mode == 1 {
       // layout: ignore - 2nd harmonic strand only active when harmonics >= 2
       h2_strand: PlotCurve, kind: parametric,
         func: (u) => (r2 * cos(2 * theta(u)), hy(u), r2 * sin(2 * theta(u))),
-        t_domain: (0, 1), stroke: cyan, stroke_width: 1.8, tolerance: 0.25, opacity: 0
+        domain: (0, 1), stroke: cyan, stroke_width: 1.8, tolerance: 0.25, opacity: 0
       // layout: ignore - 3rd harmonic strand only active when harmonics >= 3
       h3_strand: PlotCurve, kind: parametric,
         func: (u) => (r3 * cos(3 * theta(u)), hy(u), r3 * sin(3 * theta(u))),
-        t_domain: (0, 1), stroke: violet, stroke_width: 1.8, tolerance: 0.25, opacity: 0
+        domain: (0, 1), stroke: violet, stroke_width: 1.8, tolerance: 0.25, opacity: 0
 
       // Primary / braided resultant helix
-      braided_helix: PlotCurve, kind: parametric, func: helix1, t_domain: (0, 1),
+      braided_helix: PlotCurve, kind: parametric, func: helix1, domain: (0, 1),
         stroke: ivory, stroke_width: 3.8, stroke_progress: 0.14, tolerance: 0.2
 
       // Live rotating phasor arm & orthogonal projection drop-lines

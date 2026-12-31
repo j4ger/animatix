@@ -57,7 +57,7 @@ AsciiMath syntax. [Live numbers in an equation](../examples/comparisons/manim/or
 - `text`: String — AsciiMath formula source (supports `@name{expr}` named terms)
 - `font_size`: Number (default `48.0`)
 - `color`: Color
-- `text_max_width`: Number — when positive, proportionally scales the rendered formula down to fit
+- `max_width`: Number — when positive, proportionally scales the rendered formula down to fit
 - `at`: Tuple `(x, y)`
 - `highlight_color`: Color — whole-actor highlight overlay color (action default `white`, behavior fallback blue)
 - `highlight_opacity`: Number — opacity of whole-actor highlight, 0 = hidden, 1 = full (default `0.0`)
@@ -267,10 +267,8 @@ sq: Rect((120, 120)), color: green, at: (400, 500)
 ### Ellipse (and `Circle` shorthand)
 
 **Properties:**
-- `size` (alias `extent`): Tuple `(width, height)` — bounding box dimensions, converted to `radius_x = width / 2`, `radius_y = height / 2`
+- `size` (alias `extent`): Tuple `(width, height)` — bounding box dimensions
 - `radius`: Number — equal horizontal & vertical radius (`Circle(r)` expands to `Ellipse` with `radius: r`)
-- `radius_x`: Number — horizontal radius
-- `radius_y`: Number — vertical radius
 - `color`: Color
 - `stroke` / `stroke_color`: Color
 - `stroke_width`: Number
@@ -284,7 +282,7 @@ sq: Rect((120, 120)), color: green, at: (400, 500)
 c: Circle(50), color: red, at: (200, 200)
 
 // Ellipse with explicit radii
-halo: Ellipse, radius_x: 90, radius_y: 40, color: #00ffff, at: (640, 360)
+halo: Ellipse, size: (180, 80), color: #00ffff, at: (640, 360)
 
 // Ellipse via size tuple
 halo: Ellipse, size: (180, 80), color: #00ffff, at: (640, 360)
@@ -430,7 +428,7 @@ Container for speech-synced subtitles. Cues come from `Cue` children or from a t
 - `backdrop_padding`: Tuple `(x, y)` — padding around the text inside the backdrop (default `(16, 8)`)
 - `pop_scale`: Number — scale multiplier applied to the current word in `pop` mode
 - `font_size`: Number — cue text size (default 32)
-- `text_max_width`: Number — wrap width in pixels for the cue text; `0` (default) leaves it on one line
+- `max_width`: Number — wrap width in pixels for the cue text; `0` (default) leaves it on one line
 - `max_lines`: Integer — lines per page, default `2`; `0` displays the entire cue at once. Both authored and wrapped lines count
 - `transition_time`: Duration — fade-in duration from a cue's own start; `0s` (default) snaps
 - `caption_enter`, `caption_exit`: Duration — fade durations at the cue boundaries. Both default to `0s`. A positive `caption_enter` takes precedence over `transition_time`.
@@ -526,7 +524,7 @@ Single-stroke curve plot. The `kind` property selects the sampling strategy.
   - `implicit`: `(x, y) => scalar`
 - `x_domain`: Tuple `(min, max)`
 - `y_domain`: Tuple `(min, max)`
-- `t_domain`: Tuple `(min, max)` — used by `polar` and `parametric`
+- `domain`: Tuple `(min, max)` — used by `polar` and `parametric`
 - `color` / `stroke`: Color
 - `width` / `stroke_width`: Number
 - `tolerance`: Number — adaptive subdivision threshold
@@ -539,7 +537,7 @@ during camera pans and zooms. Animate its canvas stroke with `stroke` (or
 can run alongside a `func` transition, including an opacity blend.
 
 For an ordinary drawing animation, animate `stroke_progress` from 0 to 1.
-For a trace synchronized with a moving point, use a fixed `t_domain` and
+For a trace synchronized with a moving point, use a fixed `domain` and
 advance the tip with the point’s clock. [Worked example](spec.md#14-math--graphs)
 
 **Function Transitions**
@@ -649,8 +647,8 @@ A standalone visual coordinate plane with auto-generated axes, grid lines, and t
 **Properties:**
 - `x_domain`: Tuple `(min, max)` — visible x-axis range
 - `y_domain`: Tuple `(min, max)` — visible y-axis range
-- `x_range`: Tuple `(min, max, step)` — grid/ticks x placement range and interval
-- `y_range`: Tuple `(min, max, step)` — grid/ticks y placement range and interval
+- `x_domain`: Tuple `(min, max)` or `(min, max, step)` — x range and optional grid/tick step
+- `y_domain`: Tuple `(min, max)` or `(min, max, step)` — y range and optional grid/tick step
 - `size`: Tuple `(width, height)`
 - `at`: Tuple `(x, y)`
 - `stroke` / `stroke_color`: Color — axis and grid color
@@ -661,7 +659,7 @@ Grid lines are drawn at each step interval within the specified range. Axes (hor
 ```animatix
 plane: NumberPlane,
   x_domain: (-6, 6), y_domain: (-6, 6),
-  x_range: (-6, 6, 2), y_range: (-6, 6, 2),
+  x_domain: (-6, 6, 2), y_domain: (-6, 6, 2),
   size: (400, 400), at: (640, 360)
 ```
 
@@ -669,11 +667,11 @@ plane: NumberPlane,
 ```animatix
 graph: Graph, x_domain: (-5, 5), y_domain: (-10, 30), size: (400, 400), at: (400, 300), grid: true, ticks: true {
   parabola: PlotCurve, kind: cartesian, func: (x) => x^2 + 3, color: red, width: 2,
-  rose: PlotCurve, kind: polar, func: (t) => 3 * sin(4 * t), t_domain: (0, 6), stroke: green, width: 2
+  rose: PlotCurve, kind: polar, func: (t) => 3 * sin(4 * t), domain: (0, 6), stroke: green, width: 2
 }
 
 graph: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (360, 360), at: (640, 360) {
-  lissajous: PlotCurve, kind: parametric, func: (t) => (sin(2 * t), cos(3 * t)), t_domain: (0, 6.28), stroke: #00ffff, width: 3
+  lissajous: PlotCurve, kind: parametric, func: (t) => (sin(2 * t), cos(3 * t)), domain: (0, 6.28), stroke: #00ffff, width: 3
 }
 
 graph: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (360, 360), at: (640, 360) {
@@ -811,7 +809,6 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `ScatterPlot` | Canvas, Model, Surface | No child slots in Model |
 | `Group` | Canvas, Model, Surface | Default → inherits placement |
 | `Space3D` | Canvas | Default → Model |
-| `Group3D` | Model | — |
 | `Light` | Model | No child slots |
 | `Plane` | Model | Default → Surface |
 | `Box3D` | Model | `@front`, `@back`, `@left`, `@right`, `@top`, `@bottom` → Surface |
@@ -920,7 +917,7 @@ Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` c
 
 ### Tube
 
-Sweep a circle along a model-space centerline. Supports positional `Tube(func, t_domain)` (`func` and optional `t_domain`). The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../examples/learn/orbit-a-coil.amx)
+Sweep a circle along a model-space centerline. Supports positional `Tube(func, domain)` (`func` and optional `domain`). The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../examples/learn/orbit-a-coil.amx)
 
 ### SurfacePlot
 
@@ -994,7 +991,7 @@ their own:
 bg: Filter, bounds: (0, 0, 1280, 720) {
   soft: Blur, radius: 10
   warm: ColorGrade, contrast: 1.15
-  photo: Image, url: "photo.jpg", size: fill
+  photo: Image, source: "photo.jpg", size: fill
 }
 #1.5s
 bg.soft.radius = 24 [1.5s, ease: ease_out]
@@ -1133,7 +1130,7 @@ An orthogonal connector between two actor anchors (or explicit points). Endpoint
 **Properties:**
 - `from`: Endpoint — a named point such as `actor.right`, an `actor` (auto side), or `(x, y)` (default `(0, 0)`)
 - `to`: Endpoint — same forms as `from` (default `(100, 100)`)
-- `routing`: Enum — `elbow` (default), `l_bend`, or `straight`
+- `routing`: Enum — `straight`, `elbow` (default), or `curved`
 - `arrow`: Boolean — draw an arrowhead at `to` (default `true`)
 - `corner_radius`: Number — fillet radius at each bend (default 8)
 - `head_size`: Number — arrowhead length in scene pixels (default 10)
@@ -1169,7 +1166,7 @@ An annotation that auto-generates a color-coded legend from the scene's color-be
 - `label_color`: Color or `auto` — label color; `auto` picks a contrasting color from the scene background
 - `swatch_size`: Number — color swatch size in scene units (default 16)
 - `gap`: Number — vertical gap between rows and between title and entries (default 8)
-- `text_max_width`: Number — label wrap width, `0` disables wrapping (default 240)
+- `max_width`: Number — label wrap width, `0` disables wrapping (default 240)
 
 The scan includes color-bearing leaf actors (shapes, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `BarChart`) and excludes structural actors (graphs, grids, containers, other legends) and full-viewport backgrounds. An actor sets `legend: "Label"` to name its entry, `legend: false` to opt out, and `legend: true` to force inclusion.
 
@@ -1178,7 +1175,7 @@ The scan includes color-bearing leaf actors (shapes, `PlotCurve`, `VectorField`,
 line_a: Line, from: (100, 100), to: (200, 100), color: red, stroke_width: 4, legend: "Series A"
 line_b: Line, from: (100, 150), to: (200, 150), color: green, stroke_width: 4, legend: "Series B"
 
-legend: Legend, at: (320, 100), title: "Series", swatch_size: 16, gap: 8, text_max_width: 240
+legend: Legend, at: (320, 100), title: "Series", swatch_size: 16, gap: 8, max_width: 240
 ```
 
 ---
@@ -1186,7 +1183,7 @@ legend: Legend, at: (320, 100), title: "Series", swatch_size: 16, gap: 8, text_m
 ## 5. Common Animated Properties
 
 Runtime supports explicit assignment for: `color`, `stroke`, `stroke_width`, `stroke_progress`,
-`fill_opacity`, `size`, `at`/`position`, `radius_x`, `radius_y`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch_deg, azimuth_deg, distance}`,
+`fill_opacity`, `size`, `at`/`position`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch_deg, azimuth_deg, distance}`,
 direct value assignment (`value_prop` on built-ins like `Text`/`Counter`/`Image` and `pub default` on components), and the paint/compositing set below. Relative layout properties `above`, `below`, `left_of`, `right_of` (with `gap`) place an actor next to another actor without manual pixel arithmetic.
 
 **Stroke and compositing vocabulary** (see [`properties.md`](properties.md#style) for the full

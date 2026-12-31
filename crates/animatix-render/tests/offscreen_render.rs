@@ -450,7 +450,7 @@ fn two_filter_scopes_keep_backdrop_visible_across_repeated_renders() {
 
 backdrop: Filter, anchor: scene.center {{
   film: Vignette, amount: 0.55, radius: 0.45, softness: 0.7
-  panel: Image, url: "{asset}", size: (1280, 720), anchor: scene.center
+  panel: Image, source: "{asset}", size: (1280, 720), anchor: scene.center
 }}
 
 chip: Filter, anchor: scene.center, offset: (200, 0) {{

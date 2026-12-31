@@ -905,8 +905,8 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
                 target: Some(label.clone()),
                 source_line: source_line(facts, &scene, &label),
                 snippet: Some(format!(
-                    "// text box {:.1}x{:.1}px exceeds text_max_width {:.1}px by {:.1}px \
-                     horizontally; raise text_max_width to at least {:.0}, reduce font_size, \
+                    "// text box {:.1}x{:.1}px exceeds max_width {:.1}px by {:.1}px \
+                     horizontally; raise max_width to at least {:.0}, reduce font_size, \
                      shorten the text, or widen the container",
                     candidate.measured,
                     candidate.text_box_height,
@@ -923,7 +923,7 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
             actors: vec![label.clone()],
             source_line: source_line(facts, &scene, &label),
             message: format!(
-                "`{label}` measures {:.1}px wide against text_max_width {:.1}px \
+                "`{label}` measures {:.1}px wide against max_width {:.1}px \
                  (overflow: {}).",
                 candidate.measured, candidate.max_width, candidate.overflow
             ),
@@ -931,12 +931,12 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
                 "measured_width": candidate.measured,
                 "text_box_width_px": candidate.measured,
                 "text_box_height_px": candidate.text_box_height,
-                "text_max_width": candidate.max_width,
+                "max_width": candidate.max_width,
                 "overflow_px": candidate.measured - candidate.max_width,
                 "overflow": candidate.overflow,
             }),
             suggestion: format!(
-                "Raise `text_max_width` to at least {:.0}px, reduce `font_size`, shorten the \
+                "Raise `max_width` to at least {:.0}px, reduce `font_size`, shorten the \
                  text, or widen the container; `overflow: ellipsis` can cap visible text.",
                 candidate.measured.ceil()
             ),

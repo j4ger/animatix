@@ -435,8 +435,7 @@ pub(super) fn ordinary_props<'a>(
                     !(spatial_key(&p.name)
                         || matches!(plot, SpatialRole::Box | SpatialRole::Space)
                             && p.name == "size"
-                        || matches!(plot, SpatialRole::Group | SpatialRole::Group3D)
-                            && p.name == "scale"
+                        || plot == SpatialRole::Group && p.name == "scale"
                         || plot == SpatialRole::Cylinder && p.name == "height"
                         || plot == SpatialRole::Mesh && model::declaration_property(&p.name)
                         || plot::model_path_property(plot, &p.name)

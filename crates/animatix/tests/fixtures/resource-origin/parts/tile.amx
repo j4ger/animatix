@@ -1,15 +1,15 @@
 import "deeper/inner.amx"
 
 pub component UrlTile(url: Str = "./icon.png") {
-  art: Image, size: (44, 44), url: url
+  art: Image, size: (44, 44), source: url
 }
 
 pub component FileTile(file: Str = "./icon.png") {
-  art: Image, size: (44, 44), url: file
+  art: Image, size: (44, 44), source: file
 }
 
 pub component InnerTile() {
-  art: Image, size: (44, 44), url: "./icon.png"
+  art: Image, size: (44, 44), source: "./icon.png"
 }
 
 pub component OuterTile(file: Str) {

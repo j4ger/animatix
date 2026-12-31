@@ -106,22 +106,28 @@ fn apply_plot_props(
                 result.tick_labels =
                     parse_tick_labels_prop(prop, initial_eval_env, diagnostics, &prop_subject);
             },
-            "x_range" => {
+            "x_domain" => {
                 match plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject) {
+                    Some(Value::Vec2([min, max])) => {
+                        result.x_range = [min, max, result.x_range[2]];
+                    },
                     Some(Value::Vec3([min, max, step])) => result.x_range = [min, max, step],
                     Some(v) => tracing::warn!(
-                        "{}: 'x_range' expects a (min, max, step) triple, got {:?}",
+                        "{}: 'x_domain' expects a (min, max) or (min, max, step) tuple, got {:?}",
                         prop_subject,
                         v
                     ),
                     None => {}, // eval error already reported as a diagnostic
                 }
             },
-            "y_range" => {
+            "y_domain" => {
                 match plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject) {
+                    Some(Value::Vec2([min, max])) => {
+                        result.y_range = [min, max, result.y_range[2]];
+                    },
                     Some(Value::Vec3([min, max, step])) => result.y_range = [min, max, step],
                     Some(v) => tracing::warn!(
-                        "{}: 'y_range' expects a (min, max, step) triple, got {:?}",
+                        "{}: 'y_domain' expects a (min, max) or (min, max, step) tuple, got {:?}",
                         prop_subject,
                         v
                     ),

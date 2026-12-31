@@ -212,7 +212,7 @@ impl<'ast> AstVisitor<'ast> for StaticAssetCollector<'_> {
             } => self.inspect_props(None, settings),
             Stmt::Assignment {
                 property, value, ..
-            } if matches!(property.as_str(), "url" | "src" | "transcript") => {
+            } if matches!(property.as_str(), "source" | "src" | "transcript") => {
                 self.record_expr(value, false);
             },
             _ => {},

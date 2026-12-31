@@ -42,9 +42,9 @@ let deck_z = -57
 
     // The curves are lifted a small amount to paint reliably on the sampled mesh.
     along_x: PlotCurve, kind:parametric, func:(x)=>(x,0,height_at(x,0) + 1.5),
-      t_domain:(-span,span), stroke:climb, stroke_width:3.2, stroke_progress:0, tolerance:0.08
+      domain:(-span,span), stroke:climb, stroke_width:3.2, stroke_progress:0, tolerance:0.08
     along_y: PlotCurve, kind:parametric, func:(y)=>(0,y,height_at(0,y) + 1.5),
-      t_domain:(-span,span), stroke:dip, stroke_width:3.2, stroke_progress:0, tolerance:0.08
+      domain:(-span,span), stroke:dip, stroke_width:3.2, stroke_progress:0, tolerance:0.08
   }
 
 #0.35s

@@ -51,7 +51,7 @@ let valve_angle = 0
     }
     @footer {
       foot_copy: Text("Section planes slice only the CSG housing, revealing PTFE seats, gland packing, and the full-port ball."),
-        role: roles::note, color: theme.color.ink_secondary, text_max_width: safe_width(), opacity: 0.0
+        role: roles::note, color: theme.color.ink_secondary, max_width: safe_width(), opacity: 0.0
     }
   }
 

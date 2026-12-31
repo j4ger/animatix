@@ -18,7 +18,7 @@
 // A fixed-width Col aligns each child to the column's padded left or right
 // edge. These components use `align: start` for a shared left edge.
 // `at` refers to the column's center. The column's inner width sets the
-// text wrap limit unless a child supplies its own `text_max_width`.
+// text wrap limit unless a child supplies its own `max_width`.
 //
 // Formatter note: `animatix fmt` drops free-standing `//` comments (only
 // trailing property comments survive), so this library ships un-fmt'd on
@@ -62,9 +62,9 @@ pub component StageFloor(accent: Color = theme.color.accent, glow: Num = 1, grid
 // text column starts at x=96 regardless of title length.
 pub component ActHead(kicker: Str = "", title: Str, sub: Str = "", accent: Color = theme.color.accent) {
   root: Col, size: (1088, 220), gap: 10, padding: (0, 0, 0, 11), align: start, at: (640, 120), opacity: 1 {
-  kicker_text: Text, text: kicker, font_size: 18, font_weight: 600, color: accent, text_max_width: 1088, text_align: left, opacity: if kicker == "" { 0 } else { 1 }
-  title_text: Text, text: title, font_size: 64, font_weight: bold, color: theme.color.ink, text_max_width: 1088, text_align: left, opacity: 1
-  sub_text: Text, text: sub, font_size: 24, color: theme.color.ink_secondary, text_max_width: 1088, text_align: left, opacity: if sub == "" { 0 } else { 1 }
+  kicker_text: Text, text: kicker, font_size: 18, font_weight: 600, color: accent, max_width: 1088, text_align: left, opacity: if kicker == "" { 0 } else { 1 }
+  title_text: Text, text: title, font_size: 64, font_weight: bold, color: theme.color.ink, max_width: 1088, text_align: left, opacity: 1
+  sub_text: Text, text: sub, font_size: 24, color: theme.color.ink_secondary, max_width: 1088, text_align: left, opacity: if sub == "" { 0 } else { 1 }
   rule: Rect, size: (96, 4), color: accent, opacity: 1
     }
 }
@@ -77,7 +77,7 @@ pub component ActHead(kicker: Str = "", title: Str, sub: Str = "", accent: Color
 pub component Caption(text: Str, tag: Str = "", accent: Color = theme.color.accent) {
   root: Group, opacity: 1 {
   tick: Rect, size: (4, 28), color: accent, at: (66, 668), opacity: 1
-  body: Text, text: text, font_size: 24, color: theme.color.ink_secondary, text_max_width: 900, text_align: left, text_anchor: left, at: (80, 668), opacity: 1
+  body: Text, text: text, font_size: 24, color: theme.color.ink_secondary, max_width: 900, text_align: left, text_anchor: left, at: (80, 668), opacity: 1
   tag_text: Text, text: tag, font_size: 16, font_family: "mono", color: theme.color.ink_muted, text_anchor: left, at: (992, 668), opacity: if tag == "" { 0 } else { 1 }
     }
 }

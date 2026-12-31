@@ -16,7 +16,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -35,7 +35,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -96,7 +96,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -115,7 +115,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "icon"
       ],
@@ -136,7 +136,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -155,7 +155,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -174,7 +174,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "highlight_color",
         "highlight_opacity",
@@ -198,7 +198,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "value",
         "prefix",
@@ -224,7 +224,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -243,7 +243,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -262,7 +262,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -279,7 +279,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -320,7 +320,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "density"
       ],
@@ -339,7 +339,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -356,7 +356,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "levels"
       ],
@@ -368,14 +368,14 @@
       "category": "plot",
       "category_label": "Plots",
       "doc": "Cartesian coordinate plane with grid lines and axes.",
-      "default_stub": "x_range: (-5, 5), y_range: (-5, 5)",
+      "default_stub": "x_domain: (-5, 5), y_domain: (-5, 5)",
       "positional_keys": [],
       "value_prop": null,
       "placement": [
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -394,7 +394,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "bar_colors",
         "bar_width",
@@ -439,7 +439,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -456,7 +456,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -473,7 +473,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "cols"
       ],
@@ -492,7 +492,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -510,7 +510,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default → inherits placement",
+      "children": "Default \u2192 inherits placement",
       "own_properties": [],
       "advanced": false
     },
@@ -527,7 +527,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "clip",
         "invert",
@@ -550,7 +550,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -567,7 +567,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -584,7 +584,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -601,7 +601,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -618,7 +618,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -638,7 +638,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "routing",
         "arrow"
@@ -661,7 +661,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "direction"
       ],
@@ -682,7 +682,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -699,7 +699,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -716,7 +716,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -732,23 +732,7 @@
       "placement": [
         "Canvas"
       ],
-      "children": "Default → Model",
-      "own_properties": [],
-      "advanced": false
-    },
-    {
-      "type_name": "Group3D",
-      "display_name": "Group3D",
-      "category": "container",
-      "category_label": "Containers",
-      "doc": "A 3D local coordinate hierarchy container with uniform scale inside Space3D.",
-      "default_stub": null,
-      "positional_keys": [],
-      "value_prop": null,
-      "placement": [
-        "Model"
-      ],
-      "children": "—",
+      "children": "Default \u2192 Model",
       "own_properties": [],
       "advanced": false
     },
@@ -780,7 +764,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Surface",
+      "children": "Default \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -798,7 +782,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@front, @back, @left, @right, @top, @bottom → Surface",
+      "children": "@front, @back, @left, @right, @top, @bottom \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -851,7 +835,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@top, @bottom → Surface",
+      "children": "@top, @bottom \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -861,7 +845,7 @@
       "category": "plot",
       "category_label": "Plots",
       "doc": "A circular solid swept along a parametric model-space curve in Space3D.",
-      "default_stub": "func: (u) => (cos(u) * 16, sin(u) * 16, u * 2), t_domain: (0, 12.56), radius: 2",
+      "default_stub": "func: (u) => (cos(u) * 16, sin(u) * 16, u * 2), domain: (0, 12.56), radius: 2",
       "positional_keys": [
         "func",
         "t_domain"
@@ -904,7 +888,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Model",
+      "children": "Default \u2192 Model",
       "own_properties": [],
       "advanced": false
     },
@@ -936,7 +920,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Surface",
+      "children": "Default \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -952,7 +936,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Surface",
+      "children": "Default \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -970,7 +954,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default → inherits placement",
+      "children": "Default \u2192 inherits placement",
       "own_properties": [
         "op"
       ],
@@ -989,7 +973,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     }
@@ -7310,7 +7294,7 @@
       "qualified_name": "std::path_map",
       "category": "Calculation",
       "phase": "frame",
-      "help": "Map a 2D path's anchors and transport its Bézier handles through a point function.",
+      "help": "Map a 2D path's anchors and transport its B\u00e9zier handles through a point function.",
       "return_type": "List<Any>",
       "params": [
         {
@@ -8492,7 +8476,7 @@
       "qualified_name": "curve::bezier2",
       "category": "Curves",
       "phase": "frame",
-      "help": "Quadratic Bézier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Quadratic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {
@@ -8534,7 +8518,7 @@
       "qualified_name": "curve::bezier3",
       "category": "Curves",
       "phase": "frame",
-      "help": "Cubic Bézier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Cubic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {
@@ -8870,7 +8854,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -9391,7 +9374,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Sphere",
@@ -9704,7 +9686,6 @@
             "Arrow",
             "PlotCurve",
             "Group",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -9731,7 +9712,6 @@
             "Arrow",
             "PlotCurve",
             "Group",
-            "Group3D",
             "Plane",
             "Box3D",
             "Sphere",
@@ -9870,8 +9850,7 @@
           "assignable": true,
           "actors": [
             "Group",
-            "Space3D",
-            "Group3D"
+            "Space3D"
           ]
         },
         {
@@ -9882,8 +9861,7 @@
           "assignable": true,
           "actors": [
             "Group",
-            "Space3D",
-            "Group3D"
+            "Space3D"
           ]
         },
         {
@@ -10175,7 +10153,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10236,7 +10213,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10297,7 +10273,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10358,7 +10333,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10484,7 +10458,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10545,7 +10518,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10606,7 +10578,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10667,7 +10638,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10801,7 +10771,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -10862,7 +10831,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -11195,7 +11163,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -11292,7 +11259,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -11450,7 +11416,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -11899,8 +11864,8 @@
         },
         {
           "name": "place",
-          "authored_type": "Enum(auto, top, bottom, left, right, above, below)",
-          "runtime_kind": "Enum<auto, top, bottom, left, right, above, below>",
+          "authored_type": "Enum(auto, top, bottom, left, right)",
+          "runtime_kind": "Enum<auto, top, bottom, left, right>",
           "animated": false,
           "assignable": true,
           "actors": [
@@ -11929,26 +11894,6 @@
           "no_frame_override": true,
           "actors": [
             "Tube"
-          ]
-        },
-        {
-          "name": "radius_x",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Ellipse"
-          ]
-        },
-        {
-          "name": "radius_y",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Ellipse"
           ]
         },
         {
@@ -12060,8 +12005,8 @@
         },
         {
           "name": "routing",
-          "authored_type": "Enum(elbow, l_bend, straight, curved, bezier)",
-          "runtime_kind": "Enum<elbow, l_bend, straight, curved, bezier>",
+          "authored_type": "Enum(straight, elbow, curved)",
+          "runtime_kind": "Enum<straight, elbow, curved>",
           "animated": true,
           "assignable": true,
           "actors": [
@@ -12282,7 +12227,7 @@
           ]
         },
         {
-          "name": "text_max_width",
+          "name": "max_width",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
@@ -12363,16 +12308,6 @@
           "assignable": false,
           "actors": [
             "Text"
-          ]
-        },
-        {
-          "name": "text_file",
-          "authored_type": "Str",
-          "runtime_kind": "String",
-          "animated": false,
-          "assignable": false,
-          "actors": [
-            "Code"
           ]
         },
         {
@@ -12553,8 +12488,8 @@
       "properties": [
         {
           "name": "split_by",
-          "authored_type": "Enum(char, word, line, words, lines)",
-          "runtime_kind": "Enum<char, word, line, words, lines>",
+          "authored_type": "Enum(char, word, line)",
+          "runtime_kind": "Enum<char, word, line>",
           "animated": true,
           "assignable": true,
           "actors": [
@@ -12972,124 +12907,6 @@
       ]
     },
     {
-      "id": "retired-descriptors",
-      "label": "Retired Descriptors",
-      "properties": [
-        {
-          "name": "max_width",
-          "authored_type": "Num",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "typst_modules",
-          "authored_type": "Any",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "equation_transition",
-          "authored_type": "Num",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "fragment_order",
-          "authored_type": "Num",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "fragment_color",
-          "authored_type": "Color",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "equation_source",
-          "authored_type": "Str",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_1_pos",
-          "authored_type": "Vec3",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_1_color",
-          "authored_type": "Color",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_1_radius",
-          "authored_type": "Num",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_1_intensity",
-          "authored_type": "Num",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_2_pos",
-          "authored_type": "Vec3",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_2_color",
-          "authored_type": "Color",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_2_radius",
-          "authored_type": "Num",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        },
-        {
-          "name": "point_light_2_intensity",
-          "authored_type": "Num",
-          "runtime_kind": "BuildTimeOnly",
-          "animated": false,
-          "assignable": false,
-          "actors": []
-        }
-      ]
-    },
-    {
       "id": "media",
       "label": "Media & Snapshot",
       "properties": [
@@ -13101,7 +12918,8 @@
           "assignable": false,
           "actors": [
             "Snapshot",
-            "Space3D"
+            "Space3D",
+            "Code"
           ]
         },
         {
@@ -13116,18 +12934,8 @@
             "Audio",
             "Captions",
             "Video",
-            "Mesh3D"
-          ]
-        },
-        {
-          "name": "url",
-          "authored_type": "Str",
-          "runtime_kind": "String",
-          "animated": false,
-          "assignable": true,
-          "actors": [
-            "Image",
-            "Svg"
+            "Mesh3D",
+            "Code"
           ]
         },
         {
@@ -13713,7 +13521,7 @@
           ]
         },
         {
-          "name": "t_domain",
+          "name": "domain",
           "authored_type": "Vec2",
           "runtime_kind": "Vec2",
           "animated": true,
@@ -13772,18 +13580,6 @@
           ]
         },
         {
-          "name": "x_range",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": false,
-          "assignable": false,
-          "actors": [
-            "Graph",
-            "PlotCurve",
-            "NumberPlane"
-          ]
-        },
-        {
           "name": "x_scale",
           "authored_type": "Enum(linear, log)",
           "runtime_kind": "Enum<linear, log>",
@@ -13809,18 +13605,6 @@
             "BarChart",
             "ScatterPlot",
             "SurfacePlot"
-          ]
-        },
-        {
-          "name": "y_range",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": false,
-          "assignable": false,
-          "actors": [
-            "Graph",
-            "PlotCurve",
-            "NumberPlane"
           ]
         },
         {
@@ -13930,8 +13714,8 @@
         },
         {
           "name": "orientation",
-          "authored_type": "Enum(vertical, horizontal, v, h)",
-          "runtime_kind": "Enum<vertical, horizontal, v, h>",
+          "authored_type": "Enum(vertical, horizontal)",
+          "runtime_kind": "Enum<vertical, horizontal>",
           "animated": true,
           "assignable": true,
           "no_frame_override": true,
@@ -14297,8 +14081,7 @@
           "assignable": true,
           "actors": [
             "Group",
-            "Space3D",
-            "Group3D"
+            "Space3D"
           ]
         },
         {
@@ -14309,8 +14092,7 @@
           "assignable": true,
           "actors": [
             "Group",
-            "Space3D",
-            "Group3D"
+            "Space3D"
           ]
         }
       ]
@@ -14529,7 +14311,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -14590,7 +14371,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",
@@ -14651,7 +14431,6 @@
             "Emitter",
             "Snapshot",
             "Space3D",
-            "Group3D",
             "Light",
             "Plane",
             "Box3D",

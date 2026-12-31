@@ -13,11 +13,11 @@ fn test_wavefront_stagger() {
             "center",
             r#"
                 #0s
-                c: Ellipse, radius_x: 10, radius_y: 10, at: (100, 100)
-                a1: Ellipse, radius_x: 10, radius_y: 10, at: (0, 100)
-                a2: Ellipse, radius_x: 10, radius_y: 10, at: (200, 100)
-                a3: Ellipse, radius_x: 10, radius_y: 10, at: (100, 0)
-                a4: Ellipse, radius_x: 10, radius_y: 10, at: (100, 200)
+                c: Ellipse, size: (20, 20), at: (100, 100)
+                a1: Ellipse, size: (20, 20), at: (0, 100)
+                a2: Ellipse, size: (20, 20), at: (200, 100)
+                a3: Ellipse, size: (20, 20), at: (100, 0)
+                a4: Ellipse, size: (20, 20), at: (100, 200)
 
                 #1s
                 stagger [50ms, from: center] {
@@ -40,10 +40,10 @@ fn test_wavefront_stagger() {
             "top_left",
             r#"
                 #0s
-                p00: Ellipse, radius_x: 10, radius_y: 10, at: (0, 0)
-                p10: Ellipse, radius_x: 10, radius_y: 10, at: (100, 0)
-                p01: Ellipse, radius_x: 10, radius_y: 10, at: (0, 100)
-                p11: Ellipse, radius_x: 10, radius_y: 10, at: (100, 100)
+                p00: Ellipse, size: (20, 20), at: (0, 0)
+                p10: Ellipse, size: (20, 20), at: (100, 0)
+                p01: Ellipse, size: (20, 20), at: (0, 100)
+                p11: Ellipse, size: (20, 20), at: (100, 100)
 
                 #1s
                 stagger [40ms, from: top_left] {

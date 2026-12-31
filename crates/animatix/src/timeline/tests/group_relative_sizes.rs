@@ -482,12 +482,12 @@ r.size = (100, 60) [2s]
 fn repeated_mixed_sizes_follow_shape_property_order() {
     let report = build(
         r#"
-a: Ellipse, size: (auto, 20), radius_y: 30, size: auto, opacity: 1
-b: Ellipse, radius_y: 30, size: (auto, 20), opacity: 1
-c: Ellipse, size: (40, 20), radius_y: 30, size: auto, opacity: 1
-d: Ellipse, size: (auto, 20), radius_y: 30, size: (80, 100), opacity: 1
-e: Ellipse, size: auto, radius_y: 30, size: (auto, 20), opacity: 1
-f: Ellipse, size: (auto, 20), radius_y: 30, size: (auto, 40), opacity: 1
+a: Ellipse, size: (auto, 20), size: (auto, 60), size: auto, opacity: 1
+b: Ellipse, size: (auto, 60), size: (auto, 20), opacity: 1
+c: Ellipse, size: (40, 20), size: (40, 60), size: auto, opacity: 1
+d: Ellipse, size: (auto, 20), size: (80, 100), opacity: 1
+e: Ellipse, size: auto, size: (auto, 60), size: (auto, 20), opacity: 1
+f: Ellipse, size: (auto, 20), size: (auto, 40), opacity: 1
 "#,
     );
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
@@ -570,8 +570,8 @@ fn mixed_group_col_layout_preserves_fixed_leaf_height_through_64_levels() {
 fn non_repeated_shape_sizes_keep_authored_order_and_animation() {
     let report = build(
         r#"
-before: Ellipse, radius_y: 30, size: (40, 20), opacity: 1
-after: Ellipse, size: (40, 20), radius_y: 30, opacity: 1
+before: Ellipse, size: (40, 60), size: (40, 20), opacity: 1
+after: Ellipse, size: (40, 20), size: (40, 60), opacity: 1
 #2s
 before.size = (80, 60) [2s]
 "#,
@@ -739,7 +739,7 @@ fn root_and_nested_percentage_radii_use_canvas_axes() {
 config { canvas_size: (1280, 720) }
 #0s
 dot: Circle(5%), opacity: 1
-wide: Ellipse, radius_x: 10%, radius_y: 20%, opacity: 1
+wide: Ellipse, size: (20%, 40%), opacity: 1
 box: Rect((16%, 9%)), opacity: 1
 band: Group, size: (640, 360) {
   nested: Circle(5%), opacity: 1
@@ -751,7 +751,7 @@ band: Group, size: (640, 360) {
     // Scalar percentage radius is a half-extent of the shorter canvas axis.
     assert_half_size(&timeline, "dot", [36.0, 36.0]);
     assert_half_size(&timeline, "nested", [36.0, 36.0]);
-    // radius_x/radius_y resolve against canvas width/height.
+    // Ellipse size tuple resolves per axis against canvas width/height.
     assert_half_size(&timeline, "wide", [128.0, 144.0]);
     // A positional size tuple resolves per axis against the canvas.
     assert_half_size(&timeline, "box", [102.4, 32.4]);
@@ -766,12 +766,10 @@ config { canvas_size: (1280, 720) }
 box: Rect, size: (100, 100), opacity: 1
 dot: Ellipse, size: (50, 50), opacity: 1
 wide: Ellipse, size: (50, 50), opacity: 1
-tall: Ellipse, size: (50, 50), opacity: 1
 #1s
 box.size = (16%, 9%) [1s]
 dot.radius = 10% [1s]
-wide.radius_x = 10% [1s]
-tall.radius_y = 20% [1s]
+wide.size = (20%, 40%) [1s]
 "#,
     );
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
@@ -785,8 +783,7 @@ tall.radius_y = 20% [1s]
     for (label, start, end) in [
         ("box", [50.0, 50.0], [102.4, 32.4]),
         ("dot", [25.0, 25.0], [72.0, 72.0]),
-        ("wide", [25.0, 25.0], [128.0, 25.0]),
-        ("tall", [25.0, 25.0], [25.0, 144.0]),
+        ("wide", [25.0, 25.0], [128.0, 144.0]),
     ] {
         let track = geometry(label);
         assert_eq!(track.get(1000, [0.0; 2]), start, "{label} before the assignment");

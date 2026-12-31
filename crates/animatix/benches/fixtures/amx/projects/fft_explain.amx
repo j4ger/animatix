@@ -81,7 +81,7 @@ play Spectrum [wipe_left, 400ms]
 # Spectrum
 config { theme: "studio" }
 step3_title: Text, text: "3. Frequency Spectrum", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 60)
-equation: Math, text: "x(t) = sum_(k) A_k sin(2 pi f_k t)", font_size: 20, text_max_width: 800, color: theme.color.accent, anchor: scene.center, offset: (0, -200)
+equation: Math, text: "x(t) = sum_(k) A_k sin(2 pi f_k t)", font_size: 20, max_width: 800, color: theme.color.accent, anchor: scene.center, offset: (0, -200)
 spectrum: BarChart, data: {("2 Hz", 1), ("5 Hz", 0.55), ("9 Hz", 0.3)}, size: (600, 260), bar_colors: {(1, 0.46, 0.54, 1), (0.35, 0.86, 0.63, 1), (0.98, 0.83, 0.44, 1)}, show_axis: true, show_labels: true, at: (640, 420)
 #0.5s
   fade_in(target: step3_title, duration: 0.5s, ease: ease_out)
@@ -97,7 +97,7 @@ play Reconstruction [fade, 400ms]
 # Reconstruction
 config { theme: "studio" }
 step4_title: Text, text: "4. Reconstruction: Sum = Original", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 60)
-eqn2: Math, text: "hat(x)(t) = sum_(k=0)^(N-1) X_k e^((2 pi i k t) / N)", font_size: 18, text_max_width: 800, color: theme.color.accent, anchor: scene.center, offset: (0, -200)
+eqn2: Math, text: "hat(x)(t) = sum_(k=0)^(N-1) X_k e^((2 pi i k t) / N)", font_size: 18, max_width: 800, color: theme.color.accent, anchor: scene.center, offset: (0, -200)
 reconstruct_graph: Graph, at: (640, 400), size: (900, 300), x_domain: (0, 4), y_domain: (-3, 3) {
 original: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: theme.color.ink_muted, opacity: 0.5, stroke_width: 2
 sum_1: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t), color: theme.color.danger, stroke_width: 3, opacity: 0

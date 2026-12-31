@@ -41,7 +41,7 @@ let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nasser
       }
     }
     @footer {
-      status: Text(footer_note), role: roles::body, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(), fit_min_size: 16 * unit(), fit_max_lines: 2
+      status: Text(footer_note), role: roles::body, color: theme.color.ink_muted, text_align: center, max_width: safe_width(), fit_min_size: 16 * unit(), fit_max_lines: 2
     }
   }
 

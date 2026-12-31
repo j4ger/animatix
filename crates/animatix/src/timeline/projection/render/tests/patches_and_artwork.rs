@@ -57,7 +57,7 @@ fn sectioned_surface_plot_and_tube_stay_on_gpu_depth_path() {
 #0s
     stage: Space3D, at:(32,32), view:"iso", section_normal:(1,0,0), section_offset:0 {
         surf: SurfacePlot, func:(x,y)=>0.05*x, x_domain:(-20,20), y_domain:(-20,20), resolution:5, color:#55aaee
-        pipe: Tube, func:(u)=>(-20+40*u, 0, 8), t_domain:(0,1), radius:4, color:#eeaa55
+        pipe: Tube, func:(u)=>(-20+40*u, 0, 8), domain:(0,1), radius:4, color:#eeaa55
     }
 "#,
     );
@@ -307,10 +307,10 @@ config { canvas: (1280, 720), bg: #060911, duration: 8.0, ease: in_out }
       }
       barrel: Group, xyz: (0, 0, 0), opacity: 1 {
         shell: Cylinder, xyz: (-60, 0, 0), radius: 85, height: 100, rotate_deg: (0, 90, 0), color: #161f30, shade: matte
-        rim: Tube, func: (u) => (-110, 86 * cos(tau * u), 86 * sin(tau * u)), t_domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat
+        rim: Tube, func: (u) => (-110, 86 * cos(tau * u), 86 * sin(tau * u)), domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat
       }
       lens_grp: Group, xyz: (40, 0, 0), opacity: 0.2 {
-        ring: Tube, func: (u) => (0, 72 * cos(tau * u), 72 * sin(tau * u)), t_domain: (0, 1), radius: 3.0, color: #fbbf24, shade: flat
+        ring: Tube, func: (u) => (0, 72 * cos(tau * u), 72 * sin(tau * u)), domain: (0, 1), radius: 3.0, color: #fbbf24, shade: flat
         glass_plane: Plane, mount: right, xyz: (0, 0, 0) {
           disc: Circle(66), fill_gradient: radial((0.35, 0.35), 0.65, {(0%, #c7f4ff38), (100%, #0ea5e90a)}), stroke: #c7f4ff88, stroke_width: 1.5
         }
@@ -522,13 +522,13 @@ fn floor_plane_orders_before_translucent_objects_above_in_painters_fallback() {
             plate: Rect, size:(360, 120), color:#09101ecc
         }
         near_grp: Group, xyz:(-90, 0, 0), opacity:0.4 {
-            near_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), t_domain:(0, 1), radius:4, color:#6ee7ff
+            near_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), domain:(0, 1), radius:4, color:#6ee7ff
             near_disc: Plane, mount:right, xyz:(0, 0, 0) {
                 d0: Circle(52), color:#6ee7ff44
             }
         }
         far_grp: Group, xyz:(110, 0, 0), opacity:0.4 {
-            far_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), t_domain:(0, 1), radius:4, color:#fbbf24
+            far_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), domain:(0, 1), radius:4, color:#fbbf24
             far_disc: Plane, mount:right, xyz:(0, 0, 0) {
                 d1: Circle(52), color:#fbbf2444
             }
@@ -593,10 +593,10 @@ config { canvas: (800, 500), bg: #060911, duration: 1.0 }
     }
     rear_ring: Tube,
       func: (u) => (80, 72 * cos(tau * u), 72 * sin(tau * u)),
-      t_domain: (0, 1), radius: 3.0, color: #fbbf24, shade: flat, opacity: 0.7
+      domain: (0, 1), radius: 3.0, color: #fbbf24, shade: flat, opacity: 0.7
     mid_ring: Tube,
       func: (u) => (40, 82 * cos(tau * u), 82 * sin(tau * u)),
-      t_domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat, opacity: 0.85
+      domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat, opacity: 0.85
   }
 "#;
     let (ast, _) = animatix_syntax::parser::parse_source(source);

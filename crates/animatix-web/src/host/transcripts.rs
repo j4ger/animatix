@@ -142,7 +142,7 @@ row: Row {
         let source = r#"
 config { font_files: {"overlay.ttf"} }
 #0s
-code: Code, text_file: "snippet.rs", diff_file: "next.rs", line_numbers: true
+code: Code, source: "snippet.rs", diff_file: "next.rs", line_numbers: true
 formula: Math, text: "y = @x{x}^2"
 "#;
         let url = "https://host.test/project/main.amx";
@@ -268,7 +268,7 @@ let choice = (1, 2)
 #0.1s
 match choice {
   (1, 2) => {
-    icon: Svg, url: "tuple.svg"
+    icon: Svg, source: "tuple.svg"
   }
   _ => {
     pic: Image, url: unresolved_url
@@ -280,7 +280,7 @@ let choice = 2
 #0.1s
 match choice {
   1..=3 => {
-    icon: Svg, url: "range.svg"
+    icon: Svg, source: "range.svg"
   }
   _ => {
     pic: Image, url: unresolved_url

@@ -109,7 +109,7 @@ let vp_h  = 420
     light_dir: (-0.38, 0.58, 0.92) {
 
     // 3A..3H. Optical Bench Rig (visible in cutaway camera, hidden from CMOS viewfinder)
-    rig: Group3D {
+    rig: Group {
         // 3A. Subtle Optical Axis Rail (fades in during cutaway & working modes)
         rail_grp: Group, opacity: 0 {
           rail_plane: Plane, mount: top, xyz: (6, 0, -108) {
@@ -129,17 +129,17 @@ let vp_h  = 420
             rotate_deg: (0, 90, 0), color: #161f30, metallic: 0.62, roughness: 0.34
           bf_accent: Tube,
             func: (u) => (-136, 95.5 * cos(tau * u), 95.5 * sin(tau * u)),
-            t_domain: (0, 1), radius: 2.2, color: accent_red, shade: flat
+            domain: (0, 1), radius: 2.2, color: accent_red, shade: flat
           bf_rim0: Tube,
             func: (u) => (-142, 95 * cos(tau * u), 95 * sin(tau * u)),
-            t_domain: (0, 1), radius: 3.4, color: #334155, shade: matte
+            domain: (0, 1), radius: 3.4, color: #334155, shade: matte
           bf_rim1: Tube,
             func: (u) => (-122, 96.5 * cos(tau * u), 96.5 * sin(tau * u)),
-            t_domain: (0, 1), radius: 2.4, color: #475569, shade: matte
+            domain: (0, 1), radius: 2.4, color: #475569, shade: matte
           for k, i in {-104, -92, -80, -68, -56, -44} {
             bf_knurl[i]: Tube,
               func: (u) => (k, 96.8 * cos(tau * u), 96.8 * sin(tau * u)),
-              t_domain: (0, 1), radius: 1.8, color: #2a374d, shade: matte
+              domain: (0, 1), radius: 1.8, color: #2a374d, shade: matte
           }
           bf_face: Plane, mount: right, xyz: (-142, 0, 0) {
             bf_outer_ring: Circle(91), color: #0a101d, stroke: #475569, stroke_width: 3.5
@@ -159,26 +159,26 @@ let vp_h  = 420
           for k, i in {-12, -2, 8, 18, 28} {
             br_knurl[i]: Tube,
               func: (u) => (k, 92.6 * cos(tau * u), 92.6 * sin(tau * u)),
-              t_domain: (0, 1), radius: 1.6, color: #334155, shade: matte
+              domain: (0, 1), radius: 1.6, color: #334155, shade: matte
           }
           br_mount: Cylinder, xyz: (128, 0, 0), radius: 84, height: 22,
             rotate_deg: (0, 90, 0), color: #64748b, metallic: 0.78, roughness: 0.24
           br_gold_ring: Tube,
             func: (u) => (117, 91.5 * cos(tau * u), 91.5 * sin(tau * u)),
-            t_domain: (0, 1), radius: 1.8, color: tungsten, shade: flat
+            domain: (0, 1), radius: 1.8, color: tungsten, shade: flat
         }
 
         // 3C. INTERNAL COMPONENT 1: FRONT CONVEX GLASS ELEMENT
         front_grp: Group, xyz: (-128, 0, 0), opacity: 0 {
           f_barrel: Tube,
             func: (u) => (0, 88 * cos(tau * u), 88 * sin(tau * u)),
-            t_domain: (0, 1), radius: 5.0, color: #243247, shade: matte
+            domain: (0, 1), radius: 5.0, color: #243247, shade: matte
           f_rim_a: Tube,
             func: (u) => (-7, 84 * cos(tau * u), 84 * sin(tau * u)),
-            t_domain: (0, 1), radius: 2.2, color: glass_cyan, shade: flat
+            domain: (0, 1), radius: 2.2, color: glass_cyan, shade: flat
           f_rim_b: Tube,
             func: (u) => (7, 84 * cos(tau * u), 84 * sin(tau * u)),
-            t_domain: (0, 1), radius: 1.6, color: #6ee7ff88, shade: flat
+            domain: (0, 1), radius: 1.6, color: #6ee7ff88, shade: flat
           f_sheen: Plane, mount: right, xyz: (-1, 0, 0) {
             f_glass: Circle(76),
               fill_gradient: radial((0.35, 0.34), 0.65, {(0%, #c7f4ff38), (50%, #6ee7ff16), (100%, #0ea5e90a)}),
@@ -192,10 +192,10 @@ let vp_h  = 420
         iris_grp: Group, xyz: (-42, 0, 0), opacity: 0 {
           i_barrel: Tube,
             func: (u) => (0, 91 * cos(tau * u), 91 * sin(tau * u)),
-            t_domain: (0, 1), radius: 5.0, color: #1e293b, shade: matte
+            domain: (0, 1), radius: 5.0, color: #1e293b, shade: matte
           i_rim: Tube,
             func: (u) => (-6, 88 * cos(tau * u), 88 * sin(tau * u)),
-            t_domain: (0, 1), radius: 1.6, color: titanium_hi, shade: matte
+            domain: (0, 1), radius: 1.6, color: titanium_hi, shade: matte
           iris_plane: Plane, mount: right, xyz: (0, 0, 0) {
             i_ring: Circle(85), fill_opacity: 0, stroke: titanium_md, stroke_width: 10
             i_bezel: Circle(80), fill_opacity: 0, stroke: titanium_hi, stroke_width: 1.4
@@ -249,13 +249,13 @@ let vp_h  = 420
         focus_grp: Group, xyz: (58, 0, 0), opacity: 0 {
           fg_barrel: Tube,
             func: (u) => (0, 74 * cos(tau * u), 74 * sin(tau * u)),
-            t_domain: (0, 1), radius: 4.6, color: #26354d, shade: matte
+            domain: (0, 1), radius: 4.6, color: #26354d, shade: matte
           fg_rim_f: Tube,
             func: (u) => (-6, 70 * cos(tau * u), 70 * sin(tau * u)),
-            t_domain: (0, 1), radius: 2.0, color: tungsten, shade: flat
+            domain: (0, 1), radius: 2.0, color: tungsten, shade: flat
           fg_rim_b: Tube,
             func: (u) => (6, 70 * cos(tau * u), 70 * sin(tau * u)),
-            t_domain: (0, 1), radius: 1.5, color: #6ee7ff88, shade: flat
+            domain: (0, 1), radius: 1.5, color: #6ee7ff88, shade: flat
           fg_sheen: Plane, mount: right, xyz: (-1, 0, 0) {
             fg_glass: Circle(62),
               fill_gradient: radial((0.38, 0.34), 0.65, {(0%, #fef3c730), (50%, #fbbf2414), (100%, #6ee7ff0a)}),
@@ -291,10 +291,10 @@ let vp_h  = 420
         tour_ring: Group, xyz: (-176, 0, 0), opacity: 0 {
           tr_halo: Tube,
             func: (u) => (0, 96 * cos(tau * u), 96 * sin(tau * u)),
-            t_domain: (0, 1), radius: 2.2, color: glass_cyan, shade: flat
+            domain: (0, 1), radius: 2.2, color: glass_cyan, shade: flat
           tr_inner: Tube,
             func: (u) => (0, 91 * cos(tau * u), 91 * sin(tau * u)),
-            t_domain: (0, 1), radius: 1.1, color: tungsten_hot, shade: flat
+            domain: (0, 1), radius: 1.1, color: tungsten_hot, shade: flat
         }
         tp_light: Light, xyz: (-176, 0, 0), color: glass_cyan, radius: 180, intensity: 0.0
 
@@ -339,20 +339,20 @@ let vp_h  = 420
 
     // 3I. Shared 3D Subject: Translucent Crystal Prism + Glowing Tungsten Core
     // Lives ONCE at x = -232 on the optical axis — seen simultaneously by BOTH cameras!
-    subj_prism: Group3D, xyz: (-232, 0, -4), rotate_deg: (0, 0, 18), opacity: 0 {
+    subj_prism: Group, xyz: (-232, 0, -4), rotate_deg: (0, 0, 18), opacity: 0 {
       sp_base: Cylinder, xyz: (0, 0, -48), radius: 22, top_radius: 20, height: 7,
         color: #1e293b, metallic: 0.55, roughness: 0.35, rim: 0.45
       sp_base_ring: Tube,
         func: (u) => (21 * cos(tau * u), 21 * sin(tau * u), -44.5),
-        t_domain: (0, 1), radius: 0.9, color: #64748b, shade: matte
+        domain: (0, 1), radius: 0.9, color: #64748b, shade: matte
       sp_core: Sphere, xyz: (0, 0, -2), radius: 6.2,
         color: tungsten_hot, shade: flat, emissive: 2.4
       sp_core_ring: Tube,
         func: (u) => (10.5 * cos(tau * u), 10.5 * sin(tau * u), -2),
-        t_domain: (0, 1), radius: 0.85, color: tungsten, shade: flat, emissive: 1.4
+        domain: (0, 1), radius: 0.85, color: tungsten, shade: flat, emissive: 1.4
       sp_waist: Tube,
         func: (u) => (23.5 * cos(tau * u), 23.5 * sin(tau * u), -7),
-        t_domain: (0, 1), radius: 1.1, color: glass_cyan, shade: flat, emissive: 1.15
+        domain: (0, 1), radius: 1.1, color: glass_cyan, shade: flat, emissive: 1.15
       sp_rib0: Line((0, 0, 44), (23.5, 0, -7)), stroke: glass_ice, stroke_width: 1.5
       sp_rib1: Line((0, 0, 44), (-23.5, 0, -7)), stroke: glass_ice, stroke_width: 1.5
       sp_rib2: Line((0, 0, 44), (0, 23.5, -7)), stroke: #6ee7ffbb, stroke_width: 1.4
@@ -369,7 +369,7 @@ let vp_h  = 420
 
     // 3J. Distant 3D Skyline & Grounded HDR Bokeh Orbs along -X behind subj_prism
     // Hidden in cutaway camera so telemetry stays crisp; framed through the lens in SENSOR VIEW.
-    skyline: Group3D {
+    skyline: Group {
       // Distant silhouette skyline backdrop (x = -565 .. -575, full-bleed across SENSOR VIEW)
       sk_bldg_far1: Box3D, xyz: (-565, -130, -90), size: (46, 98, 480),
         color: #0e1c36, metallic: 0.18, roughness: 0.78, rim: 0.22

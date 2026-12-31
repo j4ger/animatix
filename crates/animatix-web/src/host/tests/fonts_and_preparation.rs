@@ -363,7 +363,7 @@ play demo::Intro
 "#;
     let module = r#"
 pub component Card(title: Str) {
-  image: Image, url: "./card.png", size: (10, 10)
+  image: Image, source: "./card.png", size: (10, 10)
   heading: Text, text: title, font_family: "Open Sans"
 }
 

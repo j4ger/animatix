@@ -53,7 +53,7 @@ impl Timeline {
         let role = role_for_type(ty);
         let kind = match (domain, role) {
             (_, SpatialRole::Space) => Kind::Space,
-            (Domain::Model, SpatialRole::Group | SpatialRole::Group3D) => Kind::Group,
+            (Domain::Model, SpatialRole::Group) => Kind::Group,
             (Domain::Model, SpatialRole::Anchor) => Kind::Anchor,
             (Domain::Model, SpatialRole::Plane) => Kind::Plane,
             (Domain::Model, SpatialRole::Sphere) => Kind::Sphere,

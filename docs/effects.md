@@ -26,7 +26,7 @@ effect anywhere other than inside an effect scope is a build diagnostic.
 bg: Filter {
   soft: Blur, radius: 10                 // effects first, in application order
   warm: ColorGrade, contrast: 1.15
-  photo: Image, url: "photo.jpg"         // content
+  photo: Image, source: "photo.jpg"         // content
 }
 #1.5s
 bg.soft.radius = 24 [1.5s, ease: ease_out]  // effect params animate

@@ -17,7 +17,7 @@ play demo::inner::Detail
     let nested = r#"
 # Detail
 #0.1s
-pic: Image, url: "./used.png", size: (10, 10)
+pic: Image, source: "./used.png", size: (10, 10)
 
 # Unused
 #0.1s

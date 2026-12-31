@@ -831,7 +831,7 @@ fn enum_properties_require_bare_enum_literals_and_reject_strings() {
   row_a: Row, align: start
   row_b: Row, align: center
   row_c: Row, align: end
-  note: Callout, place: above
+  note: Callout, place: top
   seg: Line((0, 0), (10, 0)), line_cap: round, blend: color_dodge
 always {
   seg.line_cap = square
@@ -993,7 +993,7 @@ fn monomorphization_through_bidirectional_plot_curve_closure() {
 fn bob2(s) {
   return (sin(s), -cos(s))
 }
-trail: PlotCurve, kind: parametric, func: (s) => bob2(s), t_domain: (0, 6.28)
+trail: PlotCurve, kind: parametric, func: (s) => bob2(s), domain: (0, 6.28)
 "#,
     );
     assert!(diagnostics.is_empty(), "expected clean typecheck: {diagnostics:?}");

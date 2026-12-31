@@ -149,7 +149,7 @@ impl Timeline {
                     | "line_height"
                     | "letter_spacing"
                     | "word_spacing"
-                    | "text_max_width"
+                    | "max_width"
                     | "text_align"
                     | "text_anchor"
                     | "overflow"
@@ -225,7 +225,7 @@ impl Timeline {
             "word_spacing" => {
                 parsed.word_spacing = eval(diagnostics).map_or(0.0, |v| v.as_num() as f32);
             },
-            "text_max_width" => {
+            "max_width" => {
                 parsed.max_width = eval(diagnostics).map_or(0.0, |v| v.as_num() as f32);
             },
             "text_align" => {

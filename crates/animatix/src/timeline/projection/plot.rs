@@ -18,13 +18,10 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
     match role {
         SpatialRole::Line | SpatialRole::Arrow => matches!(name, "from" | "to"),
         SpatialRole::Curve => {
-            matches!(
-                name,
-                "kind" | "func" | "points" | "domain" | "t_domain" | "tolerance" | "max_depth"
-            )
+            matches!(name, "kind" | "func" | "points" | "domain" | "tolerance" | "max_depth")
         },
         SpatialRole::Tube => {
-            matches!(name, "func" | "points" | "domain" | "t_domain" | "tolerance" | "max_depth")
+            matches!(name, "func" | "points" | "domain" | "tolerance" | "max_depth")
         },
         _ => false,
     }
@@ -173,14 +170,14 @@ impl ModelPath {
                 samples: SyncMemo::default(),
             })
         };
-        if let Some(v) = property("t_domain")?.or(property("domain")?) {
+        if let Some(v) = property("domain")? {
             match v {
                 Value::Vec2(domain)
                     if domain.iter().all(|x| x.is_finite()) && domain[0] < domain[1] =>
                 {
                     curve.domain = domain
                 },
-                _ => return Err("t_domain must have two increasing finite values".into()),
+                _ => return Err("domain must have two increasing finite values".into()),
             }
         }
         if let Some(v) = property("tolerance")? {

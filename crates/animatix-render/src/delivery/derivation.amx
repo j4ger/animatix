@@ -21,13 +21,13 @@ let hl_pad = 6 * unit()
   page: Frame, eyebrow: kicker, title: headline, eyebrow_color: theme.color.accent {
     @main {
       steps: Col, gap: theme.gap * 1.15, align: center {
-        setup: Math, text: "S = 1 + 2 + cdots + n", role: roles::formula, font_size: eq_size, color: theme.color.ink, text_max_width: safe_width()
-        rearranged: Math, text: "2S = @sum{(1 + n) + (2 + n - 1) + cdots + (n + 1)}", role: roles::formula, font_size: eq_size, color: theme.color.ink, text_max_width: safe_width(), opacity: 0
-        evaluated: Math, text: "S = frac(n(n + 1), 2)", role: roles::formula, font_size: final_eq_size, color: theme.color.accent, text_max_width: safe_width(), opacity: 0
+        setup: Math, text: "S = 1 + 2 + cdots + n", role: roles::formula, font_size: eq_size, color: theme.color.ink, max_width: safe_width()
+        rearranged: Math, text: "2S = @sum{(1 + n) + (2 + n - 1) + cdots + (n + 1)}", role: roles::formula, font_size: eq_size, color: theme.color.ink, max_width: safe_width(), opacity: 0
+        evaluated: Math, text: "S = frac(n(n + 1), 2)", role: roles::formula, font_size: final_eq_size, color: theme.color.accent, max_width: safe_width(), opacity: 0
       }
     }
     @footer {
-      summary: Text(summary_note), role: roles::body, color: theme.color.ink_secondary, text_align: center, text_max_width: safe_width(), fit_min_size: 16 * unit(), fit_max_lines: 2
+      summary: Text(summary_note), role: roles::body, color: theme.color.ink_secondary, text_align: center, max_width: safe_width(), fit_min_size: 16 * unit(), fit_max_lines: 2
     }
   }
 

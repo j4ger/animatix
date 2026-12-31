@@ -17,7 +17,7 @@ impl Timeline {
                 evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, label)
             })
         };
-        let entry = value("text_file");
+        let entry = (kind == TextDeclarationKind::Code).then(|| value("source")).flatten();
         let previous = value("diff_from");
         let previous_file = value("diff_file");
         let cache = std::sync::Arc::make_mut(&mut self.asset_cache);
@@ -30,7 +30,7 @@ impl Timeline {
         if let Some(Value::Str(path)) = entry {
             if props.iter().any(|prop| kind.content_matches(&prop.name)) {
                 return Err(RenderError::TextCompilation(
-                    "specify either text_file or inline source".into(),
+                    "specify either source or inline code".into(),
                 ));
             }
             parsed.text_content = load(&path)?;

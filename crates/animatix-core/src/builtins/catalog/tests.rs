@@ -105,10 +105,10 @@ fn positional_keys_and_value_prop_match_schema() {
     assert_eq!(value_prop_for_type("Code"), Some("text"));
     assert_eq!(positional_keys_for_type("Counter"), Some(&["value"][..]));
     assert_eq!(value_prop_for_type("Counter"), Some("value"));
-    assert_eq!(positional_keys_for_type("Image"), Some(&["url"][..]));
-    assert_eq!(value_prop_for_type("Image"), Some("url"));
-    assert_eq!(positional_keys_for_type("Svg"), Some(&["url"][..]));
-    assert_eq!(value_prop_for_type("Svg"), Some("url"));
+    assert_eq!(positional_keys_for_type("Image"), Some(&["source"][..]));
+    assert_eq!(value_prop_for_type("Image"), Some("source"));
+    assert_eq!(positional_keys_for_type("Svg"), Some(&["source"][..]));
+    assert_eq!(value_prop_for_type("Svg"), Some("source"));
     assert_eq!(positional_keys_for_type("Line"), Some(&["from", "to"][..]));
     assert_eq!(value_prop_for_type("Line"), None);
     assert_eq!(positional_keys_for_type("Arrow"), Some(&["from", "to"][..]));
@@ -117,9 +117,9 @@ fn positional_keys_and_value_prop_match_schema() {
     assert_eq!(value_prop_for_type("Rect"), None);
     assert_eq!(positional_keys_for_type("Ellipse"), Some(&["size"][..]));
     assert_eq!(value_prop_for_type("Ellipse"), None);
-    assert_eq!(positional_keys_for_type("Tube"), Some(&["func", "t_domain"][..]));
+    assert_eq!(positional_keys_for_type("Tube"), Some(&["func", "domain"][..]));
     assert_eq!(value_prop_for_type("Tube"), None);
-    assert_eq!(positional_keys_for_type("PlotCurve"), Some(&["func", "t_domain"][..]));
+    assert_eq!(positional_keys_for_type("PlotCurve"), Some(&["func", "domain"][..]));
     assert_eq!(value_prop_for_type("PlotCurve"), None);
     assert_eq!(positional_keys_for_type("Group"), Some(&[][..]));
     assert_eq!(value_prop_for_type("Group"), None);
@@ -135,10 +135,10 @@ fn circle_alias_and_property_aliases_resolve_cleanly() {
     assert_eq!(caps_for_type("Circle"), caps_for_type("Ellipse"));
     assert!(!CATALOG.iter().any(|info| &*info.type_name == "Circle"));
 
-    assert_eq!(canonical_property_alias("Image", "src"), "url");
-    assert_eq!(canonical_property_alias("Image", "source"), "url");
-    assert_eq!(canonical_property_alias("Svg", "src"), "url");
-    assert_eq!(canonical_property_alias("Svg", "source"), "url");
+    assert_eq!(canonical_property_alias("Image", "src"), "source");
+    assert_eq!(canonical_property_alias("Image", "source"), "source");
+    assert_eq!(canonical_property_alias("Svg", "src"), "source");
+    assert_eq!(canonical_property_alias("Svg", "source"), "source");
     assert_eq!(canonical_property_alias("Video", "source"), "source");
     assert_eq!(canonical_property_alias("Text", "src"), "src");
     assert_eq!(canonical_property_alias("Rect", "extent"), "size");

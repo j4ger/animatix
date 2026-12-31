@@ -45,7 +45,7 @@ let panel_h = 260
     }
     @footer {
       takeaway: Text("Animate the clip child's position or size to reveal content."),
-        role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
+        role: roles::body, max_width: safe_width(), color: theme.color.ink_secondary
     }
   }
 

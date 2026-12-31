@@ -16,8 +16,7 @@ fn test_reactive_binding_desugars_to_modifier() {
                 "orbiter",
                 "Ellipse",
                 vec![
-                    prop("radius_x", Expr::Num(10.0)),
-                    prop("radius_y", Expr::Num(10.0)),
+                    prop("size", Expr::Tuple(vec![Expr::Num(20.0), Expr::Num(20.0)])),
                     prop("at", vec2(0.0, 0.0)),
                 ],
             ),
@@ -575,7 +574,7 @@ fn sum_range_computes_series_at_build_and_frame_time() {
     let source = r#"
 config { theme: "studio", canvas_size: (480, 270) }
 
-label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
+label: Text, text: "init", font_size: 18, anchor: scene.center, max_width: 440
 
 #0.2s
 fade_in(target: label, duration: 100ms)

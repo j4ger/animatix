@@ -309,7 +309,7 @@ fn anonymous_underscore_label_parses_inside_child_blocks() {
         r#"#0s
 stage: Space3D, at: (640, 360) {
     _: Box3D, xyz: (0, 0, 0), size: (80, 40, 10), color: #22c55e
-    sub: Group3D, xyz: (10, 0, 0) {
+    sub: Group, xyz: (10, 0, 0) {
         _: Cylinder, xyz: (0, 0, 5), radius: 4, height: 12, color: #94a3b8
     }
 }

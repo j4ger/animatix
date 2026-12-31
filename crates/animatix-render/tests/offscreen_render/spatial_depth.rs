@@ -1164,7 +1164,7 @@ stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-
       g3: Group, section_normal:(0,-1,0), section_offset:-12 {
         g4: Group, section_normal:(1,1,0), section_offset:-16 {
           wire: Line, from:(-24,0,0), to:(24,0,0), stroke:hex_color("ff6644"), stroke_width:4
-          arc: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u)=>(32*u-16, 12*(2*u-1)*(2*u-1)-6, 0), stroke:hex_color("44ccff"), stroke_width:3
+          arc: PlotCurve, kind:"parametric", domain:(0,1), func:(u)=>(32*u-16, 12*(2*u-1)*(2*u-1)-6, 0), stroke:hex_color("44ccff"), stroke_width:3
         }
       }
     }

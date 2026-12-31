@@ -62,13 +62,13 @@ fn push_actor_url(
     props: &[Property],
     urls: &mut Vec<String>,
 ) {
-    if animatix_core::builtins::value_prop_for_type(ty) != Some("url") {
+    if animatix_core::builtins::value_prop_for_type(ty) != Some("source") {
         return;
     }
     let expr = props
         .iter()
         .find(|prop| {
-            animatix_core::builtins::canonical_property_alias(ty, prop.name.as_str()) == "url"
+            animatix_core::builtins::canonical_property_alias(ty, prop.name.as_str()) == "source"
         })
         .map(|prop| &prop.value)
         .or_else(|| positional_args.first().map(|arg| &arg.value));
@@ -94,10 +94,10 @@ mod tests {
     fn collects_urls_from_every_scene() {
         let source = r#"
 # One
-hero: Image, url: "hero.png", at: (0, 0)
+hero: Image, source: "hero.png", at: (0, 0)
 
 # Two
-detail: Svg, url: "detail.svg", at: (0, 0)
+detail: Svg, source: "detail.svg", at: (0, 0)
 "#;
         assert_eq!(urls(source), ["hero.png", "detail.svg"]);
     }
@@ -106,9 +106,9 @@ detail: Svg, url: "detail.svg", at: (0, 0)
     fn collects_container_children_at_any_depth() {
         let source = r#"
 row: Row {
-    avatar: Image, url: "avatar.png"
+    avatar: Image, source: "avatar.png"
     inner: Col {
-        logo: Svg, url: "logo.svg"
+        logo: Svg, source: "logo.svg"
     }
 }
 "#;
@@ -119,9 +119,9 @@ row: Row {
     fn collects_component_bodies() {
         let source = r#"
 pub component Card(icon: Str = "card.png") {
-    badge: Image, url: "badge.png"
+    badge: Image, source: "badge.png"
     nested: Row {
-        glyph: Svg, url: "glyph.svg"
+        glyph: Svg, source: "glyph.svg"
     }
 }
 "#;
@@ -133,19 +133,19 @@ pub component Card(icon: Str = "card.png") {
         let source = r#"
 # SceneOne
 #0s
-first: Image, url: "first.png"
+first: Image, source: "first.png"
 sequence {
-    second: Svg, url: "second.svg"
+    second: Svg, source: "second.svg"
 }
 always {
-    third: Image, url: "third.png"
+    third: Image, source: "third.png"
 }
 #1s
 if true {
-    fourth: Image, url: "fourth.png"
+    fourth: Image, source: "fourth.png"
 }
 for item in {1, 2} {
-    looped: Svg, url: "looped.svg"
+    looped: Svg, source: "looped.svg"
 }
 "#;
         assert_eq!(
@@ -164,11 +164,11 @@ for item in {1, 2} {
     fn dedupes_by_first_occurrence() {
         let source = r#"
 # One
-a: Image, url: "shared.png"
-b: Svg, url: "shared.png"
-c: Image, url: "other.png"
+a: Image, source: "shared.png"
+b: Svg, source: "shared.png"
+c: Image, source: "other.png"
 row: Row {
-    d: Image, url: "shared.png"
+    d: Image, source: "shared.png"
 }
 "#;
         assert_eq!(urls(source), ["shared.png", "other.png"]);
@@ -178,8 +178,8 @@ row: Row {
     fn ignores_dynamic_and_non_asset_urls() {
         let source = r#"
 img: Image, url: dynamic_url
-tile: Rect, url: "not-an-asset.png"
-svg: Svg, url: ""
+tile: Rect, source: "not-an-asset.png"
+svg: Svg, source: ""
 "#;
         assert!(urls(source).is_empty());
     }

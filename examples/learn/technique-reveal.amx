@@ -13,7 +13,7 @@ let label_offset = (0, 115)
   page: Frame, eyebrow: "REVEAL", title: "Give the eye a first step." {
     @footer {
       takeaway: Text("Introduce the object, name it, then reveal the relationship."), role: roles::body,
-        text_max_width: content_width(), text_align: center
+        max_width: content_width(), text_align: center
     }
   }
   dot: Circle(56), at: start, color: theme.color.accent, opacity: 0

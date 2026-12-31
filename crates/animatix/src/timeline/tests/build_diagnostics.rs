@@ -421,8 +421,8 @@ fn a_wrap_width_on_a_text_actor_is_silent() {
     let warnings = inapplicable_warnings(
         r#"
 config { canvas_size: (320, 180) }
-t: Text, text: "a long caption that wraps", font_size: 20, text_max_width: 240, at: (160, 90)
-l: Legend, at: (160, 150), title: "Series", text_max_width: 200
+t: Text, text: "a long caption that wraps", font_size: 20, max_width: 240, at: (160, 90)
+l: Legend, at: (160, 150), title: "Series", max_width: 200
 "#,
     );
     assert!(warnings.is_empty(), "text wrap width warned on both hosts: {warnings:?}");

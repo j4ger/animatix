@@ -16,7 +16,7 @@ let dimmed = 0.25
   page: Frame, eyebrow: "EMPHASIS", title: "Keep the context. Change the focus." {
     @footer {
       takeaway: Text("The arrangement does not have to move."), role: roles::body,
-        text_max_width: content_width(), text_align: center
+        max_width: content_width(), text_align: center
     }
   }
   row: Row, at: stage, gap: tile_gap, align: center {

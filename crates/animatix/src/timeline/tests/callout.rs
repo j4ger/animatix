@@ -439,9 +439,7 @@ fn test_callout_place_variants_accepted() {
         ("right", CalloutPlace::Right),
         ("left", CalloutPlace::Left),
         ("top", CalloutPlace::Top),
-        ("above", CalloutPlace::Top),
         ("bottom", CalloutPlace::Bottom),
-        ("below", CalloutPlace::Bottom),
         ("auto", CalloutPlace::Auto),
     ] {
         let report = build(&format!(

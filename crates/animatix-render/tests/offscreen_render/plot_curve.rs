@@ -15,7 +15,7 @@ fn graph_curve_stays_visible_when_zoom_moves_its_origin_offscreen() {
 config { canvas_size: (192, 96), duration: 2 }
 #0s
   plane: Graph, at: (96, 48), size: (640, 96), padding: 0, x_domain: (-1,1), y_domain: (-1,1), stroke: black, grid: false, ticks: false {
-    wave: PlotCurve, kind: "parametric", t_domain: (-1,1), func: (t) => (t, 0.25), stroke: red, stroke_width: 3
+    wave: PlotCurve, kind: "parametric", domain: (-1,1), func: (t) => (t, 0.25), stroke: red, stroke_width: 3
   }
 #1s
   camera.zoom = 2
@@ -46,7 +46,7 @@ fn evaluated_curve_paint_survives_caching_function_blends_and_seeking() {
 config { canvas_size: (192, 96), duration: 5 }
 #0s
   plane: Graph, at: (96, 48), size: (192, 96), padding: 0, x_domain: (-1,1), y_domain: (-1,1), stroke: black, grid: false, ticks: false {
-    wave: PlotCurve, kind: "parametric", t_domain: (-1,1), func: (t) => (t, 0.5), stroke: hex_color("ff0000"), stroke_width: 0
+    wave: PlotCurve, kind: "parametric", domain: (-1,1), func: (t) => (t, 0.5), stroke: hex_color("ff0000"), stroke_width: 0
   }
 #1s
   plane.wave.stroke_width = 4

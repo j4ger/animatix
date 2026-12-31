@@ -22,7 +22,7 @@ const AUDITED_KEYFRAME_PROPERTIES: &[&str] = &[
     verified_property_name("fill_opacity"),
     verified_property_name("stroke_width"),
     verified_property_name("stroke_progress"),
-    verified_property_name("text_max_width"),
+    verified_property_name("max_width"),
     verified_property_name("char_progress"),
 ];
 

@@ -30,12 +30,12 @@ let after_w = clamp((after_ms / scale_max) * track_w, bar_h, track_w)
         meter: Col, size: (card_w, auto), padding: theme.inset, align: start, gap: theme.gap * 0.6,
           backdrop: true, backdrop_color: theme.color.surface_raised, backdrop_radius: theme.radius,
           backdrop_stroke: theme.color.line_subtle, backdrop_stroke_width: 1.5 * unit() {
-          before_lbl: Text("UNCACHED P99 (MS)"), role: roles::eyebrow, color: theme.color.warn, text_align: left, text_max_width: track_w, fit_min_size: 12 * unit(), fit_max_lines: 1
+          before_lbl: Text("UNCACHED P99 (MS)"), role: roles::eyebrow, color: theme.color.warn, text_align: left, max_width: track_w, fit_min_size: 12 * unit(), fit_max_lines: 1
           before_track: Stack, align: start {
             before_bg: Rect, size: (track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.08)
             before_bar: Rect, size: (bar_h, bar_h), corner_radius: bar_h * 0.5, color: theme.color.warn
           }
-          after_lbl: Text("COALESCED CACHE P99 (MS)"), role: roles::eyebrow, color: theme.color.ok, text_align: left, text_max_width: track_w, fit_min_size: 12 * unit(), fit_max_lines: 1
+          after_lbl: Text("COALESCED CACHE P99 (MS)"), role: roles::eyebrow, color: theme.color.ok, text_align: left, max_width: track_w, fit_min_size: 12 * unit(), fit_max_lines: 1
           after_track: Stack, align: start {
             after_bg: Rect, size: (track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.08)
             after_bar: Rect, size: (bar_h, bar_h), corner_radius: bar_h * 0.5, color: theme.color.ok
@@ -45,7 +45,7 @@ let after_w = clamp((after_ms / scale_max) * track_w, bar_h, track_w)
       }
     }
     @footer {
-      foot: Text("1:1 square feed card · safe margins scale cleanly across aspects"), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(), fit_min_size: 13 * unit(), fit_max_lines: 1
+      foot: Text("1:1 square feed card · safe margins scale cleanly across aspects"), role: roles::note, color: theme.color.ink_muted, text_align: center, max_width: safe_width(), fit_min_size: 13 * unit(), fit_max_lines: 1
     }
   }
 

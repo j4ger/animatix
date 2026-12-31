@@ -555,11 +555,11 @@ impl PropertySchema {
             match self.name {
                 "font_size" => return ActorField::Tagged("legend_font_size"),
                 "gap" => return ActorField::Tagged("legend_gap"),
-                "text_max_width" => return ActorField::Tagged("legend_text_max_width"),
+                "max_width" => return ActorField::Tagged("legend_text_max_width"),
                 _ => {},
             }
         }
-        if self.name == "text_max_width" {
+        if self.name == "max_width" {
             ActorField::TextMaxWidth
         } else if self.name == "overflow" && caps.text.is_none() {
             ActorField::Tagged("overflow")

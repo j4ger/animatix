@@ -35,7 +35,7 @@ let fn_curve = (x) => 0.35 * x ^ 2 - 0.6
           notes: Col, size: (note_w, auto), align: start, gap: theme.gap * 0.55 {
             kicker: Text("DATA SPACE"), role: roles::eyebrow, color: theme.color.accent
             copy: Text("Children with coord: data track padding, ticks, and domain changes automatically."),
-              role: roles::body, text_max_width: note_w - theme.inset
+              role: roles::body, max_width: note_w - theme.inset
             x_readout: Text("x = -2.20"), role: roles::metric, color: theme.color.warn
             y_readout: Text("y = 1.09"), role: roles::body, color: theme.color.ink_secondary
           }
@@ -44,7 +44,7 @@ let fn_curve = (x) => 0.35 * x ^ 2 - 0.6
     }
     @footer {
       takeaway: Text("Default children use local pixels; add coord: data to place actors on axis units."),
-        role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
+        role: roles::body, max_width: safe_width(), color: theme.color.ink_secondary
     }
   }
 

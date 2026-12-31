@@ -85,6 +85,5 @@ pub const SPLIT_BY: PropKey<String> = PropKey::for_name("split_by");
 pub const ORIENTATION: PropKey<String> = PropKey::for_name("orientation");
 pub const UNIT: PropKey<String> = PropKey::for_name("unit");
 pub const TRANSCRIPT: PropKey<String> = PropKey::for_name("transcript");
-pub const TEXT_FILE: PropKey<String> = PropKey::for_name("text_file");
 pub const DIFF_FROM: PropKey<String> = PropKey::for_name("diff_from");
 pub const DIFF_FILE: PropKey<String> = PropKey::for_name("diff_file");

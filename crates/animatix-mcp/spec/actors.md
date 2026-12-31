@@ -31,7 +31,7 @@
 ## Plots & Charts
 
 - `Graph` — 2D coordinate host with customizable axis domains and ticks.
-- `PlotCurve(func, t_domain)` (2D+3D) — Plot curve with configurable sampling kind. Own: `kind`, `tolerance`.
+- `PlotCurve(func, domain)` (2D+3D) — Plot curve with configurable sampling kind. Own: `kind`, `tolerance`.
 - `VectorField` — 2D vector direction field visualization. Own: `density`.
 - `Heatmap` — 2D scalar density heatmap plot.
 - `ContourSet` — 2D isocontour line plot. Own: `levels`.
@@ -70,14 +70,13 @@
 
 ## 3D Model Space (`Space3D` children)
 
-- `Group3D` — A 3D local coordinate hierarchy container with uniform scale inside Space3D.
 - `Light` — An unshadowed local light inside Space3D (omnidirectional by default; set cone_deg > 0 for a directional spotlight).
 - `Plane` (children: Default → Surface) — A flat drawing surface in model coordinates.
 - `Box3D(size)` (children: @front, @back, @left, @right, @top, @bottom → Surface) — A solid box with width, depth and height and six named artwork faces.
 - `Sphere(radius)` — A solid sphere centered at xyz.
 - `SurfacePlot` — Samples a height function (x, y) => z or a parametric surface (u, v) => (x, y, z) in Space3D.
 - `Cylinder(radius, height)` (children: @top, @bottom → Surface) — An upright solid cylinder with radius, axial height, and top and bottom artwork caps.
-- `Tube(func, t_domain)` — A circular solid swept along a parametric model-space curve in Space3D.
+- `Tube(func, domain)` — A circular solid swept along a parametric model-space curve in Space3D.
 - `Mesh3D` (children: Default → Model) — A static STL or GLB model, or a named GLB mesh node, placed inside Space3D.
 - `Torus` — A solid torus in the XY plane with major radius and tube radius.
 - `Extrude` (children: Default → Surface) — Extrudes 2D child shapes along Z into a 3D solid with optional bevel.

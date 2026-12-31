@@ -26,7 +26,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `position`: `Vec2` [AS] — all 2D actors except Anchor
 - `rotation`: `Num` [AS] — all 2D actors except Anchor
 - `scale`: `Num` [AS] — all 2D actors except Anchor
-- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Group3D, Light, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Light, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
 - `size`: `Vec3` [AS] — Box3D
 - `transform`: `Vec2 | Vec4 | (Num, Num, Num, Num, Num, Num)` [AS] — all 2D actors except Anchor
 - `width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
@@ -35,8 +35,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `rotate_y`: `Num` [AS] — all 2D actors except Anchor
 - `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
-- `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Group3D, Light, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `rotate_deg`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Group3D, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Light, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `rotate_deg`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `view`: `Enum(iso, front, back, left, right, top, bottom) | Vec2 | Vec3` [AS] — Space3D
 - `mount`: `Enum(front, back, left, right, top, bottom, camera)` [I] — Plane
 - `radius`: `Num` [AS] — Ellipse, Light, Sphere, Cylinder, Tube, Torus
@@ -48,8 +48,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `sweep_deg`: `Num` [AS] — Lathe
 - `taper`: `Num` [AS] — Tube
 - `double_sided`: `Bool` [I] — Plane
-- `section_normal`: `Vec3` [AS] — Group, Space3D, Group3D
-- `section_offset`: `Num` [AS] — Group, Space3D, Group3D
+- `section_normal`: `Vec3` [AS] — Group, Space3D
+- `section_offset`: `Num` [AS] — Group, Space3D
 - `unit_scale`: `Num` [I] — Mesh3D
 - `above`: `Actor(Actor)` [AS, !always] — all 2D actors
 - `below`: `Actor(Actor)` [AS, !always] — all 2D actors
@@ -131,15 +131,13 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `place`: `Enum(auto, top, bottom, left, right, above, below)` [S] — Callout
 - `points`: `List<Vec2>` [AS, !always] — Polygon, PlotCurve, ScatterPlot
 - `points`: `List<Vec3>` [AS, !always] — Tube
-- `radius_x`: `Num` [AS] — Ellipse
-- `radius_y`: `Num` [AS] — Ellipse
 - `shift`: `Vec2` [AS] — all 2D actors except Anchor
 - `standoff`: `Num` [AS, !always] — Callout, Brace
 - `target`: `Any` [I] — Callout, Colorbar
 - `to`: `Vec2` [AS] — Line, Arrow, Callout, Connector, Brace
 - `to_offset`: `Vec2` [AS, !always] — Callout
 - `icon`: `Str` [I] — Path
-- `routing`: `Enum(elbow, l_bend, straight, curved, bezier)` [AS] — Connector
+- `routing`: `Enum(straight, elbow, curved)` [AS] — Connector
 - `arrow`: `Bool` [AS] — Connector
 - `start_angle`: `Num` [AS] — Ellipse
 - `end_angle`: `Num` [AS] — Ellipse
@@ -159,14 +157,13 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `overflow`: `Enum(visible, clip, ellipsis)` [AS] — Text, Code, Math, Counter, Graph, Row, Col, Grid, Stack, Group
 - `text`: `Str` [AS] — Text, Code, Math, Counter, Cue
 - `text_align`: `Enum(left, center, right, justify)` [AS] — Text, Code, Math, Counter
-- `text_max_width`: `Num` [AS] — Text, Code, Math, Counter, Captions, Legend
+- `max_width`: `Num` [AS] — Text, Code, Math, Counter, Captions, Legend
 - `word_spacing`: `Num` [AS] — Text, Code, Math, Counter, Captions
 - `language`: `Str` [AS] — Code, Audio, Captions
 - `text_anchor`: `Enum(left, center, right, start, end)` [AS] — Text, Code, Math, Counter
 - `fit_min_size`: `Num` [I] — Text
 - `fit_max_height`: `Num` [I] — Text
 - `fit_max_lines`: `Num` [I] — Text
-- `text_file`: `Str` [I] — Code
 - `tab_width`: `Num` [I] — Code
 - `line_numbers`: `Bool` [I] — Code
 - `first_line`: `Num` [I] — Code
@@ -234,9 +231,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 ## Media & Snapshot
 
-- `source`: `Actor(Actor)` [I] — Snapshot, Space3D
-- `source`: `Str` [S] — Image, Svg, Audio, Captions, Video, Mesh3D
-- `url`: `Str` [S] — Image, Svg
+- `source`: `Actor(Actor)` [I] — Snapshot, Space3D, Code
+- `source`: `Str` [S] — Image, Svg, Audio, Captions, Video, Mesh3D, Code
 - `volume`: `Num` [AS, !always] — Audio, Video
 - `transcript`: `Str` [S] — Audio, Captions
 - `in_point`: `Duration` [I] — Audio, Video
@@ -298,17 +294,14 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `resolution`: `Num` [I] — PlotCurve, Heatmap, ContourSet, SurfacePlot
 - `show_axis`: `Bool` [I] — BarChart
 - `show_labels`: `Bool` [I] — BarChart
-- `t_domain`: `Vec2` [AS] — PlotCurve, Tube
+- `domain`: `Vec2` [AS] — PlotCurve, Tube
 - `tick_labels`: `Enum(auto, both, x, y, none)` [I] — Graph
 - `ticks`: `Bool` [I] — Graph
 - `tolerance`: `Num` [I] — PlotCurve
-- `x_domain`: `Vec2` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, SurfacePlot
-- `x_range`: `Vec3` [I] — Graph, PlotCurve, NumberPlane
+- `x_domain`: `Vec2 | Vec3` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, SurfacePlot
 - `x_scale`: `Enum(linear, log)` [I] — Graph
-- `y_domain`: `Vec2` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, SurfacePlot
-- `y_range`: `Vec3` [I] — Graph, PlotCurve, NumberPlane
+- `y_domain`: `Vec2 | Vec3` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, SurfacePlot
 - `y_scale`: `Enum(linear, log)` [I] — Graph
-- `domain`: `Vec2` [AS] — PlotCurve, Tube
 - `x_ticks`: `Num | List<Num>` [I] — Graph
 - `y_ticks`: `Num | List<Num>` [I] — Graph
 - `x_tick_labels`: `List<Str>` [I] — Graph
@@ -348,8 +341,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `surface_pattern`: `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `pattern_phase`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `pattern_speed`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `section_cap_color`: `Color` [AS] — Group, Space3D, Group3D
-- `section_hatch`: `Bool` [AS] — Group, Space3D, Group3D
+- `section_cap_color`: `Color` [AS] — Group, Space3D
+- `section_hatch`: `Bool` [AS] — Group, Space3D
 
 ## 3D Lighting & Atmosphere
 

@@ -254,7 +254,7 @@ fn test_legend_style_properties_are_parsed() {
         r#"
 config { theme: "studio" }
 #0s
-legend: Legend, title: "Metrics", font_size: 18, label_color: white, swatch_size: 20, gap: 12, text_max_width: 180
+legend: Legend, title: "Metrics", font_size: 18, label_color: white, swatch_size: 20, gap: 12, max_width: 180
 "#,
     );
     assert!(
@@ -465,10 +465,10 @@ fn test_legend_render_commands_produced() {
 #[test]
 fn legend_text_max_width_assignment_writes_tagged_legend_track() {
     let source = r#"
-legend: Legend, at: (320, 100), title: "Series", text_max_width: 200
+legend: Legend, at: (320, 100), title: "Series", max_width: 200
 
 #1s
-legend.text_max_width = 120
+legend.max_width = 120
 "#;
     let timeline = build_clean(source);
     let track = timeline.get_entity_id("legend").expect("legend track");
