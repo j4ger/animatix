@@ -41,6 +41,7 @@ pub(super) enum ProjectionProp<'a> {
     PatternPhase(f32),
     PatternSpeed(f32),
     Taper(f32),
+    Twist(f32),
     SurfacePattern(crate::scene::SpatialPattern),
     Mount(&'a str),
     DoubleSided(bool),
@@ -336,9 +337,10 @@ impl<'a> ProjectionProp<'a> {
             prop_ids::METALLIC | prop_ids::ROUGHNESS | prop_ids::RIM | prop_ids::EMISSIVE | prop_ids::PATTERN_PHASE | prop_ids::PATTERN_SPEED | prop_ids::TAPER => {
                 match value {
                     Value::Num(val)
-                        if (prop_id != prop_ids::TAPER || kind == Kind::Tube)
+                        if (prop_id != prop_ids::TAPER || matches!(kind, Kind::Tube | Kind::Sweep))
                             && kind.is_shaded_solid()
-                            && finite_f32(*val) =>
+                            && finite_f32(*val)
+                            && (prop_id != prop_ids::TAPER || kind != Kind::Sweep || *val >= 0.0) =>
                     {
                         let v = *val as f32;
                         Ok(match prop_id {
@@ -348,6 +350,7 @@ impl<'a> ProjectionProp<'a> {
                             prop_ids::EMISSIVE => Self::Emissive(v.clamp(0.0, 3.0)),
                             prop_ids::PATTERN_PHASE => Self::PatternPhase(v),
                             prop_ids::PATTERN_SPEED => Self::PatternSpeed(v),
+                            prop_ids::TAPER if kind == Kind::Sweep => Self::Taper(v),
                             prop_ids::TAPER => Self::Taper(v.clamp(0.0, 1.0)),
                             _ => unreachable!(),
                         })
@@ -570,10 +573,25 @@ impl<'a> ProjectionProp<'a> {
                 (Kind::Torus | Kind::Lathe, Value::Num(s)) if finite_f32(*s) && *s >= 3. => {
                     Ok(Self::Segments((*s as f32).clamp(3., 256.)))
                 },
+                (Kind::Sweep | Kind::Loft, Value::Num(s)) if finite_f32(*s) && *s >= 1. => {
+                    Ok(Self::Segments((*s as f32).clamp(1., 256.)))
+                },
                 (Kind::Torus | Kind::Lathe, _) => {
                     Err(PropError::Apply("expected finite segments >= 3"))
                 },
+                (Kind::Sweep | Kind::Loft, _) => {
+                    Err(PropError::Apply("expected finite segments >= 1"))
+                },
                 _ => Err(PropError::IgnoreApply),
+            },
+            "twist" => match (kind, value) {
+                (Kind::Sweep, Value::Num(rad)) if finite_f32(*rad) => Ok(Self::Twist(*rad as f32)),
+                (Kind::Sweep, _) => Err(PropError::Apply("expected finite twist angle")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "taper" if kind == Kind::Sweep => match value {
+                Value::Num(t) if finite_f32(*t) && *t >= 0. => Ok(Self::Taper(*t as f32)),
+                _ => Err(PropError::Apply("expected finite non-negative taper")),
             },
             "depth" => match (kind, value) {
                 (Kind::Extrude, Value::Num(d)) if positive_length(*d) => Ok(Self::Depth(*d as f32)),

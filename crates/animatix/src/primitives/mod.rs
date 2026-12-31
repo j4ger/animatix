@@ -327,6 +327,8 @@ pub static BUILT_INS: &[BuiltIn] = &[
     builtin!(TORUS, &SpatialPrimitive("Torus"), builtin::container::evaluate_container),
     builtin!(EXTRUDE, &SpatialPrimitive("Extrude"), builtin::container::evaluate_container),
     builtin!(LATHE, &SpatialPrimitive("Lathe"), builtin::container::evaluate_container),
+    builtin!(SWEEP, &SpatialPrimitive("Sweep"), builtin::container::evaluate_container),
+    builtin!(LOFT, &SpatialPrimitive("Loft"), builtin::container::evaluate_container),
     builtin!(BOOLEAN, &SpatialPrimitive("Boolean"), builtin::container::evaluate_container),
     builtin!(ANCHOR, &SpatialPrimitive("Anchor"), builtin::container::evaluate_anchor),
     builtin!(

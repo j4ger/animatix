@@ -81,3 +81,5 @@
 - `Torus` — A solid torus in the XY plane with major radius and tube radius.
 - `Extrude` (children: Default → Surface) — Extrudes 2D child shapes along Z into a 3D solid with optional bevel.
 - `Lathe` (children: Default → Surface) — Revolves a 2D child profile around the Z axis into a 3D solid.
+- `Sweep` (children: Default → Surface) — Sweeps a 2D closed child profile along a 3D spine curve using rotation-minimizing frames.
+- `Loft` (children: Default → Surface) — Smoothly lofts a watertight 3D solid across two or more ordered 2D profile children placed at 3D poses.

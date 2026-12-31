@@ -352,6 +352,8 @@ impl Timeline {
                     sample.segments.round().max(3.0) as usize,
                 ))
             },
+            Kind::Sweep => self.sweep_mesh_for(id, g, sample, time_ms, scene_dimensions, overrides),
+            Kind::Loft => self.loft_mesh_for(id, g, sample, time_ms, scene_dimensions, overrides),
             _ => None,
         }
     }
@@ -596,7 +598,7 @@ impl Timeline {
                     );
                     push_csg_operand(operands, styles, mesh, child_affine, child_style);
                 },
-                Kind::Torus | Kind::Extrude | Kind::Lathe => {
+                Kind::Torus | Kind::Extrude | Kind::Lathe | Kind::Sweep | Kind::Loft => {
                     if let Some(mesh) = self.procedural_mesh_for(
                         child_id,
                         child_g,

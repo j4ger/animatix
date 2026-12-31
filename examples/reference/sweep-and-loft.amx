@@ -1,0 +1,44 @@
+// Reference example: Sweep and Loft 3D primitives inside Space3D.
+// - Sweep: curved, twisted, tapered rectangular duct along a parametric 3D spine.
+// - Loft: smooth square-to-circle adapter nozzle across 3D-posed profile sections.
+
+#0s
+    scene: Space3D, size: (1280, 720), view: (35deg, 24deg), shadows: true {
+        key: Light, at: (180, -220, 260), intensity: 1.4
+
+        // Swept twisted duct along a parametric helical bend using rotation-minimizing frames.
+        duct: Sweep,
+            at: (-140, 0, 0),
+            anchor: bottom,
+            spine: (t) => (t * 90, sin(t * 3.14159) * 48, t * 110),
+            domain: (0, 1),
+            segments: 36,
+            twist: 1.05,
+            taper: 0.65,
+            caps: true,
+            color: #4aa3df,
+            metallic: 0.35,
+            roughness: 0.42
+        {
+            prof: Rect, size: (36, 22)
+        }
+
+        // Smooth lofted adapter nozzle from a square flange at z=0 to a circular mouth at z=120.
+        nozzle: Loft,
+            at: (120, 0, 0),
+            anchor: bottom,
+            segments: 20,
+            interpolation: smooth,
+            caps: true,
+            color: #55cc88,
+            metallic: 0.45,
+            roughness: 0.35
+        {
+            base: Rect, size: (68, 68), at: (0, 0, 0)
+            mid: Rect, size: (46, 46), at: (0, 0, 58), rotate: (0, 0, 20deg)
+            tip: Circle, radius: 24, at: (0, 0, 120)
+        }
+    }
+
+#2s
+scene.view = (75deg, 22deg) [2s]

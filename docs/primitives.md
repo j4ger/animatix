@@ -821,6 +821,8 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Torus` | Model | No child slots in Model |
 | `Extrude` | Model | Default → Surface |
 | `Lathe` | Model | Default → Surface |
+| `Sweep` | Model | Default → Surface |
+| `Loft` | Model | Default → Surface |
 | `Boolean` | Canvas, Model, Surface | Default → inherits placement |
 <!-- generated-spatial-table:end -->
 
@@ -939,10 +941,31 @@ Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, de
 Revolves a 2D `(r, z)` profile child around the local Z axis in `Space3D`.
 Set `sweep` in `(0, 360]` (default `360`) and `segments` (default `48`). Partial sweeps (`sweep < 360`) automatically generate watertight planar start and end caps.
 
+### Sweep
+
+Sweeps a 2D closed profile child (`Rect`, `Circle`/`Ellipse`, `Polygon`, `Path`, `Boolean`) along a 3D spine path in `Space3D` using Rotation-Minimizing Frames (double-reflection parallel transport) to avoid flips at inflection points.
+- `spine`: callable `(t) => (x, y, z)` or polyline list `{(x, y, z), ...}`
+- `domain`: `(t0, t1)` parameter range (default `(0, 1)`)
+- `segments`: spine sample count (default `32`)
+- `twist`: progressive roll in radians (default `0`)
+- `taper`: end cross-section scale multiplier (default `1.0`)
+- `closed`: loop the spine back to the start (default `false`)
+- `caps`: triangulated start/end caps when open (default `true`)
+
+### Loft
+
+Smoothly lofts a watertight 3D solid across two or more ordered 2D profile children placed at distinct 3D poses (`at`, `rotate`, `scale`) in `Space3D`. Contours are resampled by normalized arc length and aligned with minimum-twist cyclic shift.
+- `segments`: longitudinal subdivisions between consecutive sections (default `16`)
+- `interpolation`: `linear` or `smooth` (Catmull-Rom cubic, default `smooth`)
+- `closed`: loop back to the first section (default `false`)
+- `caps`: earcut-triangulated start/end caps when open (default `true`)
+
+See [Sweep and Loft example](../examples/reference/sweep-and-loft.amx).
+
 ### Boolean
 
 Domain-adaptive constructive geometry container with `op: union | subtract | intersect` (bare identifiers required).
-- In **Canvas** or **Surface** domains, combines 2D shape children into a single vector path (which can also feed `Extrude` or `Lathe`).
+- In **Canvas** or **Surface** domains, combines 2D shape children into a single vector path (which can also feed `Extrude`, `Lathe`, `Sweep`, or `Loft`).
 - In **Model** (`Space3D` / model `Group`) domains, runs 3D manifold CSG across child solids with BVH acceleration, crease-aware normals, per-operand color batches, and cached GPU mesh uploads. [Roof-cut CSG example](../examples/reference/boolean-roof-cut.amx)
 
 ### Grid

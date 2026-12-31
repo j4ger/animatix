@@ -15,6 +15,8 @@ pub(super) struct ModelSample {
     pub depth: f32,
     pub bevel: f32,
     pub sweep: f32,
+    pub twist: f32,
+    pub taper: f32,
     pub scale: f32,
     pub view: [f32; 2],
     pub inverse_distance: f32,
@@ -90,7 +92,7 @@ impl ModelSample {
                     Some(([0.0, 0.0, -d], [0.0, 0.0, d]))
                 }
             },
-            Kind::Lathe | Kind::Boolean => {
+            Kind::Lathe | Kind::Sweep | Kind::Loft | Kind::Boolean => {
                 external_bounds.map(|[lo, hi]| (lo.map(|c| c * scale), hi.map(|c| c * scale)))
             },
             Kind::Mesh => g.mesh().map(|m| {
@@ -250,6 +252,7 @@ impl ModelSample {
             ProjectionProp::Depth(d) => self.depth = d,
             ProjectionProp::Bevel(b) => self.bevel = b,
             ProjectionProp::Sweep(rad) => self.sweep = rad,
+            ProjectionProp::Twist(rad) => self.twist = rad,
             ProjectionProp::Scale(s) => self.scale = s,
             ProjectionProp::AnchorZ(_)
             | ProjectionProp::AnchorPort(_)

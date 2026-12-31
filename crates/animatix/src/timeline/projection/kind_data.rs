@@ -1,7 +1,7 @@
 //! Per-kind state stored inside [`super::ProjectedGeometry`].
 use super::{
-    Kind, PropertyTrack, SectionTracks, SpaceSource, lighting, model, plot, surface, track, tube,
-    view::ISO,
+    Kind, PropertyTrack, SectionTracks, SpaceSource, lighting, model, plot, surface, sweep_loft,
+    track, tube, view::ISO,
 };
 
 #[derive(Clone, Debug)]
@@ -152,6 +152,8 @@ pub(super) enum KindData {
     Torus(Box<TorusData>),
     Extrude(Box<ExtrudeData>),
     Lathe(Box<LatheData>),
+    Sweep(Box<sweep_loft::SweepData>),
+    Loft(Box<sweep_loft::LoftData>),
     Boolean,
     Light(Box<LightData>),
 }
@@ -201,6 +203,8 @@ impl KindData {
                 segments: track(48.),
                 sweep: track(std::f32::consts::TAU),
             })),
+            Kind::Sweep => Self::Sweep(Box::new(sweep_loft::SweepData::new())),
+            Kind::Loft => Self::Loft(Box::new(sweep_loft::LoftData::new())),
             Kind::Boolean => Self::Boolean,
             Kind::Light => Self::Light(Box::new(LightData {
                 radius: track(200.),
@@ -227,6 +231,8 @@ impl KindData {
             Self::Torus(_) => Kind::Torus,
             Self::Extrude(_) => Kind::Extrude,
             Self::Lathe(_) => Kind::Lathe,
+            Self::Sweep(_) => Kind::Sweep,
+            Self::Loft(_) => Kind::Loft,
             Self::Boolean => Kind::Boolean,
             Self::Light(_) => Kind::Light,
         }
@@ -275,6 +281,8 @@ impl KindData {
             },
             Self::Extrude(e) => e.depth.keyframes.len() > 1 || e.bevel.keyframes.len() > 1,
             Self::Lathe(l) => l.segments.keyframes.len() > 1 || l.sweep.keyframes.len() > 1,
+            Self::Sweep(s) => s.animated(),
+            Self::Loft(l) => l.animated(),
             Self::Light(l) => l.radius.keyframes.len() > 1 || l.tracks.has_keyframes(),
         }
     }
@@ -366,6 +374,8 @@ impl KindData {
                 l.segments = track(l.segments.evaluate(t));
                 l.sweep = track(l.sweep.evaluate(t));
             },
+            Self::Sweep(s) => s.freeze(t),
+            Self::Loft(l) => l.freeze(t),
             Self::Light(l) => {
                 l.radius = track(l.radius.evaluate(t));
                 l.tracks.freeze(t);
@@ -447,6 +457,8 @@ impl KindData {
             .into_iter()
             .flatten()
             .max(),
+            Self::Sweep(s) => s.latest(),
+            Self::Loft(l) => l.latest(),
             Self::Light(l) => {
                 [l.radius.last_keyframe_time(), l.tracks.latest()].into_iter().flatten().max()
             },

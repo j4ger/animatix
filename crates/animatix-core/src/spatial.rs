@@ -52,6 +52,8 @@ pub enum SpatialRole {
     Torus,
     Extrude,
     Lathe,
+    Sweep,
+    Loft,
     Boolean,
     /// An unshadowed local light node (omnidirectional point light by default, cone spotlight when `cone > 0`) inside Space3D.
     Light,
@@ -66,7 +68,9 @@ impl SpatialRole {
     pub const fn child_domain(self) -> Option<Domain> {
         match self {
             Self::Space | Self::Box | Self::Cylinder => Some(Domain::Model),
-            Self::Plane | Self::Extrude | Self::Lathe => Some(Domain::Surface),
+            Self::Plane | Self::Extrude | Self::Lathe | Self::Sweep | Self::Loft => {
+                Some(Domain::Surface)
+            },
             _ => None,
         }
     }
@@ -95,6 +99,8 @@ impl SpatialRole {
                 | Self::Torus
                 | Self::Extrude
                 | Self::Lathe
+                | Self::Sweep
+                | Self::Loft
                 | Self::Boolean
         )
     }
@@ -111,6 +117,8 @@ impl SpatialRole {
                 | Self::Torus
                 | Self::Extrude
                 | Self::Lathe
+                | Self::Sweep
+                | Self::Loft
                 | Self::Light
         )
     }

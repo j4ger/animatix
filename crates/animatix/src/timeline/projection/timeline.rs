@@ -66,6 +66,8 @@ impl Timeline {
             (Domain::Model, SpatialRole::Torus) => Kind::Torus,
             (Domain::Model, SpatialRole::Extrude) => Kind::Extrude,
             (Domain::Model, SpatialRole::Lathe) => Kind::Lathe,
+            (Domain::Model, SpatialRole::Sweep) => Kind::Sweep,
+            (Domain::Model, SpatialRole::Loft) => Kind::Loft,
             (Domain::Model, SpatialRole::Boolean) => Kind::Boolean,
             (Domain::Model, SpatialRole::Light) => Kind::Light,
             _ => {
@@ -119,6 +121,13 @@ impl Timeline {
                     }
                     continue;
                 }
+                if (role == SpatialRole::Sweep
+                    && matches!(p.name.as_str(), "spine" | "domain" | "closed" | "caps"))
+                    || (role == SpatialRole::Loft
+                        && matches!(p.name.as_str(), "interpolation" | "closed" | "caps"))
+                {
+                    continue;
+                }
                 if p.name == "at"
                     && let Some(target_path) = expr_to_target_path(&p.value)
                 {
@@ -168,6 +177,14 @@ impl Timeline {
                     diag.push(error(label, e).with_byte_span(p.value_span));
                 }
             }
+        }
+        if let Some(sw) = g.sweep_data_mut()
+            && let Err(e) = sw.declare(props, &env)
+        {
+            diag.push(error(label, e));
+        }
+        if let Some(lf) = g.loft_data_mut() {
+            lf.declare(props, &env);
         }
         if role.model_stroke() {
             match plot::ModelPath::declare(g.path(), role, props, &env, t as u64) {
@@ -296,6 +313,8 @@ impl Timeline {
             depth: 40.,
             bevel: 0.,
             sweep: std::f32::consts::TAU,
+            twist: 0.,
+            taper: 1.,
             scale: 1.,
             light_dir: default_light,
             lighting,
@@ -362,6 +381,14 @@ impl Timeline {
             KindData::Lathe(lt) => {
                 s.segments = lt.segments.evaluate(t);
                 s.sweep = lt.sweep.evaluate(t);
+            },
+            KindData::Sweep(sw) => {
+                s.segments = sw.segments.evaluate(t);
+                s.twist = sw.twist.evaluate(t);
+                s.taper = sw.taper.evaluate(t);
+            },
+            KindData::Loft(lf) => {
+                s.segments = lf.segments.evaluate(t);
             },
             KindData::Light(l) => {
                 s.radius = l.radius.evaluate(t);
@@ -451,7 +478,7 @@ impl Timeline {
             return None;
         }
         match g.kind() {
-            Kind::Extrude | Kind::Lathe => self
+            Kind::Extrude | Kind::Lathe | Kind::Sweep | Kind::Loft => self
                 .procedural_mesh_for(id, g, *sample, t, self.canvas_dimensions(), overrides)
                 .map(|mesh| mesh.bounds),
             Kind::Boolean => {

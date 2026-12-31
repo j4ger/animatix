@@ -296,7 +296,13 @@ impl Timeline {
             Kind::Sphere => "sphere",
             Kind::Cylinder => "cylinder",
             Kind::Plane => "plane",
-            Kind::Mesh | Kind::HeightField | Kind::Extrude | Kind::Lathe | Kind::Boolean => "mesh",
+            Kind::Mesh
+            | Kind::HeightField
+            | Kind::Extrude
+            | Kind::Lathe
+            | Kind::Sweep
+            | Kind::Loft
+            | Kind::Boolean => "mesh",
             Kind::Torus => "torus",
             Kind::Tube => "tube",
             Kind::Space
@@ -354,7 +360,7 @@ impl Timeline {
                 let half = [outer, outer, f64::from(sample.tube_radius).abs()];
                 self.spatial_corners_box(box_corners(pose, half), camera)
             },
-            Kind::Extrude | Kind::Lathe => {
+            Kind::Extrude | Kind::Lathe | Kind::Sweep | Kind::Loft => {
                 let mesh = self.procedural_mesh_for(
                     id,
                     g,

@@ -87,11 +87,16 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `radius` | `Num` | `F32` | ✓ | ✓ | `Ellipse`, `Light`, `Sphere`, `Cylinder`, `Tube`, `Torus` |
 | `top_radius` | `Num` | `F32` | ✓ | ✓ | `Cylinder` |
 | `tube_radius` | `Num` | `F32` | ✓ | ✓ | `Torus` |
-| `segments` | `Num` | `F32` | ✓ | ✓ | `Torus`, `Lathe` |
+| `segments` | `Num` | `F32` | ✓ | ✓ | `Torus`, `Lathe`, `Sweep`, `Loft` |
 | `depth` | `Num` | `F32` | ✓ | ✓ | `Extrude` |
 | `bevel` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Extrude` |
 | `sweep` | `Num` | `F32` | ✓ | ✓ | `Lathe` |
-| `taper` | `Num` | `F32` | ✓ | ✓ | `Tube` |
+| `taper` | `Num` | `F32` | ✓ | ✓ | `Tube`, `Sweep` |
+| `spine` | `Any` | `Generic` | — | — | `Sweep` |
+| `twist` | `Num` | `F32` | ✓ | ✓ | `Sweep` |
+| `closed` | `Bool` | `Bool` | — | — | `Sweep`, `Loft` |
+| `caps` | `Bool` | `Bool` | — | — | `Sweep`, `Loft` |
+| `interpolation` | `Enum(linear, smooth)` | `Enum<linear, smooth>` | — | — | `Loft` |
 | `double_sided` | `Bool` | `Bool` | — | — | `Plane` |
 | `section_normal` | `Vec3` | `Vec3` | ✓ | ✓ | `Group`, `Space3D` |
 | `section_offset` | `Num` | `F32` | ✓ | ✓ | `Group`, `Space3D` |
