@@ -20,17 +20,17 @@ let beam_ink = theme.color.warn
     rule[i]: Line((x-118,399), (x+118,399)), stroke:edge, stroke_width:1
   }
 
-  geometry: Space3D, at:(177,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
+  geometry: Space3D, at:(177,362), view:ortho(159deg, 12deg), light_dir:(0.3,-1,0.9) {
     geometry_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
     geometry_model: Mesh3D, source:"../assets/mesh-assets/avocado.stl", unit_scale:2900, color:clay
     geometry_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
-  original: Space3D, at:(480,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
+  original: Space3D, at:(480,362), view:ortho(159deg, 12deg), light_dir:(0.3,-1,0.9) {
     original_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
     original_model: Mesh3D, source:"../assets/mesh-assets/avocado.glb", unit_scale:2900
     original_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
-  custom: Space3D, at:(783,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
+  custom: Space3D, at:(783,362), view:ortho(159deg, 12deg), light_dir:(0.3,-1,0.9) {
     custom_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
     custom_model: Mesh3D, source:"../assets/mesh-assets/avocado.glb", texture:"../assets/mesh-assets/contours.png", unit_scale:2900
     custom_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
@@ -46,9 +46,9 @@ let beam_ink = theme.color.warn
   credit: Text("Avocado by Microsoft · CC0"), at:(924,508), text_anchor:right, font_size:14, color:quiet
 
 #0.6s
-  geometry.view = ortho(519, 12) [3.85s]
-  original.view = ortho(519, 12) [3.85s]
-  custom.view = ortho(519, 12) [3.85s]
+  geometry.view = ortho(519deg, 12deg) [3.85s]
+  original.view = ortho(519deg, 12deg) [3.85s]
+  custom.view = ortho(519deg, 12deg) [3.85s]
 #>0.1s
   cue = "Depth test · the line passes behind each mesh"
   cue.color = beam_ink
@@ -56,6 +56,6 @@ let beam_ink = theme.color.warn
   original_beam.stroke_progress = 1 [0.8s]
   custom_beam.stroke_progress = 1 [0.8s]
 #>0.1s
-  geometry.view = ortho(540, 18) [0.85s]
-  original.view = ortho(540, 18) [0.85s]
-  custom.view = ortho(540, 18) [0.85s]
+  geometry.view = ortho(540deg, 18deg) [0.85s]
+  original.view = ortho(540deg, 18deg) [0.85s]
+  custom.view = ortho(540deg, 18deg) [0.85s]

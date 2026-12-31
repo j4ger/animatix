@@ -62,8 +62,8 @@ pub(crate) fn inject_property_into_env(
             if schema.name == "view" {
                 let end = key.len();
                 for (suffix, prop) in [
-                    (".azimuth_deg", "view.azimuth_deg"),
-                    (".pitch_deg", "view.pitch_deg"),
+                    (".azimuth", "view.azimuth"),
+                    (".pitch", "view.pitch"),
                     (".distance", "view.distance"),
                 ] {
                     if let Some(sub_val) =

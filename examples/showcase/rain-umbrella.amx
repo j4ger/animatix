@@ -146,7 +146,7 @@ always {
   forearm.to = (gripX, gripY)
   hand.at = (gripX, gripY)
   parasol.at = (gripX, gripY)
-  parasol.rotation = tilt
+  parasol.rotate = tilt
 
   let backLift = max(sin(gait), 0) * stride
   let frontLift = max(-sin(gait), 0) * stride

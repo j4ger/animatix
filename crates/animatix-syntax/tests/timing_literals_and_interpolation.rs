@@ -550,7 +550,7 @@ config { ease: in }
   a.y = 200 [1s, in]
   a.opacity = 1 [ease: in]
   a.scale = 2 [out]
-  a.rotation = 90 [spring(6, 9)]
+  a.rotate = 90deg [spring(6, 9)]
   fade_in(a, ease: in)
   for item in {1, 2, 3} {
     a.x = item

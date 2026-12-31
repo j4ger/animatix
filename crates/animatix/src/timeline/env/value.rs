@@ -361,11 +361,11 @@ impl Value {
                     };
                     Self::Num(text.chars().count() as f64)
                 },
-                ValueField::VecX | ValueField::VecAzimuthDeg => match self {
+                ValueField::VecX | ValueField::VecAzimuth => match self {
                     Self::Vec3([x, ..]) | Self::Vec2([x, _]) => Self::Num(*x),
                     _ => unreachable!(),
                 },
-                ValueField::VecY | ValueField::VecPitchDeg => match self {
+                ValueField::VecY | ValueField::VecPitch => match self {
                     Self::Vec3([_, y, _]) | Self::Vec2([_, y]) => Self::Num(*y),
                     _ => unreachable!(),
                 },

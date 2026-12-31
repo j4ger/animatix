@@ -466,7 +466,7 @@ mod tests {
   card.at = (300, 200) [800ms, ease: ease_out]
   card.scale = 1.4 [800ms, ease: out]
   card.opacity = 0.5 [800ms, ease: linear]
-  card.rotation = 0.5 [400ms, ease: ease_in]
+  card.rotate = 0.5 [400ms, ease: ease_in]
 "#;
         let ok_diags = Analyzer::new(ok_src).diagnostics();
         assert!(

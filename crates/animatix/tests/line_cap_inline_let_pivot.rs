@@ -191,11 +191,11 @@ fn pivot_rotates_and_scales_around_local_pivot_point_and_supports_always_overrid
     let source = r#"
 let half_pi = 1.5707963267948966
 #0s
-  arm: Rect((40, 10)), at: (100, 100), pivot: (50, 0), rotation: half_pi, color: #ffffff
+  arm: Rect((40, 10)), at: (100, 100), pivot: (50, 0), rotate: half_pi, color: #ffffff
   dyn_arm: Rect((40, 10)), at: (200, 100), color: #ffffff
 always {
   dyn_arm.pivot = (30, 0)
-  dyn_arm.rotation = half_pi
+  dyn_arm.rotate = half_pi
 }
 "#;
     let timeline = build_scene(source);

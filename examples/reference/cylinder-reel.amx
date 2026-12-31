@@ -30,7 +30,7 @@ let axle_color = #a5bdc9
   key_b: Rect((24,24)), at:(69,339), corner_radius:6, color:gold_ink
   letter_b: Text("B"), at:(69,339), font_size:13, font_weight:700, color:ink
   caption_b: Text("Bottom cap"), at:(96,339), text_anchor:left, font_size:15, color:paper
-  rig: Space3D, at:(553,234), scale:1.46, view:ortho(21, 33),
+  rig: Space3D, at:(553,234), scale:1.46, view:ortho(21deg, 33deg),
     light_dir:(-0.65,0.2,0.9) {
     reel: Group {
       core: Cylinder, radius:44, height:90, color:spool_core
@@ -67,4 +67,4 @@ let axle_color = #a5bdc9
 #>0.5s
   rig.view = bottom [1.30s]
 #>0.55s
-  rig.view = ortho(21, 33) [1.60s]
+  rig.view = ortho(21deg, 33deg) [1.60s]

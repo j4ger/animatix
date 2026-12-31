@@ -338,20 +338,21 @@ impl Timeline {
     ) -> SampledTransformInputs {
         let hot = crate::timeline::modifiers::hot_property_ids();
         let style = self.world.style(id);
-        let rotation = if let Some(Value::Num(v)) =
-            node_overrides.and_then(|ov| ov.get_by_id(hot.rotation, "rotation"))
-        {
-            f64::from(*v as f32)
-        } else {
-            f64::from(geo.rotation.get(time_ms, 0.0))
-        };
-        let scale = if let Some(Value::Num(v)) =
-            node_overrides.and_then(|ov| ov.get_by_id(hot.scale, "scale"))
-        {
-            f64::from(*v as f32)
-        } else {
-            f64::from(geo.scale.get(time_ms, 1.0))
-        };
+        let (rotation, ov_rx, ov_ry) =
+            match node_overrides.and_then(|ov| ov.get_by_id(hot.rotation, "rotate")) {
+                Some(Value::Num(v)) => (f64::from(*v as f32), 0.0, 0.0),
+                Some(Value::Vec3(v)) => {
+                    (f64::from(v[2] as f32), f64::from(v[0] as f32), f64::from(v[1] as f32))
+                },
+                _ => (f64::from(geo.rotation.get(time_ms, 0.0)), 0.0, 0.0),
+            };
+        let (scale, scale_x, scale_y) =
+            match node_overrides.and_then(|ov| ov.get_by_id(hot.scale, "scale")) {
+                Some(Value::Num(v)) => (f64::from(*v as f32), 1.0, 1.0),
+                Some(Value::Vec2(v)) => (1.0, f64::from(v[0] as f32), f64::from(v[1] as f32)),
+                Some(Value::Vec3(v)) => (1.0, f64::from(v[0] as f32), f64::from(v[1] as f32)),
+                _ => (f64::from(geo.scale.get(time_ms, 1.0)), 1.0, 1.0),
+            };
         let opacity = if let Some(Value::Num(v)) =
             node_overrides.and_then(|ov| ov.get_by_id(hot.opacity, "opacity"))
         {
@@ -380,20 +381,6 @@ impl Timeline {
         } else {
             0.0
         };
-        let scale_x = if let Some(Value::Num(v)) =
-            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_x, "scale_x"))
-        {
-            f64::from(*v as f32)
-        } else {
-            1.0
-        };
-        let scale_y = if let Some(Value::Num(v)) =
-            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_y, "scale_y"))
-        {
-            f64::from(*v as f32)
-        } else {
-            1.0
-        };
         SampledTransformInputs {
             rotation,
             scale,
@@ -402,8 +389,8 @@ impl Timeline {
             opacity,
             half_size,
             custom_transform,
-            rotate_x: 0.0,
-            rotate_y: 0.0,
+            rotate_x: ov_rx,
+            rotate_y: ov_ry,
             elevation,
         }
     }
@@ -426,7 +413,7 @@ impl Timeline {
             node_overrides,
             time_ms,
             hot.rotation,
-            "rotation",
+            "rotate",
             reads.rotation,
             0.0,
         ));
@@ -484,20 +471,13 @@ impl Timeline {
             .max(0.0),
         );
         let (plan_sx, plan_sy) = self.world.sample_plan_scale_xy(id, time_ms);
-        let scale_x = if let Some(Value::Num(v)) =
-            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_x, "scale_x"))
-        {
-            f64::from(*v as f32)
-        } else {
-            plan_sx
-        };
-        let scale_y = if let Some(Value::Num(v)) =
-            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_y, "scale_y"))
-        {
-            f64::from(*v as f32)
-        } else {
-            plan_sy
-        };
+        let (scale_x, scale_y) =
+            match node_overrides.and_then(|ov| ov.get_by_id(hot.scale, "scale")) {
+                Some(Value::Vec2(v)) => (f64::from(v[0] as f32), f64::from(v[1] as f32)),
+                Some(Value::Vec3(v)) => (f64::from(v[0] as f32), f64::from(v[1] as f32)),
+                Some(Value::Num(_)) => (1.0, 1.0),
+                _ => (plan_sx, plan_sy),
+            };
         SampledTransformInputs {
             rotation,
             scale,
@@ -696,7 +676,7 @@ mod tests {
             node_overrides,
             time_ms,
             hot.rotation,
-            "rotation",
+            "rotate",
             reads.rotation,
             0.0,
         ) as f64;
@@ -750,14 +730,14 @@ mod tests {
             .spatial_local_affine(id, time_ms, overrides)
             .unwrap_or(kurbo::Affine::IDENTITY)
             * transform_affine;
-        let tilt_angle = |name| match fields
-            .and_then(|f| f.read_property_value(crate::timeline::ActorField::Tagged(name), time_ms))
-        {
-            Some(crate::timeline::property_engine::PropertyValue::F32(v)) => f64::from(v),
-            _ => 0.0,
-        };
-        let rotate_x = tilt_angle("rotate_x");
-        let rotate_y = tilt_angle("rotate_y");
+        let (rotate_x, rotate_y) =
+            match node_overrides.and_then(|ov| ov.get_by_id(hot.rotation, "rotate")) {
+                Some(Value::Vec3(v)) => (f64::from(v[0] as f32), f64::from(v[1] as f32)),
+                _ => {
+                    let (px, py, _) = timeline.world.sample_plan_3d(id, time_ms);
+                    (px, py)
+                },
+            };
         let tilt_affine = if rotate_x != 0.0 || rotate_y != 0.0 {
             kurbo::Affine::new([
                 rotate_y.cos(),
@@ -770,19 +750,18 @@ mod tests {
         } else {
             kurbo::Affine::IDENTITY
         };
-        let scale_factor = |name, ov_id| {
-            if let Some(Value::Num(v)) = node_overrides.and_then(|ov| ov.get_by_id(ov_id, name)) {
-                return f64::from(*v as f32);
-            }
-            match fields.and_then(|f| {
-                f.read_property_value(crate::timeline::ActorField::Tagged(name), time_ms)
-            }) {
-                Some(crate::timeline::property_engine::PropertyValue::F32(v)) => f64::from(v),
-                _ => 1.0,
-            }
+        let (sx, sy) = match node_overrides.and_then(|ov| ov.get_by_id(hot.scale, "scale")) {
+            Some(Value::Vec2(v)) => (f64::from(v[0] as f32), f64::from(v[1] as f32)),
+            Some(Value::Vec3(v)) => (f64::from(v[0] as f32), f64::from(v[1] as f32)),
+            Some(Value::Num(v)) => {
+                let s = f64::from(*v as f32);
+                (s, s)
+            },
+            _ => {
+                let (px, py) = timeline.world.sample_plan_scale_xy(id, time_ms);
+                (scale * px, scale * py)
+            },
         };
-        let sx = scale * scale_factor("scale_x", hot.scale_x);
-        let sy = scale * scale_factor("scale_y", hot.scale_y);
         let scale_affine = if sx == sy {
             kurbo::Affine::scale(sx)
         } else {
@@ -844,7 +823,7 @@ mod tests {
   plain: Rect, at: (120, 240), size: (80, 50)
   anchored: Rect, anchor: top_right, offset: (-30, 40), size: (60, 40), rotation: 0.35, scale: 1.4
   pivoted: Rect, at: (400, 300), size: (100, 60), pivot: (25, -15), rotation: 0.7, scale: 0.85
-  tilted: Rect, at: (640, 360), size: (140, 90), rotate_x: 0.4, rotate_y: -0.25, elevation: 18
+  tilted: Rect, at: (640, 360), size: (140, 90), rotate: (0.4, -0.25, 0), elevation: 18
   for i in range(0, 8) {
     d[i]: Ellipse, size: (20, 20), at: (50 * i, 100)
   }
@@ -856,7 +835,7 @@ mod tests {
   }
 #1s
   tilted.elevation = 36 [1s, ease: ease_in_out]
-  tilted.rotate_x = 0.8 [1s, ease: linear]
+  tilted.rotate = (0.8, -0.25, 0) [1s, ease: linear]
 "#,
         );
 
@@ -900,7 +879,7 @@ mod tests {
     fn non_uniform_scale_composes_multiplicatively_with_scale() {
         let timeline = build_amx(
             r#"
-rect: Rect, at: (100, 200), size: (80, 40), scale: 2, scale_x: -1.25, scale_y: 0.8
+rect: Rect, at: (100, 200), size: (80, 40), scale: (-2.5, 1.6)
 "#,
         );
         let id = timeline.world.tracks.get_id("rect").expect("rect entity");

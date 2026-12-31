@@ -9,8 +9,8 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
   angle: Text("View elevation  {pitch}°"), at: (50%, 85%), font_size: 22, color: #c4d2df, opacity: 0
 #>0.7s
   // Let the viewer read the depth before the turns collapse into the end view.
-  coil.view.pitch_deg = pitch * 0.36 [0.85s]
+  coil.view.pitch = pitch * 0.36 * 1deg [0.85s]
 #>0.6s
-  coil.view.pitch_deg = pitch [0.95s]
+  coil.view.pitch = pitch * 1deg [0.95s]
 #>
   angle.opacity = 1 [0.3s]

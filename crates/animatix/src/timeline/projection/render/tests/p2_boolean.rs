@@ -109,7 +109,7 @@ i: Boolean, op: intersect, at: (280, 80), color: #55cc88 {
 fn extrude_consumes_2d_boolean_child_seamlessly() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at: (80, 80), view: ortho(30, 25) {
+stage: Space3D, at: (80, 80), view: ortho(30deg, 25deg) {
   plate: Extrude, depth: 30, color: #55cc88 {
     profile: Boolean, op: subtract {
       outer: Rect, size: (80, 80)
@@ -134,7 +134,7 @@ stage: Space3D, at: (80, 80), view: ortho(30, 25) {
 fn boolean_3d_box_minus_cylinder_roof_cut_and_per_operand_colors() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at: (80, 80), view: ortho(35, 25) {
+stage: Space3D, at: (80, 80), view: ortho(35deg, 25deg) {
   drilled: Boolean, op: subtract, color: #44aaee {
     block: Box3D, size: (60, 60, 40)
     bore: Cylinder, radius: 14, height: 60, color: #ee4444
@@ -163,11 +163,11 @@ stage: Space3D, at: (80, 80), view: ortho(35, 25) {
     // RoofCut solid: Cylinder minus two angled Box3D cuts
     let roof_tl = timeline(
         r#"#0s
-stage: Space3D, at: (80, 80), view: ortho(35, 25) {
+stage: Space3D, at: (80, 80), view: ortho(35deg, 25deg) {
   roof: Boolean, op: subtract, color: #5aa9e6 {
     body: Cylinder, radius: 40, height: 80
-    cut_a: Box3D, size: (120, 120, 80), xyz: (0, 28, 42), rotate_deg: (35, 0, 0)
-    cut_b: Box3D, size: (120, 120, 80), xyz: (0, -28, 42), rotate_deg: (-35, 0, 0)
+    cut_a: Box3D, size: (120, 120, 80), xyz: (0, 28, 42), rotate: (35deg, 0, 0)
+    cut_b: Box3D, size: (120, 120, 80), xyz: (0, -28, 42), rotate: (-35deg, 0, 0)
   }
 }
 "#,
@@ -186,7 +186,7 @@ stage: Space3D, at: (80, 80), view: ortho(35, 25) {
 fn boolean_3d_nested_animated_and_arc_ptr_eq_cache_hit() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at: (80, 80), view: ortho(30, 25) {
+stage: Space3D, at: (80, 80), view: ortho(30deg, 25deg) {
   assembly: Boolean, op: union, color: #66bbee {
     base: Boolean, op: subtract {
       block: Box3D, size: (50, 50, 30)
@@ -196,8 +196,8 @@ stage: Space3D, at: (80, 80), view: ortho(30, 25) {
   }
 }
 #1s
-stage.view.azimuth_deg = 120 [1s]
-assembly.rotate_deg = (0, 0, 45) [1s]
+stage.view.azimuth = 120deg [1s]
+assembly.rotate = (0, 0, 45deg) [1s]
 "#,
     );
 
@@ -220,7 +220,7 @@ assembly.rotate_deg = (0, 0, 45) [1s]
     // Animated child transform must invalidate the cache key and produce updated geometry
     let anim_tl = timeline(
         r#"#0s
-stage: Space3D, at: (80, 80), view: ortho(30, 25) {
+stage: Space3D, at: (80, 80), view: ortho(30deg, 25deg) {
   cut: Boolean, op: subtract, color: #77ccaa {
     block: Box3D, size: (60, 60, 40)
     cutter: Box3D, size: (30, 30, 60), xyz: (0, 0, 0)
@@ -249,11 +249,11 @@ fn boolean_multi_operand_subtract_scenes_evaluate_on_gpu() {
 config { canvas: (960, 540), ease: in_out }
 
 #0s
-stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
+stage: Space3D, at: (480, 285), view: ortho(azimuth: 36deg, pitch: 26deg) {
   roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6, metallic: 0.15, roughness: 0.45 {
     body: Cylinder, radius: 52, height: 110
-    slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: #f5b700
-    slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate_deg: (-35, 0, 0), color: #f5b700
+    slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate: (35deg, 0, 0), color: #f5b700
+    slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate: (-35deg, 0, 0), color: #f5b700
   }
 
   drilled_block: Boolean, op: subtract, xyz: (125, 0, 0), color: #70c1b3, metallic: 0.2, roughness: 0.4 {
@@ -263,7 +263,7 @@ stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
 }
 
 #1s
-stage.view = ortho(azimuth_deg: 156, pitch_deg: 32) [3s, ease: in_out]
+stage.view = ortho(azimuth: 156deg, pitch: 32deg) [3s, ease: in_out]
 "#;
     let tl = timeline(src);
     tl.set_gpu_spatial(true);

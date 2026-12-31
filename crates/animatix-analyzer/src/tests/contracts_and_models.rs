@@ -188,7 +188,7 @@ component Unit() { root: Group { shell: Box3D, size:(8,8,8) { @front { body: Gro
 fn invalid_camera_and_model_dimensions_are_diagnosed() {
     let source = r#"
 #0s
-  stage: Space3D, view:ortho(pitch_deg:92) {
+  stage: Space3D, view:ortho(pitch:92deg) {
     group: Group {
       box: Box3D, size:(10,0,4), color:hex_color("fefefe40")
       ball: Sphere, radius:2
@@ -207,7 +207,7 @@ fn invalid_camera_and_model_dimensions_are_diagnosed() {
     ] {
         assert!(errors.iter().any(|msg| msg.contains(m)), "expected {m} in {errors:?}");
     }
-    let authored = source.replace("ortho(pitch_deg:92)", "perspective(pitch_deg:0, distance:100)");
+    let authored = source.replace("ortho(pitch:92deg)", "perspective(pitch:0, distance:100)");
     assert!(
         !messages_for_code(&Analyzer::new(&authored), "invalid-property-value")
             .iter()
@@ -353,7 +353,7 @@ fn cylinder_dimensions_and_caps_use_the_model_and_surface_contracts() {
     let source = r#"
 #0s
   stage: Space3D {
-    roller: Cylinder, radius:10, height:26, xyz:(5,0,0), rotate_deg:(0,90,0), shade:flat {
+    roller: Cylinder, radius:10, height:26, xyz:(5,0,0), rotate:(0,90deg,0), shade:flat {
       @top { mark: Line, from:(0,0), to:(3,4) }
       @bottom { label: Text, text:"B" }
     }

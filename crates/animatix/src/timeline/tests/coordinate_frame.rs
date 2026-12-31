@@ -216,7 +216,7 @@ fn every_plot_host_has_coordinate_frame() {
 fn tilt_affine_applied_from_rotate_x_and_rotate_y() {
     let source = r#"
 #0s
-box: Rect, size: (100, 100), at: (200, 200), rotate_x: 0.1, rotate_y: 0.2
+box: Rect, size: (100, 100), at: (200, 200), rotate: (0.1, 0.2, 0)
 "#;
     let timeline = build_timeline(source);
     let track = timeline.world.tracks.get_id("box").expect("box track exists");
@@ -334,7 +334,7 @@ fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork(
   }
   indicator: Rect
   always {
-    s.view = ortho(pitch_deg:0)
+    s.view = ortho(pitch: 0)
     s.h.xyz = (10*t,0,3)
     s.h.ball.opacity = t / 3
     indicator.opacity = if is_animating(&ball.radius) { 0.5 } else { 1 }

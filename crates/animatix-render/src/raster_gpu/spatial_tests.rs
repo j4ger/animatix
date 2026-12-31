@@ -528,7 +528,7 @@ fn analytic_perspective_sphere_and_cylinder_match_reference_pixels_and_depth_int
         width: 240,
         height: 180,
     };
-    for view in ["ortho(35, 28)", "perspective(42, 24, 210)"] {
+    for view in ["ortho(35deg, 28deg)", "perspective(42deg, 24deg, 210)"] {
         let source = format!(
             r#"
 config {{ canvas_size: (240, 180), bg_color: #0f172a }}
@@ -536,7 +536,7 @@ config {{ canvas_size: (240, 180), bg_color: #0f172a }}
 stage: Space3D, at: (120, 90), view: {view}, shadows: false {{
     slab: Box3D, xyz: (0, 0, -4), size: (96, 68, 12), color: #475569
     orb: Sphere, xyz: (-18, -6, 6), radius: 22, color: #38bdf8
-    pillar: Cylinder, xyz: (20, 8, 6), radius: 14, height: 42, rotate_deg: (35, -22, 18), color: #f97316
+    pillar: Cylinder, xyz: (20, 8, 6), radius: 14, height: 42, rotate: (35deg, -22deg, 18deg), color: #f97316
 }}
 "#
         );
@@ -621,7 +621,7 @@ fn analytic_perspective_cylinder_and_sphere_cast_directional_shadows() {
             r#"
 config {{ canvas_size: (200, 160), bg_color: #0b1120 }}
 #0s
-stage: Space3D, at: (100, 86), view: perspective(38, 30, 240), light_dir: (0.45, -0.35, 0.82), shadows: {shadows} {{
+stage: Space3D, at: (100, 86), view: perspective(38deg, 30deg, 240), light_dir: (0.45, -0.35, 0.82), shadows: {shadows} {{
     floor: Box3D, xyz: (0, 0, -22), size: (130, 130, 8), color: #cbd5e1
     col: Cylinder, xyz: (10, -8, 2), radius: 14, height: 40, color: #ef4444
     orb: Sphere, xyz: (-18, 12, 0), radius: 14, color: #3b82f6

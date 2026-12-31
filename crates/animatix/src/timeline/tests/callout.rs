@@ -690,7 +690,7 @@ fn test_callout_target_tracks_3d_anchor_and_origin_in_animated_space3d() {
 config { canvas_size: (640, 360), duration: 1s }
 #0s
 rig: Space3D, at: (320, 180), size: (500, 300), view: iso {
-    arm: Group, rotate_deg: (0, 0, 0) {
+    arm: Group, rotate: (0, 0, 0) {
         tip: Anchor, xyz: (80, 0, 20)
     }
 }
@@ -699,7 +699,7 @@ dot: Circle, radius: 4, at: (0, 0)
 always {
     dot.at = rig.arm.tip.origin
 }
-rig.arm.rotate_deg = (0, 0, 90) [1s]
+rig.arm.rotate = (0, 0, 90deg) [1s]
 "#,
     );
     let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();

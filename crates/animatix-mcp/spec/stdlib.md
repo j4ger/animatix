@@ -84,12 +84,12 @@ milliseconds(value) -> Duration
 mix(from: Any, to: Any, t) -> Any
 move_to(x, y) -> Any
 normalize(v: Any) -> Any
-ortho(azimuth_deg?, pitch_deg?) -> Vec2
+ortho(azimuth?, pitch?) -> Vec2
 path_angle(path: Any, u)
 path_map(commands: List<Any>, function: Fn(Vec2) => Vec2, handle_scale?) -> List<Any>
 path_point(path: Any, u) -> Vec2
 path_subdivide(commands: List<Any>, segments) -> List<Any>
-perspective(azimuth_deg?, pitch_deg?, distance) -> Vec3
+perspective(azimuth?, pitch?, distance) -> Vec3
 polyline(points: List<Any>) -> List<Any>
 prev(state: Any) -> Any
 prod(values: List<Num>)

@@ -93,7 +93,7 @@ let turn_a = slow_speed * shot_spacing
   real.at = study_center [0.5s, in_out]
   real.scale = study_scale [0.5s, in_out]
   fade_in(targets: {page.heading, page.rate}) [0.48s, in_out]
-  always { real.physical.rotor.rotation = deg_to_rad(resume_angle(start_angle, t, slow_speed, step_angle)) }
+  always { real.physical.rotor.rotate = deg_to_rad(resume_angle(start_angle, t, slow_speed, step_angle)) }
 #0.1s
   page.real_label.opacity = 1 [0.52s, in_out]
   page.photo.opacity = 1 [0.52s, in_out]
@@ -122,13 +122,13 @@ let turn_a = slow_speed * shot_spacing
     back_text: copy.backAngle(deg: round(abs(apparent)))
   comparison.opacity = 1 [0.28s, in_out]
   comparison.fwd_spoke.opacity = 0.95 [0.2s, out]
-  comparison.fwd_spoke.rotation = deg_to_rad(top_a + turn_a) [0.65s, in_out]
+  comparison.fwd_spoke.rotate = deg_to_rad(top_a + turn_a) [0.65s, in_out]
   comparison.forward.opacity = 1 [0.5s, in_out]
   comparison.fwd_label.opacity = 1 [0.5s, in_out]
 #5.95s
   comparison.fwd_spoke.opacity = 0.65 [0.3s, in_out]
   comparison.back_spoke.opacity = 0.96 [0.2s, out]
-  comparison.back_spoke.rotation = deg_to_rad(top_a + apparent) [0.55s, in_out]
+  comparison.back_spoke.rotate = deg_to_rad(top_a + apparent) [0.55s, in_out]
   if abs(apparent) > 0.1 {
     comparison.adjacent.opacity = 1 [0.45s, in_out]
     comparison.back_label.opacity = 1 [0.45s, in_out]

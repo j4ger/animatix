@@ -135,7 +135,7 @@ impl EntityOverrides {
     /// Insert or update an override on this entity.
     ///
     /// Pass `Some(id)` for built-in properties (resolved via [`resolve_property_id`])
-    /// and `None` for non-registry keys (e.g. `view.azimuth_deg`, extension keys).
+    /// and `None` for non-registry keys (e.g. `view.azimuth`, extension keys).
     #[inline]
     pub(crate) fn set(&mut self, prop_id: Option<PropertyId>, prop_name: &str, value: Value) {
         if let Some(id) = prop_id {
@@ -353,8 +353,6 @@ pub(crate) struct HotPropertyIds {
     pub(crate) pivot: Option<PropertyId>,
     pub(crate) rotation: Option<PropertyId>,
     pub(crate) scale: Option<PropertyId>,
-    pub(crate) scale_x: Option<PropertyId>,
-    pub(crate) scale_y: Option<PropertyId>,
     pub(crate) opacity: Option<PropertyId>,
     pub(crate) size: Option<PropertyId>,
     pub(crate) extent: Option<PropertyId>,
@@ -412,10 +410,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let position = resolve_property_id("position");
         let shift = resolve_property_id("shift");
         let pivot = resolve_property_id("pivot");
-        let rotation = resolve_property_id("rotation");
+        let rotation = resolve_property_id("rotate");
         let scale = resolve_property_id("scale");
-        let scale_x = resolve_property_id("scale_x");
-        let scale_y = resolve_property_id("scale_y");
         let opacity = resolve_property_id("opacity");
         let size = resolve_property_id("size");
         let extent = resolve_property_id("extent");
@@ -447,8 +443,6 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             pivot,
             rotation,
             scale,
-            scale_x,
-            scale_y,
             opacity,
             size,
             extent,
@@ -483,8 +477,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
                 line_join,
             ]),
             transform_mask: mask_for_ids(&[
-                at, position, shift, pivot, rotation, scale, scale_x, scale_y, opacity, size,
-                extent, radius, width, height, transform, elevation,
+                at, position, shift, pivot, rotation, scale, opacity, size, extent, radius, width,
+                height, transform, elevation,
             ]),
             stylize_mask: mask_for_ids(&[
                 resolve_property_id("render_style"),
@@ -888,12 +882,12 @@ mod tests {
         let id = EntityId(3);
 
         // Exceed inline SmallVec(4) capacity to force a heap spill, plus extra string key.
-        let props = ["at", "size", "rotation", "scale", "opacity", "color"];
+        let props = ["at", "size", "rotate", "scale", "opacity", "color"];
         for (i, prop) in props.iter().enumerate() {
             let pid = resolve_property_id(prop).unwrap();
             overrides.set_by_id(id, Some(pid), prop, Value::Num(i as f64));
         }
-        overrides.set_by_id(id, None, "view.azimuth_deg", Value::Num(45.0));
+        overrides.set_by_id(id, None, "view.azimuth", Value::Num(45.0));
         overrides.set_extra_target("camera", "at", Value::Vec2([1.0, 2.0]));
         assert_eq!(overrides.slots.len(), 1);
         assert_eq!(overrides.dirty_entities, vec![(id, 0)]);
@@ -918,7 +912,7 @@ mod tests {
             let pid = resolve_property_id(prop).unwrap();
             overrides.set_by_id(id, Some(pid), prop, Value::Num((i + 10) as f64));
         }
-        overrides.set_by_id(id, None, "view.azimuth_deg", Value::Num(90.0));
+        overrides.set_by_id(id, None, "view.azimuth", Value::Num(90.0));
         overrides.set_extra_target("camera", "at", Value::Vec2([3.0, 4.0]));
 
         assert_eq!(overrides.slots.len(), 1);
@@ -927,10 +921,7 @@ mod tests {
         assert_eq!(overrides.slots[0].extra[0].0.as_ptr(), extra_key_ptr);
         assert_eq!(overrides.extra_targets[0].label.as_ptr(), extra_target_label_ptr);
         assert_eq!(overrides.extra_targets[0].entries[0].0.as_ptr(), extra_target_prop_ptr);
-        assert_eq!(
-            overrides.get_by_id(id).unwrap().get("view.azimuth_deg"),
-            Some(&Value::Num(90.0))
-        );
+        assert_eq!(overrides.get_by_id(id).unwrap().get("view.azimuth"), Some(&Value::Num(90.0)));
         assert_eq!(
             overrides.get_extra("camera").unwrap().get("at"),
             Some(&Value::Vec2([3.0, 4.0]))

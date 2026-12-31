@@ -36,5 +36,5 @@ let tile_size = 100
 
 #3.6s
   for i in range(0, inks.length) {
-    strip.slot[i].tile.rotation = 0.12 [500ms]
+    strip.slot[i].tile.rotate = 0.12 [500ms]
   }

@@ -54,7 +54,7 @@ fn offscreen_centers_keep_ink_from_camera_scale_rotation_and_function_output() {
     let resized = graph("(1400,270)", "size:(1280,360)", CARTESIAN, "#1s\ng.size = (120,40)");
     assert!(has_curve(&resized.evaluate(2., VIEW), 7.));
     // After a quarter turn, unbounded function y determines screen x.
-    let rotated = graph("(1350,270)", SIZE, "func:(u) => -8 + t", "g.rotation = pi / 2");
+    let rotated = graph("(1350,270)", SIZE, "func:(u) => -8 + t", "g.rotate = pi / 2");
     assert!(has_curve(&rotated.evaluate(0.1, VIEW), 7.));
     // A Cartesian curve can return on-screen y even when its entire graph is above the viewport.
     let vertical = graph("(480,-480)", SIZE, "func:(u) => -8 + t", "");

@@ -46,9 +46,7 @@ pub(in crate::timeline) fn register(env: &mut Environment) {
         "ortho",
         Value::NativeFn(Arc::new(|args, _| {
             let [a, p] = args else {
-                return Err(EvalError::TypeMismatch(
-                    "ortho expects azimuth_deg and pitch_deg".into(),
-                ));
+                return Err(EvalError::TypeMismatch("ortho expects azimuth and pitch".into()));
             };
             Ok(Value::Vec2(camera_angles(a, p)?))
         })),
@@ -70,6 +68,46 @@ pub(in crate::timeline) fn register(env: &mut Environment) {
             Ok(Value::Vec3([azimuth, pitch, *distance]))
         })),
     );
+    env.set(
+        "axis",
+        Value::NativeFn(Arc::new(|args, _| {
+            let [Value::Vec3([ax, ay, az]), Value::Num(angle)] = args else {
+                return Err(EvalError::TypeMismatch(
+                    "axis expects a Vec3 direction and an angle in radians".into(),
+                ));
+            };
+            let len = (ax * ax + ay * ay + az * az).sqrt();
+            if !len.is_finite() || len <= 1e-12 {
+                return Err(EvalError::TypeMismatch(
+                    "axis direction must be finite and non-zero".into(),
+                ));
+            }
+            if !angle.is_finite() {
+                return Err(EvalError::TypeMismatch("axis angle must be finite".into()));
+            }
+            Ok(Value::Vec3(axis_angle_to_euler([ax / len, ay / len, az / len], *angle)))
+        })),
+    );
+}
+
+/// Convert unit axis `k` and angle `theta` (radians) to Euler XYZ `[rx, ry, rz]`
+/// matching `Pose::rigid`'s `R = Rz(rz) * Ry(ry) * Rx(rx)` convention.
+fn axis_angle_to_euler([kx, ky, kz]: [f64; 3], theta: f64) -> [f64; 3] {
+    let (s, c) = theta.sin_cos();
+    let t = 1.0 - c;
+    let u = [t * kx * kx + c, t * kx * ky + s * kz, t * kx * kz - s * ky];
+    let v = [t * kx * ky - s * kz, t * ky * ky + c, t * ky * kz + s * kx];
+    let n_z = t * kz * kz + c;
+    let sy = (-u[2]).clamp(-1.0, 1.0);
+    let ry = sy.asin();
+    if ry.cos().abs() > 1e-6 {
+        let rx = v[2].atan2(n_z);
+        let rz = u[1].atan2(u[0]);
+        [rx, ry, rz]
+    } else {
+        let rz = (-v[0]).atan2(v[1]);
+        [0.0, ry, rz]
+    }
 }
 
 fn camera_angles(azimuth: &Value, pitch: &Value) -> Result<[f64; 2], EvalError> {
@@ -79,8 +117,10 @@ fn camera_angles(azimuth: &Value, pitch: &Value) -> Result<[f64; 2], EvalError> 
         _ => Err(EvalError::TypeMismatch("camera angles must be finite".into())),
     };
     let pitch = angle(pitch)?;
-    if pitch.abs() > 90. {
-        return Err(EvalError::TypeMismatch("pitch_deg must be within -90..90".into()));
+    if pitch.abs() > std::f64::consts::FRAC_PI_2 + 1e-6 {
+        return Err(EvalError::TypeMismatch(
+            "pitch must be within -90deg..90deg (-pi/2..pi/2)".into(),
+        ));
     }
     Ok([angle(azimuth)?, pitch])
 }

@@ -458,11 +458,11 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
   angle: Text("View elevation  {pitch}°"), at: (50%, 85%), font_size: 22, color: #c4d2df, opacity: 0
 
 #>0.7s
-  coil.view.pitch_deg = pitch * 0.36 [0.85s]
-  coil.view.azimuth_deg = 45 [0.85s]
+  coil.view.pitch = pitch * 0.36 [0.85s]
+  coil.view.azimuth = 45deg [0.85s]
   coil.view.distance = 600 [0.85s]
 #>0.6s
-  coil.view.pitch_deg = pitch [0.95s]
+  coil.view.pitch = pitch [0.95s]
 #>
   angle.opacity = 1 [0.3s]
 "#;
@@ -471,10 +471,10 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
     assert!(diags.is_empty(), "PRD Example A should typecheck cleanly, got: {diags:?}");
     assert_format_roundtrip(source);
 
-    // Reading `coil.view.{pitch_deg, azimuth_deg, distance}` infers `Type::Num`.
+    // Reading `coil.view.{pitch, azimuth, distance}` infers `Type::Num`.
     let mut expr_env = ExprTypeEnv::new();
     expr_env.declare_actor("coil", "Space3D");
-    for field in ["pitch_deg", "azimuth_deg", "distance"] {
+    for field in ["pitch", "azimuth", "distance"] {
         let probe = parse(&format!("let v = coil.view.{field}\n"));
         let Stmt::LetDecl { value, .. } = &probe[0] else {
             panic!("expected let decl");
@@ -488,7 +488,7 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
   coil: Space3D, anchor: center, view: ortho(0, 0)
 #1s
   coil.view.roll_deg = 15 [0.5s]
-  coil.view.pitch_deg = "steep" [0.5s]
+  coil.view.pitch = "steep" [0.5s]
 "#;
     let bad = parse(bad_src);
     let symbols = SymbolTable::build_from_ast(&bad);
@@ -500,7 +500,7 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
     );
     assert!(
         bad_diags.iter().any(|d| d.code == DiagnosticCode::TypeMismatch),
-        "expected TypeMismatch on coil.view.pitch_deg = \"steep\", got: {bad_diags:?}"
+        "expected TypeMismatch on coil.view.pitch = \"steep\", got: {bad_diags:?}"
     );
 }
 

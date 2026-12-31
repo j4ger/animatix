@@ -64,7 +64,7 @@ enum CameraAction {
 /// `camera.pan` are the same write.
 const PAN_KEYS: [&str; 3] = ["at", "position", "pan"];
 const ZOOM_KEYS: [&str; 2] = ["zoom", "scale"];
-const SPIN_KEYS: [&str; 2] = ["rotation", "spin"];
+const SPIN_KEYS: [&str; 2] = ["rotate", "spin"];
 
 const FOCUS_KEYS: [&str; 2] = ["focus", "focus_on"];
 

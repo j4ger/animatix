@@ -807,7 +807,7 @@ impl Timeline {
                     [color[0], color[1], color[2]],
                     scaled_sample.intensity,
                     scaled_sample.spot_dir,
-                    scaled_sample.cone_deg,
+                    scaled_sample.cone,
                     scaled_sample.penumbra,
                     opacity,
                 );

@@ -175,8 +175,8 @@ fn hint_for_unsupported_assignment(message: &str) -> Option<&'static str> {
             Some("Use `color` instead of `fill`/`background`/`text_color`.")
         },
         "alpha" => Some("Use `opacity` instead of `alpha`."),
-        "angle" | "rotate" | "rotate_deg" => Some(
-            "Use `rotation` (in radians, e.g. `pi / 4`) or the `rotate(target, by: ...)` action instead of `angle`/`rotate`.",
+        "angle" | "rotation" | "rotate_deg" => Some(
+            "Use `rotate` (in radians, e.g. `45deg` or `pi / 4`) or the `rotate(target, by: ...)` action instead of `angle`/`rotation`/`rotate_deg`.",
         ),
         _ => None,
     }

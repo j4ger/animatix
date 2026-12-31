@@ -428,11 +428,11 @@ fn azimuth_at(timeline: &Timeline, label: &str, ms: u64) -> f64 {
     let id = timeline.world().get_id(label).unwrap_or_else(|| panic!("no actor '{label}'"));
     match timeline.world().read_property_value_or_default(
         id,
-        &space_view_schema("view.azimuth_deg"),
+        &space_view_schema("view.azimuth"),
         ms,
     ) {
         PropertyValue::F32(value) => f64::from(value),
-        other => panic!("{label}.view.azimuth_deg at {ms}ms: expected F32, got {other:?}"),
+        other => panic!("{label}.view.azimuth at {ms}ms: expected F32, got {other:?}"),
     }
 }
 
@@ -492,7 +492,7 @@ fn m1_actor_position_scale_and_space3d_view_compound_assignments() {
   coil: Space3D, at: (300, 200), view: ortho(0, 0)
   dot.at += (80, 0) [0.6s, linear]
   card.scale *= 1.15 [0.3s, linear]
-  coil.view.azimuth_deg += 90 [1.2s, linear]
+  coil.view.azimuth += 90 [1.2s, linear]
 "#,
     );
 

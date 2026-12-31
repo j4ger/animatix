@@ -385,15 +385,15 @@ fn test_write_read_roundtrip_with_duration_uses_linear_easing_at_start() {
 fn adjacent_timed_assignments_preserve_the_first_segments_easing() {
     let source = r#"
 #0s
-rotor: Rect, rotation: 0
+rotor: Rect, rotate: 0
 space: Space3D {
     ball: Sphere, xyz: (0, 0, 0), radius: 20
 }
-rotor.rotation = 1.047197551 [1s, ease: spring(2, 9)]
+rotor.rotate = 1.047197551 [1s, ease: spring(2, 9)]
 ball.xyz = (0, 0, 60) [1s, ease: spring(2, 9)]
 
 #1s
-rotor.rotation = 2.094395102 [1s]
+rotor.rotate = 2.094395102 [1s]
 ball.xyz = (0, 0, 120) [1s]
 "#;
     let (ast, errors) = animatix_syntax::parser::parse_source(source);
@@ -406,13 +406,13 @@ ball.xyz = (0, 0, 120) [1s]
         world.read_property_value_or_default(id, schema, tick)
     };
     let angle = std::f32::consts::FRAC_PI_3;
-    assert_eq!(read("rotor", "rotation", 350), PropertyValue::F32(angle));
-    let PropertyValue::F32(later) = read("rotor", "rotation", 700) else {
+    assert_eq!(read("rotor", "rotate", 350), PropertyValue::F32(angle));
+    let PropertyValue::F32(later) = read("rotor", "rotate", 700) else {
         panic!("expected a scalar rotation");
     };
     assert!((later.to_degrees() - 45.21).abs() < 0.05, "{later}");
-    assert_eq!(read("rotor", "rotation", 1000), PropertyValue::F32(angle));
-    assert_eq!(read("rotor", "rotation", 2000), PropertyValue::F32(2.0 * angle));
+    assert_eq!(read("rotor", "rotate", 1000), PropertyValue::F32(angle));
+    assert_eq!(read("rotor", "rotate", 2000), PropertyValue::F32(2.0 * angle));
     let PropertyValue::Vec3(point) = read("ball", "xyz", 350) else {
         panic!("expected a model-space position");
     };
@@ -647,17 +647,17 @@ fn instant_future_write_preserves_existing_track_instead_of_reseeding_default() 
 fn declarations_seed_the_same_radian_rotation_as_assignments() {
     let source = r#"
 #0s
-tile: Rect, at: (140, 120), size: (80, 20), rotation: pi / 2
-rig: Group, at: (340, 170), rotation: pi / 2 {
+tile: Rect, at: (140, 120), size: (80, 20), rotate: pi / 2
+rig: Group, at: (340, 170), rotate: pi / 2 {
     mark: Rect, at: (80, 0), size: (20, 20)
 }
 control: Rect, at: (560, 120), size: (80, 20)
-control.rotation = pi / 2 [0s]
+control.rotate = pi / 2 [0s]
 "#;
     let (ast, errors) = animatix_syntax::parser::parse_source(source);
     assert!(errors.is_empty(), "{errors:?}");
     let timeline = crate::timeline::Timeline::build(&ast.unwrap());
-    let rotation = crate::timeline::property_registry::lookup_property("rotation").unwrap();
+    let rotation = crate::timeline::property_registry::lookup_property("rotate").unwrap();
     for label in ["control", "tile", "rig"] {
         let id = timeline.get_entity_id(label).unwrap();
         assert_eq!(

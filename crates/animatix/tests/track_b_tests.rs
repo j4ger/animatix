@@ -97,7 +97,7 @@ fn space3d_npr_properties_and_audio_band_callable() {
 config { canvas_size: (400, 300), duration: 1s }
 track: Audio, source: "beat.wav"
 #0s
-stage: Space3D, at: (200, 150), view: ortho(35, 25), silhouette_stroke: #112233, silhouette_width: 2.5, crease_deg: 42.0 {
+stage: Space3D, at: (200, 150), view: ortho(35deg, 25deg), silhouette_stroke: #112233, silhouette_width: 2.5, crease: 42.0deg {
     box: Box3D((40, 40, 40)), xyz: (0, 0, 0), color: #38bdf8, opacity: audio_band(track, "bass")
 }
 "##;
@@ -119,9 +119,9 @@ stage: Space3D, at: (200, 150), view: ortho(35, 25), silhouette_stroke: #112233,
 
     assert!((spatial.npr.width - 2.5).abs() < 1e-4, "width={}", spatial.npr.width);
     assert!(
-        (spatial.npr.crease_deg - 42.0).abs() < 1e-4,
-        "crease_deg={}",
-        spatial.npr.crease_deg
+        (spatial.npr.crease - 42.0_f32.to_radians()).abs() < 1e-4,
+        "crease={}",
+        spatial.npr.crease
     );
     let expected = [
         0x11 as f32 / 255.0,

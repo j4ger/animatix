@@ -31,7 +31,7 @@ fn default_on_shadows_darken_box_under_sphere_and_respect_shadows_false() {
         r#"
 config { canvas_size:(160,120) }
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(0.35,0.2,1.0) {
+stage: Space3D, at:(80,62), view:ortho(azimuth: 35deg, pitch: 32deg), light_dir:(0.35,0.2,1.0) {
   floor: Box3D, size:(110,110,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball: Sphere, radius:14, xyz:(8,4,14), color:hex_color("d26656")
 }
@@ -41,7 +41,7 @@ stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(
         r#"
 config { canvas_size:(160,120) }
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(0.35,0.2,1.0), shadows:false {
+stage: Space3D, at:(80,62), view:ortho(azimuth: 35deg, pitch: 32deg), light_dir:(0.35,0.2,1.0), shadows:false {
   floor: Box3D, size:(110,110,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball: Sphere, radius:14, xyz:(8,4,14), color:hex_color("d26656")
 }
@@ -71,7 +71,7 @@ fn mesh_caster_darkens_floor_and_cylinder_receiver() {
         r#"
 config { canvas_size:(160,120) }
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:(0.4,0.15,1.0) {
+stage: Space3D, at:(80,62), view:ortho(azimuth: 32deg, pitch: 30deg), light_dir:(0.4,0.15,1.0) {
   floor: Box3D, size:(110,110,6), xyz:(0,0,-16), color:hex_color("d8dde6")
   post: Cylinder, radius:10, height:36, xyz:(10,4,4), color:hex_color("45c5bb")
 }
@@ -81,7 +81,7 @@ stage: Space3D, at:(80,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:(
         r#"
 config { canvas_size:(160,120) }
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:(0.4,0.15,1.0), shadows:false {
+stage: Space3D, at:(80,62), view:ortho(azimuth: 32deg, pitch: 30deg), light_dir:(0.4,0.15,1.0), shadows:false {
   floor: Box3D, size:(110,110,6), xyz:(0,0,-16), color:hex_color("d8dde6")
   post: Cylinder, radius:10, height:36, xyz:(10,4,4), color:hex_color("45c5bb")
 }
@@ -112,11 +112,11 @@ fn multiple_spaces_in_same_frame_keep_distinct_shadows() {
         r#"
 config { canvas_size:(240,120) }
 #0s
-left: Space3D, at:(60,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:(0.5,0.2,1.0) {
+left: Space3D, at:(60,62), view:ortho(azimuth: 32deg, pitch: 30deg), light_dir:(0.5,0.2,1.0) {
   floor_l: Box3D, size:(76,76,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball_l: Sphere, radius:12, xyz:(0,0,14), color:hex_color("d26656")
 }
-right: Space3D, at:(180,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:(-0.5,-0.2,1.0) {
+right: Space3D, at:(180,62), view:ortho(azimuth: 32deg, pitch: 30deg), light_dir:(-0.5,-0.2,1.0) {
   floor_r: Box3D, size:(76,76,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball_r: Sphere, radius:12, xyz:(0,0,14), color:hex_color("45c5bb")
 }
@@ -126,11 +126,11 @@ right: Space3D, at:(180,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:
         r#"
 config { canvas_size:(240,120) }
 #0s
-left: Space3D, at:(60,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:(0.5,0.2,1.0), shadows:false {
+left: Space3D, at:(60,62), view:ortho(azimuth: 32deg, pitch: 30deg), light_dir:(0.5,0.2,1.0), shadows:false {
   floor_l: Box3D, size:(76,76,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball_l: Sphere, radius:12, xyz:(0,0,14), color:hex_color("d26656")
 }
-right: Space3D, at:(180,62), view:ortho(azimuth_deg:32,pitch_deg:30), light_dir:(-0.5,-0.2,1.0), shadows:false {
+right: Space3D, at:(180,62), view:ortho(azimuth: 32deg, pitch: 30deg), light_dir:(-0.5,-0.2,1.0), shadows:false {
   floor_r: Box3D, size:(76,76,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball_r: Sphere, radius:12, xyz:(0,0,14), color:hex_color("45c5bb")
 }
@@ -176,7 +176,7 @@ fn keyframed_shadows_false_stays_on_before_keyframe_and_turns_off_at_keyframe() 
         r#"
 config { canvas_size:(160,120) }
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(0.35,0.2,1.0) {
+stage: Space3D, at:(80,62), view:ortho(azimuth: 35deg, pitch: 32deg), light_dir:(0.35,0.2,1.0) {
   floor: Box3D, size:(110,110,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball: Sphere, radius:14, xyz:(8,4,14), color:hex_color("d26656")
 }
@@ -207,7 +207,7 @@ fn lighting_presets_produce_distinct_renders_from_default() {
             r#"
 config {{ canvas_size:(160,120) }}
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(0.35,0.2,1.0), lighting:{preset} {{
+stage: Space3D, at:(80,62), view:ortho(azimuth: 35deg, pitch: 32deg), light_dir:(0.35,0.2,1.0), lighting:{preset} {{
   floor: Box3D, size:(110,110,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   ball: Sphere, radius:16, xyz:(6,2,12), color:hex_color("5a8ee8"), metallic:0.4, roughness:0.35, rim:0.6
 }}
@@ -252,7 +252,7 @@ fn sectioned_box3d_clips_its_cast_shadow() {
         r#"
 config { canvas_size:(160,120) }
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(0.35,0.2,1.0) {
+stage: Space3D, at:(80,62), view:ortho(azimuth: 35deg, pitch: 32deg), light_dir:(0.35,0.2,1.0) {
   floor: Box3D, size:(110,110,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   pillar: Box3D, size:(28,28,32), xyz:(0,0,6), color:hex_color("d26656")
 }
@@ -262,7 +262,7 @@ stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(
         r#"
 config { canvas_size:(160,120) }
 #0s
-stage: Space3D, at:(80,62), view:ortho(azimuth_deg:35,pitch_deg:32), light_dir:(0.35,0.2,1.0) {
+stage: Space3D, at:(80,62), view:ortho(azimuth: 35deg, pitch: 32deg), light_dir:(0.35,0.2,1.0) {
   floor: Box3D, size:(110,110,6), xyz:(0,0,-14), color:hex_color("d8dde6")
   cut: Group, section_normal:(1,0,0), section_offset:0 {
     pillar: Box3D, size:(28,28,32), xyz:(0,0,6), color:hex_color("d26656")

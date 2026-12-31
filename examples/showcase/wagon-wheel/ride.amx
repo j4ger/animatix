@@ -53,8 +53,8 @@ pub component Bicycle {
   front: Wheel
   always {
     let angle = deg_to_rad(angle_at(t))
-    self.front.rotor.rotation = angle
-    self.chassis.back.rotor.rotation = angle
+    self.front.rotor.rotate = angle
+    self.chassis.back.rotor.rotate = angle
     self.chassis.arm.to = foot_at(t)
   }
 }

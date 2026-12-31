@@ -1,7 +1,7 @@
 config { theme: "studio", appearance: dark, canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
 
 let cut = 0
-let pitch = 24
+let pitch = 24deg
 let housing = #2c3e50
 let rim = #475569
 let collar_cyan = #06b6d4
@@ -15,7 +15,7 @@ let orb_gold = #fbbf24
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #06b6d422), (55%, #06b6d408), (100%, #06b6d400)})
   ground_shadow: Ellipse, size: (250, 58), at: (400, 336),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #000000aa), (65%, #00000044), (100%, #00000000)})
-  rig: Space3D, at: (400, 224), scale: 1.75, view: ortho(-24, pitch),
+  rig: Space3D, at: (400, 224), scale: 1.75, view: ortho(-24deg, pitch),
     lighting: cyber_rim, section_normal: (1, 0, 0), section_offset: -75,
     section_cap_color: #3d5a78, section_hatch: true, light_dir: (-0.52, 0.48, 0.78) {
     base: Box3D, xyz: (0, 0, -56), size: (116, 116, 14), bevel: 2.5, color: housing, metallic: 0.35, roughness: 0.38
@@ -31,4 +31,4 @@ let orb_gold = #fbbf24
 #0.2s
   rig.section_offset = cut [1.8s]
 #1.6s
-  rig.view = ortho(-62, pitch + 12) [2.6s]
+  rig.view = ortho(-62deg, pitch + 12deg) [2.6s]

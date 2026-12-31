@@ -598,7 +598,7 @@ fn collect_builtin_start_fences(
         ],
         animatix_core::builtins::callable::TimelineBuiltin::Move => {
             if call.args.iter().any(|(name, _)| name == "along") {
-                &["at", "rotation"]
+                &["at", "rotate"]
             } else {
                 &["shift"]
             }
@@ -606,7 +606,7 @@ fn collect_builtin_start_fences(
         animatix_core::builtins::callable::TimelineBuiltin::Shift
         | animatix_core::builtins::callable::TimelineBuiltin::Shake
         | animatix_core::builtins::callable::TimelineBuiltin::Bounce => &["shift"],
-        animatix_core::builtins::callable::TimelineBuiltin::Rotate => &["rotation"],
+        animatix_core::builtins::callable::TimelineBuiltin::Rotate => &["rotate"],
         animatix_core::builtins::callable::TimelineBuiltin::Scale
         | animatix_core::builtins::callable::TimelineBuiltin::Pulse
         | animatix_core::builtins::callable::TimelineBuiltin::GrowIn

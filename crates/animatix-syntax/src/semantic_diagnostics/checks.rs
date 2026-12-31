@@ -361,7 +361,7 @@ fn check_actor_property_assignment(
                         DiagnosticSeverity::Error,
                         DiagnosticCode::UnknownProperty,
                         format!(
-                            "Unknown Space3D.view sub-field '{property}'; expected one of: azimuth_deg, pitch_deg, distance"
+                            "Unknown Space3D.view sub-field '{property}'; expected one of: azimuth, pitch, distance"
                         ),
                         line,
                         col,

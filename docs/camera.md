@@ -10,7 +10,7 @@ Choose the shot by what the camera should keep in frame. The same scene camera w
 | Keep several subjects visible | `camera.frame = {parcel, dock} [2s, padding: 28, max_zoom: 1.7]` | Fit the live union of two or more distinct actors on full-speed layers. Padding is in viewport pixels and the zoom cap is a multiplier. Defaults are 40 px and 2×. |
 | Add depth or a fixed caption | `parallax: 0.5` or `camera_follow: false` on a root | The root and its descendants share the layer response. A fixed root stays in viewport coordinates. Use a moving layer for the subject of a follow. |
 | Add handheld drift | Assign `camera.at` inside `always` | A time-based noise signal adds pan to a point-follow. Tune its amplitude in screen pixels. |
-| Orbit a model | `bench.view = ortho(azimuth_deg:75, pitch_deg:20) [1s]` | Animate the local orthographic view of a `Space3D`. The scene camera can then frame the entire model alongside 2D content. |
+| Orbit a model | `bench.view = ortho(azimuth:75, pitch:20) [1s]` | Animate the local orthographic view of a `Space3D`. The scene camera can then frame the entire model alongside 2D content. |
 | Continue across scenes | `persist(target: camera)` | Carry the authored pan, zoom and rotation into the next scene. Follow and group constraints belong to the scene that declared them. |
 
 ## Ease a reversal or composition change

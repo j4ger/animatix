@@ -1229,12 +1229,12 @@ distance. Orthographic views have zero reciprocal distance, so keyframes can
 transition continuously between projection types.
 
 A model-space `Group` inherits its parent's axes. Translate it with `xyz` and rotate
-it with `rotate_deg:(x,y,z)` in degrees about local X, then Y, then Z.
+it with `rotate:(x,y,z)` in degrees about local X, then Y, then Z.
 A `Plane` supplies an ordinary 2D drawing surface. Children of a box face use
 the same 2D coordinates with the origin at the face center.
 The 2D `move`, `shift`, `rotate`, `scale`, `shake`, `pulse`, `bounce`, and scale
 entrance/exit actions do not target model-space actors; use `xyz` and
-`rotate_deg` for model transforms. The outer Space3D remains a 2D canvas actor.
+`rotate` for model transforms. The outer Space3D remains a 2D canvas actor.
 Cylinder requires model space. Its `@top` and `@bottom` slots accept 2D artwork,
 including `Text` with the same `at` syntax used on the canvas.
 [Coordinate domains](primitives.md#coordinate-domains) · [Cable reel example](../examples/reference/cylinder-reel.amx).
@@ -1251,27 +1251,27 @@ including `Text` with the same `at` syntax used on the canvas.
   }
 #1s
   bench.view = ortho(75, 20) [1s]
-  bench.view.pitch_deg = 32 [1s]
-  assembly.rotate_deg = (0,0,30) [1s]
+  bench.view.pitch = 32 [1s]
+  assembly.rotate = (0,0,30) [1s]
 ```
 
 | Actor | Geometry and rendering |
 |---|---|
-| Space3D | `view` accepts `iso`, the six face names, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch_deg = 32 [0.85s]`). Dotted properties such as `hero.view` and `hero.light_dir` target the `Space3D` container itself, whereas descendant actors are addressed by their declared/component-qualified flat label (e.g. `store.ring1`; if two sibling containers in the same component declare the same local label, they are disambiguated by container chain such as `store.rip1_plane.ring`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
+| Space3D | `view` accepts `iso`, the six face names, `ortho(az, pitch)` (`ortho(azimuth:…, pitch:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth:…, pitch:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch`, `space.view.azimuth`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch = 32 [0.85s]`). Dotted properties such as `hero.view` and `hero.light_dir` target the `Space3D` container itself, whereas descendant actors are addressed by their declared/component-qualified flat label (e.g. `store.ring1`; if two sibling containers in the same component declare the same local label, they are disambiguated by container chain such as `store.rip1_plane.ring`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
 | Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
 | Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `xyz:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
 | Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
 | Box3D | `size:(width,depth,height)` gives the full positive edge lengths. Optional `@front`, `@back`, `@left`, `@right`, `@top` and `@bottom` slots clip artwork to the face. |
 | Sphere | `radius` is positive. `xyz` places the center. The curved surface participates in depth tests against other geometry. |
-| Cylinder | `radius` and full `height` are positive and animatable. The cylinder is centered at `xyz` along local +Z. Rotate it with `rotate_deg`. Its side and two caps participate in depth tests. Fill `@top` or `@bottom` with artwork clipped to the disc. |
+| Cylinder | `radius` and full `height` are positive and animatable. The cylinder is centered at `xyz` along local +Z. Rotate it with `rotate`. Its side and two caps participate in depth tests. Fill `@top` or `@bottom` with artwork clipped to the disc. |
 | Line and Arrow | Use local Vec3 endpoints `from:(x,y,z)` and `to:(x,y,z)`. Stroke width and arrowhead size are drawn in the projected plane. |
 | PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:parametric`. The default `domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
 | Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
 | SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
-| Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `xyz` and `rotate_deg` keyframes; `texture` replaces that node's UV-mapped base-color image. |
+| Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `xyz` and `rotate` keyframes; `texture` replaces that node's UV-mapped base-color image. |
 | Torus | A closed 3D torus in the local XY plane with major `radius`, cross-section `tube_radius`, and tessellation `segments` (default 48). |
 | Extrude | Extrudes 2D profile children (`Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or 2D `Boolean`) symmetrically along local Z with `depth` and optional `bevel` (default 0). |
-| Lathe | Revolves a 2D `(r, z)` profile child around the local Z axis over `sweep_deg` in `(0, 360]` (default 360) with `segments` (default 48); partial sweeps generate planar caps. |
+| Lathe | Revolves a 2D `(r, z)` profile child around the local Z axis over `sweep` in `(0, 360]` (default 360) with `segments` (default 48); partial sweeps generate planar caps. |
 | Boolean | Domain-adaptive constructive geometry container with `op: union \| subtract \| intersect`; runs 3D manifold CSG across child solids inside `Space3D` or a model `Group`. |
 
 ```animatix
@@ -1286,7 +1286,7 @@ including `Text` with the same `at` syntax used on the canvas.
   }
 #500ms
   orbit.stroke_progress = 1 [2s]
-  model.view = ortho(azimuth_deg:135,pitch_deg:25) [2s]
+  model.view = ortho(azimuth:135,pitch:25) [2s]
 ```
 
 `stroke_progress` reveals a model stroke by its sampled model-space length.
@@ -1309,7 +1309,7 @@ Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, and B
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Directional shadows on `Space3D` are enabled by default (`shadows: true | false`, default `true`, automatically skipped under `lighting: none`), with light-space bias `shadow_bias` (default `0.0015`, clamped to `[0.0, 0.05]`) to prevent shadow acne or peter-panning.
 Solids with `shade: flat` cast shadows without receiving them.
-`Space3D` supports up to 4 active unshadowed local lights via declarative `Light` child nodes (`xyz`, `color`, `radius`, `intensity`; omnidirectional by default, or a directional spotlight when `cone_deg > 0` with `spot_dir` and `penumbra` defaulting to `0.3`), inheriting parent `Group` transforms and `opacity`; all properties are animatable via keyframes and `always`. Derived `Space3D` viewports (`source:`) inherit active host-world `Light` nodes by default—even when scoped to a child subtree—while any light listed in `hide:` (within the `source` subtree) is suppressed for that viewport.
+`Space3D` supports up to 4 active unshadowed local lights via declarative `Light` child nodes (`xyz`, `color`, `radius`, `intensity`; omnidirectional by default, or a directional spotlight when `cone > 0` with `spot_dir` and `penumbra` defaulting to `0.3`), inheriting parent `Group` transforms and `opacity`; all properties are animatable via keyframes and `always`. Derived `Space3D` viewports (`source:`) inherit active host-world `Light` nodes by default—even when scoped to a child subtree—while any light listed in `hide:` (within the `source` subtree) is suppressed for that viewport.
 `Space3D` also supports atmospheric depth fog via `fog_color` (`Color`), `fog_density` (`Num`, exponential-squared mode), and `fog_near` / `fog_far` (`Num`, linear distance mode), with `emissive` punch-through so glowing beacons remain readable through haze.
 Translucent smooth dielectrics (`opacity < 0.99`, `roughness < 0.35`, `metallic < 0.1`) receive a lightweight Schlick Fresnel grazing-angle opacity boost.
 Metallic environment reflections follow the active `lighting` preset sky/ground tint, and analytic `Sphere` and `Cylinder` primitives share the same PBR, local-light, fog, and `emissive` shading model as meshed solids.
@@ -1375,7 +1375,7 @@ The default contact point on a sphere is its lowest point. A model Group can sup
   ball.xyz = (0,0,51) [600ms]
 ```
 
-To migrate the experimental fixed-pitch Group, use `Space3D, view:ortho(pitch_deg:…)`.
+To migrate the experimental fixed-pitch Group, use `Space3D, view:ortho(pitch:…)`.
 Replace each `plane_z:h` drawing group with `Plane, xyz:(0,0,h)`. Put individual marks
 inside a Plane or follow the projected origin of a model Group. A separate Space3D
 provides a second camera. [Demo source](../examples/reference/space3d.amx) · [Watch the camera orbit](assets/space3d-orbit.mp4) · [Coordinate and depth reference](space3d-design.md).
@@ -2520,7 +2520,7 @@ btn: Button, text: "Submit"
 **Shipped behavior:**
 - `pub` required for cross-file visibility
 - Instance positional arguments bind to component parameters in declaration order, followed by named parameter/forwarded props (`Comp("hello", width: 240)` or `Comp, label: "hello", width: 240`)
-- Every instance has its own placement and transform (`at`/`anchor`/`offset` in 2D; `xyz`/`rotate_deg` in model space). These compose with each part’s local transform.
+- Every instance has its own placement and transform (`at`/`anchor`/`offset` in 2D; `xyz`/`rotate` in model space). These compose with each part’s local transform.
 - Instance `opacity` is a group opacity: it multiplies into the component subtree, including the root's own authored opacity (`0.5` on both renders at `0.25`)
 - A component-body `let` can derive geometry from its instance parameters. Later actor declarations can use the value, including when the instance is a container child. A caller can use the same variable name independently.
 - Named parts keep their names in the instance scope, even when the component has only one part. For example, `press.xyz` places the assembly, while `press.piston.stem.xyz` moves its rod locally. `self` names the instance; `self.stem` names the part. Adding another part does not change these paths.
@@ -4090,7 +4090,7 @@ author-facing semantics that are now part of the language.
 |------|-----------|-------------------|
 | 1 — Channels & high-ROI | Text gradient fills; feathered wipes and push transitions; spatial/radial stagger; camera parallax | `fill_gradient`, `gradient_extend`, `gradient_space` on text-like actors; `play ... [wipe_* \| push_*, duration]`; `stagger [each: 40ms, from: center \| top_left \| (x, y), metric: euclidean \| manhattan]`; `parallax: F32` |
 | 2 — Topology & typography | Post-layout orthogonal connectors; split-text reveals; pre-baked rolling counters; standard card/boundary components | `Connector` (`routing: straight \| elbow \| curved`); `reveal_in(target: ..., by: char \| word \| line, stagger: ...)`; `Counter`; layout components |
-| 3 — Materials & 2.5D | Native analytic Gaussian shadows; 2.5D perspective tilt; closed-loop idle micro-motion | `shadow` (`(offset_x, offset_y, blur, spread)`), `shadow_color`; `rotate_x`, `rotate_y`, `perspective`; `idle: float \| breath` |
+| 3 — Materials & 2.5D | Native analytic Gaussian shadows; 2.5D perspective tilt; closed-loop idle micro-motion | `shadow` (`(offset_x, offset_y, blur, spread)`), `shadow_color`; `rotate`, `rotate`, `perspective`; `idle: float \| breath` |
 | 4 — Camera & continuity | Camera framing; shared-element FLIP overlay; spring handoff with initial velocity; interactive step pauses | `camera.focus = actor [padding: N]`; `shared_id: "key"` selects elements for a FLIP overlay; `spring_v0(damping, frequency, v0)`; `#step N` |
 
 Semantics that are easy to miss:

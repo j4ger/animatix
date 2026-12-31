@@ -630,7 +630,7 @@ fn has_spatial_actor(stmts: &[Stmt]) -> bool {
         let role = role_for_type(ty);
         role == SpatialRole::Space
             || role.model_only()
-            || props.iter().any(|p| matches!(p.name.as_str(), "xyz" | "rotate_deg"))
+            || props.iter().any(|p| matches!(p.name.as_str(), "xyz" | "rotate"))
     };
     animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {
         if let Stmt::ActorDecl {

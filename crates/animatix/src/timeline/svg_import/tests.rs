@@ -214,7 +214,7 @@ fn test_import_with_transform() {
         assert_eq!(at_prop.value, Expr::Tuple(vec![Expr::Num(250.0), Expr::Num(175.0)]));
 
         // 45 SVG degrees become pi / 4 AMX radians
-        let rot_prop = props.iter().find(|p| p.name == "rotation").unwrap();
+        let rot_prop = props.iter().find(|p| p.name == "rotate").unwrap();
         assert_eq!(rot_prop.value, Expr::Num(std::f64::consts::FRAC_PI_4));
 
         // scale should be ~2

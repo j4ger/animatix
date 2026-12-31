@@ -56,7 +56,7 @@ let valve_angle = 0
   }
 
   // Procedural 3D quarter-turn ball valve assembly
-  rig: Space3D, at: (740, 392), scale: 1.48, view: ortho(-26, 24),
+  rig: Space3D, at: (740, 392), scale: 1.48, view: ortho(-26deg, 24deg),
     lighting: studio_pbr, light_dir: (-0.52, 0.48, 0.92) {
 
     // Three-point local lighting: cool cutaway inspection key, back-left rim, and warm bronze bore fill
@@ -79,7 +79,7 @@ let valve_angle = 0
       body_core: Boolean, op: subtract, xyz: (0, 0, 0), color: #2c4c6b, metallic: 0.50, roughness: 0.34 {
         outer_shell: Cylinder, xyz: (0, 0, 0), radius: 52, height: 92
         chamber_cavity: Cylinder, xyz: (0, 0, 0), radius: 36, height: 66, color: #16324a
-        flow_passage: Cylinder, xyz: (0, 0, 0), radius: 17, height: 116, rotate_deg: (0, 90, 0), color: #1d4260
+        flow_passage: Cylinder, xyz: (0, 0, 0), radius: 17, height: 116, rotate: (0, 90deg, 0), color: #1d4260
         stem_passage: Cylinder, xyz: (0, 0, 38), radius: 13, height: 34, color: #1d4260
       }
 
@@ -98,18 +98,18 @@ let valve_angle = 0
       }
 
       // Machined PTFE seat rings seated tangent to the R=26 bronze ball (inner bore = 14)
-      seat_l: Torus, xyz: (-24, 0, 0), rotate_deg: (0, 90, 0), radius: 18, tube_radius: 4.0,
+      seat_l: Torus, xyz: (-24, 0, 0), rotate: (0, 90deg, 0), radius: 18, tube_radius: 4.0,
         color: #38bdf8, metallic: 0.15, roughness: 0.30
-      seat_r: Torus, xyz: (24, 0, 0), rotate_deg: (0, 90, 0), radius: 18, tube_radius: 4.0,
+      seat_r: Torus, xyz: (24, 0, 0), rotate: (0, 90deg, 0), radius: 18, tube_radius: 4.0,
         color: #38bdf8, metallic: 0.15, roughness: 0.30
     }
 
     // Unclipped rotating bronze ball valve with full-port CSG bore and square drive tang
     // Starts closed (bore along Y) -> rotates +90° to open (bore aligned with X ports)
-    ball_valve: Group, xyz: (0, 0, 0), rotate_deg: (0, 0, 0) {
+    ball_valve: Group, xyz: (0, 0, 0), rotate: (0, 0, 0) {
       plug_ball: Boolean, op: subtract, xyz: (0, 0, 0), color: #e2a442, metallic: 0.78, roughness: 0.22 {
         ball_body: Sphere, xyz: (0, 0, 0), radius: 26
-        ball_bore: Cylinder, xyz: (0, 0, 0), radius: 14, height: 64, rotate_deg: (90, 0, 0), color: #5c3814
+        ball_bore: Cylinder, xyz: (0, 0, 0), radius: 14, height: 64, rotate: (90deg, 0, 0), color: #5c3814
       }
       stem_lower: Cylinder, xyz: (0, 0, 38), radius: 9, height: 34, color: #cbd5e1, metallic: 0.72, roughness: 0.26
       drive_tang: Box3D, xyz: (0, 0, 60), size: (12, 12, 16), bevel: 1,
@@ -129,43 +129,43 @@ let valve_angle = 0
 
     // Exploding hollow inlet port (left, coaxial with housing flow_passage)
     inlet: Group, xyz: (0, 0, 0) {
-      inlet_gasket: Torus, xyz: (-53, 0, 0), rotate_deg: (0, 90, 0), radius: 20, tube_radius: 3.4,
+      inlet_gasket: Torus, xyz: (-53, 0, 0), rotate: (0, 90deg, 0), radius: 20, tube_radius: 3.4,
         color: #38bdf8, metallic: 0.15, roughness: 0.30
       inlet_pipe: Boolean, op: subtract, xyz: (-74, 0, 0), color: #3c6082, metallic: 0.50, roughness: 0.32 {
-        inlet_outer: Cylinder, xyz: (0, 0, 0), radius: 22, height: 42, rotate_deg: (0, 90, 0)
-        inlet_inner: Cylinder, xyz: (0, 0, 0), radius: 14, height: 50, rotate_deg: (0, 90, 0), color: #16324a
+        inlet_outer: Cylinder, xyz: (0, 0, 0), radius: 22, height: 42, rotate: (0, 90deg, 0)
+        inlet_inner: Cylinder, xyz: (0, 0, 0), radius: 14, height: 50, rotate: (0, 90deg, 0), color: #16324a
       }
       inlet_flange: Boolean, op: subtract, xyz: (-98, 0, 0), color: #5c88b0, metallic: 0.55, roughness: 0.28 {
         inlet_fl_outer: Box3D, xyz: (0, 0, 0), size: (12, 54, 54), bevel: 2.5
-        inlet_fl_bore: Cylinder, xyz: (0, 0, 0), radius: 14, height: 24, rotate_deg: (0, 90, 0), color: #16324a
+        inlet_fl_bore: Cylinder, xyz: (0, 0, 0), radius: 14, height: 24, rotate: (0, 90deg, 0), color: #16324a
       }
-      in_bolt_1: Cylinder, xyz: (-99, -19, -19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
-      in_bolt_2: Cylinder, xyz: (-99, 19, -19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
-      in_bolt_3: Cylinder, xyz: (-99, -19, 19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
-      in_bolt_4: Cylinder, xyz: (-99, 19, 19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      in_bolt_1: Cylinder, xyz: (-99, -19, -19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      in_bolt_2: Cylinder, xyz: (-99, 19, -19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      in_bolt_3: Cylinder, xyz: (-99, -19, 19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      in_bolt_4: Cylinder, xyz: (-99, 19, 19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
     }
 
     // Exploding hollow outlet port (right, coaxial with housing flow_passage)
     outlet: Group, xyz: (0, 0, 0) {
-      outlet_gasket: Torus, xyz: (53, 0, 0), rotate_deg: (0, 90, 0), radius: 20, tube_radius: 3.4,
+      outlet_gasket: Torus, xyz: (53, 0, 0), rotate: (0, 90deg, 0), radius: 20, tube_radius: 3.4,
         color: #38bdf8, metallic: 0.15, roughness: 0.30
       outlet_pipe: Boolean, op: subtract, xyz: (74, 0, 0), color: #3c6082, metallic: 0.50, roughness: 0.32 {
-        outlet_outer: Cylinder, xyz: (0, 0, 0), radius: 22, height: 42, rotate_deg: (0, 90, 0)
-        outlet_inner: Cylinder, xyz: (0, 0, 0), radius: 14, height: 50, rotate_deg: (0, 90, 0), color: #16324a
+        outlet_outer: Cylinder, xyz: (0, 0, 0), radius: 22, height: 42, rotate: (0, 90deg, 0)
+        outlet_inner: Cylinder, xyz: (0, 0, 0), radius: 14, height: 50, rotate: (0, 90deg, 0), color: #16324a
       }
       outlet_flange: Boolean, op: subtract, xyz: (98, 0, 0), color: #5c88b0, metallic: 0.55, roughness: 0.28 {
         outlet_fl_outer: Box3D, xyz: (0, 0, 0), size: (12, 54, 54), bevel: 2.5
-        outlet_fl_bore: Cylinder, xyz: (0, 0, 0), radius: 14, height: 24, rotate_deg: (0, 90, 0), color: #16324a
+        outlet_fl_bore: Cylinder, xyz: (0, 0, 0), radius: 14, height: 24, rotate: (0, 90deg, 0), color: #16324a
       }
-      out_bolt_1: Cylinder, xyz: (99, -19, -19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
-      out_bolt_2: Cylinder, xyz: (99, 19, -19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
-      out_bolt_3: Cylinder, xyz: (99, -19, 19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
-      out_bolt_4: Cylinder, xyz: (99, 19, 19), radius: 3.2, height: 16, rotate_deg: (0, 90, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      out_bolt_1: Cylinder, xyz: (99, -19, -19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      out_bolt_2: Cylinder, xyz: (99, 19, -19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      out_bolt_3: Cylinder, xyz: (99, -19, 19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
+      out_bolt_4: Cylinder, xyz: (99, 19, 19), radius: 3.2, height: 16, rotate: (0, 90deg, 0), color: #94a3b8, metallic: 0.75, roughness: 0.25
     }
 
     // Lifting & rotating quarter-turn valve handle assembly
     // Starts perpendicular (-Y, CLOSED) -> rotates +90° to inline (+X, OPEN)
-    handle: Group, xyz: (0, 0, 0), rotate_deg: (0, 0, 0) {
+    handle: Group, xyz: (0, 0, 0), rotate: (0, 0, 0) {
       stem: Cylinder, xyz: (0, 0, 68), radius: 10, height: 32, color: #cbd5e1, metallic: 0.72, roughness: 0.26
       hub: Cylinder, xyz: (0, 0, 88), radius: 18, height: 14, color: #d99b38, metallic: 0.75, roughness: 0.24
       lever: Box3D, xyz: (0, -42, 88), size: (14, 84, 10), bevel: 2, color: #2dd4bf, metallic: 0.40, roughness: 0.34
@@ -224,8 +224,8 @@ let valve_angle = 0
 
 // Beat 4: Handle & drilled bronze ball rotate cleanly 0° -> 90° (perpendicular -> inline OPEN)
 #2.8s
-  rig.handle.rotate_deg = (0, 0, 90) [1.2s, in_out]
-  rig.ball_valve.rotate_deg = (0, 0, 90) [1.2s, in_out]
+  rig.handle.rotate = (0, 0, 90deg) [1.2s, in_out]
+  rig.ball_valve.rotate = (0, 0, 90deg) [1.2s, in_out]
   valve_angle = 90 [1.2s, in_out]
   t_state = "Cutaway · ball open 90°"
 
@@ -236,7 +236,7 @@ let valve_angle = 0
 
 // Heroic isometric orbit revealing hollow chamber, PTFE seats, gland packing & open bore
 #4.4s
-  rig.view = ortho(40, 28) [1.2s, in_out]
+  rig.view = ortho(40deg, 28deg) [1.2s, in_out]
 
 // Flow stops just before valve closes
 #7.8s
@@ -250,10 +250,10 @@ let valve_angle = 0
   rig.inlet.xyz = (0, 0, 0) [1.1s, in_out]
   rig.outlet.xyz = (0, 0, 0) [1.1s, in_out]
   rig.handle.xyz = (0, 0, 0) [0.9s, in_out]
-  rig.handle.rotate_deg = (0, 0, 0) [1.2s, in_out]
-  rig.ball_valve.rotate_deg = (0, 0, 0) [1.2s, in_out]
+  rig.handle.rotate = (0, 0, 0) [1.2s, in_out]
+  rig.ball_valve.rotate = (0, 0, 0) [1.2s, in_out]
   valve_angle = 0 [1.2s, in_out]
-  rig.view = ortho(-26, 24) [2.0s, in_out]
+  rig.view = ortho(-26deg, 24deg) [2.0s, in_out]
   t_state = "Seat closed · coupled"
 
 #12s

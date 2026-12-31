@@ -19,8 +19,8 @@ let inset_bottom = theme.margin
 let ratio = 0.58
 let stage_scale = 1.56 * unit()
 let note_w = min(360 * unit(), secondary_width(ratio, theme.gap, safe_width(inset_right)))
-let cam_start = perspective(24, 24, 700)
-let cam_end = perspective(46, 26, 610)
+let cam_start = perspective(24deg, 24deg, 700)
+let cam_end = perspective(46deg, 26deg, 610)
 let explode_mid = explode_top * 0.38
 let base_steel = #434d60
 
@@ -72,4 +72,4 @@ let base_steel = #434d60
   detail.opacity = 1 [0.4s, ease: expo_out]
 
 #2.4s
-  assembly.rotate_deg = (0, 0, 44) [2.1s, ease: ease_in_out]
+  assembly.rotate = (0, 0, 44deg) [2.1s, ease: ease_in_out]

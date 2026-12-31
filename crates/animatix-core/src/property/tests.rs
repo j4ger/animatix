@@ -93,8 +93,6 @@ fn typed_keys_match_descriptors_and_value_kinds() {
 
     for key in [
         keys::ELEVATION,
-        keys::ROTATE_X,
-        keys::ROTATE_Y,
         keys::VALUE,
         keys::BACKDROP_RADIUS,
         keys::BACKDROP_STROKE_WIDTH,
@@ -112,8 +110,6 @@ fn typed_keys_match_descriptors_and_value_kinds() {
         keys::CAPTION_PAGE_TRANSITION,
         keys::CAPTION_PAUSE,
         keys::CAPTION_OUTLINE_WIDTH,
-        keys::SCALE_X,
-        keys::SCALE_Y,
         keys::STROKE_START,
         keys::STROKE_END,
         keys::START_ANGLE,

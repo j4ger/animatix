@@ -142,7 +142,6 @@ fn common_property_list_stays_in_sync_with_schema() {
                 | "stroke_start"
                 | "stroke_end"
                 | "xyz"
-                | "rotate_deg"
                 | "stroke"
                 | "stroke_color"
                 | "stroke_width"
@@ -246,7 +245,7 @@ fn reserved_perspective_keeps_its_id_without_advertising_applicability() {
         .into_iter()
         .find(|spec| spec.name == "perspective")
         .expect("reserved property keeps its schema row");
-    assert_eq!(spec.id.0, 116);
+    assert_eq!(spec.id.0, 114);
     assert!(spec.actor_types.is_empty());
     assert!(!common_property_names().contains(&"perspective"));
 }

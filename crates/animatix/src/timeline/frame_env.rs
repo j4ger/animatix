@@ -51,7 +51,7 @@ pub(crate) fn apply_override_incremental(
             derive_radius_from_size(env, key, label, w, h);
         }
 
-        // Keep Space3D view and view.{azimuth_deg, pitch_deg, distance} synchronized in env.
+        // Keep Space3D view and view.{azimuth, pitch, distance} synchronized in env.
         if property == "view" {
             let parts = match &value {
                 Value::Vec2([a, p]) => Some((*a, *p, 0.0)),
@@ -59,25 +59,21 @@ pub(crate) fn apply_override_incremental(
                 _ => None,
             };
             if let Some((a, p, d)) = parts {
-                for (sub, val) in [
-                    ("view.azimuth_deg", a),
-                    ("view.pitch_deg", p),
-                    ("view.distance", d),
-                ] {
+                for (sub, val) in [("view.azimuth", a), ("view.pitch", p), ("view.distance", d)] {
                     crate::timeline::env_keys::property_into(label, sub, key);
                     env.set(key, Value::Num(val));
                 }
             }
         } else if let Value::Num(n) = value
-            && matches!(property, "view.azimuth_deg" | "view.pitch_deg" | "view.distance")
+            && matches!(property, "view.azimuth" | "view.pitch" | "view.distance")
         {
             crate::timeline::env_keys::property_into(label, "view", key);
             if let Some(existing) = env.get_ref(key).cloned() {
                 let updated = match (existing, property) {
-                    (Value::Vec2([_, p]), "view.azimuth_deg") => Some(Value::Vec2([n, p])),
-                    (Value::Vec3([_, p, d]), "view.azimuth_deg") => Some(Value::Vec3([n, p, d])),
-                    (Value::Vec2([a, _]), "view.pitch_deg") => Some(Value::Vec2([a, n])),
-                    (Value::Vec3([a, _, d]), "view.pitch_deg") => Some(Value::Vec3([a, n, d])),
+                    (Value::Vec2([_, p]), "view.azimuth") => Some(Value::Vec2([n, p])),
+                    (Value::Vec3([_, p, d]), "view.azimuth") => Some(Value::Vec3([n, p, d])),
+                    (Value::Vec2([a, _]), "view.pitch") => Some(Value::Vec2([a, n])),
+                    (Value::Vec3([a, _, d]), "view.pitch") => Some(Value::Vec3([a, n, d])),
                     (Value::Vec2([a, p]), "view.distance") if n > 0.0 => {
                         Some(Value::Vec3([a, p, n]))
                     },

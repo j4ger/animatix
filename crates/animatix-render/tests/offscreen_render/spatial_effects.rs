@@ -11,8 +11,8 @@ fn spatial_cylinder_pulse_flows_with_pattern_phase() {
         r#"
 config { canvas_size:(96,64), duration:1s }
 #0s
-stage: Space3D, at:(48,32), view:ortho(0, 20), lighting:studio_pbr {
-    pipe: Cylinder, radius:12, height:68, rotate_deg:(0, 90, 0),
+stage: Space3D, at:(48,32), view:ortho(0, 20deg), lighting:studio_pbr {
+    pipe: Cylinder, radius:12, height:68, rotate:(0, 90deg, 0),
         color:#38bdf8, surface_pattern:"pulse", pattern_phase:0, emissive:0.8
 }
 stage.pipe.pattern_phase = 0.5 [1s]
@@ -53,7 +53,7 @@ fn spatial_section_cap_color_and_hatch_modify_cut_pixels() {
         r#"
 config { canvas_size:(96,96) }
 #0s
-stage: Space3D, at:(48,48), view:ortho(-28, 24), lighting:studio_pbr {
+stage: Space3D, at:(48,48), view:ortho(-28deg, 24deg), lighting:studio_pbr {
     cut: Group, section_normal:(1, 0, 0), section_offset:0 {
         block: Box3D, size:(44, 44, 44), color:#334155
     }
@@ -64,7 +64,7 @@ stage: Space3D, at:(48,48), view:ortho(-28, 24), lighting:studio_pbr {
         r#"
 config { canvas_size:(96,96) }
 #0s
-stage: Space3D, at:(48,48), view:ortho(-28, 24), lighting:studio_pbr {
+stage: Space3D, at:(48,48), view:ortho(-28deg, 24deg), lighting:studio_pbr {
     cut: Group, section_normal:(1, 0, 0), section_offset:0,
         section_cap_color:#f59e0b, section_hatch:true {
         block: Box3D, size:(44, 44, 44), color:#334155

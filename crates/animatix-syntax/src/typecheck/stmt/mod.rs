@@ -398,7 +398,7 @@ impl<'a> TypeEnv<'a> {
     fn check_component_def(&mut self, def: &ComponentDef, diagnostics: &mut Vec<Diagnostic>) {
         self.check_param_type_aliases(&def.name, "component", &def.params, diagnostics);
         for param in &def.params {
-            if matches!(param.name.as_str(), "xyz" | "rotate_deg") {
+            if matches!(param.name.as_str(), "xyz" | "rotate") {
                 diagnostics.push(
                     Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,

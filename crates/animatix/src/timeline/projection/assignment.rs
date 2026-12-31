@@ -35,7 +35,7 @@ impl Timeline {
             .projection
             .as_deref_mut()
         else {
-            if spatial_key(n) && n != "radius" {
+            if spatial_key(n) && n != "radius" && n != "rotate" {
                 let actor_type = self.world.actor_type(id);
                 if self
                     .extensions

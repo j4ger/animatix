@@ -22,7 +22,7 @@
   }
 #1s
   device.xyz = (0,0,12) [1s]
-  bench.view = ortho(azimuth_deg:75,pitch_deg:20) [1s]
+  bench.view = ortho(azimuth:75,pitch:20) [1s]
 ```
 
 盒底在 Z=0，盒顶和球心都在 Z=40，因此半个球露在外面。移动 `device` 会一起移动铭牌、盒子和球。旋转 `bench.view` 会改变能看到的面，物件间的距离保持恒定。
@@ -30,10 +30,10 @@
 | 放置位置 | 定位方式 | 可以放什么 |
 |---|---|---|
 | 画布或二维布局 | `at:(x,y)` | 二维 actor，包括 Space3D |
-| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Torus、Extrude、Lathe、Boolean、Mesh3D、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
+| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Torus、Extrude、Lathe、Boolean、Mesh3D、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
 | Plane、盒面、圆柱端盖或 Extrude/Lathe 默认插槽 | 普通二维坐标 | 路径、二维形状、二维 Boolean、文字、二维布局或组件；原点在安装面/轮廓中心 |
 
-`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/reference/cylinder-tip.amx)
+`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/reference/cylinder-tip.amx)
 
 用 `Plane, mount:camera` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
 
@@ -48,7 +48,7 @@
 
 - 在 `rig: Space3D` 的模型内容中声明 actor，补全会列出 `Cylinder`。
   在 `top_flange` 的 `@top` 内声明 actor，补全会列出 `Text`。
-- 给 `reel: Group` 增加属性时，补全会提供 `xyz` 和 `rotate_deg`。在画布上
+- 给 `reel: Group` 增加属性时，补全会提供 `xyz` 和 `rotate`。在画布上
   声明 `Group` 时，同一位置会提示 `at`。如果手动给模型组写 `at`，
   诊断会指出它需要模型坐标。
 - 一次声明中的端盖插槽各填一次。在已有的 `@top` 之后键入 `@`，
@@ -92,7 +92,7 @@
 
 ![解析求交的数值对照](assets/space3d-solid-depth.png)
 
-盒与球默认采用 `shade:matte`。空间根支持容器级 `lighting` 预设枚举（`default | studio_pbr | cyber_rim | matte_draft | none`，裸标识符；同时接受短别名 `studio | cyber | matte | dark`），为空间提供回退 `light_dir` 以及可被子实体继承的 `metallic`、`roughness`、`rim` 默认值；显式覆盖始终优先。设为 `lighting: none`（暗房模式）时，关闭默认方向光、环境光、补光、轮廓光与方向光阴影，仅由声明式 `Light`（默认全向点光源，设置 `cone_deg > 0` 即为聚光灯；每空间最多 4 盏，可挂入 `Group` 随层级旋转位移）及 `emissive` 自发光材质照亮场景；空间根另支持指数/线性深度雾（`fog_color`、`fog_density`、`fog_near`、`fog_far`）。空间根的 `light_dir` 指向模型空间中的光源。方向光阴影默认开启（`shadows: true | false`，默认 `true`，`lighting: none` 下自动跳过），可用 `shadow_bias`（默认 `0.0015`，钳制到 `[0.0, 0.05]`）在阴影粉刺与悬浮（peter-panning）之间权衡。设为 `shade:flat` 时，实体表面使用原色，并只投射阴影而不接收阴影。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。[暗房聚光示例](../examples/reference/spatial-darkroom.amx) · [浅色纸面哑光示例](../examples/reference/spatial-paper-light.amx)
+盒与球默认采用 `shade:matte`。空间根支持容器级 `lighting` 预设枚举（`default | studio_pbr | cyber_rim | matte_draft | none`，裸标识符；同时接受短别名 `studio | cyber | matte | dark`），为空间提供回退 `light_dir` 以及可被子实体继承的 `metallic`、`roughness`、`rim` 默认值；显式覆盖始终优先。设为 `lighting: none`（暗房模式）时，关闭默认方向光、环境光、补光、轮廓光与方向光阴影，仅由声明式 `Light`（默认全向点光源，设置 `cone > 0` 即为聚光灯；每空间最多 4 盏，可挂入 `Group` 随层级旋转位移）及 `emissive` 自发光材质照亮场景；空间根另支持指数/线性深度雾（`fog_color`、`fog_density`、`fog_near`、`fog_far`）。空间根的 `light_dir` 指向模型空间中的光源。方向光阴影默认开启（`shadows: true | false`，默认 `true`，`lighting: none` 下自动跳过），可用 `shadow_bias`（默认 `0.0015`，钳制到 `[0.0, 0.05]`）在阴影粉刺与悬浮（peter-panning）之间权衡。设为 `shade:flat` 时，实体表面使用原色，并只投射阴影而不接收阴影。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。[暗房聚光示例](../examples/reference/spatial-darkroom.amx) · [浅色纸面哑光示例](../examples/reference/spatial-paper-light.amx)
 
 `always { pin.at = block.faces.front.center }` 用投影后的 Vec2 定位画布上的标记。
 `block.faces.top` 指向随盒移动的顶面；名称由表达式决定时用 `block.face(name)`。
@@ -115,17 +115,17 @@
 - **`Cylinder` 可选 `top_radius`**：省略时默认等于底面 `radius`（直圆柱）；设为 `0` 时退化为圆锥（单顶点扇面，无退化顶盖三角形），设为 `0 < top_radius < radius` 时生成圆台（Frustum），并支持在圆柱、圆台与圆锥之间平滑插值动画。
 - **`Torus`**：位于局部 XY 平面、绕 Z 轴对称的闭合环面，使用主半径 `radius`、管截面半径 `tube_radius` 与分段数 `segments`（默认 `48`）控制形状与细腻度。
 - **`Extrude`**：将默认子块中的二维轮廓沿局部 Z 轴对称拉伸为三维实体，通过 `depth` 控制厚度、`bevel` 控制端面斜边倒角。子轮廓可使用 `Rect`、`Ellipse`/`Circle`、`Polygon`、`Path` 以及嵌套的二维 `Boolean`（支持多轮廓与内孔）。
-- **`Lathe`**：将默认子块中的二维 `(r, z)` 轮廓绕局部 Z 轴旋转生成回转体，通过 `sweep_deg`（`(0, 360]`）和 `segments` 控制扫掠角与分段数。当 `sweep_deg < 360` 时，自动对截面多边形三角剖分并在起始（`0°`）和终止（`sweep_deg`）平面生成水密封口。
+- **`Lathe`**：将默认子块中的二维 `(r, z)` 轮廓绕局部 Z 轴旋转生成回转体，通过 `sweep`（`(0, 360]`）和 `segments` 控制扫掠角与分段数。当 `sweep < 360` 时，自动对截面多边形三角剖分并在起始（`0°`）和终止（`sweep`）平面生成水密封口。
 - **域自适应 `Boolean`**：容器属性 `op: Enum(union, subtract, intersect)` 接受裸标识符（如 `op: subtract`），并随所在坐标域自动切换语义：
   - **二维域（Canvas / Surface）**：对子路径执行二维布尔合并、相减或相交，可直接绘制或作为 `Extrude`/`Lathe` 的带孔输入轮廓。
   - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/reference/boolean-roof-cut.amx)
 
 ```animatix
 #0s
-  stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
+  stage: Space3D, at: (480, 285), view: ortho(azimuth: 36, pitch: 26) {
     roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6 {
       body: Cylinder, radius: 52, height: 110
-      slope: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: #f5b700
+      slope: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate: (35, 0, 0), color: #f5b700
     }
     ring: Torus, xyz: (120, 0, 0), radius: 42, tube_radius: 12, segments: 48, color: #70c1b3
   }
@@ -149,7 +149,7 @@ Web 播放、Studio 预览以及原生图片和视频导出共用同一条 WGPU 
 
 | 原型写法 | 现行写法 |
 |---|---|
-| `g: Group, pitch_deg:25` | `g: Space3D, view:ortho(azimuth_deg:0,pitch_deg:25)` |
+| `g: Group, pitch:25` | `g: Space3D, view:ortho(azimuth:0,pitch:25)` |
 | `lid: Group, plane_z:h` | `lid: Plane, xyz:(0,0,h)`，里面继续写二维美术 |
 | 模型中的 `project(x,y,z)` | 把绘图面或组放在 `xyz:(x,y,z)`，画布标注跟随命名 actor 的 `.origin` 或 `.center` |
 | 整套模型的升降 | 给模型 Group 的 `xyz` 做关键帧 |

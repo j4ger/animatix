@@ -420,7 +420,7 @@ config { canvas_size: (640, 360), duration: 2 }
 #0s
 subject: Rect, at: (90, 100), size: (30, 30)
 #1s
-camera.rotor.rotation = pi / 2 [0s]
+camera.rotor.rotate = pi / 2 [0s]
 "#,
     );
 
@@ -439,7 +439,7 @@ plate: Group, at: (120,80) {{
   card: Rect, at: (40,20), size: (80,60), color: (1,0,0,1)
 }}
 badge: Rect, at:(15,20), size:(10,6), camera_follow:false
-camera.rotation = deg_to_rad(90)
+camera.rotate = deg_to_rad(90)
 #1s
 camera.focus = card [padding:min(scene_width, scene_height) / 4]
 "#
@@ -469,9 +469,9 @@ config { canvas_size:(640,360) }
 #0s
 card: Rect, at:(360,180), size:(80,60), parallax:0.5
 #1s
-camera.rotation = deg_to_rad(180)
+camera.rotate = deg_to_rad(180)
 #2s
-camera.rotation = deg_to_rad(360)
+camera.rotate = deg_to_rad(360)
 "#,
     );
     for (time, center, size) in [
@@ -500,7 +500,7 @@ plate: Group, at:(100,80), parallax:0.5 {
 badge: Rect, at:(50,30), size:(12,8), camera_follow:false
 always { dot.at = (50*t, 20*t) }
 camera.zoom = 1.5
-camera.rotation = 0.7
+camera.rotate = 0.7
 camera.at = (8, -4)
 #1s
 camera.follow = plate.dot.center [2s, anchor:(0.4,0.5)]

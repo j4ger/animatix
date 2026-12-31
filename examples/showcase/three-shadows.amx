@@ -28,10 +28,10 @@ let wall_d = 136          // distance from origin to each orthogonal projection 
 let box_size = 2 * wall_d // 272 x 272 open corner box meeting at (-wall_d, -wall_d, -wall_d)
 
 // Camera presets
-let hero_view = ortho(38, 26)
-let overhead  = ortho(0, 90)
+let hero_view = ortho(38deg, 26deg)
+let overhead  = ortho(0, 90deg)
 let end_on    = ortho(0, 0)
-let side_on   = ortho(90, 0)
+let side_on   = ortho(90deg, 0)
 
 component RoofSolid {
   sole: SurfacePlot,
@@ -168,16 +168,16 @@ component RoofSolid {
 
     // Warm gallery spotlight sculpting the bronze solid
     gallery_spot: Light, xyz: (115, 95, 195), color: #ffdca8, radius: 420, intensity: 2.2,
-      spot_dir: (-0.42, -0.35, -0.84), cone_deg: 48, penumbra: 0.55
+      spot_dir: (-0.42, -0.35, -0.84), cone: 48deg, penumbra: 0.55
 
     // Starter cylinder (appears before the two angled cuts)
     raw_cyl: Cylinder, radius: rad, height: 2 * rad, color: slope_hi, metallic: 0.45, roughness: 0.32, opacity: 0
 
     // Two glowing translucent amber cutting blades
-    blade_pos: Plane, mount: right, xyz: (72, 0, 132), rotate_deg: (0, -26.6, 0), opacity: 0 {
+    blade_pos: Plane, mount: right, xyz: (72, 0, 132), rotate: (0, -26.6deg, 0), opacity: 0 {
       sheet_pos: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
     }
-    blade_neg: Plane, mount: right, xyz: (-72, 0, 132), rotate_deg: (0, 26.6, 0), opacity: 0 {
+    blade_neg: Plane, mount: right, xyz: (-72, 0, 132), rotate: (0, 26.6deg, 0), opacity: 0 {
       sheet_neg: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
     }
 

@@ -36,7 +36,7 @@ fn gpu_meshes(tl: &Timeline, time_s: f64) -> Vec<Arc<SpatialMesh>> {
 fn tapered_cylinder_cone_frustum_and_animation_with_cache_reuse() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(64,64), view:ortho(35, 25) {
+stage: Space3D, at:(64,64), view:ortho(35deg, 25deg) {
   cyl: Cylinder, radius:40, height:60, color:#44aaee
 }
 #1s
@@ -103,11 +103,11 @@ cyl.top_radius = 0 [1s]
 fn torus_evaluates_watertight_mesh_and_reuses_cache() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(64,64), view:ortho(30, 25) {
+stage: Space3D, at:(64,64), view:ortho(30deg, 25deg) {
   ring: Torus, radius:60, tube_radius:18, segments:48, color:#ee8844, metallic:0.4, roughness:0.3
 }
 #1s
-stage.view.azimuth_deg = 120 [1s]
+stage.view.azimuth = 120deg [1s]
 "#,
     );
 
@@ -135,14 +135,14 @@ stage.view.azimuth_deg = 120 [1s]
 fn extrude_consumes_2d_children_with_holes_and_bevel_and_reuses_cache() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(64,64), view:ortho(30, 25) {
+stage: Space3D, at:(64,64), view:ortho(30deg, 25deg) {
   plate: Extrude, depth:40, bevel:4, color:#55cc88 {
     outer: Rect, size:(80, 80)
     hole: Circle, radius:16
   }
 }
 #1s
-stage.view.azimuth_deg = 90 [1s]
+stage.view.azimuth = 90deg [1s]
 "#,
     );
 
@@ -191,8 +191,8 @@ stage.view.azimuth_deg = 90 [1s]
 fn lathe_consumes_2d_profile_with_partial_sweep_and_reuses_cache() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(64,64), view:ortho(30, 25) {
-  vase: Lathe, sweep_deg:180, segments:32, color:#cc66dd {
+stage: Space3D, at:(64,64), view:ortho(30deg, 25deg) {
+  vase: Lathe, sweep:180deg, segments:32, color:#cc66dd {
     profile: Path, commands: {
       move_to(0, -30),
       line_to(20, -30),
@@ -202,7 +202,7 @@ stage: Space3D, at:(64,64), view:ortho(30, 25) {
   }
 }
 #1s
-stage.view.azimuth_deg = 100 [1s]
+stage.view.azimuth = 100deg [1s]
 "#,
     );
 
@@ -254,7 +254,7 @@ stage.view.azimuth_deg = 100 [1s]
 fn p1_solids_render_on_cpu_reference_and_support_section_planes() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(64,64), view:ortho(35, 25), section_normal:(1,0,0), section_offset:0 {
+stage: Space3D, at:(64,64), view:ortho(35deg, 25deg), section_normal:(1,0,0), section_offset:0 {
   cone: Cylinder, radius:20, top_radius:0, height:40, xyz:(-30,0,0), color:#44aaee
   ring: Torus, radius:20, tube_radius:6, xyz:(30,0,0), color:#ee8844
 }

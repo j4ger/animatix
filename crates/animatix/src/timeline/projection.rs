@@ -371,10 +371,10 @@ fn spatial_key(n: &str) -> bool {
     matches!(
         n,
         "xyz"
-            | "rotate_deg"
+            | "rotate"
             | "view"
-            | "view.azimuth_deg"
-            | "view.pitch_deg"
+            | "view.azimuth"
+            | "view.pitch"
             | "view.distance"
             | "mount"
             | "double_sided"
@@ -400,7 +400,7 @@ fn spatial_key(n: &str) -> bool {
             | "segments"
             | "depth"
             | "bevel"
-            | "sweep_deg"
+            | "sweep"
             | "section_normal"
             | "section_offset"
             | "section_cap_color"
@@ -408,7 +408,7 @@ fn spatial_key(n: &str) -> bool {
             | "anchor_z"
             | "intensity"
             | "spot_dir"
-            | "cone_deg"
+            | "cone"
             | "penumbra"
             | "fog_color"
             | "fog_density"
@@ -419,7 +419,7 @@ fn spatial_key(n: &str) -> bool {
             | "dof_range"
             | "silhouette_stroke"
             | "silhouette_width"
-            | "crease_deg"
+            | "crease"
     )
 }
 pub(super) fn ordinary_props<'a>(
@@ -730,7 +730,7 @@ impl ProjectedGeometry {
         let kind = self.kind();
         match n {
             "xyz" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.xyz)),
-            "rotate_deg" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.angles)),
+            "rotate" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.angles)),
             "metallic" if kind.is_shaded_solid() => {
                 return Some(ModelTrack::Scalar(&self.material.as_ref()?.metallic));
             },
@@ -754,10 +754,10 @@ impl ProjectedGeometry {
         match (&self.data, n) {
             (KindData::Space(s), "size") => s.viewport_size.as_ref().map(ModelTrack::Vec2),
             (KindData::Space(s), "view") => {
-                Some(ModelTrack::View(&s.azimuth_deg, &s.pitch_deg, s.inverse_distance.as_ref()))
+                Some(ModelTrack::View(&s.azimuth, &s.pitch, s.inverse_distance.as_ref()))
             },
-            (KindData::Space(s), "view.azimuth_deg") => Some(ModelTrack::Scalar(&s.azimuth_deg)),
-            (KindData::Space(s), "view.pitch_deg") => Some(ModelTrack::Scalar(&s.pitch_deg)),
+            (KindData::Space(s), "view.azimuth") => Some(ModelTrack::Scalar(&s.azimuth)),
+            (KindData::Space(s), "view.pitch") => Some(ModelTrack::Scalar(&s.pitch)),
             (KindData::Space(s), "view.distance") => {
                 Some(ModelTrack::ViewDistance(s.inverse_distance.as_ref()))
             },
@@ -777,9 +777,7 @@ impl ProjectedGeometry {
             (KindData::Space(s), "silhouette_width") => {
                 Some(ModelTrack::Scalar(&s.npr.as_ref()?.width))
             },
-            (KindData::Space(s), "crease_deg") => {
-                Some(ModelTrack::Scalar(&s.npr.as_ref()?.crease_deg))
-            },
+            (KindData::Space(s), "crease") => Some(ModelTrack::Scalar(&s.npr.as_ref()?.crease)),
             (KindData::Space(s), "section_normal") => {
                 Some(ModelTrack::Vec3(&s.section.as_ref()?.normal))
             },
@@ -812,10 +810,10 @@ impl ProjectedGeometry {
             (KindData::Extrude(e), "depth") => Some(ModelTrack::Scalar(&e.depth)),
             (KindData::Extrude(e), "bevel") => Some(ModelTrack::Scalar(&e.bevel)),
             (KindData::Lathe(l), "segments") => Some(ModelTrack::Scalar(&l.segments)),
-            (KindData::Lathe(l), "sweep_deg") => Some(ModelTrack::Scalar(&l.sweep_deg)),
+            (KindData::Lathe(l), "sweep") => Some(ModelTrack::Scalar(&l.sweep)),
             (KindData::Light(l), "radius") => Some(ModelTrack::Scalar(&l.radius)),
             (KindData::Light(l), "spot_dir") => Some(ModelTrack::Vec3(&l.tracks.direction)),
-            (KindData::Light(l), "cone_deg") => Some(ModelTrack::Scalar(&l.tracks.cone_deg)),
+            (KindData::Light(l), "cone") => Some(ModelTrack::Scalar(&l.tracks.cone)),
             (KindData::Light(l), "penumbra") => Some(ModelTrack::Scalar(&l.tracks.penumbra)),
             (KindData::Light(l), "intensity") => Some(ModelTrack::Scalar(&l.tracks.intensity)),
             (KindData::Line(p) | KindData::Arrow(p) | KindData::Curve(p), "from" | "to") => {
@@ -867,7 +865,7 @@ impl ProjectedGeometry {
                 | "silhouette_width",
                 Kind::Space,
             ) => Value::Num(0.0),
-            ("crease_deg", Kind::Space) => Value::Num(35.0),
+            ("crease", Kind::Space) => Value::Num(35.0_f64.to_radians()),
             ("silhouette_stroke", Kind::Space) => Value::Color(
                 self.space()
                     .and_then(|s| s.npr.as_ref())

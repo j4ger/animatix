@@ -209,7 +209,7 @@ marker: Ellipse, size: (4, 4)
 round_trip: Ellipse, size: (4, 4)
 always {
   window.at = (120 + 30 * t, 140)
-  window.rotation = pi / 2
+  window.rotate = pi / 2
   let screen_position = window.g.map(1, 0.5, space: "scene")
   marker.at = screen_position
   let data = window.g.map_inverse(screen_position[0], screen_position[1], space: "scene")

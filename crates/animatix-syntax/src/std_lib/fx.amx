@@ -189,7 +189,7 @@ pub component FlowStream(
       xyz: flow_sample_pos(points, frac),
       radius: if arrow_radius > 0 { arrow_radius } else { radius * 2 },
       height: if arrow_length > 0 { arrow_length } else { radius * 4 },
-      rotate_deg: flow_sample_rot(points, frac),
+      rotate: flow_sample_rot(points, frac),
       color: color,
       emissive: emissive + 0.1
   }

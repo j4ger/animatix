@@ -5,7 +5,7 @@ fn near_clip_drops_the_front_surface_without_creating_a_cap() {
     let tl = timeline(
         r#"
 #0s
-    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:50) {
+    stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:50) {
         inside: Box3D, size:(20,20,10), xyz:(0,0,48), shade:"flat", color:hex_color("ff000080")
         behind: Sphere, radius:3, xyz:(0,0,60), shade:"flat", color:white
     }
@@ -21,8 +21,8 @@ fn perspective_plane_picking_and_surface_anchor_use_the_same_model_point() {
     let tl = timeline(
         r#"
 #0s
-    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:100) {
-        ink: Plane, rotate_deg:(60,0,0) {
+    stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:100) {
+        ink: Plane, rotate:(60deg, 0, 0) {
             corner: Anchor, at:(12,20)
             mark: Rect, at:(12,20), size:(2,2), color:white
         }
@@ -208,7 +208,7 @@ fn sixty_four_non_intersecting_planes_stay_on_gpu_path_and_sixty_five_fall_back(
         scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. }))
     };
 
-    for view in ["perspective(12, 18, 400)", "\"iso\""] {
+    for view in ["perspective(12deg, 18deg, 400)", "\"iso\""] {
         assert!(
             uses_gpu(view, 24),
             "24 non-intersecting planes ({view}) must stay on GPU fast path"
@@ -229,7 +229,7 @@ fn fading_plane_reuses_face_artwork_and_passes_alpha_in_patch_color() {
     use crate::scene::SpatialShape;
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+stage: Space3D, at:(32,32), view:perspective(45deg, 25deg, 220) {
   assembly: Group, opacity:0.8 {
     body: Cylinder, radius:8, height:16, color:hex_color("336699")
     face: Plane, mount:"right", xyz:(-12,0,0) {
@@ -301,12 +301,12 @@ config { canvas: (1280, 720), bg: #060911, duration: 8.0, ease: in_out }
   optics_fx: Filter, at: (640, 360), size: (1100, 620) {
     optics_blur: Blur, radius: 6
     optics_bloom: Bloom, intensity: 0.6, keep: 1.0, threshold: 0.4
-    bench: Space3D, scale: 1.2, view: perspective(-28, 14, 820) {
+    bench: Space3D, scale: 1.2, view: perspective(-28deg, 14deg, 820) {
       rail_plane: Plane, mount: top, xyz: (0, 0, -100) {
         rail_plate: Rect((420, 140)), corner_radius: 8, color: #09101ecc, stroke: #1e293b88, stroke_width: 1.2
       }
       barrel: Group, xyz: (0, 0, 0), opacity: 1 {
-        shell: Cylinder, xyz: (-60, 0, 0), radius: 85, height: 100, rotate_deg: (0, 90, 0), color: #161f30, shade: matte
+        shell: Cylinder, xyz: (-60, 0, 0), radius: 85, height: 100, rotate: (0, 90deg, 0), color: #161f30, shade: matte
         rim: Tube, func: (u) => (-110, 86 * cos(tau * u), 86 * sin(tau * u)), domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat
       }
       lens_grp: Group, xyz: (40, 0, 0), opacity: 0.2 {
@@ -322,7 +322,7 @@ config { canvas: (1280, 720), bg: #060911, duration: 8.0, ease: in_out }
   optics_fx.bench.barrel.xyz = (-140, 0, 0) [1.5s]
   optics_fx.bench.barrel.opacity = 0 [1.2s]
   optics_fx.bench.lens_grp.opacity = 1 [1.0s]
-  optics_fx.bench.view = perspective(-40, 18, 920) [2.0s]
+  optics_fx.bench.view = perspective(-40deg, 18deg, 920) [2.0s]
 #5.0s
   optics_fx.bench.lens_grp.xyz = (10, 0, 0) [2.0s]
 "#;
@@ -450,9 +450,9 @@ fn perspective_plane_and_box_straddling_near_plane_stay_on_gpu() {
     let tl = timeline(
         r#"
 #0s
-    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:50) {
+    stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:50) {
         inside: Box3D, size:(20,20,10), xyz:(0,0,48), shade:"flat", color:hex_color("ff000080")
-        sheet: Plane, xyz:(0,0,52), rotate_deg:(65,0,0) {
+        sheet: Plane, xyz:(0,0,52), rotate:(65deg, 0, 0) {
             mark: Rect, size:(30,30), color:hex_color("22aaee")
         }
     }
@@ -490,7 +490,7 @@ fn behind_camera_perspective_plane_and_box_cull_cleanly_without_empty_spatial_la
     let tl = timeline(
         r#"
 #0s
-    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:50) {
+    stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:50) {
         behind_box: Box3D, size:(12,12,6), xyz:(0,0,65), shade:"flat", color:hex_color("ff0000")
         behind_plane: Plane, xyz:(0,0,62) {
             mark: Rect, size:(16,16), color:hex_color("22aaee")
@@ -517,7 +517,7 @@ fn floor_plane_orders_before_translucent_objects_above_in_painters_fallback() {
     let tl = timeline(
         r#"
 #0s
-    stage: Space3D, at:(320, 200), view:perspective(-32, 18, 600) {
+    stage: Space3D, at:(320, 200), view:perspective(-32deg, 18deg, 600) {
         floor: Plane, mount:top, xyz:(0, 0, -90) {
             plate: Rect, size:(360, 120), color:#09101ecc
         }
@@ -584,7 +584,7 @@ fn floor_plane_orders_before_translucent_objects_above_in_bsp_path() {
     let source = r#"
 config { canvas: (800, 500), bg: #060911, duration: 1.0 }
 #0s
-  bench: Space3D, at: (400, 260), scale: 1.0, view: perspective(-32, 16, 800) {
+  bench: Space3D, at: (400, 260), scale: 1.0, view: perspective(-32deg, 16deg, 800) {
     floor_plane: Plane, mount: top, xyz: (0, 0, -108) {
       plate: Rect((480, 160)), color: #09101ecc, stroke: #1e293b88, stroke_width: 1.2
     }
@@ -669,7 +669,7 @@ fn perspective_plane_records_projected_precise_bounds_for_filter_region() {
     let source = r#"
 config { canvas: (1280, 720), bg: #060911, duration: 1.0 }
 #0s
-  bench: Space3D, at: (640, 316), scale: 1.18, view: perspective(-42, 18, 945) {
+  bench: Space3D, at: (640, 316), scale: 1.18, view: perspective(-42deg, 18deg, 945) {
     rail_plane: Plane, mount: top, xyz: (6, 0, -108) {
       rail_plate: Rect((476, 148)), corner_radius: 8, color: #09101ecc, stroke: #1e293b88, stroke_width: 1.1
     }

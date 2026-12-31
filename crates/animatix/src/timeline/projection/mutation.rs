@@ -32,7 +32,7 @@ impl ProjectedGeometry {
         let prop = ProjectionProp::parse(kind, n, &v).map_err(|err| err.into_set_error(n, kind))?;
         match prop {
             ProjectionProp::Xyz(a) => write(&mut self.xyz, a.map(|v| v as f32), start, end, e),
-            ProjectionProp::RotateDeg(a) => {
+            ProjectionProp::Rotate(a) => {
                 write(&mut self.angles, a.map(|v| v as f32), start, end, e);
             },
             ProjectionProp::BoxSize(v) => {
@@ -91,9 +91,9 @@ impl ProjectedGeometry {
                 KindData::Extrude(ex) => write(&mut ex.bevel, b, start, end, e),
                 _ => {},
             },
-            ProjectionProp::SweepDeg(deg) => {
+            ProjectionProp::Sweep(rad) => {
                 if let KindData::Lathe(l) = &mut self.data {
-                    write(&mut l.sweep_deg, deg, start, end, e);
+                    write(&mut l.sweep, rad, start, end, e);
                 }
             },
             ProjectionProp::View {
@@ -103,26 +103,31 @@ impl ProjectedGeometry {
             } => {
                 if let Some(space) = self.space_mut() {
                     if preset {
-                        let prev = space.azimuth_deg.evaluate(start);
-                        let d = (view[0] - prev).rem_euclid(360.);
-                        view[0] = prev + if d > 180. { d - 360. } else { d };
+                        let prev = space.azimuth.evaluate(start);
+                        let d = (view[0] - prev).rem_euclid(std::f32::consts::TAU);
+                        view[0] = prev
+                            + if d > std::f32::consts::PI {
+                                d - std::f32::consts::TAU
+                            } else {
+                                d
+                            };
                     }
-                    write(&mut space.azimuth_deg, view[0], start, end, e);
-                    write(&mut space.pitch_deg, view[1], start, end, e);
+                    write(&mut space.azimuth, view[0], start, end, e);
+                    write(&mut space.pitch, view[1], start, end, e);
                     if inverse > 0. || space.inverse_distance.is_some() {
                         let distance = space.inverse_distance.get_or_insert_with(|| track(0.));
                         write(distance, inverse, start, end, e);
                     }
                 }
             },
-            ProjectionProp::ViewAzimuthDeg(a) => {
+            ProjectionProp::ViewAzimuth(a) => {
                 if let Some(space) = self.space_mut() {
-                    write(&mut space.azimuth_deg, a, start, end, e);
+                    write(&mut space.azimuth, a, start, end, e);
                 }
             },
-            ProjectionProp::ViewPitchDeg(p) => {
+            ProjectionProp::ViewPitch(p) => {
                 if let Some(space) = self.space_mut() {
-                    write(&mut space.pitch_deg, p, start, end, e);
+                    write(&mut space.pitch, p, start, end, e);
                 }
             },
             ProjectionProp::ViewDistance(inverse) => {
@@ -340,10 +345,10 @@ impl ProjectedGeometry {
                     write(&mut npr.width, w, start, end, e);
                 }
             },
-            ProjectionProp::CreaseDeg(deg) => {
+            ProjectionProp::Crease(rad) => {
                 if let Some(space) = self.space_mut() {
                     let npr = space.npr.get_or_insert_with(lighting::NprTracks::new);
-                    write(&mut npr.crease_deg, deg, start, end, e);
+                    write(&mut npr.crease, rad, start, end, e);
                 }
             },
             ProjectionProp::SpotDir(d) => {
@@ -351,9 +356,9 @@ impl ProjectedGeometry {
                     write(&mut l.tracks.direction, d, start, end, e);
                 }
             },
-            ProjectionProp::ConeDeg(c) => {
+            ProjectionProp::Cone(c) => {
                 if let KindData::Light(l) = &mut self.data {
-                    write(&mut l.tracks.cone_deg, c, start, end, e);
+                    write(&mut l.tracks.cone, c, start, end, e);
                 }
             },
             ProjectionProp::Penumbra(p) => {

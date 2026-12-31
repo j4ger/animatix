@@ -44,9 +44,9 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
   angle: Text("View elevation  {pitch}°"), at: (50%, 85%), font_size: 22, color: #c4d2df, opacity: 0
 
 #>0.7s
-  coil.view.pitch_deg = pitch * 0.36 [0.85s]
+  coil.view.pitch = pitch * 0.36 [0.85s]
 #>0.6s
-  coil.view.pitch_deg = pitch [0.95s]
+  coil.view.pitch = pitch [0.95s]
 #>
   angle.opacity = 1 [0.3s]
 "#;
@@ -60,7 +60,7 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
     assert!(
         diags.iter().all(|d| !(d.code.as_deref() == Some("unused-label")
             && d.subject.as_deref() == Some("coil"))),
-        "`coil` is referenced by `coil.view.pitch_deg` assignments: {diags:?}"
+        "`coil` is referenced by `coil.view.pitch` assignments: {diags:?}"
     );
 
     // Invalid Space3D.view sub-field produces an error.
@@ -76,7 +76,7 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
     let completion_src = "#0s\n  coil: Space3D, view: ortho(0, 0)\n#1s\n  coil.view.\n";
     let items = Analyzer::new(completion_src).completions_at(3, 12);
     let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-    for expected in ["pitch_deg", "azimuth_deg", "distance"] {
+    for expected in ["pitch", "azimuth", "distance"] {
         assert!(
             labels.contains(&expected),
             "expected '{expected}' completion after `coil.view.`, got: {labels:?}"

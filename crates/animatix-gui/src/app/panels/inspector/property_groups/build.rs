@@ -175,12 +175,16 @@ fn registry_entry(
     let value_type = timeline.world().property_value_type(id, schema);
     let kind = match (schema.name, value_type, value) {
         ("view", _, PropertyValue::Vec3([azimuth, pitch, distance])) => {
+            let az_deg = azimuth.to_degrees();
+            let pitch_deg = pitch.to_degrees();
             PropertyKind::Text(format!(
-                "perspective(azimuth_deg:{azimuth:.2}, pitch_deg:{pitch:.2}, distance:{distance:.2})"
+                "perspective(azimuth:{az_deg:.2}deg, pitch:{pitch_deg:.2}deg, distance:{distance:.2})"
             ))
         },
         ("view", _, PropertyValue::Vec2([azimuth, pitch])) => {
-            PropertyKind::Text(format!("ortho(azimuth_deg:{azimuth:.2}, pitch_deg:{pitch:.2})"))
+            let az_deg = azimuth.to_degrees();
+            let pitch_deg = pitch.to_degrees();
+            PropertyKind::Text(format!("ortho(azimuth:{az_deg:.2}deg, pitch:{pitch_deg:.2}deg)"))
         },
         (_, ValueType::Union(variants), value) => PropertyKind::Union { variants, value },
         (_, ValueType::Sum(variants), value) => PropertyKind::Sum { variants, value },
@@ -214,14 +218,14 @@ fn route_entry(
             if matches!(
                 entry.name.as_str(),
                 "xyz"
-                    | "rotate_deg"
+                    | "rotate"
                     | "view"
                     | "radius"
                     | "mount"
                     | "double_sided"
                     | "anchor_z"
                     | "spot_dir"
-                    | "cone_deg"
+                    | "cone"
                     | "penumbra"
             ) =>
         {
@@ -343,7 +347,7 @@ fn route_tagged_entry(
         "arrow" | "routing" => buckets.shape.push(entry),
         "callout_place" => buckets.annotation.push(entry),
         "shadow" | "shadow_color" => buckets.style.push(entry),
-        "coord" | "rotate_x" | "rotate_y" | "idle" => buckets.geometry.push(entry),
+        "coord" | "rotate" | "idle" => buckets.geometry.push(entry),
         "solo" => buckets.visibility.push(entry),
         "comma" | "decimals" | "prefix" | "roll" | "suffix" | "value" | "split_by"
         | "split_mask" | "split_offset_y" | "split_stagger" | "text_path" | "path_offset"

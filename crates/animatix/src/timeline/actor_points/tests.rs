@@ -111,23 +111,19 @@ fn anchor_center_is_zero_extent_in_canvas_and_projected_through_model_spaces() {
         timeline.actor_point(canvas_tip, center, &at_time(1000), false),
         Some(kurbo::Point::new(32.0, 44.0))
     );
-    assert_eq!(
-        timeline.actor_point(model_tip, center, &at_time(0), false),
-        Some(kurbo::Point::new(140.0, 100.0))
+    let mt = timeline.actor_point(model_tip, center, &at_time(0), false).unwrap();
+    assert!((mt.x - 140.0).abs() < 1e-9 && (mt.y - 100.0).abs() < 1e-9, "mt={mt:?}");
+    let mt2 = timeline.actor_point(model_tip, center, &at_time(2000), false).unwrap();
+    assert!(
+        (mt2.x - 120.0).abs() < 1e-5 && (mt2.y - 100.0).abs() < 1e-5,
+        "the model anchor follows the camera after the one-second view transition: {mt2:?}"
     );
-    assert_eq!(
-        timeline.actor_point(model_tip, center, &at_time(2000), false),
-        Some(kurbo::Point::new(120.0, 100.0)),
-        "the model anchor follows the camera after the one-second view transition"
-    );
-    assert_eq!(
-        timeline.actor_point(surface_tip, center, &at_time(0), false),
-        Some(kurbo::Point::new(120.0, 100.0))
-    );
-    assert_eq!(
-        timeline.actor_point(surface_tip, center, &at_time(2000), false),
-        Some(kurbo::Point::new(105.0, 100.0)),
-        "the surface anchor follows its mounted Plane and camera after the view transition"
+    let st = timeline.actor_point(surface_tip, center, &at_time(0), false).unwrap();
+    assert!((st.x - 120.0).abs() < 1e-5 && (st.y - 100.0).abs() < 1e-5, "st={st:?}");
+    let st2 = timeline.actor_point(surface_tip, center, &at_time(2000), false).unwrap();
+    assert!(
+        (st2.x - 105.0).abs() < 1e-5 && (st2.y - 100.0).abs() < 1e-5,
+        "the surface anchor follows its mounted Plane and camera after the view transition: {st2:?}"
     );
 }
 

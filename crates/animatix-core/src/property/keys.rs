@@ -2,8 +2,6 @@ use super::PropKey;
 
 // f32 tagged properties
 pub const ELEVATION: PropKey<f32> = PropKey::for_name("elevation");
-pub const ROTATE_X: PropKey<f32> = PropKey::for_name("rotate_x");
-pub const ROTATE_Y: PropKey<f32> = PropKey::for_name("rotate_y");
 pub const VALUE: PropKey<f32> = PropKey::for_name("value");
 pub const BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("backdrop_radius");
 pub const WORD_BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("word_backdrop_radius");
@@ -23,8 +21,6 @@ pub const CAPTION_EXIT: PropKey<f32> = PropKey::for_name("caption_exit");
 pub const CAPTION_PAGE_TRANSITION: PropKey<f32> = PropKey::for_name("caption_page_transition");
 pub const CAPTION_PAUSE: PropKey<f32> = PropKey::for_name("caption_pause");
 pub const CAPTION_OUTLINE_WIDTH: PropKey<f32> = PropKey::for_name("caption_outline_width");
-pub const SCALE_X: PropKey<f32> = PropKey::for_name("scale_x");
-pub const SCALE_Y: PropKey<f32> = PropKey::for_name("scale_y");
 pub const STROKE_START: PropKey<f32> = PropKey::for_name("stroke_start");
 pub const STROKE_END: PropKey<f32> = PropKey::for_name("stroke_end");
 pub const START_ANGLE: PropKey<f32> = PropKey::for_name("start_angle");

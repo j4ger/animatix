@@ -93,7 +93,7 @@ fn test_component_always_survives_container_instantiation() {
     let source = r#"
 pub component Pulsar() {
   box: Rect, size: (40, 40)
-  always { box.rotation = sin(t() * 2) * 8 }
+  always { box.rotate = sin(t() * 2) * 8 }
 }
 
 grp: Group {
@@ -140,7 +140,7 @@ grp: Group {
                 crate::ast::TargetSegment::Static("p".into()),
                 crate::ast::TargetSegment::Static("box".into())
             ],
-            "rotation".into()
+            "rotate".into()
         )),
         "hoisted assignment must target the named part"
     );

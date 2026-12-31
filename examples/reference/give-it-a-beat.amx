@@ -53,7 +53,7 @@ let tile_path = (i, progress) => {
         let fold = smoothstep(1.72, 2.49, age)
         tile[i].at = tile_path(i, fold)
         tile[i].size = lerp_vec2((62 + 12 * pulse, 43 + 27 * pulse), (widths[floor(i / 12)] / 12 - 1, 28), fold)
-        tile[i].rotation = (0.1 + 1.2 * pulse) * (1 - fold)
+        tile[i].rotate = (0.1 + 1.2 * pulse) * (1 - fold)
         let clay = lerp_color_oklab(#b44d32, #ffa875, pulse)
         tile[i].color = lerp_color_oklab(clay, #af4834, fold)
       }

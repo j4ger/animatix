@@ -90,7 +90,7 @@ fn build_builtin_property_item(
     member_form: bool,
 ) -> CompletionItem {
     let mut detail = format!("Property of {ty}");
-    if domain.is_none() && matches!(prop, "xyz" | "rotate_deg") {
+    if domain.is_none() && prop == "xyz" {
         detail.push_str(" · model coordinates");
     }
     if member_form

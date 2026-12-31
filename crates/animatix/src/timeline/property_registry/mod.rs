@@ -294,7 +294,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     tagged!("comma", bool false),
     b!("commands", V::CommandList, Commands, val!(commands)),
-    b!("cone_deg", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("cone", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!(
         "coord",
@@ -303,7 +303,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "local")
     ),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),
-    b!("crease_deg", V::F32, NoStorage, val!(f32 35.0), ReadSource::None_),
+    b!("crease", V::F32, NoStorage, val!(f32 35.0_f32.to_radians()), ReadSource::None_),
     b!("crop", V::Vec4, Tagged, val!(vec4 0.0, 0.0, 1.0, 1.0)),
     b!("dash_offset", V::F32, DashOffset, val!(f32 0.0)),
     b!("dash_pattern", V::F32List, DashPattern, val!(f32_list)),
@@ -653,15 +653,10 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("rim", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("role", str ""),
     tagged!("roll", bool true),
-    b!("rotate_deg", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
-    tagged!("rotate_x", f32 0.0),
-    tagged!("rotate_y", f32 0.0),
-    b!("rotation", V::F32, Rotation, val!(f32 0.0)),
+    b!("rotate", V::F32, Rotation, val!(f32 0.0)),
     b!("roughness", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
     b!("routing", V::Enum(&["straight", "elbow", "curved"]), Tagged, val!(enum "elbow")),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
-    tagged!("scale_x", f32 1.0),
-    tagged!("scale_y", f32 1.0),
     b!(
         "section_cap_color",
         V::Color,
@@ -781,7 +776,7 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
-    b!("sweep_deg", V::F32, NoStorage, val!(f32 360.0), ReadSource::None_),
+    b!("sweep", V::F32, NoStorage, val!(f32 std::f32::consts::TAU), ReadSource::None_),
     tagged!("tab_width", u32 4),
     b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),

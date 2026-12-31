@@ -119,7 +119,7 @@ impl DofTracks {
 pub(super) struct NprTracks {
     pub stroke: PropertyTrack<[f32; 4]>,
     pub width: PropertyTrack<f32>,
-    pub crease_deg: PropertyTrack<f32>,
+    pub crease: PropertyTrack<f32>,
 }
 
 impl NprTracks {
@@ -127,38 +127,38 @@ impl NprTracks {
         Self {
             stroke: track([0.0; 4]),
             width: track(0.0),
-            crease_deg: track(35.0),
+            crease: track(35.0_f32.to_radians()),
         }
     }
 
     pub(super) fn freeze(&mut self, t: u64) {
         let s = self.stroke.evaluate(t);
         let w = self.width.evaluate(t);
-        let c = self.crease_deg.evaluate(t);
+        let c = self.crease.evaluate(t);
         self.stroke = track(s);
         self.width = track(w);
-        self.crease_deg = track(c);
+        self.crease = track(c);
     }
 
     pub(super) fn evaluate(&self, t: u64) -> crate::scene::SpatialNpr {
         crate::scene::SpatialNpr {
             stroke: self.stroke.evaluate(t),
             width: self.width.evaluate(t).max(0.0),
-            crease_deg: self.crease_deg.evaluate(t).clamp(0.0, 180.0),
+            crease: self.crease.evaluate(t).clamp(0.0, std::f32::consts::PI),
         }
     }
 
     pub(super) fn has_keyframes(&self) -> bool {
         self.stroke.keyframes.len() > 1
             || self.width.keyframes.len() > 1
-            || self.crease_deg.keyframes.len() > 1
+            || self.crease.keyframes.len() > 1
     }
 
     pub(super) fn latest(&self) -> Option<u64> {
         [
             self.stroke.last_keyframe_time(),
             self.width.last_keyframe_time(),
-            self.crease_deg.last_keyframe_time(),
+            self.crease.last_keyframe_time(),
         ]
         .into_iter()
         .flatten()
@@ -170,7 +170,7 @@ impl NprTracks {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct LocalLightTracks {
     pub direction: PropertyTrack<[f32; 3]>,
-    pub cone_deg: PropertyTrack<f32>,
+    pub cone: PropertyTrack<f32>,
     pub penumbra: PropertyTrack<f32>,
     pub intensity: PropertyTrack<f32>,
 }
@@ -179,7 +179,7 @@ impl LocalLightTracks {
     pub(super) fn new() -> Self {
         Self {
             direction: track([0.0, 0.0, -1.0]),
-            cone_deg: track(0.0),
+            cone: track(0.0),
             penumbra: track(0.3),
             intensity: track(1.0),
         }
@@ -187,18 +187,18 @@ impl LocalLightTracks {
 
     pub(super) fn freeze(&mut self, t: u64) {
         let dir = self.direction.evaluate(t);
-        let cone = self.cone_deg.evaluate(t);
+        let cone = self.cone.evaluate(t);
         let pen = self.penumbra.evaluate(t);
         let int = self.intensity.evaluate(t);
         self.direction = track(dir);
-        self.cone_deg = track(cone);
+        self.cone = track(cone);
         self.penumbra = track(pen);
         self.intensity = track(int);
     }
 
     pub(super) fn has_keyframes(&self) -> bool {
         self.direction.keyframes.len() > 1
-            || self.cone_deg.keyframes.len() > 1
+            || self.cone.keyframes.len() > 1
             || self.penumbra.keyframes.len() > 1
             || self.intensity.keyframes.len() > 1
     }
@@ -206,7 +206,7 @@ impl LocalLightTracks {
     pub(super) fn latest(&self) -> Option<u64> {
         [
             self.direction.last_keyframe_time(),
-            self.cone_deg.last_keyframe_time(),
+            self.cone.last_keyframe_time(),
             self.penumbra.last_keyframe_time(),
             self.intensity.last_keyframe_time(),
         ]
@@ -232,15 +232,18 @@ pub(super) fn world_direction(pose: Pose, local_dir: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// Convert cone outer half-angle (degrees) and penumbra (`0..=1`) into `(cos_outer, cos_inner)`.
-pub(super) fn spot_cone_cosines(cone_deg: f32, penumbra: f32) -> (f32, f32) {
-    if !cone_deg.is_finite() || cone_deg <= 0.0 || cone_deg >= 179.9 {
+/// Convert cone outer half-angle (radians) and penumbra (`0..=1`) into `(cos_outer, cos_inner)`.
+pub(super) fn spot_cone_cosines(cone: f32, penumbra: f32) -> (f32, f32) {
+    const MAX_CONE: f32 = 179.9 * std::f32::consts::PI / 180.0;
+    const MIN_CONE: f32 = 0.1 * std::f32::consts::PI / 180.0;
+    const CLAMP_MAX: f32 = 179.0 * std::f32::consts::PI / 180.0;
+    if !cone.is_finite() || cone <= 0.0 || cone >= MAX_CONE {
         return (-2.0, -2.0);
     }
-    let outer_deg = cone_deg.clamp(0.1, 179.0);
+    let outer = cone.clamp(MIN_CONE, CLAMP_MAX);
     let pen = penumbra.clamp(0.0, 1.0);
-    let inner_deg = outer_deg * (1.0 - pen);
-    (outer_deg.to_radians().cos(), inner_deg.to_radians().cos())
+    let inner = outer * (1.0 - pen);
+    (outer.cos(), inner.cos())
 }
 
 /// Build a world-space [`SpatialPointLight`] from a declarative light node's posed sample.
@@ -250,11 +253,11 @@ pub(super) fn build_local_light(
     color_srgb: [f32; 3],
     intensity: f32,
     local_dir: [f32; 3],
-    cone_deg: f32,
+    cone: f32,
     penumbra: f32,
     opacity: f32,
 ) -> SpatialPointLight {
-    let (cos_outer, cos_inner) = spot_cone_cosines(cone_deg, penumbra);
+    let (cos_outer, cos_inner) = spot_cone_cosines(cone, penumbra);
     SpatialPointLight {
         position: pose.o.map(|v| v as f32),
         radius: radius.max(0.0),

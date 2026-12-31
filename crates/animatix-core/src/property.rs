@@ -74,7 +74,7 @@ pub const CAMERA_TARGET_MEMBERS: &[&str] = &["at", "zoom", "rotation", "focus", 
 pub const CAMERA_ALWAYS_FORBIDDEN_MEMBERS: &[&str] = &["focus", "follow", "frame"];
 
 /// Keyword arguments accepted on `Space3D.view` (`ortho(...)` / `perspective(...)`).
-pub const SPACE3D_VIEW_KWARGS: &[&str] = &["azimuth_deg", "pitch_deg", "distance"];
+pub const SPACE3D_VIEW_KWARGS: &[&str] = &["azimuth", "pitch", "distance"];
 
 /// Stable property identifier used by runtime plans and schema consumers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -542,8 +542,8 @@ declare_property_descriptors! {
     "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve", "ScatterPlot"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
     "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON),
     "resolution" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot"]), F32) @ "plotting",
-    "rotation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON),
-    "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON),
+    "rotate" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON).union(F::INSTANCE_FORWARDED),
+    "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON),
     "shift" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "shape-specific"; F::SPATIAL_AI.union(F::COMMON),
     "show_axis" => (Applicable::PrimitiveOwned, Bool) @ "plotting",
     "show_labels" => (Applicable::PrimitiveOwned, Bool) @ "plotting",
@@ -621,10 +621,6 @@ declare_property_descriptors! {
     // Instanced Gaussian shadow [offset_x, offset_y, blur, spread].
     "shadow" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::LayoutContainers]), Vec4, Vec4) @ "style"; F::ASSIGNABLE_AI,
     "shadow_color" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::LayoutContainers]), Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
-    // 2.5D X-axis rotation angle in radians.
-    "rotate_x" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI.union(F::SPATIAL).union(F::COMMON),
-    // 2.5D Y-axis rotation angle in radians.
-    "rotate_y" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI.union(F::SPATIAL).union(F::COMMON),
     // 2.5D perspective projection camera distance in points.
     // Reserved for future perspective projection; keep its stable row/PropertyId.
     "perspective" => (Applicable::Never, F32) @ "geometry",
@@ -719,7 +715,6 @@ declare_property_descriptors! {
     "elevation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI.union(F::SPATIAL).union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "contact_shadow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "style"; F::COMMON.union(F::INSTANCE_FORWARDED),
     "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean", "Light"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI.union(F::INSTANCE_FORWARDED),
-    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI.union(F::INSTANCE_FORWARDED),
     "view" => (Applicable::Actors(&["Space3D"]), Generic, CameraView) @ "geometry"; F::SPATIAL_AI,
     "mount" => (Applicable::Actors(&["Plane"]), String, Enum(&crate::spatial::PLANE_MOUNTS)) @ "geometry"; F::INJECTABLE,
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube", "Torus", "Light"]), F32) @ "geometry"; F::SPATIAL_AI,
@@ -728,7 +723,7 @@ declare_property_descriptors! {
     "segments" => (Applicable::Actors(&["Torus", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
     "depth" => (Applicable::Actors(&["Extrude"]), F32) @ "geometry"; F::SPATIAL_AI,
     "bevel" => (Applicable::Actors(&["Extrude", "Box3D"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "sweep_deg" => (Applicable::Actors(&["Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "sweep" => (Applicable::Actors(&["Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
     "shade" => (Applicable::Actors(SHADED_3D_ACTORS), String, Enum(&["matte", "flat"])) @ "3d-material"; F::INJECTABLE,
     "metallic" => (Applicable::Actors(SHADED_3D_ACTORS), F32) @ "3d-material"; F::SPATIAL_AI,
     "roughness" => (Applicable::Actors(SHADED_3D_ACTORS), F32) @ "3d-material"; F::SPATIAL_AI,
@@ -777,8 +772,6 @@ declare_property_descriptors! {
     "duck_gain" => (Applicable::Actors(&["Audio"]), F32) @ "media",
     "invert" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,
     "keep_clip" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,
-    "scale_x" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI.union(F::COMMON),
-    "scale_y" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI.union(F::COMMON),
     "stroke_start" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "stroke_end" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "start_angle" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
@@ -814,7 +807,7 @@ declare_property_descriptors! {
     "anchor_z" => (Applicable::Actors(&["Box3D", "Cylinder", "Sphere", "Torus", "Extrude", "Mesh3D"]), String, Enum(&["center", "bottom", "top"])) @ "geometry"; F::INJECTABLE,
     "intensity" => (Applicable::Actors(&["Light"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
     "spot_dir" => (Applicable::Actors(&["Light"]), Generic, Vec3) @ "3d-lighting"; F::SPATIAL_AI,
-    "cone_deg" => (Applicable::Actors(&["Light"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
+    "cone" => (Applicable::Actors(&["Light"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
     "penumbra" => (Applicable::Actors(&["Light"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
     "fog_color" => (Applicable::Actors(&["Space3D"]), Vec4, Color) @ "3d-lighting"; F::SPATIAL_AI,
     "fog_density" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
@@ -842,7 +835,7 @@ declare_property_descriptors! {
     // Optional pre-DoF NPR technical contour properties for Space3D layers.
     "silhouette_stroke" => (Applicable::Actors(&["Space3D"]), Vec4, Color) @ "3d-lighting"; F::SPATIAL_AI,
     "silhouette_width" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
-    "crease_deg" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
+    "crease" => (Applicable::Actors(&["Space3D"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
     // VectorField actor sampled by an Emitter for streamline advection or force acceleration.
     "field" => (Applicable::Actors(&["Emitter"]), Generic, Actor) @ "particles",
     // VectorField sampling mode ("velocity" streamlines or "force" acceleration).

@@ -6,7 +6,7 @@ use animatix_core::spatial::Domain;
 
 static COMMON_PROPERTY_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
     [
-        "position", "anchor", "offset", "scale", "rotation", "opacity", "color",
+        "position", "anchor", "offset", "scale", "rotate", "opacity", "color",
     ]
     .into_iter()
     .map(|prop| CompletionItem {
@@ -209,7 +209,7 @@ fn property_completions_inner(
                     });
                 let mut detail = if domain.is_none() {
                     match prop {
-                        "xyz" | "rotate_deg" => format!("{detail} · model coordinates"),
+                        "xyz" => format!("{detail} · model coordinates"),
                         _ => detail,
                     }
                 } else {
@@ -257,12 +257,14 @@ fn property_completions_inner(
 pub fn property_documentation(name: &str) -> Option<&str> {
     match name {
         "xyz" => Some("Local (x, y, z) model position; positive z points up"),
-        "rotate_deg" => Some("Local X, Y and Z rotations in degrees"),
-        "view" => Some(
-            "Named view, ortho(azimuth_deg:…, pitch_deg:…), or perspective(azimuth_deg:…, pitch_deg:…, distance:…)",
+        "rotate" => Some(
+            "Rotation in radians: scalar (2D/Z), (rx, ry, rz) tuple, or axis((ax, ay, az), angle)",
         ),
-        "azimuth_deg" => Some("Camera azimuth angle in degrees on Space3D.view"),
-        "pitch_deg" => Some("Camera pitch angle in degrees (-90..90) on Space3D.view"),
+        "view" => Some(
+            "Named view, ortho(azimuth:…, pitch:…), or perspective(azimuth:…, pitch:…, distance:…)",
+        ),
+        "azimuth" => Some("Camera azimuth angle in radians on Space3D.view (use deg literals)"),
+        "pitch" => Some("Camera pitch angle in radians (-90deg..90deg) on Space3D.view"),
         "distance" => Some("Perspective camera distance (positive) on Space3D.view"),
         "mount" => Some("Face orientation of the Plane"),
         "double_sided" => Some("Draw the Plane when seen from behind"),
@@ -276,11 +278,11 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         ),
         "anchor_z" => Some("Vertical Z anchor on 3D solids: center (default), bottom, or top"),
         "intensity" => Some("Luminous intensity multiplier on Light (0 disables)"),
-        "spot_dir" => Some(
-            "Local-space aim direction vector for Light when cone_deg > 0 (default (0, 0, -1))",
-        ),
-        "cone_deg" => Some(
-            "Outer half-angle in degrees for Light cone (0 = omnidirectional point light; > 0 = spotlight)",
+        "spot_dir" => {
+            Some("Local-space aim direction vector for Light when cone > 0 (default (0, 0, -1))")
+        },
+        "cone" => Some(
+            "Outer half-angle in radians for Light cone (e.g. `45deg`; 0 = omnidirectional point light; > 0 = spotlight)",
         ),
         "penumbra" => {
             Some("Soft outer falloff fraction in [0, 1] for Light spotlight cone (default 0.3)")
@@ -315,8 +317,7 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "gap" => {
             Some("Spacing in pixels between container children or between relatively placed actors")
         },
-        "scale" => Some("Scale factor (1.0 = normal)"),
-        "rotation" => Some("2D rotation in radians (pi / 2 is a quarter turn)"),
+        "scale" => Some("Uniform scale factor, (sx, sy) tuple in 2D, or (sx, sy, sz) in 3D"),
         "opacity" => Some("Opacity (0.0 = transparent, 1.0 = opaque)"),
         "color" => Some("Color value (name, hex, or rgb)"),
         "font_size" => Some("Font size in pixels"),

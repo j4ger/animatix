@@ -8,6 +8,7 @@ mod keyframes;
 mod meta;
 mod payload;
 mod plan;
+pub(crate) use plan::plan_3d_ids;
 mod provenance;
 mod records;
 mod view;

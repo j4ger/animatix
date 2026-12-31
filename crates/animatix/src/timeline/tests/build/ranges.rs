@@ -64,7 +64,7 @@ fn range_drives_build_and_frame_loops() {
 
         always {
             for index in std::range(start: 2, end: floor(t) - 1, step: -1) {
-                dot[index].rotation = t + index
+                dot[index].rotate = t + index
             }
         }
         "#,
@@ -91,7 +91,7 @@ fn range_drives_build_and_frame_loops() {
     };
     let overrides = frame_overrides(500);
     for (label, expected) in [("dot__0", 0.5), ("dot__1", 1.5), ("dot__2", 2.5)] {
-        let rotation = overrides.get(label).and_then(|props| props.get("rotation"));
+        let rotation = overrides.get(label).and_then(|props| props.get("rotate"));
         assert!(
             matches!(rotation, Some(Value::Num(value)) if *value == expected),
             "{rotation:?}"

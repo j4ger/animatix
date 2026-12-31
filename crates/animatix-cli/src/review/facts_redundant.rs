@@ -16,7 +16,7 @@ const AUDITED_KEYFRAME_PROPERTIES: &[&str] = &[
     verified_property_name("opacity"),
     verified_property_name("position"),
     verified_property_name("scale"),
-    verified_property_name("rotation"),
+    verified_property_name("rotate"),
     verified_property_name("size"),
     verified_property_name("color"),
     verified_property_name("fill_opacity"),

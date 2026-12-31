@@ -17,7 +17,7 @@ config { style: "compact", theme: "studio", canvas: (1280, 720), ease: in_out, t
   pivot_v: Line(center + (0, -18), center + (0, 18)), stroke: with_alpha(theme.color.bg, 0.72), stroke_width: 1.8
 
 #1s
-  cluster.rotation = 0.15 [1s]
+  cluster.rotate = 0.15 [1s]
 
 #>
-  cluster.rotation = 0 [1s]
+  cluster.rotate = 0 [1s]

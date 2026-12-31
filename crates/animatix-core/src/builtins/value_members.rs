@@ -182,10 +182,10 @@ pub enum ValueField {
     VecY,
     /// `Vec3.z` -> `Num`
     VecZ,
-    /// `Vec2.azimuth_deg` / `Vec3.azimuth_deg` -> `Num`
-    VecAzimuthDeg,
-    /// `Vec2.pitch_deg` / `Vec3.pitch_deg` -> `Num`
-    VecPitchDeg,
+    /// `Vec2.azimuth` / `Vec3.azimuth` -> `Num`
+    VecAzimuth,
+    /// `Vec2.pitch` / `Vec3.pitch` -> `Num`
+    VecPitch,
     /// `Vec2.distance` / `Vec3.distance` -> `Num`
     VecDistance,
 }
@@ -201,8 +201,8 @@ impl ValueField {
             (ValueReceiver::Vec2 | ValueReceiver::Vec3, "x") => Some(Self::VecX),
             (ValueReceiver::Vec2 | ValueReceiver::Vec3, "y") => Some(Self::VecY),
             (ValueReceiver::Vec3, "z") => Some(Self::VecZ),
-            (ValueReceiver::Vec2 | ValueReceiver::Vec3, "azimuth_deg") => Some(Self::VecAzimuthDeg),
-            (ValueReceiver::Vec2 | ValueReceiver::Vec3, "pitch_deg") => Some(Self::VecPitchDeg),
+            (ValueReceiver::Vec2 | ValueReceiver::Vec3, "azimuth") => Some(Self::VecAzimuth),
+            (ValueReceiver::Vec2 | ValueReceiver::Vec3, "pitch") => Some(Self::VecPitch),
             (ValueReceiver::Vec2 | ValueReceiver::Vec3, "distance") => Some(Self::VecDistance),
             _ => None,
         }
@@ -218,8 +218,8 @@ impl ValueField {
             | Self::VecX
             | Self::VecY
             | Self::VecZ
-            | Self::VecAzimuthDeg
-            | Self::VecPitchDeg
+            | Self::VecAzimuth
+            | Self::VecPitch
             | Self::VecDistance => CallableType::Num,
         }
     }

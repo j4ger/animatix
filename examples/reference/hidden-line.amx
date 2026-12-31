@@ -3,10 +3,10 @@
 config { theme: "blueprint", appearance: dark, canvas: (480, 270) }
 #0s
   model: Space3D, at:(240,142), scale:1.15,
-    view:ortho(19, 27), light_dir:(0.4,0.55,0.75) {
+    view:ortho(19deg, 27deg), light_dir:(0.4,0.55,0.75) {
     guide: Line, from:(-90,0,0), to:(90,0,0),
       stroke:theme.color.accent_2, stroke_width:4,
       hidden_stroke:with_alpha(theme.color.accent_2, 0.72)
     blocker: Sphere, xyz:(0,0,0), radius:30, color:theme.color.accent
   }
-  model.view = ortho(177, 31) [8s, linear]
+  model.view = ortho(177deg, 31deg) [8s, linear]
