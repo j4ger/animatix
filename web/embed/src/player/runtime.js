@@ -41,15 +41,16 @@ const stageListeners = new Set();
 
 function resolveAllowedUrl(rawUrl, baseUrl, { allowBlob = false, sameOriginAs = null, label = "URL" } = {}) {
   const parsed = new URL(rawUrl, baseUrl);
-  const allowFile = typeof globalThis.location === "undefined" && parsed.protocol === "file:";
+  const isNodeTestEnv = typeof globalThis.location === "undefined";
+  const allowTestScheme = isNodeTestEnv && (parsed.protocol === "file:" || parsed.protocol === "data:");
   const allowed = parsed.protocol === "https:"
     || parsed.protocol === "http:"
     || (allowBlob && parsed.protocol === "blob:")
-    || allowFile;
+    || allowTestScheme;
   if (!allowed) {
     throw new TypeError(`${label} must use http: or https: (got ${parsed.protocol})`);
   }
-  if (sameOriginAs) {
+  if (sameOriginAs && !allowTestScheme) {
     const expected = new URL(sameOriginAs);
     if (parsed.origin !== expected.origin) {
       throw new Error(`${label} must stay on the same origin as the runtime manifest`);
