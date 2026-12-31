@@ -1081,7 +1081,7 @@ config { canvas_size: (1080, 1920), duration: 1 }
 #0s
 centered_card: Rect, size: (600, 180), at: (540, 420), color: #334455
 drifted_card: Rect, size: (600, 180), at: (470, 960), color: #334455
-left_title: Text, text: "Section Heading", at: (48, 120), text_anchor: left, font_size: 42
+left_title: Text, text: "Section Heading", at: (48, 120), anchor: left, font_size: 42
 "##,
     );
     let out = Command::new(target_bin())

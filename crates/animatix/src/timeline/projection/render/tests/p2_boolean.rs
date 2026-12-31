@@ -166,8 +166,8 @@ stage: Space3D, at: (80, 80), view: ortho(35deg, 25deg) {
 stage: Space3D, at: (80, 80), view: ortho(35deg, 25deg) {
   roof: Boolean, op: subtract, color: #5aa9e6 {
     body: Cylinder, radius: 40, height: 80
-    cut_a: Box3D, size: (120, 120, 80), xyz: (0, 28, 42), rotate: (35deg, 0, 0)
-    cut_b: Box3D, size: (120, 120, 80), xyz: (0, -28, 42), rotate: (-35deg, 0, 0)
+    cut_a: Box3D, size: (120, 120, 80), at: (0, 28, 42), rotate: (35deg, 0, 0)
+    cut_b: Box3D, size: (120, 120, 80), at: (0, -28, 42), rotate: (-35deg, 0, 0)
   }
 }
 "#,
@@ -192,7 +192,7 @@ stage: Space3D, at: (80, 80), view: ortho(30deg, 25deg) {
       block: Box3D, size: (50, 50, 30)
       hole: Cylinder, radius: 10, height: 50
     }
-    cap: Sphere, radius: 14, xyz: (0, 0, 22)
+    cap: Sphere, radius: 14, at: (0, 0, 22)
   }
 }
 #1s
@@ -223,11 +223,11 @@ assembly.rotate = (0, 0, 45deg) [1s]
 stage: Space3D, at: (80, 80), view: ortho(30deg, 25deg) {
   cut: Boolean, op: subtract, color: #77ccaa {
     block: Box3D, size: (60, 60, 40)
-    cutter: Box3D, size: (30, 30, 60), xyz: (0, 0, 0)
+    cutter: Box3D, size: (30, 30, 60), at: (0, 0, 0)
   }
 }
 #1s
-cutter.xyz = (30, 0, 0) [1s]
+cutter.at = (30, 0, 0) [1s]
 "#,
     );
     let a0 = gpu_mesh_patches(&anim_tl, 0.0);
@@ -250,13 +250,13 @@ config { canvas: (960, 540), ease: in_out }
 
 #0s
 stage: Space3D, at: (480, 285), view: ortho(azimuth: 36deg, pitch: 26deg) {
-  roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6, metallic: 0.15, roughness: 0.45 {
+  roof_cut: Boolean, op: subtract, at: (-120, 0, 0), color: #5aa9e6, metallic: 0.15, roughness: 0.45 {
     body: Cylinder, radius: 52, height: 110
-    slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate: (35deg, 0, 0), color: #f5b700
-    slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate: (-35deg, 0, 0), color: #f5b700
+    slope_pos: Box3D, size: (160, 140, 110), at: (0, 36, 56), rotate: (35deg, 0, 0), color: #f5b700
+    slope_neg: Box3D, size: (160, 140, 110), at: (0, -36, 56), rotate: (-35deg, 0, 0), color: #f5b700
   }
 
-  drilled_block: Boolean, op: subtract, xyz: (125, 0, 0), color: #70c1b3, metallic: 0.2, roughness: 0.4 {
+  drilled_block: Boolean, op: subtract, at: (125, 0, 0), color: #70c1b3, metallic: 0.2, roughness: 0.4 {
     block: Box3D, size: (100, 100, 90)
     bore: Cylinder, radius: 28, height: 120, color: #ff6b6b
   }

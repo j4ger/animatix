@@ -657,16 +657,16 @@ mod tests {
             "Rect",
         );
         assert!(plan.is_empty(), "for_actor starts empty; slots are created on write");
-        let position = property_id("position").expect("position is registered");
-        assert!(plan.get(position).is_none(), "no slot until a write");
+        let at = property_id("at").expect("at is registered");
+        assert!(plan.get(at).is_none(), "no slot until a write");
 
         // A write resolves the slot kind from the registry schema, then creates
         // exactly the slot it addresses.
-        let schema = crate::timeline::property_registry::property_schema_by_id(position)
-            .expect("position has a registry schema");
+        let schema = crate::timeline::property_registry::property_schema_by_id(at)
+            .expect("at has a registry schema");
         let kind = crate::timeline::plan::property_kind_from_value_type(schema.value_type);
-        let slot = plan.ensure_slot(position, kind);
-        assert_eq!(slot.kind, PropertyKind::Vec2);
+        let slot = plan.ensure_slot(at, kind);
+        assert_eq!(slot.kind, PropertyKind::Generic);
         assert_eq!(slot.track.add_keyframe(0, PropertyValue::Vec2([10.0, 20.0])), Some(()));
         assert_eq!(slot.track.sample(0), Some(PropertyValue::Vec2([10.0, 20.0])));
         assert_eq!(plan.len(), 1, "a write creates exactly the slot it addresses");
@@ -716,14 +716,14 @@ mod tests {
         assert!(plan.is_empty(), "for_actor starts empty; no prebuilt slots");
         let place = property_id("place").expect("registered property");
         assert!(plan.get(place).is_none(), "`place` must not get a plan slot");
-        assert!(plan.get(property_id("position").expect("position")).is_none());
+        assert!(plan.get(property_id("at").expect("at")).is_none());
 
         // A write creates exactly the slot it addresses. `legend` is a tagged
         // property and now also lives on the plan rather than a separate store.
-        let position = property_id("position").expect("position");
-        plan.ensure_slot(position, PropertyKind::Vec2);
+        let at = property_id("at").expect("at");
+        plan.ensure_slot(at, PropertyKind::Vec2);
         assert_eq!(plan.len(), 1, "only the written slot exists");
-        assert!(plan.get(position).is_some());
+        assert!(plan.get(at).is_some());
         let legend = property_id("legend").expect("legend registered");
         plan.ensure_slot(legend, PropertyKind::Generic);
         assert!(plan.get(legend).is_some(), "legend gets a plan slot on write");

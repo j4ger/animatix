@@ -39,7 +39,7 @@ let gold = theme.color.warn
           cube: Box3D, size: (2 * unit, 2 * unit, 2 * unit), color: blue_fill
           // Mount the marker just above the surface so it has its own depth.
           marker: PlanarArrow3D, length: 1.9 * unit, head_length: 0.35 * unit, head_width: 0.35 * unit,
-            xyz: (0, 0.95 * unit, 1.005 * unit), rotate: (0, 0, -90deg), ink: gold, shaft_width: 3.5
+            at: (0, 0.95 * unit, 1.005 * unit), rotate: (0, 0, -90deg), ink: gold, shaft_width: 3.5
         }
       }
     }

@@ -596,7 +596,12 @@ pub(super) fn finalize_layout(
     ascent: f32,
     descent: f32,
 ) -> CompiledText {
-    let (baseline_offset, center) = center_text_paths_with_hardware_center(&mut glyphs);
+    let (fallback_baseline_offset, center) = center_text_paths_with_hardware_center(&mut glyphs);
+    let baseline_offset = glyphs
+        .iter()
+        .filter(|g| g.opacity > 0.0)
+        .min_by_key(|g| g.line_idx)
+        .map_or(fallback_baseline_offset, |g| g.baseline_y as f32);
 
     let hardware_layout = if pending_hardware.is_empty() {
         None

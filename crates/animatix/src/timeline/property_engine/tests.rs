@@ -69,7 +69,7 @@ fn tagged_property_routes_through_actor_plan() {
 fn property_plan_slot_writes_and_reads_without_string_lookup() {
     let mut timeline = crate::timeline::Timeline::new();
     let id = timeline.world_mut().spawn("test", "Rect");
-    let position = crate::timeline::property_id("position").expect("position is registered");
+    let position = crate::timeline::property_id("at").expect("at is registered");
 
     assert!(write_property_plan_slot(
         timeline.world_mut().property_plan_mut(id),
@@ -387,14 +387,14 @@ fn adjacent_timed_assignments_preserve_the_first_segments_easing() {
 #0s
 rotor: Rect, rotate: 0
 space: Space3D {
-    ball: Sphere, xyz: (0, 0, 0), radius: 20
+    ball: Sphere, at: (0, 0, 0), radius: 20
 }
 rotor.rotate = 1.047197551 [1s, ease: spring(2, 9)]
-ball.xyz = (0, 0, 60) [1s, ease: spring(2, 9)]
+ball.at = (0, 0, 60) [1s, ease: spring(2, 9)]
 
 #1s
 rotor.rotate = 2.094395102 [1s]
-ball.xyz = (0, 0, 120) [1s]
+ball.at = (0, 0, 120) [1s]
 "#;
     let (ast, errors) = animatix_syntax::parser::parse_source(source);
     assert!(errors.is_empty(), "{errors:?}");
@@ -413,11 +413,11 @@ ball.xyz = (0, 0, 120) [1s]
     assert!((later.to_degrees() - 45.21).abs() < 0.05, "{later}");
     assert_eq!(read("rotor", "rotate", 1000), PropertyValue::F32(angle));
     assert_eq!(read("rotor", "rotate", 2000), PropertyValue::F32(2.0 * angle));
-    let PropertyValue::Vec3(point) = read("ball", "xyz", 350) else {
+    let PropertyValue::Vec3(point) = read("ball", "at", 350) else {
         panic!("expected a model-space position");
     };
     assert!((point[2] - 89.79).abs() < 0.01, "{point:?}");
-    assert_eq!(read("ball", "xyz", 1000), PropertyValue::Vec3([0., 0., 60.]));
+    assert_eq!(read("ball", "at", 1000), PropertyValue::Vec3([0., 0., 60.]));
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn plan_slot_seed_preserves_the_eased_endpoint_and_instant_guard() {
     use crate::timeline::{PropertyKind, Timeline, property_id};
     let mut timeline = Timeline::new();
     let entity = timeline.world_mut().spawn("test", "Rect");
-    let slot = property_id("position").unwrap();
+    let slot = property_id("at").unwrap();
     let plan = timeline.world_mut().property_plan_mut(entity);
     for (from, to, value, easing) in [
         (0, 0, 0.0, Easing::Linear),

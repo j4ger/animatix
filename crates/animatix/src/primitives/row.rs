@@ -210,7 +210,7 @@ row_center: Row, align: center {
     b: Rect, size: (20, 20)
 }
 stage: Space3D {
-    panel: Plane, mount: camera
+    panel: Plane
     cube: Box3D, size: (10, 10, 10), shade: flat
 }"#,
         );

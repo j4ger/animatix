@@ -438,8 +438,8 @@ mod tests {
         assert_eq!(model.supports(opacity), Support::Allowed);
         assert_eq!(model.supports(Operation::Action(TimelineBuiltin::FadeOut)), Support::Allowed);
         assert!(model.supports(Operation::Action(TimelineBuiltin::Scale)).is_denied());
-        assert!(model.properties(Access::Declare).any(|property| property.name == "xyz"));
-        assert!(!model.properties(Access::Declare).any(|property| property.name == "at"));
+        assert!(model.properties(Access::Declare).any(|property| property.name == "at"));
+        assert!(!model.properties(Access::Declare).any(|property| property.name == "xyz"));
         let emitter = Actor::builtin("Emitter", Some(Domain::Canvas));
         for access in [
             Access::Declare,
@@ -451,8 +451,8 @@ mod tests {
         }
         assert!(emitter.supports(Operation::Property("rate", Access::FrameWrite)).is_denied());
         assert_eq!(
-            Actor::builtin("Group", None).supports(Operation::Property("xyz", Access::Declare)),
-            Support::Unknown
+            Actor::builtin("Group", None).supports(Operation::Property("at", Access::Declare)),
+            Support::Allowed
         );
     }
 
@@ -462,9 +462,9 @@ mod tests {
         let model = Actor::builtin("Anchor", Some(Domain::Model));
         let surface = Actor::builtin("Anchor", Some(Domain::Surface));
         assert_eq!(canvas.supports(Operation::Property("at", Access::Declare)), Support::Allowed);
-        assert!(canvas.supports(Operation::Property("xyz", Access::Declare)).is_denied());
-        assert_eq!(model.supports(Operation::Property("xyz", Access::Declare)), Support::Allowed);
-        assert!(model.supports(Operation::Property("at", Access::Declare)).is_denied());
+        assert_ne!(canvas.supports(Operation::Property("xyz", Access::Declare)), Support::Allowed);
+        assert_eq!(model.supports(Operation::Property("at", Access::Declare)), Support::Allowed);
+        assert_ne!(model.supports(Operation::Property("xyz", Access::Declare)), Support::Allowed);
         assert_eq!(surface.supports(Operation::Property("at", Access::Declare)), Support::Allowed);
         for property in ["opacity", "color", "size", "scale", "rotate", "offset"] {
             assert!(

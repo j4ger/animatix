@@ -4,6 +4,7 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) struct ModelSample {
     pub xyz: [f64; 3],
+    pub offset: [f64; 3],
     pub angles: [f64; 3],
     pub dimensions: [f32; 3],
     pub radius: f32,
@@ -51,41 +52,64 @@ impl ModelSample {
         self
     }
 
-    pub fn anchor_z_offset(self, g: &ProjectedGeometry, scale: f64) -> f64 {
+    pub fn anchor_offset(
+        self,
+        g: &ProjectedGeometry,
+        scale: f64,
+        external_bounds: Option<[[f64; 3]; 2]>,
+    ) -> [f64; 3] {
         if g.anchor_z == AnchorZ::Center {
-            return 0.0;
+            return [0.0; 3];
         }
         let bounds = match g.kind() {
             Kind::Box => {
-                let h = f64::from(self.dimensions[2]) * scale * 0.5;
-                Some((-h, h))
+                let hx = f64::from(self.dimensions[0]) * scale * 0.5;
+                let hy = f64::from(self.dimensions[1]) * scale * 0.5;
+                let hz = f64::from(self.dimensions[2]) * scale * 0.5;
+                Some(([-hx, -hy, -hz], [hx, hy, hz]))
             },
             Kind::Cylinder => {
-                let h = f64::from(self.height) * scale * 0.5;
-                Some((-h, h))
+                let r = f64::from(self.radius.max(self.top_radius.unwrap_or(self.radius))) * scale;
+                let hz = f64::from(self.height) * scale * 0.5;
+                Some(([-r, -r, -hz], [r, r, hz]))
             },
             Kind::Sphere => {
                 let r = f64::from(self.radius) * scale;
-                Some((-r, r))
+                Some(([-r, -r, -r], [r, r, r]))
             },
             Kind::Torus => {
-                let r = f64::from(self.tube_radius) * scale;
-                Some((-r, r))
+                let rxy = f64::from(self.radius + self.tube_radius) * scale;
+                let rz = f64::from(self.tube_radius) * scale;
+                Some(([-rxy, -rxy, -rz], [rxy, rxy, rz]))
             },
             Kind::Extrude => {
-                let d = f64::from(self.depth) * scale * 0.5;
-                Some((-d, d))
+                if let Some([lo, hi]) = external_bounds {
+                    Some((lo.map(|c| c * scale), hi.map(|c| c * scale)))
+                } else {
+                    let d = f64::from(self.depth) * scale * 0.5;
+                    Some(([0.0, 0.0, -d], [0.0, 0.0, d]))
+                }
+            },
+            Kind::Lathe | Kind::Boolean => {
+                external_bounds.map(|[lo, hi]| (lo.map(|c| c * scale), hi.map(|c| c * scale)))
             },
             Kind::Mesh => g.mesh().map(|m| {
                 let [lo, hi] = m.scaled_bounds();
-                (lo[2] * scale, hi[2] * scale)
+                (lo.map(|c| c * scale), hi.map(|c| c * scale))
             }),
             _ => None,
         };
-        match bounds {
-            Some((z_min, _)) if g.anchor_z == AnchorZ::Bottom => -z_min,
-            Some((_, z_max)) if g.anchor_z == AnchorZ::Top => -z_max,
-            _ => 0.0,
+        let Some((lo, hi)) = bounds else {
+            return [0.0; 3];
+        };
+        match g.anchor_z {
+            AnchorZ::Center => [0.0; 3],
+            AnchorZ::Bottom => [0.0, 0.0, -lo[2]],
+            AnchorZ::Top => [0.0, 0.0, -hi[2]],
+            AnchorZ::Front => [0.0, -lo[1], 0.0],
+            AnchorZ::Back => [0.0, -hi[1], 0.0],
+            AnchorZ::Left => [-lo[0], 0.0, 0.0],
+            AnchorZ::Right => [-hi[0], 0.0, 0.0],
         }
     }
 
@@ -118,11 +142,30 @@ impl ModelSample {
         owner: Option<[f32; 3]>,
         parent_scale: f64,
     ) -> Pose {
-        let authored = Pose::rigid(self.xyz.map(|c| c * parent_scale), self.angles);
-        let offset_z = self.anchor_z_offset(g, parent_scale);
-        let authored = if offset_z.abs() > 1e-12 {
+        self.local_pose_with_anchors(g, owner, parent_scale, None, None)
+    }
+
+    pub fn local_pose_with_anchors(
+        &self,
+        g: &ProjectedGeometry,
+        owner: Option<[f32; 3]>,
+        parent_scale: f64,
+        external_bounds: Option<[[f64; 3]; 2]>,
+        anchor_port_offset: Option<[f64; 3]>,
+    ) -> Pose {
+        // Post-alignment displacement (`offset`) is added in parent space after anchoring.
+        let origin = std::array::from_fn(|i| (self.xyz[i] + self.offset[i]) * parent_scale);
+        let authored = Pose::rigid(origin, self.angles);
+        // Rotate around the actor's current `anchor` point (named port or face/extents anchor)
+        // when no separate `pivot` is set.
+        let anchor_off = if let Some(port_off) = anchor_port_offset {
+            port_off
+        } else {
+            self.anchor_offset(g, parent_scale, external_bounds)
+        };
+        let authored = if anchor_off.iter().any(|c| c.abs() > 1e-12) {
             authored.compose(Pose {
-                o: [0.0, 0.0, offset_z],
+                o: anchor_off,
                 ..Pose::ID
             })
         } else {
@@ -159,7 +202,27 @@ impl ModelSample {
         camera: Camera,
         parent_scale: f64,
     ) -> Pose {
-        let mut pose = parent.compose(self.local_pose(g, owner, parent_scale));
+        self.placed_with_anchors(g, parent, owner, camera, parent_scale, None, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn placed_with_anchors(
+        &self,
+        g: &ProjectedGeometry,
+        parent: Pose,
+        owner: Option<[f32; 3]>,
+        camera: Camera,
+        parent_scale: f64,
+        external_bounds: Option<[[f64; 3]; 2]>,
+        anchor_port_offset: Option<[f64; 3]>,
+    ) -> Pose {
+        let mut pose = parent.compose(self.local_pose_with_anchors(
+            g,
+            owner,
+            parent_scale,
+            external_bounds,
+            anchor_port_offset,
+        ));
         if g.kind() == Kind::Plane && g.mount() == "camera" {
             pose.u = camera.right;
             pose.v = camera.down;
@@ -175,6 +238,7 @@ impl ModelSample {
         };
         match prop {
             ProjectionProp::Xyz(v) => self.xyz = v,
+            ProjectionProp::Offset(v) => self.offset = v,
             ProjectionProp::Rotate(v) => self.angles = v,
             ProjectionProp::BoxSize(v) => self.dimensions = v,
             ProjectionProp::ViewportSize(v) => self.viewport_size = Some(v),
@@ -187,7 +251,9 @@ impl ModelSample {
             ProjectionProp::Bevel(b) => self.bevel = b,
             ProjectionProp::Sweep(rad) => self.sweep = rad,
             ProjectionProp::Scale(s) => self.scale = s,
-            ProjectionProp::AnchorZ(_) => {},
+            ProjectionProp::AnchorZ(_)
+            | ProjectionProp::AnchorPort(_)
+            | ProjectionProp::Orient(_) => {},
             ProjectionProp::View { view, inverse, .. } => {
                 self.view = view;
                 self.inverse_distance = inverse;

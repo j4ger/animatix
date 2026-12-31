@@ -90,7 +90,7 @@ fn spatial_lights_do_not_trigger_opacity_never_positive() {
             "#0s\n",
             "stage: Space3D, at: (160, 90), lighting: none {\n",
             "  pulse: Group, opacity: 0 {\n",
-            "    lamp: Light, xyz: (0, 0, 0), color: #ffffff, radius: 120, intensity: 1.5\n",
+            "    lamp: Light, at: (0, 0, 0), color: #ffffff, radius: 120, intensity: 1.5\n",
             "  }\n",
             "}\n",
         ),
@@ -226,8 +226,8 @@ fn spatial_clearance_flags_deep_solid_penetration() {
     let source = concat!(
         "config { canvas_size: (640, 360) }\n#0s\n",
         "rig: Space3D, at: (320, 180), view: ortho(20deg, 20deg) {\n",
-        "  first: Box3D, xyz: (0, 0, 0), size: (180, 140, 100), color: #f0a020\n",
-        "  second: Box3D, xyz: (40, 0, 20), size: (160, 120, 100), color: #20a0f0\n",
+        "  first: Box3D, at: (0, 0, 0), size: (180, 140, 100), color: #f0a020\n",
+        "  second: Box3D, at: (40, 0, 20), size: (160, 120, 100), color: #20a0f0\n",
         "}\n",
     );
     let report = audit_json("p5-spatial-penetration", source);
@@ -286,8 +286,8 @@ fn spatial_clearance_stays_clean_for_separated_geometry_and_captions() {
         concat!(
             "config { canvas_size: (640, 360) }\n#0s\n",
             "rig: Space3D, at: (320, 160), view: ortho(20deg, 20deg) {\n",
-            "  first: Box3D, xyz: (-120, 0, 0), size: (80, 80, 70), color: #f0a020\n",
-            "  second: Box3D, xyz: (120, 0, 0), size: (80, 80, 70), color: #20a0f0\n",
+            "  first: Box3D, at: (-120, 0, 0), size: (80, 80, 70), color: #f0a020\n",
+            "  second: Box3D, at: (120, 0, 0), size: (80, 80, 70), color: #20a0f0\n",
             "}\n",
             "caption: Text, text: \"Clear band\", at: (320, 330), font_size: 28, color: #ffffff\n",
         ),

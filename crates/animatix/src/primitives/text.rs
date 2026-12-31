@@ -29,7 +29,7 @@ pub(crate) fn handle_text_assignment(
         None => panic!("{type_name} assignment requires the geometry tier"),
     };
     let style = ctx.style.as_deref_mut().expect("assignment style tier");
-    let target_text = if property == "text_anchor" {
+    let target_text = if matches!(property, "anchor" | "text_anchor") {
         let raw = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
             value,
             env,
@@ -110,7 +110,7 @@ impl Primitive for TextPrimitive {
         subject: &str,
     ) -> bool {
         handle_text_assignment(
-            &["text", "latex", "math", "code", "text_anchor"],
+            &["text", "latex", "math", "code", "anchor"],
             self.type_name(),
             property,
             value,

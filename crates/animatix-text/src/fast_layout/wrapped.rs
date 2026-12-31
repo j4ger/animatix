@@ -361,6 +361,7 @@ pub fn compile_text_fast_wrapped(
         scaled_line_metrics(primary, size, line_height);
 
     if content.is_empty() {
+        let first_line_baseline = (ascent_pts - descent_pts) * 0.5 - descent_pts;
         return Ok(CompiledText {
             layout_metrics: Some(crate::TextLayoutMetrics {
                 width: 0.0,
@@ -370,7 +371,7 @@ pub fn compile_text_fast_wrapped(
             glyphs: Vec::new(),
             ascent: ascent_pts,
             descent: descent_pts,
-            baseline_offset: 0.0,
+            baseline_offset: first_line_baseline,
             hardware_layout: None,
         });
     }
@@ -395,12 +396,13 @@ pub fn compile_text_fast_wrapped(
         lines: lines.len(),
     });
     if word_infos.is_empty() {
+        let first_line_baseline = (ascent_pts - descent_pts) * 0.5 - descent_pts;
         return Ok(CompiledText {
             layout_metrics,
             glyphs: Vec::new(),
             ascent: ascent_pts,
             descent: descent_pts,
-            baseline_offset: 0.0,
+            baseline_offset: first_line_baseline,
             hardware_layout: None,
         });
     }

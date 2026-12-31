@@ -482,7 +482,7 @@ s: Space3D, at:(32,32), view:"top" {
         // opaque solids -> GPU hidden dashes -> depth-tested foreground planes.
         let with_art = source.replace(
             "    wire: Line",
-            "    art: Plane, xyz:(0,0,6) { ink: Rect, size:(5,5) }\n    wire: Line",
+            "    art: Plane, at:(0,0,6) { ink: Rect, size:(5,5) }\n    wire: Line",
         );
         let (mounted, errors) = build(&with_art);
         assert!(!errors.iter().any(|d| d.is_error()), "{errors:?}");

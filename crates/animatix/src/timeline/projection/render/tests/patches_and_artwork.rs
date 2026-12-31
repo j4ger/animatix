@@ -6,8 +6,8 @@ fn near_clip_drops_the_front_surface_without_creating_a_cap() {
         r#"
 #0s
     stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:50) {
-        inside: Box3D, size:(20,20,10), xyz:(0,0,48), shade:"flat", color:hex_color("ff000080")
-        behind: Sphere, radius:3, xyz:(0,0,60), shade:"flat", color:white
+        inside: Box3D, size:(20,20,10), at:(0,0,48), shade:"flat", color:hex_color("ff000080")
+        behind: Sphere, radius:3, at:(0,0,60), shade:"flat", color:white
     }
 "#,
     );
@@ -147,7 +147,7 @@ fn space3d_look_at_recenters_camera_and_animates() {
         r#"
 #0s
     stage: Space3D, at:(32,32), view:"front", look_at:(0,0,0) {
-        marker: Box3D, xyz:(14,0,0), size:(10,10,10), color:#44aaee
+        marker: Box3D, at:(14,0,0), size:(10,10,10), color:#44aaee
     }
 #1s
     stage.look_at = (14,0,0) [1s]
@@ -195,7 +195,7 @@ fn sixty_four_non_intersecting_planes_stay_on_gpu_path_and_sixty_five_fall_back(
             let x = col * 14;
             let z = row * 14;
             s.push_str(&format!(
-                "        p{i}: Plane, mount:\"front\", xyz:({x}, 0, {z}) {{\n            r{i}: Rect, size:(10, 10), color:#44aaee\n        }}\n"
+                "        p{i}: Plane, at:({x}, 0, {z}) {{\n            r{i}: Rect, size:(10, 10), color:#44aaee\n        }}\n"
             ));
         }
         s.push_str("    }\n");
@@ -232,7 +232,7 @@ fn fading_plane_reuses_face_artwork_and_passes_alpha_in_patch_color() {
 stage: Space3D, at:(32,32), view:perspective(45deg, 25deg, 220) {
   assembly: Group, opacity:0.8 {
     body: Cylinder, radius:8, height:16, color:hex_color("336699")
-    face: Plane, mount:"right", xyz:(-12,0,0) {
+    face: Plane, at:(-12,0,0) {
       ring: Circle, radius:10, color:hex_color("6ee7ff")
     }
   }
@@ -302,29 +302,29 @@ config { canvas: (1280, 720), bg: #060911, duration: 8.0, ease: in_out }
     optics_blur: Blur, radius: 6
     optics_bloom: Bloom, intensity: 0.6, keep: 1.0, threshold: 0.4
     bench: Space3D, scale: 1.2, view: perspective(-28deg, 14deg, 820) {
-      rail_plane: Plane, mount: top, xyz: (0, 0, -100) {
+      rail_plane: Plane, at: (0, 0, -100) {
         rail_plate: Rect((420, 140)), corner_radius: 8, color: #09101ecc, stroke: #1e293b88, stroke_width: 1.2
       }
-      barrel: Group, xyz: (0, 0, 0), opacity: 1 {
-        shell: Cylinder, xyz: (-60, 0, 0), radius: 85, height: 100, rotate: (0, 90deg, 0), color: #161f30, shade: matte
+      barrel: Group, at: (0, 0, 0), opacity: 1 {
+        shell: Cylinder, at: (-60, 0, 0), radius: 85, height: 100, rotate: (0, 90deg, 0), color: #161f30, shade: matte
         rim: Tube, func: (u) => (-110, 86 * cos(tau * u), 86 * sin(tau * u)), domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat
       }
-      lens_grp: Group, xyz: (40, 0, 0), opacity: 0.2 {
+      lens_grp: Group, at: (40, 0, 0), opacity: 0.2 {
         ring: Tube, func: (u) => (0, 72 * cos(tau * u), 72 * sin(tau * u)), domain: (0, 1), radius: 3.0, color: #fbbf24, shade: flat
-        glass_plane: Plane, mount: right, xyz: (0, 0, 0) {
+        glass_plane: Plane, at: (0, 0, 0) {
           disc: Circle(66), fill_gradient: radial((0.35, 0.35), 0.65, {(0%, #c7f4ff38), (100%, #0ea5e90a)}), stroke: #c7f4ff88, stroke_width: 1.5
         }
       }
-      sensor_box: Box3D, xyz: (140, 0, 0), size: (14, 120, 96), color: #152134
+      sensor_box: Box3D, at: (140, 0, 0), size: (14, 120, 96), color: #152134
     }
   }
 #2.0s
-  optics_fx.bench.barrel.xyz = (-140, 0, 0) [1.5s]
+  optics_fx.bench.barrel.at = (-140, 0, 0) [1.5s]
   optics_fx.bench.barrel.opacity = 0 [1.2s]
   optics_fx.bench.lens_grp.opacity = 1 [1.0s]
   optics_fx.bench.view = perspective(-40deg, 18deg, 920) [2.0s]
 #5.0s
-  optics_fx.bench.lens_grp.xyz = (10, 0, 0) [2.0s]
+  optics_fx.bench.lens_grp.at = (10, 0, 0) [2.0s]
 "#;
     let tl = timeline(source);
     let dims = SceneDimensions {
@@ -431,7 +431,7 @@ fn spatial_render_path_reports_gpu_when_hidden_strokes_and_planes_coexist() {
 #0s
     stage: Space3D, at:(32,32), view:"top" {
         panel: SurfacePlot, func:(x,y)=>4, x_domain:(-15,15), y_domain:(-15,15), resolution:3
-        art: Plane, xyz:(0,0,6) { ink: Rect, size:(5,5) }
+        art: Plane, at:(0,0,6) { ink: Rect, size:(5,5) }
         wire: Line, from:(-25,0,0), to:(25,0,0), stroke_width:2, hidden_stroke:hex_color("fa3775")
     }
 "#,
@@ -451,8 +451,8 @@ fn perspective_plane_and_box_straddling_near_plane_stay_on_gpu() {
         r#"
 #0s
     stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:50) {
-        inside: Box3D, size:(20,20,10), xyz:(0,0,48), shade:"flat", color:hex_color("ff000080")
-        sheet: Plane, xyz:(0,0,52), rotate:(65deg, 0, 0) {
+        inside: Box3D, size:(20,20,10), at:(0,0,48), shade:"flat", color:hex_color("ff000080")
+        sheet: Plane, at:(0,0,52), rotate:(65deg, 0, 0) {
             mark: Rect, size:(30,30), color:hex_color("22aaee")
         }
     }
@@ -491,8 +491,8 @@ fn behind_camera_perspective_plane_and_box_cull_cleanly_without_empty_spatial_la
         r#"
 #0s
     stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:50) {
-        behind_box: Box3D, size:(12,12,6), xyz:(0,0,65), shade:"flat", color:hex_color("ff0000")
-        behind_plane: Plane, xyz:(0,0,62) {
+        behind_box: Box3D, size:(12,12,6), at:(0,0,65), shade:"flat", color:hex_color("ff0000")
+        behind_plane: Plane, at:(0,0,62) {
             mark: Rect, size:(16,16), color:hex_color("22aaee")
         }
     }
@@ -518,18 +518,18 @@ fn floor_plane_orders_before_translucent_objects_above_in_painters_fallback() {
         r#"
 #0s
     stage: Space3D, at:(320, 200), view:perspective(-32deg, 18deg, 600) {
-        floor: Plane, mount:top, xyz:(0, 0, -90) {
+        floor: Plane, at:(0, 0, -90) {
             plate: Rect, size:(360, 120), color:#09101ecc
         }
-        near_grp: Group, xyz:(-90, 0, 0), opacity:0.4 {
+        near_grp: Group, at:(-90, 0, 0), opacity:0.4 {
             near_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), domain:(0, 1), radius:4, color:#6ee7ff
-            near_disc: Plane, mount:right, xyz:(0, 0, 0) {
+            near_disc: Plane, at:(0, 0, 0), rotate:(0, 90deg, 0) {
                 d0: Circle(52), color:#6ee7ff44
             }
         }
-        far_grp: Group, xyz:(110, 0, 0), opacity:0.4 {
+        far_grp: Group, at:(110, 0, 0), opacity:0.4 {
             far_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), domain:(0, 1), radius:4, color:#fbbf24
-            far_disc: Plane, mount:right, xyz:(0, 0, 0) {
+            far_disc: Plane, at:(0, 0, 0), rotate:(0, 90deg, 0) {
                 d1: Circle(52), color:#fbbf2444
             }
         }
@@ -585,10 +585,10 @@ fn floor_plane_orders_before_translucent_objects_above_in_bsp_path() {
 config { canvas: (800, 500), bg: #060911, duration: 1.0 }
 #0s
   bench: Space3D, at: (400, 260), scale: 1.0, view: perspective(-32deg, 16deg, 800) {
-    floor_plane: Plane, mount: top, xyz: (0, 0, -108) {
+    floor_plane: Plane, at: (0, 0, -108) {
       plate: Rect((480, 160)), color: #09101ecc, stroke: #1e293b88, stroke_width: 1.2
     }
-    cutting_plane: Plane, mount: right, xyz: (-40, 0, 0), opacity: 0.35 {
+    cutting_plane: Plane, at: (-40, 0, 0), rotate: (0, 90deg, 0), opacity: 0.35 {
       disc: Circle(125), color: #38bdf844, stroke: #6ee7ff88, stroke_width: 1.5
     }
     rear_ring: Tube,
@@ -670,7 +670,7 @@ fn perspective_plane_records_projected_precise_bounds_for_filter_region() {
 config { canvas: (1280, 720), bg: #060911, duration: 1.0 }
 #0s
   bench: Space3D, at: (640, 316), scale: 1.18, view: perspective(-42deg, 18deg, 945) {
-    rail_plane: Plane, mount: top, xyz: (6, 0, -108) {
+    rail_plane: Plane, at: (6, 0, -108) {
       rail_plate: Rect((476, 148)), corner_radius: 8, color: #09101ecc, stroke: #1e293b88, stroke_width: 1.1
     }
   }

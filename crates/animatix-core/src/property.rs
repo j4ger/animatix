@@ -464,9 +464,9 @@ use PropertyFlags as F;
 
 declare_property_descriptors! {
     "align" => (Applicable::LayoutContainers, String, Enum(&["start", "center", "end"])) @ "containers",
-    "anchor" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE).union(F::COMMON).union(F::INSTANCE_FORWARDED),
+    "anchor" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::ASSIGNABLE_AI.union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "ascent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "at" => (Applicable::Everything, Vec2) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON).union(F::INSTANCE_FORWARDED),
+    "at" => (Applicable::Everything, Generic) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "background_color" => (Applicable::Never, Vec4, Color) @ "scene"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "bar_colors" => (Applicable::PrimitiveOwned, Generic, ColorListOrAuto) @ "plotting",
     "bar_width" => (Applicable::PrimitiveOwned, F32, NumOrAuto) @ "plotting",
@@ -525,7 +525,7 @@ declare_property_descriptors! {
     "max_value" => (Applicable::PrimitiveOwned, F32, NumOrAuto) @ "plotting",
     "min_height" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COMMON),
     "min_width" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COMMON),
-    "offset" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COUPLED_TRANSFORM).union(F::COMMON).union(F::INSTANCE_FORWARDED),
+    "offset" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COUPLED_TRANSFORM).union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "opacity" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "style"; F::PRESENCE_AI.union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "overflow" => (
         Applicable::Any(&[
@@ -540,7 +540,6 @@ declare_property_descriptors! {
     "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32, NumOrVec2OrVec4) @ "containers",
     "place" => (Applicable::Callout, Generic, Enum(&["auto", "top", "bottom", "left", "right"])) @ "shape-specific"; F::ASSIGNABLE,
     "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve", "ScatterPlot"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
-    "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON),
     "resolution" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot"]), F32) @ "plotting",
     "rotate" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::SPATIAL_AI.union(F::COUPLED_TRANSFORM).union(F::COMMON),
@@ -650,7 +649,6 @@ declare_property_descriptors! {
     // Optional explicit per-word start timestamps (in seconds) for a caption cue.
     "word_timings" => (Applicable::Actors(&["Cue"]), Generic, DurationOrNumList) @ "captions-and-cues",
     // Horizontal text anchor placement relative to 'at' ("left", "center", "right").
-    "text_anchor" => (Applicable::TextLike, String, Enum(&["left", "center", "right", "start", "end"])) @ "text-math-code"; F::ASSIGNABLE_A,
     // Layout item maximum width (distinct from `max_width`, the text wrap width).
     "max_item_width" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::COMMON),
     "role" => (Applicable::Actors(crate::roles::ROLE_ACTORS), String, Role) @ "style",
@@ -714,9 +712,7 @@ declare_property_descriptors! {
     "particle_exit" => (Applicable::Actors(&["Emitter"]), String, Enum(&["shrink", "none"])) @ "particles",
     "elevation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI.union(F::SPATIAL).union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "contact_shadow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "style"; F::COMMON.union(F::INSTANCE_FORWARDED),
-    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean", "Light"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI.union(F::INSTANCE_FORWARDED),
     "view" => (Applicable::Actors(&["Space3D"]), Generic, CameraView) @ "geometry"; F::SPATIAL_AI,
-    "mount" => (Applicable::Actors(&["Plane"]), String, Enum(&crate::spatial::PLANE_MOUNTS)) @ "geometry"; F::INJECTABLE,
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube", "Torus", "Light"]), F32) @ "geometry"; F::SPATIAL_AI,
     "top_radius" => (Applicable::Actors(&["Cylinder"]), F32) @ "geometry"; F::SPATIAL_AI,
     "tube_radius" => (Applicable::Actors(&["Torus"]), F32) @ "geometry"; F::SPATIAL_AI,
@@ -747,10 +743,6 @@ declare_property_descriptors! {
     // Optional exact GLB node selector stored with the imported Mesh3D asset.
     "node" => (Applicable::Actors(&["Mesh3D", "Svg"]), String) @ "media",
     "relative_to" => (Applicable::Actors(&["Snapshot"]), Generic, Actor) @ "media",
-    "above" => (Applicable::Everything, Generic, Actor) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COMMON).union(F::INSTANCE_FORWARDED),
-    "below" => (Applicable::Everything, Generic, Actor) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COMMON).union(F::INSTANCE_FORWARDED),
-    "left_of" => (Applicable::Everything, Generic, Actor) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COMMON).union(F::INSTANCE_FORWARDED),
-    "right_of" => (Applicable::Everything, Generic, Actor) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE).union(F::COMMON).union(F::INSTANCE_FORWARDED),
     "look_at" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "clip_viewport" => (Applicable::Actors(&["Space3D"]), Bool) @ "geometry"; F::INJECTABLE,
     "acceleration" => (Applicable::Actors(&["Emitter"]), Vec2) @ "particles",
@@ -804,7 +796,6 @@ declare_property_descriptors! {
     "lighting" => (Applicable::Actors(&["Space3D"]), String, Enum(SPACE3D_LIGHTING_PRESETS)) @ "3d-lighting"; F::INJECTABLE,
     "spread_box" => (Applicable::Actors(&["Emitter"]), Vec2) @ "particles",
     "prewarm" => (Applicable::Actors(&["Emitter"]), Bool) @ "particles",
-    "anchor_z" => (Applicable::Actors(&["Box3D", "Cylinder", "Sphere", "Torus", "Extrude", "Mesh3D"]), String, Enum(&["center", "bottom", "top"])) @ "geometry"; F::INJECTABLE,
     "intensity" => (Applicable::Actors(&["Light"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
     "spot_dir" => (Applicable::Actors(&["Light"]), Generic, Vec3) @ "3d-lighting"; F::SPATIAL_AI,
     "cone" => (Applicable::Actors(&["Light"]), F32) @ "3d-lighting"; F::SPATIAL_AI,
@@ -828,8 +819,8 @@ declare_property_descriptors! {
     "along" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::ASSIGNABLE_A.union(F::COMMON),
     // Normalized arc-length progress [0, 1] along `along:` path.
     "progress" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI.union(F::COMMON),
-    // Rotate actor tangent to the `along:` path when true.
-    "orient" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "geometry"; F::ASSIGNABLE_AI.union(F::COMMON),
+    // Inherit orientation from `along:` path tangent or 3D `at: target.port`/face reference when true.
+    "orient" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "geometry"; F::ASSIGNABLE_AI.union(F::COMMON).union(F::INSTANCE_FORWARDED),
     // Wrap `along:` progress values outside [0, 1] (preserving exact 1.0 endpoint).
     "loop_path" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "geometry"; F::ASSIGNABLE_AI.union(F::COMMON),
     // Optional pre-DoF NPR technical contour properties for Space3D layers.

@@ -171,7 +171,7 @@ pub(crate) fn text_frame_values(
         if let Some(Value::Str(s)) = ov.get("text_align") {
             text_align = s.clone();
         }
-        if let Some(Value::Str(s)) = ov.get("text_anchor") {
+        if let Some(Value::Str(s)) = ov.get("anchor").or_else(|| ov.get("text_anchor")) {
             text_anchor = crate::timeline::declarations_text::canonical_text_anchor(s)
                 .unwrap_or("center")
                 .to_string();
@@ -256,8 +256,8 @@ fn crossfade_text_paths(
     let target_paths = text_ctx.text_compiler.compile_request(&request, text_ctx.font_context)?;
     let source_half = crate::renderer::text::measure_text_paths(&source_paths);
     let source_offset = match values.text_anchor.as_str() {
-        "left" => source_half[0],
-        "right" => -source_half[0],
+        "left" | "baseline_left" => source_half[0],
+        "right" | "baseline_right" => -source_half[0],
         _ => 0.0,
     };
     let mut source_vec = source_paths.to_vec();
@@ -269,8 +269,8 @@ fn crossfade_text_paths(
 
     let target_half = crate::renderer::text::measure_text_paths(&target_paths);
     let target_offset = match values.text_anchor.as_str() {
-        "left" => target_half[0],
-        "right" => -target_half[0],
+        "left" | "baseline_left" => target_half[0],
+        "right" | "baseline_right" => -target_half[0],
         _ => 0.0,
     };
     let mut target_vec = target_paths.to_vec();

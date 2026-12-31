@@ -83,8 +83,8 @@ fn anchor_center_is_zero_extent_in_canvas_and_projected_through_model_spaces() {
 #0s
   canvas_tip: Anchor, at:(32,44)
   rig: Space3D, at:(120,100), view:"front" {
-    model_tip: Anchor, xyz:(20,0,0)
-    surface: Plane, mount:"top", size:(80,80) {
+    model_tip: Anchor, at:(20,0,0)
+    surface: Plane, size:(80,80) {
       surface_tip: Anchor, at:(0,15)
     }
   }

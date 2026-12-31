@@ -17,13 +17,12 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 ## Geometry & Layout
 
 - `anchor`: `Any` [AS, !always] — all 2D actors except Anchor
-- `at`: `Vec2` [AS] — all 2D actors
+- `at`: `Vec2 | Vec3` [AS] — all 2D and 3D actors
 - `height`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter, Cylinder
 - `max_height`: `Num` [AS, !always] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `min_height`: `Num` [AS, !always] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `min_width`: `Num` [AS, !always] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
-- `offset`: `Vec2` [AS, !always] — all 2D actors except Anchor
-- `position`: `Vec2` [AS] — all 2D actors except Anchor
+- `offset`: `Vec2 | Vec3` [AS, !always] — all 2D and 3D actors except Anchor
 - `rotate`: `Num | Vec3` [AS] — all actors except Anchor
 - `scale`: `Num | Vec2 | Vec3` [AS] — all actors except Anchor
 - `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Light, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
@@ -33,10 +32,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `corner_radius`: `Num` [AS] — Rect, Image, Group, Mask, Filter, Connector
 - `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
-- `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Light, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `rotate`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `view`: `Enum(iso, front, back, left, right, top, bottom) | Vec2 | Vec3` [AS] — Space3D
-- `mount`: `Enum(front, back, left, right, top, bottom, camera)` [I] — Plane
 - `radius`: `Num` [AS] — Ellipse, Light, Sphere, Cylinder, Tube, Torus
 - `top_radius`: `Num` [AS] — Cylinder
 - `tube_radius`: `Num` [AS] — Torus
@@ -49,16 +46,11 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `section_normal`: `Vec3` [AS] — Group, Space3D
 - `section_offset`: `Num` [AS] — Group, Space3D
 - `unit_scale`: `Num` [I] — Mesh3D
-- `above`: `Actor(Actor)` [AS, !always] — all 2D actors
-- `below`: `Actor(Actor)` [AS, !always] — all 2D actors
-- `left_of`: `Actor(Actor)` [AS, !always] — all 2D actors
-- `right_of`: `Actor(Actor)` [AS, !always] — all 2D actors
 - `look_at`: `Vec3` [AS] — Space3D
 - `clip_viewport`: `Bool` [I] — Space3D
 - `op`: `Enum(union, subtract, intersect)` [AS] — Boolean
 - `pivot`: `Vec2` [AS] — all except Anchor
 - `coord`: `Enum(local, data)` [AS] — all except Anchor
-- `anchor_z`: `Enum(center, bottom, top)` [I] — Box3D, Sphere, Cylinder, Mesh3D, Torus, Extrude
 - `dof_blur`: `Num` [AS] — Space3D
 - `dof_focus`: `Num` [AS] — Space3D
 - `dof_range`: `Num` [AS] — Space3D
@@ -156,7 +148,6 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `max_width`: `Num` [AS] — Text, Code, Math, Counter, Captions, Legend
 - `word_spacing`: `Num` [AS] — Text, Code, Math, Counter, Captions
 - `language`: `Str` [AS] — Code, Audio, Captions
-- `text_anchor`: `Enum(left, center, right, start, end)` [AS] — Text, Code, Math, Counter
 - `fit_min_size`: `Num` [I] — Text
 - `fit_max_height`: `Num` [I] — Text
 - `fit_max_lines`: `Num` [I] — Text

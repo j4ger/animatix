@@ -214,10 +214,10 @@ config { canvas: (1280, 720), bg: #060911, duration: 1.0 }
   fx: Filter {
     blur: Blur, radius: 12
     stage: Space3D, at: (640, 360), view: perspective(-38deg, 22deg, 920) {
-      floor_plane: Plane, mount: top, xyz: (0, 0, -90) {
+      floor_plane: Plane, at: (0, 0, -90) {
         plate: Rect((320, 180)), color: #1e293b
       }
-      orb: Sphere(72), xyz: (0, 0, 40), color: #38bdf8
+      orb: Sphere(72), at: (0, 0, 40), color: #38bdf8
     }
   }
 "#;

@@ -5,8 +5,8 @@ fn intersecting_translucent_planes_keep_reference_depth_order() {
     let tl = timeline(
         r#"#0s
 s: Space3D, at:(32,32), view:"top" {
-  a: Plane, mount:"top" { paint_a:Rect, size:(40,40), opacity:0.5 }
-  b: Plane, mount:"top", rotate:(45deg, 0, 0) { paint_b:Rect, size:(40,40), opacity:0.5 }
+  a: Plane { paint_a:Rect, size:(40,40), opacity:0.5 }
+  b: Plane, rotate:(45deg, 0, 0) { paint_b:Rect, size:(40,40), opacity:0.5 }
   mesh: SurfacePlot, func:(x,y)=>0, x_domain:(-12,12), y_domain:(-12,12), resolution:4
 }"#,
     );
@@ -64,9 +64,9 @@ fn advancing_spatial_hold_keeps_identical_draws() {
 config { canvas: (640, 360), bg: #0f172a, duration: 2.0 }
 #0s
   stage: Space3D, at: (320, 180), view: ortho(-30deg, 22deg) {
-    base: Cylinder, xyz: (0, 0, -20), radius: 36, height: 14, color: #334155
-    stem: Cylinder, xyz: (0, 0, 20), radius: 6, height: 64, color: #94a3b8
-    globe: Sphere, xyz: (0, 0, 62), radius: 22, color: #fbbf24
+    base: Cylinder, at: (0, 0, -20), radius: 36, height: 14, color: #334155
+    stem: Cylinder, at: (0, 0, 20), radius: 6, height: 64, color: #94a3b8
+    globe: Sphere, at: (0, 0, 62), radius: 22, color: #fbbf24
   }
 #0.5s
   stage.view = ortho(15deg, 34deg) [1.0s, in_out]
@@ -165,7 +165,7 @@ fn spatial_render_path_reports_gpu_and_fallback_reasons() {
         r#"#0s
 space: Space3D, at:(32,32), view:perspective(45deg, 25deg, 220) {
   orb: Sphere, radius:14, color:hex_color("3388ff")
-  drum: Cylinder, radius:8, height:16, xyz:(20,0,0), color:hex_color("ff8833")
+  drum: Cylinder, radius:8, height:16, at:(20,0,0), color:hex_color("ff8833")
 }"#,
     );
     let info = gpu.spatial_render_path("space", 0).unwrap();
@@ -187,7 +187,7 @@ space: Space3D, at:(32,32) {
         r#"#0s
 space: Space3D, at:(32,32), section_normal:(1,0,0), section_offset:0 {
   orb: Sphere, radius:12
-  col: Cylinder, xyz:(16,0,0), radius:6, height:16
+  col: Cylinder, at:(16,0,0), radius:6, height:16
 }"#,
     );
     let info = sectioned.spatial_render_path("space", 0).unwrap();
@@ -242,7 +242,7 @@ fn section_keeps_the_layer_until_it_touches_geometry_and_seeks_back() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-40 {
-  body: Sphere, radius:6, xyz:(0,0,2)
+  body: Sphere, radius:6, at:(0,0,2)
 }
 #1s
 stage.section_offset = 0
@@ -284,9 +284,9 @@ fn a_canvas_pixel_query_matches_reference_after_cuts_and_rewinds() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-20 {
-  base: Box3D, size:(40,40,8), xyz:(0,0,-5)
-  ball: Sphere, radius:12, xyz:(0,0,1)
-  sheet: Plane, xyz:(8,0,18), mount:"top" {
+  base: Box3D, size:(40,40,8), at:(0,0,-5)
+  ball: Sphere, radius:12, at:(0,0,1)
+  sheet: Plane, at:(8,0,18) {
     label: Rect, size:(12,10)
   }
 }
@@ -447,7 +447,7 @@ fn depth_group_fade_isolated_from_material_transmission() {
     let source = r#"
 #0s
     stage: Space3D, at:(32,32), view:"top" {
-        control: Box3D, size:(4,4,4), xyz:(-28,-28,0), shade:"flat"
+        control: Box3D, size:(4,4,4), at:(-28,-28,0), shade:"flat"
         rig: Group {
             shell: Box3D, size:(40,40,20), shade:"flat", color:hex_color("ff0000bf")
         }

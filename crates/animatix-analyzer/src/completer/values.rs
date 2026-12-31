@@ -359,16 +359,6 @@ fn completions_for_property_name(name: &str) -> Vec<CompletionItem> {
                 insert_text: Some(format!("\"{}\"", v)),
             }));
         },
-        "text_anchor" => {
-            items.extend(["left", "center", "right"].iter().map(|v| CompletionItem {
-                label: v.to_string(),
-                kind: CompletionKind::Value,
-                detail: Some("Anchor".to_string()),
-                detail_message: Some(CompletionDetail::Anchor),
-                documentation: None,
-                insert_text: Some(format!("\"{}\"", v)),
-            }));
-        },
         "anchor" => {
             items.extend(
                 [
@@ -377,10 +367,15 @@ fn completions_for_property_name(name: &str) -> Vec<CompletionItem> {
                     "bottom",
                     "left",
                     "right",
-                    "top-left",
-                    "top-right",
-                    "bottom-left",
-                    "bottom-right",
+                    "front",
+                    "back",
+                    "top_left",
+                    "top_right",
+                    "bottom_left",
+                    "bottom_right",
+                    "baseline",
+                    "baseline_left",
+                    "baseline_right",
                 ]
                 .iter()
                 .map(|v| CompletionItem {

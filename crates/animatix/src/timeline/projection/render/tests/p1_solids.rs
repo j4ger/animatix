@@ -255,8 +255,8 @@ fn p1_solids_render_on_cpu_reference_and_support_section_planes() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(64,64), view:ortho(35deg, 25deg), section_normal:(1,0,0), section_offset:0 {
-  cone: Cylinder, radius:20, top_radius:0, height:40, xyz:(-30,0,0), color:#44aaee
-  ring: Torus, radius:20, tube_radius:6, xyz:(30,0,0), color:#ee8844
+  cone: Cylinder, radius:20, top_radius:0, height:40, at:(-30,0,0), color:#44aaee
+  ring: Torus, radius:20, tube_radius:6, at:(30,0,0), color:#ee8844
 }
 "#,
     );

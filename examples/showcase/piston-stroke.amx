@@ -9,7 +9,7 @@ let stroke_mm = 42
 
 fn move_to_depth(depth: Num, travel: Duration) {
   return fit_duration(animation: #{
-    press.model.moving.xyz = (0,0,-depth) [1s, in_out]
+    press.model.moving.at = (0,0,-depth) [1s, in_out]
     press.drawing.slider.at = (0,depth) [1s, in_out]
   }, duration:travel)
 }

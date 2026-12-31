@@ -76,9 +76,9 @@ fn grow_prefix(line: Actor, count: Num) {
     fill_gradient: radial((0.30, 0.32), 0.9, {theme.color.surface, theme.color.bg})
 
   // Crisp editorial header
-  eyebrow: Text("ALGORITHM  ·  STABILITY"), at: (56, 46), text_anchor: left,
+  eyebrow: Text("ALGORITHM  ·  STABILITY"), at: (56, 46), anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 2.2, color: theme.color.ink_muted
-  title: Text("Make room without losing order"), at: (54, 82), text_anchor: left,
+  title: Text("Make room without losing order"), at: (54, 82), anchor: left,
     font_size: 32, font_weight: 700, color: theme.color.ink
 
   caption: Text("Start with one sorted item. Insert the next."), role: roles::body, at: (w / 2, 134),

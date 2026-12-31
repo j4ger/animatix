@@ -92,6 +92,6 @@ Kept for legacy/template scenes that need `MetricCard`, `SceneCaption`, `Sequenc
 
 - `pub self.<child>.<prop> as <alias>` exposes a child's property or named point on the instance.
 - `pub default self.<child>.<prop> [as <alias>]` sets the direct-assignment target (`caption = "Next"`, `tile[0] = "9"`).
-- **Auto-forwarded instance properties (`INSTANCE_FORWARDED_PROPS`)**: component instances automatically forward `opacity`, `at`, `anchor`, `offset`, `above`, `below`, `left_of`, `right_of`, `gap`, `elevation`, `contact_shadow` (2D/general) and `xyz`, `rotate` (3D placement). Do **not** declare component parameters named `xyz` or `rotate` (they trigger a shadowing compile error); animate `inst.xyz`, `inst.rotate`, or `inst.opacity` directly on the instance.
+- **Auto-forwarded instance properties (`INSTANCE_FORWARDED_PROPS`)**: component instances automatically forward `opacity`, `at`, `anchor`, `offset`, `orient`, `gap`, `elevation`, `contact_shadow`, `rotate`, and `scale`. Do **not** declare component parameters named `at`, `rotate`, or `scale` (they trigger a shadowing compile error); animate `inst.at`, `inst.rotate`, or `inst.opacity` directly on the instance.
 - Named anchors include `actor.left`, `actor.right`, `actor.top`, `actor.bottom`, `actor.center`, and nested forms such as `metric.card_label.right`.
 - For visibility, timing, `evolve` blocks, variable tracks, broadcasts, and `with_alpha`, see topic `engine` (`animatix spec engine` / `lookup_spec(topic: "engine")`).

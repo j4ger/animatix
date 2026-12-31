@@ -35,7 +35,9 @@ impl Timeline {
             .projection
             .as_deref_mut()
         else {
-            if spatial_key(n) && n != "radius" && n != "rotate" {
+            if spatial_key(n)
+                && !matches!(n, "radius" | "rotate" | "at" | "anchor" | "offset" | "orient")
+            {
                 let actor_type = self.world.actor_type(id);
                 if self
                     .extensions
@@ -49,6 +51,9 @@ impl Timeline {
             }
             return false;
         };
+        if g.is_space() && matches!(n, "at" | "anchor" | "offset" | "orient") {
+            return false;
+        }
         if !g.is_space()
             && !(g.kind() == Kind::Group && n == "scale")
             && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)

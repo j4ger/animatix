@@ -262,8 +262,8 @@ fn actor_queries_follow_live_placement_and_distinguish_solid_slots() {
     let keyframe = |name| Operation::Property(name, Access::KeyframeWrite);
     assert_eq!(world.supports(group, keyframe("at")), Support::Allowed);
     world.link(stage, group);
-    assert!(world.supports(group, keyframe("at")).is_denied());
-    assert!(world.query_supporting(keyframe("xyz")).any(|id| id == group));
+    assert_eq!(world.supports(group, keyframe("at")), Support::Allowed);
+    assert!(!world.query_supporting(keyframe("xyz")).any(|id| id == group));
     world.unlink(group);
     assert_eq!(world.supports(group, keyframe("at")), Support::Allowed);
 }

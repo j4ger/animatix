@@ -199,12 +199,7 @@ fn invalid_camera_and_model_dimensions_are_diagnosed() {
   group.at = (1,2)
 "#;
     let errors = messages_for_code(&Analyzer::new(source), "invalid-property-value");
-    for m in [
-        "pitch",
-        "positive model dimensions",
-        "finite and positive",
-        "Use xyz",
-    ] {
+    for m in ["pitch", "positive model dimensions", "finite and positive"] {
         assert!(errors.iter().any(|msg| msg.contains(m)), "expected {m} in {errors:?}");
     }
     let authored = source.replace("ortho(pitch:92deg)", "perspective(pitch:0, distance:100)");
@@ -278,7 +273,7 @@ stage: Space3D {
   axis: Arrow, from:(0,0,0), to:(1,1,1)
   path: PlotCurve, func:(u) => (u, u, u)
   mesh: SurfacePlot, func:(x, y) => x + y, x_domain:(-2, 2), y_domain:(-2, 2), resolution:65, shade:flat
-  tag: Plane, mount:camera { flat: Line, from:(0,0), to:(1,1) }
+  tag: Plane, at: (0, 0, 0) { flat: Line, from:(0,0), to:(1,1) }
 }
 canvas: Line, from:(0,0), to:(1,1)
 let tip = stage.axis.from
@@ -325,7 +320,6 @@ let edge = canvas.from
         )
         .replace("x_domain:(-2, 2)", "x_domain:(2,-2)")
         .replace("resolution:65", "resolution:66")
-        .replace("mount:camera", "mount:orbit")
         .replace("flat: Line, from:(0,0), to:(1,1)", "flat: SurfacePlot, func:(u,v) => u + v");
     let values = messages_for_code(&Analyzer::new(&invalid_values), "invalid-property-value");
     for word in [
@@ -338,7 +332,6 @@ let edge = canvas.from
         "requires from",
         "requires to",
         "requires func",
-        "Property 'mount'",
         "requires a Space3D",
     ] {
         assert!(
@@ -353,7 +346,7 @@ fn cylinder_dimensions_and_caps_use_the_model_and_surface_contracts() {
     let source = r#"
 #0s
   stage: Space3D {
-    roller: Cylinder, radius:10, height:26, xyz:(5,0,0), rotate:(0,90deg,0), shade:flat {
+    roller: Cylinder, radius:10, height:26, at:(5,0,0), rotate:(0,90deg,0), shade:flat {
       @top { mark: Line, from:(0,0), to:(3,4) }
       @bottom { label: Text, text:"B" }
     }

@@ -316,7 +316,7 @@ config {duration:2,canvas_size:(400,240)}
   view: Space3D, at:(180,120), view:"front" {
     mover: Group { lens:Sphere, radius:12 }
   }
-  mover.xyz=(40,0,0) [2s]
+  mover.at=(40,0,0) [2s]
   always { let focus=scene.stats.focus_x }
 "#,
     );

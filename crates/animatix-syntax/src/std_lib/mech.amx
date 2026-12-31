@@ -1,0 +1,132 @@
+// Built-in standard mechanical components for Space3D assemblies.
+// Authored with unified spatial positioning (`at`, `anchor`, `rotate`, `scale`)
+// and multi-`Anchor` ports.
+pub component Bolt(
+  radius: Num = 5,
+  length: Num = 24,
+  head_radius: Num = 9,
+  head_height: Num = 6,
+  color: Color = theme.color.ink_secondary,
+  metallic: Num = 0.85,
+  roughness: Num = 0.22
+) {
+  shank: Cylinder, at: (0, 0, -length * 0.5), radius: radius, height: length, color: color, metallic: metallic, roughness: roughness
+  head: Cylinder, at: (0, 0, head_height * 0.5), radius: head_radius, height: head_height, color: color, metallic: metallic, roughness: roughness
+  seat: Anchor, at: (0, 0, 0)
+  top: Anchor, at: (0, 0, head_height)
+  tip: Anchor, at: (0, 0, -length)
+}
+
+pub component Nut(
+  outer_radius: Num = 9,
+  bore_radius: Num = 5,
+  height: Num = 6,
+  color: Color = theme.color.ink_secondary,
+  metallic: Num = 0.82,
+  roughness: Num = 0.24
+) {
+  body: Boolean, op: subtract, at: (0, 0, 0), color: color, metallic: metallic, roughness: roughness {
+    outer: Cylinder, at: (0, 0, 0), radius: outer_radius, height: height
+    bore: Cylinder, at: (0, 0, 0), radius: bore_radius, height: height + 4
+  }
+  bottom: Anchor, at: (0, 0, -height * 0.5)
+  top: Anchor, at: (0, 0, height * 0.5)
+}
+
+pub component Washer(
+  outer_radius: Num = 11,
+  inner_radius: Num = 5.5,
+  thickness: Num = 2,
+  color: Color = theme.color.ink,
+  metallic: Num = 0.86,
+  roughness: Num = 0.2
+) {
+  ring: Boolean, op: subtract, at: (0, 0, 0), color: color, metallic: metallic, roughness: roughness {
+    outer: Cylinder, at: (0, 0, 0), radius: outer_radius, height: thickness
+    inner: Cylinder, at: (0, 0, 0), radius: inner_radius, height: thickness + 2
+  }
+  bottom: Anchor, at: (0, 0, -thickness * 0.5)
+  top: Anchor, at: (0, 0, thickness * 0.5)
+}
+
+pub component Bearing(
+  outer_radius: Num = 22,
+  inner_radius: Num = 10,
+  width: Num = 10,
+  color: Color = theme.color.ink,
+  cage_color: Color = theme.color.line_subtle,
+  metallic: Num = 0.88,
+  roughness: Num = 0.18
+) {
+  outer_race: Boolean, op: subtract, at: (0, 0, 0), color: color, metallic: metallic, roughness: roughness {
+    o_cyl: Cylinder, at: (0, 0, 0), radius: outer_radius, height: width
+    o_cut: Cylinder, at: (0, 0, 0), radius: outer_radius - 3.5, height: width + 2
+  }
+  inner_race: Boolean, op: subtract, at: (0, 0, 0), color: color, metallic: metallic, roughness: roughness {
+    i_cyl: Cylinder, at: (0, 0, 0), radius: inner_radius + 3.5, height: width
+    i_cut: Cylinder, at: (0, 0, 0), radius: inner_radius, height: width + 2
+  }
+  for i in range(0, 8) {
+    ball[i]: Sphere, at: (((outer_radius + inner_radius) * 0.5) * cos(i * 45deg), ((outer_radius + inner_radius) * 0.5) * sin(i * 45deg), 0), radius: (outer_radius - inner_radius) * 0.22, color: color, metallic: 0.92, roughness: 0.1
+  }
+  cage: Torus, at: (0, 0, 0), radius: (outer_radius + inner_radius) * 0.5, tube_radius: 1.2, segments: 24, color: cage_color, metallic: 0.72, roughness: 0.3
+  center_port: Anchor, at: (0, 0, 0)
+  bottom: Anchor, at: (0, 0, -width * 0.5)
+  top: Anchor, at: (0, 0, width * 0.5)
+}
+
+pub component Shaft(
+  radius: Num = 8,
+  length: Num = 80,
+  color: Color = theme.color.ink,
+  metallic: Num = 0.86,
+  roughness: Num = 0.18
+) {
+  body: Cylinder, at: (0, 0, 0), radius: radius, height: length, color: color, metallic: metallic, roughness: roughness
+  center_port: Anchor, at: (0, 0, 0)
+  bottom: Anchor, at: (0, 0, -length * 0.5)
+  top: Anchor, at: (0, 0, length * 0.5)
+}
+
+pub component Gear(
+  pitch_radius: Num = 28,
+  bore_radius: Num = 8,
+  thickness: Num = 10,
+  teeth: Num = 12,
+  color: Color = theme.color.ink_secondary,
+  metallic: Num = 0.78,
+  roughness: Num = 0.24
+) {
+  disc: Boolean, op: subtract, at: (0, 0, 0), color: color, metallic: metallic, roughness: roughness {
+    g_body: Cylinder, at: (0, 0, 0), radius: pitch_radius, height: thickness
+    g_bore: Cylinder, at: (0, 0, 0), radius: bore_radius, height: thickness + 4
+  }
+  for i in range(0, teeth) {
+    tooth[i]: Box3D, at: ((pitch_radius + 2.4) * cos((i * (360 / teeth)) * 1deg), (pitch_radius + 2.4) * sin((i * (360 / teeth)) * 1deg), 0), rotate: (0, 0, (i * (360 / teeth)) * 1deg), size: (5.2, 3.6, thickness), bevel: 0.4, color: color, metallic: metallic, roughness: roughness
+  }
+  center_port: Anchor, at: (0, 0, 0)
+  bottom: Anchor, at: (0, 0, -thickness * 0.5)
+  top: Anchor, at: (0, 0, thickness * 0.5)
+}
+
+pub component Flange(
+  outer_radius: Num = 36,
+  bore_radius: Num = 12,
+  thickness: Num = 8,
+  bolt_circle: Num = 26,
+  bolts: Num = 4,
+  color: Color = theme.color.surface_raised,
+  metallic: Num = 0.7,
+  roughness: Num = 0.3
+) {
+  plate: Boolean, op: subtract, at: (0, 0, 0), color: color, metallic: metallic, roughness: roughness {
+    f_body: Cylinder, at: (0, 0, 0), radius: outer_radius, height: thickness
+    f_bore: Cylinder, at: (0, 0, 0), radius: bore_radius, height: thickness + 4
+  }
+  for i in range(0, bolts) {
+    fastener[i]: Cylinder, at: (bolt_circle * cos((i * (360 / bolts)) * 1deg), bolt_circle * sin((i * (360 / bolts)) * 1deg), thickness * 0.5 + 1.5), radius: 3, height: 3, color: theme.color.ink_secondary, metallic: 0.85, roughness: 0.22
+  }
+  center_port: Anchor, at: (0, 0, 0)
+  bottom: Anchor, at: (0, 0, -thickness * 0.5)
+  top: Anchor, at: (0, 0, thickness * 0.5)
+}

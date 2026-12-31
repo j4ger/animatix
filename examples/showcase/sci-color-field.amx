@@ -28,12 +28,12 @@ let sep = 2.4
     })
 
   // Header — minimal editorial typography
-  eyebrow: Text("SELECTED SCENES  ·  04"), at: (64, 48), text_anchor: left,
+  eyebrow: Text("SELECTED SCENES  ·  04"), at: (64, 48), anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 1.6, color: muted
-  title: Text("Wave Interference Field"), at: (64, 86), text_anchor: left,
+  title: Text("Wave Interference Field"), at: (64, 86), anchor: left,
     font_size: 38, font_weight: 700, color: ink
   subtitle: Text("Two coherent sources  ·  RdBu diverging scale  ·  u = sin(kr₁ − φ) + sin(kr₂ − φ)"),
-    at: (64, 124), text_anchor: left, font_size: 16, color: muted
+    at: (64, 124), anchor: left, font_size: 16, color: muted
 
   // Shared scientific color scale on Graph: padding: 0 eliminates dark gutter
   field: Graph, at: plot_center, size: (plot_w, plot_h), padding: 0,

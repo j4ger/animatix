@@ -109,36 +109,65 @@ pub(super) enum AnchorZ {
     Center,
     Bottom,
     Top,
+    Front,
+    Back,
+    Left,
+    Right,
 }
 
 impl AnchorZ {
-    fn parse(s: &str) -> Option<Self> {
+    pub(super) fn parse(s: &str) -> Option<Self> {
         match s {
             "center" => Some(Self::Center),
             "bottom" => Some(Self::Bottom),
             "top" => Some(Self::Top),
+            "front" => Some(Self::Front),
+            "back" => Some(Self::Back),
+            "left" => Some(Self::Left),
+            "right" => Some(Self::Right),
             _ => None,
         }
     }
 
-    const fn as_str(self) -> &'static str {
+    pub(super) const fn as_str(self) -> &'static str {
         match self {
             Self::Center => "center",
             Self::Bottom => "bottom",
             Self::Top => "top",
+            Self::Front => "front",
+            Self::Back => "back",
+            Self::Left => "left",
+            Self::Right => "right",
         }
     }
+}
+
+#[cfg(feature = "serde")]
+fn default_zero_vec3_track() -> PropertyTrack<[f32; 3]> {
+    PropertyTrack::new([0.0, 0.0, 0.0])
 }
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(crate) struct ProjectedGeometry {
     xyz: PropertyTrack<[f32; 3]>,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_vec3_track"))]
+    offset: PropertyTrack<[f32; 3]>,
     angles: PropertyTrack<[f32; 3]>,
     #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
     anchor_z: AnchorZ,
+    /// Optional component/Group named `Anchor` child port used for `anchor: <port>`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    anchor_port: Option<String>,
+    /// Optional target actor port/face reference used by `at: target.port` / `at: target.faces.<face>`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    at_target_label: Option<String>,
+    /// Optional orientation inheritance flag for 3D `at: target.port` / face placement.
+    /// `None` means default (`true` when `at` targets a port/face, `false` otherwise).
+    #[cfg_attr(feature = "serde", serde(default))]
+    orient: Option<bool>,
     flat: bool,
     data: KindData,
 }
@@ -370,7 +399,8 @@ fn error(label: &str, message: impl Into<String>) -> Diagnostic {
 fn spatial_key(n: &str) -> bool {
     matches!(
         n,
-        "xyz"
+        "at" | "offset"
+            | "orient"
             | "rotate"
             | "view"
             | "view.azimuth"
@@ -405,7 +435,7 @@ fn spatial_key(n: &str) -> bool {
             | "section_offset"
             | "section_cap_color"
             | "section_hatch"
-            | "anchor_z"
+            | "anchor"
             | "intensity"
             | "spot_dir"
             | "cone"
@@ -432,7 +462,9 @@ pub(super) fn ordinary_props<'a>(
         Cow::Owned(
             p.iter()
                 .filter(|p| {
-                    !(spatial_key(&p.name)
+                    !((spatial_key(&p.name)
+                        && !(plot == SpatialRole::Space
+                            && matches!(p.name.as_str(), "at" | "anchor" | "offset" | "orient")))
                         || matches!(plot, SpatialRole::Box | SpatialRole::Space)
                             && p.name == "size"
                         || plot == SpatialRole::Group && p.name == "scale"
@@ -729,7 +761,8 @@ impl ProjectedGeometry {
     fn track(&self, n: &str) -> Option<ModelTrack<'_>> {
         let kind = self.kind();
         match n {
-            "xyz" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.xyz)),
+            "at" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.xyz)),
+            "offset" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.offset)),
             "rotate" if kind != Kind::Space => return Some(ModelTrack::Vec3(&self.angles)),
             "metallic" if kind.is_shaded_solid() => {
                 return Some(ModelTrack::Scalar(&self.material.as_ref()?.metallic));
@@ -889,7 +922,9 @@ impl ProjectedGeometry {
                 Value::Num(0.0)
             },
             ("roughness", k) if k.is_shaded_solid() => Value::Num(1.0),
-            ("anchor_z", k) if k.supports_anchor_z() => Value::Str(self.anchor_z.as_str().into()),
+            ("anchor", k) if k.supports_anchor_z() => Value::Str(
+                self.anchor_port.as_deref().unwrap_or_else(|| self.anchor_z.as_str()).into(),
+            ),
             ("taper", Kind::Tube) => Value::Num(0.0),
             ("top_radius", Kind::Cylinder) => {
                 Value::Num(self.radius_track().map_or(1., |r| r.evaluate(t)) as f64)
@@ -901,9 +936,25 @@ impl ProjectedGeometry {
                     .into(),
             ),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided()),
-            ("mount", Kind::Plane) => Value::Str(self.mount().into()),
+            ("orient", _) => Value::Bool(self.orient.unwrap_or(self.at_target_label.is_some())),
             _ => return None,
         })
+    }
+
+    pub(super) fn set_at_target(&mut self, target: Option<String>) {
+        self.at_target_label = target;
+    }
+
+    pub(super) fn at_target(&self) -> Option<&str> {
+        self.at_target_label.as_deref()
+    }
+
+    pub(super) fn anchor_port(&self) -> Option<&str> {
+        self.anchor_port.as_deref()
+    }
+
+    pub(super) fn orient(&self) -> Option<bool> {
+        self.orient
     }
 
     pub(super) fn easing(&self, n: &str, t: u64) -> Option<Easing> {

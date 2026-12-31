@@ -186,13 +186,13 @@ pub component FlowStream(
     emissive: emissive, metallic: metallic, roughness: roughness
   for frac, i in arrow_at {
     arrow[i]: Cone,
-      xyz: flow_sample_pos(points, frac),
+      at: flow_sample_pos(points, frac),
       radius: if arrow_radius > 0 { arrow_radius } else { radius * 2 },
       height: if arrow_length > 0 { arrow_length } else { radius * 4 },
       rotate: flow_sample_rot(points, frac),
       color: color,
       emissive: emissive + 0.1
   }
-  start: Anchor, xyz: points[0]
-  end: Anchor, xyz: points[points.length - 1]
+  start: Anchor, at: points[0]
+  end: Anchor, at: points[points.length - 1]
 }

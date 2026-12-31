@@ -16,7 +16,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -35,7 +35,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -96,7 +96,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -115,7 +115,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "icon"
       ],
@@ -136,7 +136,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -155,7 +155,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -174,7 +174,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "highlight_color",
         "highlight_opacity",
@@ -198,7 +198,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "value",
         "prefix",
@@ -224,7 +224,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -243,7 +243,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -262,7 +262,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -279,7 +279,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -320,7 +320,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "density"
       ],
@@ -339,7 +339,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": true
     },
@@ -356,7 +356,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "levels"
       ],
@@ -375,7 +375,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -394,7 +394,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "bar_colors",
         "bar_width",
@@ -439,7 +439,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -456,7 +456,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -473,7 +473,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "cols"
       ],
@@ -492,7 +492,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -510,7 +510,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default → inherits placement",
+      "children": "Default \u2192 inherits placement",
       "own_properties": [],
       "advanced": false
     },
@@ -527,7 +527,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "clip",
         "invert",
@@ -550,7 +550,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -567,7 +567,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -584,7 +584,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -601,7 +601,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -618,7 +618,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -638,7 +638,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "routing",
         "arrow"
@@ -661,7 +661,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [
         "direction"
       ],
@@ -682,7 +682,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -699,7 +699,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -716,7 +716,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     },
@@ -732,7 +732,7 @@
       "placement": [
         "Canvas"
       ],
-      "children": "Default → Model",
+      "children": "Default \u2192 Model",
       "own_properties": [],
       "advanced": false
     },
@@ -764,7 +764,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Surface",
+      "children": "Default \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -782,7 +782,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@front, @back, @left, @right, @top, @bottom → Surface",
+      "children": "@front, @back, @left, @right, @top, @bottom \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -835,7 +835,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@top, @bottom → Surface",
+      "children": "@top, @bottom \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -888,7 +888,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Model",
+      "children": "Default \u2192 Model",
       "own_properties": [],
       "advanced": false
     },
@@ -920,7 +920,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Surface",
+      "children": "Default \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -936,7 +936,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Surface",
+      "children": "Default \u2192 Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -954,7 +954,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default → inherits placement",
+      "children": "Default \u2192 inherits placement",
       "own_properties": [
         "op"
       ],
@@ -973,7 +973,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "\u2014",
       "own_properties": [],
       "advanced": false
     }
@@ -7294,7 +7294,7 @@
       "qualified_name": "std::path_map",
       "category": "Calculation",
       "phase": "frame",
-      "help": "Map a 2D path's anchors and transport its Bézier handles through a point function.",
+      "help": "Map a 2D path's anchors and transport its B\u00e9zier handles through a point function.",
       "return_type": "List<Any>",
       "params": [
         {
@@ -8476,7 +8476,7 @@
       "qualified_name": "curve::bezier2",
       "category": "Curves",
       "phase": "frame",
-      "help": "Quadratic Bézier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Quadratic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {
@@ -8518,7 +8518,7 @@
       "qualified_name": "curve::bezier3",
       "category": "Curves",
       "phase": "frame",
-      "help": "Cubic Bézier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Cubic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {
@@ -9676,32 +9676,6 @@
           ]
         },
         {
-          "name": "xyz",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Line",
-            "Arrow",
-            "PlotCurve",
-            "Group",
-            "Light",
-            "Plane",
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Anchor",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
-          ]
-        },
-        {
           "name": "rotate",
           "authored_type": "Vec3",
           "runtime_kind": "Vec3",
@@ -9733,16 +9707,6 @@
           "assignable": true,
           "actors": [
             "Space3D"
-          ]
-        },
-        {
-          "name": "mount",
-          "authored_type": "Enum(front, back, left, right, top, bottom, camera)",
-          "runtime_kind": "Enum<front, back, left, right, top, bottom, camera>",
-          "animated": false,
-          "assignable": false,
-          "actors": [
-            "Plane"
           ]
         },
         {
@@ -9872,210 +9836,6 @@
           "assignable": false,
           "actors": [
             "Mesh3D"
-          ]
-        },
-        {
-          "name": "above",
-          "authored_type": "Actor(Actor)",
-          "runtime_kind": "PositionBinding",
-          "animated": true,
-          "assignable": true,
-          "no_frame_override": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Anchor",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
-          "name": "below",
-          "authored_type": "Actor(Actor)",
-          "runtime_kind": "PositionBinding",
-          "animated": true,
-          "assignable": true,
-          "no_frame_override": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Anchor",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
-          "name": "left_of",
-          "authored_type": "Actor(Actor)",
-          "runtime_kind": "PositionBinding",
-          "animated": true,
-          "assignable": true,
-          "no_frame_override": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Anchor",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
-          "name": "right_of",
-          "authored_type": "Actor(Actor)",
-          "runtime_kind": "PositionBinding",
-          "animated": true,
-          "assignable": true,
-          "no_frame_override": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Anchor",
-            "Boolean",
-            "Colorbar"
           ]
         },
         {
@@ -10346,21 +10106,6 @@
             "Lathe",
             "Boolean",
             "Colorbar"
-          ]
-        },
-        {
-          "name": "anchor_z",
-          "authored_type": "Enum(center, bottom, top)",
-          "runtime_kind": "Enum<center, bottom, top>",
-          "animated": false,
-          "assignable": false,
-          "actors": [
-            "Box3D",
-            "Sphere",
-            "Cylinder",
-            "Mesh3D",
-            "Torus",
-            "Extrude"
           ]
         },
         {
@@ -12265,19 +12010,6 @@
             "Code",
             "Audio",
             "Captions"
-          ]
-        },
-        {
-          "name": "text_anchor",
-          "authored_type": "Enum(left, center, right, start, end)",
-          "runtime_kind": "Enum<left, center, right, start, end>",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Code",
-            "Math",
-            "Counter"
           ]
         },
         {

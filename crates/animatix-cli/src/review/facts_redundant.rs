@@ -14,7 +14,7 @@ const fn verified_property_name(name: &'static str) -> &'static str {
 /// each verified at compile time against [`animatix_core::property::PROPERTY_DESCRIPTORS`].
 const AUDITED_KEYFRAME_PROPERTIES: &[&str] = &[
     verified_property_name("opacity"),
-    verified_property_name("position"),
+    verified_property_name("at"),
     verified_property_name("scale"),
     verified_property_name("rotate"),
     verified_property_name("size"),

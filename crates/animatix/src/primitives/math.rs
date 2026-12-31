@@ -26,7 +26,7 @@ impl Primitive for MathPrimitive {
         subject: &str,
     ) -> bool {
         super::text::handle_text_assignment(
-            &["text", "text_anchor"],
+            &["text", "anchor"],
             self.type_name(),
             property,
             value,

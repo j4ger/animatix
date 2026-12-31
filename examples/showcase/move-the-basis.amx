@@ -22,9 +22,9 @@ let wash_tint = lerp_color_oklab(theme.color.surface_raised, theme.color.accent,
     })
 
   // Crisp editorial header
-  eyebrow: Text("LINEAR ALGEBRA  ·  DETERMINANT 1"), at: (56, 46), text_anchor: left,
+  eyebrow: Text("LINEAR ALGEBRA  ·  DETERMINANT 1"), at: (56, 46), anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 2.2, color: theme.color.ink_muted
-  title: Text("Shear changes angles, not area"), at: (54, 82), text_anchor: left,
+  title: Text("Shear changes angles, not area"), at: (54, 82), anchor: left,
     font_size: 32, font_weight: 700, color: theme.color.ink
 
   plane: Group, at: (36%, 55%) {

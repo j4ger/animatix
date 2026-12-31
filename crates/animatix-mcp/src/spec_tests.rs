@@ -39,7 +39,7 @@ fn supports_multi_keyword_and_comma_separated_filters() {
     // Short tokens like `at` must match identifier boundaries, not `animated`/`format`.
     assert!(!line_matches_token("flags: [as] = animated & assignable", "at"));
     assert!(line_matches_token("- `at`: `Vec2` [AS]", "at"));
-    let short_tok = query_spec("properties", Some("text_anchor at position")).unwrap();
+    let short_tok = query_spec("properties", Some("anchor at offset")).unwrap();
     assert!(short_tok.len() < MAX_SPEC_RESPONSE_BYTES);
 }
 

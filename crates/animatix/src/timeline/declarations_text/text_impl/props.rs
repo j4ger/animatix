@@ -151,7 +151,6 @@ impl Timeline {
                     | "word_spacing"
                     | "max_width"
                     | "text_align"
-                    | "text_anchor"
                     | "overflow"
                     | "color"
                     | "at"
@@ -238,15 +237,39 @@ impl Timeline {
                 )
                 .unwrap_or_else(|| "left".to_string());
             },
-            "text_anchor" => {
-                let raw = crate::timeline::lookup::eval_enum_prop(
-                    "text_anchor",
-                    &prop.value,
-                    eval_env,
-                    diagnostics,
-                    &prop_subject,
-                )
-                .unwrap_or_else(|| "center".to_string());
+            "anchor" => {
+                let is_text_kw = match &prop.value {
+                    Expr::Ident(s) | Expr::Str(s) => {
+                        crate::timeline::declarations_text::canonical_text_anchor(s).is_some()
+                    },
+                    _ => false,
+                };
+                let is_pos_binding = crate::timeline::position::parse_scene_anchor(&prop.value)
+                    .is_some()
+                    || matches!(
+                        &prop.value,
+                        Expr::Field(..) | Expr::Path(_) | Expr::Tuple(_) | Expr::Percent(_)
+                    );
+                if !is_text_kw && is_pos_binding {
+                    parsed.anchor_expr = Some(prop.value.clone());
+                    return;
+                }
+                let raw = match &prop.value {
+                    Expr::Str(s) => s.clone(),
+                    Expr::Ident(s) => {
+                        if crate::timeline::declarations_text::canonical_text_anchor(s).is_some() {
+                            s.clone()
+                        } else if let Ok(v) = crate::timeline::evaluate_expr(&prop.value, eval_env)
+                        {
+                            v.as_str()
+                        } else {
+                            s.clone()
+                        }
+                    },
+                    _ => eval(diagnostics)
+                        .map(|v| v.as_str())
+                        .unwrap_or_else(|| "center".to_string()),
+                };
                 parsed.text_anchor = normalize_text_anchor(&raw, diagnostics, &prop_subject);
             },
             "overflow" => {
@@ -268,7 +291,6 @@ impl Timeline {
                 }
             },
             "at" => parsed.at_expr = Some(prop.value.clone()),
-            "anchor" => parsed.anchor_expr = Some(prop.value.clone()),
             "offset" => parsed.offset_expr = Some(prop.value.clone()),
             _ => {}, // Non-position properties are parsed by apply_remaining_text_properties.
         }

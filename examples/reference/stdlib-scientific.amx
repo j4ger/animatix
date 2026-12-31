@@ -26,9 +26,9 @@ let refracted = phys::refract(incoming, surface_n, 0.75)
 let bounce_deg = rad(angle_between(incoming, bounced))
 
 #0s
-  eyebrow: Text("SCIENTIFIC STDLIB  ·  phys::  /  stats::  /  curve::"), at: (44, 42), text_anchor: left, font_size: 12, font_weight: 700, letter_spacing: 1.6, color: theme.color.ink_muted
-  title: Text("Distributions & Trajectories"), at: (44, 74), text_anchor: left, font_size: 28, font_weight: 700, color: theme.color.ink
-  subtitle: Text, text: format("mu={:.1f}  sd={:.1f}  arg_max={:.0f}  trapz={:.1f}  phi={:.4f}  C(8,3)={:.0f}", mu, sigma, peak_idx, area, phi, stats::comb(8, 3)), at: (916, 74), text_anchor: right, font_size: 12, color: theme.color.ink_secondary
+  eyebrow: Text("SCIENTIFIC STDLIB  ·  phys::  /  stats::  /  curve::"), at: (44, 42), anchor: left, font_size: 12, font_weight: 700, letter_spacing: 1.6, color: theme.color.ink_muted
+  title: Text("Distributions & Trajectories"), at: (44, 74), anchor: left, font_size: 28, font_weight: 700, color: theme.color.ink
+  subtitle: Text, text: format("mu={:.1f}  sd={:.1f}  arg_max={:.0f}  trapz={:.1f}  phi={:.4f}  C(8,3)={:.0f}", mu, sigma, peak_idx, area, phi, stats::comb(8, 3)), at: (916, 74), anchor: right, font_size: 12, color: theme.color.ink_secondary
 
   // Left column: Plot & legend
   plot_frame: Rect((564, 386)), at: (322, 300), corner_radius: 14, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
@@ -40,20 +40,20 @@ let bounce_deg = rad(angle_between(incoming, bounced))
     pulse_curve: PlotCurve, kind: cartesian, func: (x) => curve::smooth_pulse(-2.5, 2.5, 0.6, x) * 0.6, stroke: theme.color.ok, stroke_width: 2
   }
   leg_0: Line((82, 462), (104, 462)), stroke: theme.color.accent, stroke_width: 3
-  leg_0_t: Text("normal_pdf"), at: (112, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
+  leg_0_t: Text("normal_pdf"), at: (112, 462), anchor: left, font_size: 12, color: theme.color.ink_secondary
   leg_1: Line((212, 462), (234, 462)), stroke: theme.color.accent_2, stroke_width: 2.5
-  leg_1_t: Text("gaussian"), at: (242, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
+  leg_1_t: Text("gaussian"), at: (242, 462), anchor: left, font_size: 12, color: theme.color.ink_secondary
   leg_2: Line((332, 462), (354, 462)), stroke: theme.color.warn, stroke_width: 2.5
-  leg_2_t: Text("sinc(x)"), at: (362, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
+  leg_2_t: Text("sinc(x)"), at: (362, 462), anchor: left, font_size: 12, color: theme.color.ink_secondary
   leg_3: Line((444, 462), (466, 462)), stroke: theme.color.ok, stroke_width: 2
-  leg_3_t: Text("smooth_pulse"), at: (474, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
+  leg_3_t: Text("smooth_pulse"), at: (474, 462), anchor: left, font_size: 12, color: theme.color.ink_secondary
 
   // Right column: Tabular stats & polar / Bezier path guides
   panel: Rect((296, 386)), at: (770, 300), corner_radius: 14, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
-  panel_hdr: Text("STATS & TRAJECTORY"), at: (648, 134), text_anchor: left, font_size: 11, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_muted
-  stats_row_1: Text, text: format("sum: {:.0f}  ·  diff[0]: {:.0f}  ·  cumsum: {:.0f}", high_total, deltas[0], running[3]), at: (644, 164), text_anchor: left, font_size: 11.5, color: theme.color.ink_secondary
-  stats_row_2: Text, text: format("range: [{:.0f}, {:.0f}]  ·  logspace: {{{{1, {:.0f}, {:.0f}}}}}", lo, hi, decades[1], decades[2]), at: (644, 186), text_anchor: left, font_size: 11.5, color: theme.color.ink_secondary
-  stats_row_3: Text, text: format("reflect bounce angle: {:.1f} deg", bounce_deg), at: (644, 208), text_anchor: left, font_size: 11.5, color: theme.color.ink_secondary
+  panel_hdr: Text("STATS & TRAJECTORY"), at: (648, 134), anchor: left, font_size: 11, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_muted
+  stats_row_1: Text, text: format("sum: {:.0f}  ·  diff[0]: {:.0f}  ·  cumsum: {:.0f}", high_total, deltas[0], running[3]), at: (644, 164), anchor: left, font_size: 11.5, color: theme.color.ink_secondary
+  stats_row_2: Text, text: format("range: [{:.0f}, {:.0f}]  ·  logspace: {{{{1, {:.0f}, {:.0f}}}}}", lo, hi, decades[1], decades[2]), at: (644, 186), anchor: left, font_size: 11.5, color: theme.color.ink_secondary
+  stats_row_3: Text, text: format("reflect bounce angle: {:.1f} deg", bounce_deg), at: (644, 208), anchor: left, font_size: 11.5, color: theme.color.ink_secondary
   divider: Line((644, 228), (896, 228)), stroke: theme.color.line_subtle, stroke_width: 1
 
   orbit_ring: Circle(60), at: (770, 326), fill_opacity: 0, stroke: theme.color.line, stroke_width: 1.5, dash_pattern: {5, 4}

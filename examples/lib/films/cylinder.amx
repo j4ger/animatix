@@ -12,24 +12,24 @@ pub let open_cut = 0
 pub let shut_cut = -60
 
 component RodAssembly {
-  head: Cylinder, xyz:(0,0,-8), radius:35, height:15, color:brass, shade:matte
-  seal: Cylinder, xyz:(0,0,-8), radius:35.3, height:4.5, color:seal_dark, shade:matte
-  rod: Cylinder, xyz:(0,0,55), radius:10, height:111, color:steel, shade:matte
+  head: Cylinder, at:(0,0,-8), radius:35, height:15, color:brass, shade:matte
+  seal: Cylinder, at:(0,0,-8), radius:35.3, height:4.5, color:seal_dark, shade:matte
+  rod: Cylinder, at:(0,0,55), radius:10, height:111, color:steel, shade:matte
 }
 
 component Housing {
   // Four walls enclose a bore; the X section opens it toward the viewer.
   for side,i in {-1,1} {
-    xwall[i]: Box3D, xyz:(side*41,0,-10), size:(8,90,142), color:shell, shade:matte
-    ywall[i]: Box3D, xyz:(0,side*41,-10), size:(74,8,142), color:shell, shade:matte
+    xwall[i]: Box3D, at:(side*41,0,-10), size:(8,90,142), color:shell, shade:matte
+    ywall[i]: Box3D, at:(0,side*41,-10), size:(74,8,142), color:shell, shade:matte
   }
   for z,i in {-70,-54,43} {
-    band[i]: Box3D, xyz:(22,-45,z), size:(42,2,3), color:steel, shade:matte
+    band[i]: Box3D, at:(22,-45,z), size:(42,2,3), color:steel, shade:matte
   }
-  base: Box3D, xyz:(0,0,-84), size:(93,93,8), color:steel, shade:matte
+  base: Box3D, at:(0,0,-84), size:(93,93,8), color:steel, shade:matte
   for side,i in {-1,1} {
-    shoulder[i]: Box3D, xyz:(side*28,0,63), size:(34,92,8), color:steel, shade:matte
-    bridge[i]: Box3D, xyz:(0,side*28.5,63), size:(22,35,8), color:steel, shade:matte
+    shoulder[i]: Box3D, at:(side*28,0,63), size:(34,92,8), color:steel, shade:matte
+    bridge[i]: Box3D, at:(0,side*28.5,63), size:(22,35,8), color:steel, shade:matte
   }
 }
 
@@ -64,7 +64,7 @@ pub component CylinderBench(travel_mm: Num) {
         tick[i]: Line((-8,h), (8,h)), stroke:brass, stroke_width:2.2
       }
       span: Line((0,0), (0,travel_mm)), stroke:brass, stroke_width:2.2
-      label: Text("{travel_mm} mm"), at:(16,travel_mm/2), text_anchor:left, font_size:24, font_weight:700, color:ivory
+      label: Text("{travel_mm} mm"), at:(16,travel_mm/2), anchor:left, font_size:24, font_weight:700, color:ivory
     }
   }
   caption: Text("Push the rod. What moves inside?"), at:(400,408), font_size:24, font_weight:600, color:ivory

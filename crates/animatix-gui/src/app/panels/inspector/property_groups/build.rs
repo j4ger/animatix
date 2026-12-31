@@ -217,13 +217,12 @@ fn route_entry(
         ActorField::NoStorage
             if matches!(
                 entry.name.as_str(),
-                "xyz"
+                "at" | "offset"
+                    | "orient"
                     | "rotate"
                     | "view"
                     | "radius"
-                    | "mount"
                     | "double_sided"
-                    | "anchor_z"
                     | "spot_dir"
                     | "cone"
                     | "penumbra"

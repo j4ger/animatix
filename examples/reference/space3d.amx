@@ -12,7 +12,7 @@ let amber = #ffb24e
     fill_gradient:linear(120,{#152733,#2c4552})
   instrument: Space3D, at:(320,175), scale:1.17, view:ortho(28deg, 23deg) {
     assembly: Group {
-      base: Box3D, xyz:(0,0,-30), size:(232,146,13), color:enamel {
+      base: Box3D, at:(0,0,-30), size:(232,146,13), color:enamel {
         @bottom {
           cover: Rect((115,66)), corner_radius:5, color:ink, stroke:metal, stroke_width:1
           power: Text("12 V  DC"), font_size:12, color:metal
@@ -41,7 +41,7 @@ let amber = #ffb24e
         }
       }
       // The equator is 4 units below the lid. Depth clips the lower half.
-      lens: Sphere, xyz:(32,0,24), radius:47, color:amber
+      lens: Sphere, at:(32,0,24), radius:47, color:amber
     }
   }
 

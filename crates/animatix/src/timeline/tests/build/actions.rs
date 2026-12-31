@@ -700,10 +700,7 @@ box.at = (200, 180)
     );
     // The warning must name the offending property so the author can fix it.
     let warning = report_message(broken);
-    assert!(
-        warning.contains("`box.position`"),
-        "warning should name `box.position`, got {warning}"
-    );
+    assert!(warning.contains("`box.at`"), "warning should name `box.at`, got {warning}");
 
     let seamless_codes = codes(seamless);
     assert!(
@@ -1095,7 +1092,7 @@ move(target: dot, along: {move_to(100, 100), line_to(500, 100)}, duration: 2s)
     let timeline = build_clean(source);
 
     let track = timeline.world.tracks.get_id("dot").unwrap();
-    let at = |ms: u64| vec2_property(&timeline, "dot", "position", ms).expect("position");
+    let at = |ms: u64| vec2_property(&timeline, "dot", "at", ms).expect("at");
 
     // The 2 s run starts at 0.5 s. Half the 400-unit route lands at x = 300.
     let mid = at(1500);

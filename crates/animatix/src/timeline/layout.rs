@@ -422,8 +422,8 @@ impl Timeline {
         let text_anchor = text.text_anchor.get_or_default(time_ms);
         let mut paths_vec = compiled.paths.to_vec();
         let anchor_offset_x = match text_anchor.as_deref().unwrap_or("center") {
-            "left" => new_half_size[0],
-            "right" => -new_half_size[0],
+            "left" | "baseline_left" => new_half_size[0],
+            "right" | "baseline_right" => -new_half_size[0],
             _ => 0.0,
         };
         if anchor_offset_x != 0.0 {

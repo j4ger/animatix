@@ -134,16 +134,16 @@ config { canvas_size:(320,200) }
   room: Space3D, at:(160,100), view:ortho(pitch: 30deg) {
     bench: Group {
       desk: Box3D, size:(100,80,16)
-      lens: Sphere, radius:12, xyz:(0,0,20),
+      lens: Sphere, radius:12, at:(0,0,20),
         contact_shadow:contact(receiver:desk.face("top"),footprint:(28,22),fade_height:16)
     }
   }
   marker: Rect, size:(2,2)
   marker.at = desk.faces.front.center
 #1s
-  bench.xyz = (0,0,22) [1s]
+  bench.at = (0,0,22) [1s]
 #2s
-  lens.xyz = (0,0,36) [1s]
+  lens.at = (0,0,36) [1s]
 "#;
 
 #[test]

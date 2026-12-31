@@ -43,9 +43,9 @@ ambient_wash: Ellipse, size: (940, 620), at: (lane_x, center_y), opacity: 0.14, 
   })
 
 // Crisp editorial header
-eyebrow: Text("SUPERPOSITION  ·  WAVE INTERFERENCE"), at: (56, 46), text_anchor: left,
+eyebrow: Text("SUPERPOSITION  ·  WAVE INTERFERENCE"), at: (56, 46), anchor: left,
   font_size: 12, font_weight: 700, letter_spacing: 2.2, color: theme.color.ink_muted, opacity: 1
-title: Text("When two waves meet"), at: (54, 80), text_anchor: left,
+title: Text("When two waves meet"), at: (54, 80), anchor: left,
   font_size: 32, font_weight: 700, color: theme.color.ink, opacity: 1
 
 // Subtle horizontal reference lines (±1 and ±2) behind each lane
@@ -65,10 +65,10 @@ for offset_u, i in {-2, -1, 1, 2} {
 }
 
 // Left-edge numeric tick labels for ±1 and ±2 on the sum lane
-tick_p2: Text("+2"), at: (plot_left - 12, lane_sum - 2 * y_unit), text_anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.65
-tick_p1: Text("+1"), at: (plot_left - 12, lane_sum - 1 * y_unit), text_anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.55
-tick_m1: Text("−1"), at: (plot_left - 12, lane_sum + 1 * y_unit), text_anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.55
-tick_m2: Text("−2"), at: (plot_left - 12, lane_sum + 2 * y_unit), text_anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.65
+tick_p2: Text("+2"), at: (plot_left - 12, lane_sum - 2 * y_unit), anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.65
+tick_p1: Text("+1"), at: (plot_left - 12, lane_sum - 1 * y_unit), anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.55
+tick_m1: Text("−1"), at: (plot_left - 12, lane_sum + 1 * y_unit), anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.55
+tick_m2: Text("−2"), at: (plot_left - 12, lane_sum + 2 * y_unit), anchor: right, font_size: 10, color: theme.color.ink_muted, opacity: 0.65
 
 // Zero baseline axes for each lane
 axis_a: Line((plot_left, lane_a), (plot_left + plot_size[0], lane_a)), stroke: axis_col, stroke_width: 1.0, opacity: 0.55
@@ -94,9 +94,9 @@ waves: Col, at: (lane_x, center_y), gap: lane_gap - plot_size[1] {
 }
 
 // Lane identifiers aligned neatly on the left
-lbl_a: Text("A"), at: (76, lane_a), text_anchor: center, font_size: 18, font_weight: 700, color: wave_a_col, opacity: 1
-lbl_b: Text("B"), at: (76, lane_b), text_anchor: center, font_size: 18, font_weight: 700, color: wave_b_col, opacity: 1
-lbl_sum: Text("A + B"), at: (72, lane_sum), text_anchor: center, font_size: 16, font_weight: 700, color: wave_sum_col, opacity: 0
+lbl_a: Text("A"), at: (76, lane_a), anchor: center, font_size: 18, font_weight: 700, color: wave_a_col, opacity: 1
+lbl_b: Text("B"), at: (76, lane_b), anchor: center, font_size: 18, font_weight: 700, color: wave_b_col, opacity: 1
+lbl_sum: Text("A + B"), at: (72, lane_sum), anchor: center, font_size: 16, font_weight: 700, color: wave_sum_col, opacity: 0
 
 // Persistent vertical sample guide & live point-by-point markers
 sample_guide: Line((sample_x, lane_a - guide_half_height), (sample_x, lane_sum + guide_half_height)),

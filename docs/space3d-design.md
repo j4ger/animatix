@@ -12,12 +12,12 @@
 #0s
   bench: Space3D, at:(320,200), view:iso {
     device: Group {
-      block: Box3D, xyz:(0,0,20), size:(80,60,40) {
+      block: Box3D, at:(0,0,20), size:(80,60,40) {
         @front {
           badge: Text, text:"A-07", font_size:10
         }
       }
-      lens: Sphere, xyz:(0,0,40), radius:18
+      lens: Sphere, at:(0,0,40), radius:18
     }
   }
 #1s
@@ -30,14 +30,14 @@
 | 放置位置 | 定位方式 | 可以放什么 |
 |---|---|---|
 | 画布或二维布局 | `at:(x,y)` | 二维 actor，包括 Space3D |
-| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Torus、Extrude、Lathe、Boolean、Mesh3D、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
+| Space3D 或其下的 Group | `at:(x,y,z)`、`rotate:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Torus、Extrude、Lathe、Boolean、Mesh3D、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
 | Plane、盒面、圆柱端盖或 Extrude/Lathe 默认插槽 | 普通二维坐标 | 路径、二维形状、二维 Boolean、文字、二维布局或组件；原点在安装面/轮廓中心 |
 
 `Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/reference/cylinder-tip.amx)
 
-用 `Plane, mount:camera` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
+用 `Plane, at:(x,y,z), rotate:(rx,ry,rz)` 安装需要参与深度遮挡的标注平面。画布上的文字可以用来放需要始终可见的字幕。
 
-`@front { … }` 使用已有的**命名插槽填充**语法。Box3D 预先提供六个插槽，盒体尺寸关键帧也为面内百分比排版和文字换行提供新尺寸。逐帧用 always 写 size 会改变实体投影及裁剪，面内排版仍取已计算的关键帧尺寸。单独安装的绘图面写成 `panel: Plane, mount:front, xyz:(0,24,32) { … }`。把已有二维组件放在面或槽中，就可以用 `at` 完成面内布局。
+`@front { … }` 使用已有的**命名插槽填充**语法。Box3D 预先提供六个插槽，盒体尺寸关键帧也为面内百分比排版和文字换行提供新尺寸。逐帧用 always 写 size 会改变实体投影及裁剪，面内排版仍取已计算的关键帧尺寸。单独安装的绘图面写成 `panel: Plane, at:(0,24,32), rotate:(90deg,0,0) { … }`。把已有二维组件放在面或槽中，就可以用 `at` 完成面内布局。
 
 ### 在编辑器里检查坐标域
 
@@ -123,11 +123,11 @@
 ```animatix
 #0s
   stage: Space3D, at: (480, 285), view: ortho(azimuth: 36, pitch: 26) {
-    roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6 {
+    roof_cut: Boolean, op: subtract, at: (-120, 0, 0), color: #5aa9e6 {
       body: Cylinder, radius: 52, height: 110
-      slope: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate: (35, 0, 0), color: #f5b700
+      slope: Box3D, size: (160, 140, 110), at: (0, 36, 56), rotate: (35, 0, 0), color: #f5b700
     }
-    ring: Torus, xyz: (120, 0, 0), radius: 42, tube_radius: 12, segments: 48, color: #70c1b3
+    ring: Torus, at: (120, 0, 0), radius: 42, tube_radius: 12, segments: 48, color: #70c1b3
   }
 ```
 
@@ -150,7 +150,7 @@ Web 播放、Studio 预览以及原生图片和视频导出共用同一条 WGPU 
 | 原型写法 | 现行写法 |
 |---|---|
 | `g: Group, pitch:25` | `g: Space3D, view:ortho(azimuth:0,pitch:25)` |
-| `lid: Group, plane_z:h` | `lid: Plane, xyz:(0,0,h)`，里面继续写二维美术 |
-| 模型中的 `project(x,y,z)` | 把绘图面或组放在 `xyz:(x,y,z)`，画布标注跟随命名 actor 的 `.origin` 或 `.center` |
+| `lid: Group, plane_z:h` | `lid: Plane, at:(0,0,h)`，里面继续写二维美术 |
+| 模型中的 `project(x,y,z)` | 把绘图面或组放在 `at:(x,y,z)`，画布标注跟随命名 actor 的 `.origin` 或 `.center` |
 | 整套模型的升降 | 给模型 Group 的 `xyz` 做关键帧 |
 | 角度不同的嵌套 pitch | 将两个 Space3D 放在外层二维布局里，各设自己的 view |

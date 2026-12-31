@@ -264,14 +264,22 @@ impl Timeline {
         let [w, h] = half_size.map(f64::from);
         let layout_box = Rect::new(-w, -h, w, h);
         let local = self.point_local_bounds(id, time_ms).unwrap_or_else(|| {
-            let shift = self.world.text(id).map_or(0.0, |text| {
-                match text.text_anchor.get(time_ms, "center".into()).as_str() {
-                    "left" => w,
-                    "right" => -w,
+            let (shift_x, shift_y) = self.world.text(id).map_or((0.0, 0.0), |text| {
+                let anchor = text.text_anchor.get(time_ms, "center".into());
+                let sx = match anchor.as_str() {
+                    "left" | "baseline_left" => w,
+                    "right" | "baseline_right" => -w,
                     _ => 0.0,
-                }
+                };
+                let sy = match anchor.as_str() {
+                    "baseline" | "baseline_left" | "baseline_right" => {
+                        -f64::from(text.baseline_get(time_ms))
+                    },
+                    _ => 0.0,
+                };
+                (sx, sy)
             });
-            layout_box + kurbo::Vec2::new(shift, 0.0)
+            layout_box + kurbo::Vec2::new(shift_x, shift_y)
         });
         self.projected_plane_bounds(id, frame, projected, local)
             .unwrap_or_else(|| super::scene_eval::transform_rect_bbox(transform, local))

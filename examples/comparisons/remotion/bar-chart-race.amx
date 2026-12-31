@@ -33,7 +33,7 @@ let row_pitch = 52
 let bar_h = 34
 
 #0s
-  title: Text("Ecosystem momentum & rank overtaking"), at: (44, 52), text_anchor: left,
+  title: Text("Ecosystem momentum & rank overtaking"), at: (44, 52), anchor: left,
     font_size: 26, font_weight: 700, color: theme.color.ink
   for g in range(0, 5) {
     let gx = plot_left + g * (plot_width / 4)
@@ -47,11 +47,11 @@ let bar_h = 34
   }
   for i in range(0, 7) {
     let y0 = row_top + i * row_pitch
-    label[i]: Text(names[i]), at: (plot_left - 16, y0), text_anchor: right,
+    label[i]: Text(names[i]), at: (plot_left - 16, y0), anchor: right,
       font_size: 16, font_weight: 600, color: theme.color.ink
     bar[i]: Rect((120, bar_h)), at: (plot_left + 60, y0), corner_radius: 6,
       color: bar_colors[i], opacity: 0.92
-    readout[i]: Text("0"), at: (plot_left + 132, y0), text_anchor: left,
+    readout[i]: Text("0"), at: (plot_left + 132, y0), anchor: left,
       font_size: 14, font_weight: 600, color: theme.color.ink_muted
     always {
       let u = clamp((t - 0.4) / 6.8, 0, 1)

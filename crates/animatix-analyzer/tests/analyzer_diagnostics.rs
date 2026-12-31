@@ -92,23 +92,23 @@ fn relative_layout_tracks_symbol_references_and_allows_gap() {
     Rect((60, 40))
     Rect((60, 40))
   }
-  caption: Text("Above row"), above: row, gap: 40
+  caption: Text("Above row"), at: row.top, anchor: bottom, offset: (0, -40)
 #1s
-  caption.gap = 32 [0.5s]
+  caption.offset = (0, -32) [0.5s]
 "#;
     let diags = Analyzer::new(source).diagnostics();
     let non_hints: Vec<_> =
         diags.iter().filter(|d| d.severity != DiagnosticSeverity::Hint).collect();
     assert!(
         non_hints.is_empty(),
-        "relative placement should accept `above` and `gap` cleanly, got: {non_hints:?}"
+        "unified placement should accept `at`, `anchor`, and `offset` cleanly, got: {non_hints:?}"
     );
     assert!(
         diags
             .iter()
             .all(|d| !(d.code.as_deref() == Some("unused-label")
                 && d.subject.as_deref() == Some("row"))),
-        "`row` must not be flagged unused when referenced by `above: row`: {diags:?}"
+        "`row` must not be flagged unused when referenced by `at: row.top`: {diags:?}"
     );
 }
 

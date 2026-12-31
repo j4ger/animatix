@@ -691,7 +691,7 @@ config { canvas_size: (640, 360), duration: 1s }
 #0s
 rig: Space3D, at: (320, 180), size: (500, 300), view: iso {
     arm: Group, rotate: (0, 0, 0) {
-        tip: Anchor, xyz: (80, 0, 20)
+        tip: Anchor, at: (80, 0, 20)
     }
 }
 note: Callout, target: rig.arm.tip, place: right, standoff: 40, label: "Tip"
@@ -735,11 +735,11 @@ fn callout_dynamic_3d_anchor_center_and_behind_camera_suppression() {
 config { canvas_size: (640, 360), duration: 1s }
 #0s
 rig: Space3D, at: (320, 180), size: (500, 300), view: perspective(0, 0, 300) {
-    pin: Anchor, xyz: (0, -100, 0)
+    pin: Anchor, at: (0, -100, 0)
 }
 note: Callout, target: rig.pin, place: right, standoff: 40, label: "Pin"
 #1s
-rig.pin.xyz = (0, 600, 0)
+rig.pin.at = (0, 600, 0)
 "#,
     );
     let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
