@@ -708,8 +708,7 @@ fn collect_target_fields(
         return;
     }
 
-    let field =
-        schema.field_for_actor(&timeline.world.caps(entity), timeline.world.actor_type(entity));
+    let field = schema.field_for_actor(&timeline.world.caps(entity));
     let field = match field {
         ActorField::PositionBindingGroup
         | ActorField::VectorShapeGroup

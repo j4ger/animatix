@@ -13,7 +13,7 @@
       "primary": "#f7f7f5",
       "secondary": "#9498a0",
       "muted": "#9498a0",
-      "on_accent": "#ffffff"
+      "on_accent": "#08090b"
     },
     "border": {
       "subtle": "rgba(247, 247, 245, 0.09)",

@@ -1160,7 +1160,7 @@
 .api-ref-table thead th {
   background: var(--surface);
   font-family: var(--mono);
-  font-size: .68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: .06em;
   text-transform: uppercase;

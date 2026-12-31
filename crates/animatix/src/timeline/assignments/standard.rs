@@ -147,7 +147,7 @@ impl Timeline {
         } else {
             rhs_pv
         };
-        let field = schema.field_for_actor(&plan.caps, &plan.actor_type);
+        let field = schema.field_for_actor(&plan.caps);
         self.write_property_field_scheduled(
             plan.track_id,
             field,

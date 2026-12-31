@@ -40,7 +40,6 @@ pub(crate) fn inject_property_into_env(
 
     // ── Inject every registered INJECTABLE property via its read_source ──
     let actor_caps = world.caps(id);
-    let actor_type = world.actor_type(id);
     let mut inject = |schema: &crate::timeline::PropertySchema| {
         if let Some(v) = world
             .geometry(id)
@@ -91,7 +90,7 @@ pub(crate) fn inject_property_into_env(
         }
         // Read via the actor-resolved read_source (handles Field, Alias,
         // Component, and `text_max_width`'s per-family storage).
-        let read_source = schema.read_source_for_actor(&actor_caps, actor_type);
+        let read_source = schema.read_source_for_actor(&actor_caps);
         let pv = match read_source.read(id, world, time_ms) {
             Some(pv) => pv,
             None => {
@@ -312,7 +311,7 @@ pub(crate) fn read_property_value_resolved(
     {
         return Some(value);
     }
-    let field = schema.field_for_actor(&fields.caps, actor_type);
+    let field = schema.field_for_actor(&fields.caps);
     let pv = fields.read_property_value(field, time_ms)?;
     if let crate::timeline::property_registry::ReadSource::Component { index, scale, .. } =
         schema.read_source

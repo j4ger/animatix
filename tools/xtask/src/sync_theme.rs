@@ -238,7 +238,7 @@ mod tests {
   --edge: light-dark(rgba(13, 14, 16, 0.22), rgba(247, 247, 245, 0.17));
   --accent: light-dark(#d92b0f, #ff3b1f);
   --accent-2: light-dark(#1d4ed8, #3b82f6);
-  --on-accent: light-dark(#ffffff, #ffffff);
+  --on-accent: light-dark(#ffffff, #08090b);
   --error-text: light-dark(#b42318, #ff8f80);
   --error-surface: light-dark(#fbeae8, #361816);
   --warning-text: light-dark(#88600f, #f0bf68);

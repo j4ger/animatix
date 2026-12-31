@@ -85,7 +85,7 @@ Use these rules when generating `.amx` files:
 | Expressions | `Expr::Construct` | Yes | Runtime-real | Yes | Yes | Object construction: `Point { x: 10, y: 20 }` |
 | Primitives | All shapes (`Text`, `Math`, `Svg`, `Image`, `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Mask`, etc.) | Yes | Runtime-real | Yes | Yes | See the [primitive reference](primitives.md) |
 | Local 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Tube`, `Plane`, `SurfacePlot`, `Mesh3D` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated orthographic and perspective views, depth-tested plots and mounted 2D artwork |
-| Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` activates the built-in lightweight zero-regex syntax highlighter; token colours follow the active theme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
+| Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` activates the built-in lightweight zero-regex syntax highlighter; token colours follow the active theme (empty/unknown renders plain). See [math-and-code.amx](../examples/reference/math-and-code.amx) |
 | Plotting | `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane` | Yes | Runtime-real | Yes | Yes | `PlotCurve` with `kind: cartesian|polar|parametric|implicit`. |
 | Post-processing | `Filter` scope + ordered effect chain (17 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
 | Morphing | re-declaration morphing + path/text interpolation | Yes | Runtime-real | Yes | Yes | Core morph path via re-declaration |
@@ -2958,9 +2958,9 @@ and optional `span_color`. Span paint uses solid fills. A visible
 ```animatix
 config { font_files: {"fonts/Brand.ttf", "fonts/Brand-Bold.ttf"} }
 #0s
-example: Code, text_file: "examples/current.rs", language: "rust",
+example: Code, text_file: "snippets/current.rs", language: "rust",
   tab_width: 2, line_numbers: true, first_line: 10, focus_lines: (12, 14)
-changes: Code, text_file: "examples/current.rs", diff_file: "examples/previous.rs"
+changes: Code, text_file: "snippets/current.rs", diff_file: "snippets/previous.rs"
 #1s
   example.focus_lines = (15, 16)
 ```
@@ -3653,13 +3653,13 @@ and visual audit can still inspect a frame with recoverable modifier errors.
 
 ```bash
 # Export full timeline + auto hold (sibling out.gif when -o is omitted with --preset article-gif)
-animatix render web/content/scenes/make-room.amx -o out.gif
+animatix render examples/showcase/make-room.amx -o out.gif
 
 # Export with a 2-second trailing hold
-animatix render web/content/scenes/make-room.amx -o out.gif --hold 2.0
+animatix render examples/showcase/make-room.amx -o out.gif --hold 2.0
 
 # Export explicit 3-second slice (hold is ignored when --duration is set)
-animatix render web/content/scenes/make-room.amx -o out.gif --duration 3.0
+animatix render examples/showcase/make-room.amx -o out.gif --duration 3.0
 ```
 
 **Build-time overrides (`--set`, `--vars-file`, `--inputs`) and `animatix render --data`.**
@@ -3697,10 +3697,10 @@ source + effective-parameter + render-config fingerprint skip), graceful
 
 ```bash
 # Export to WebM with VP9
-animatix render web/content/scenes/quiet-carriage.amx -o out.webm --codec vp9
+animatix render examples/showcase/quiet-carriage.amx -o out.webm --codec vp9
 
 # Auto-detect WebM from output extension (auto-selects VP9)
-animatix render web/content/scenes/quiet-carriage.amx -o out.webm
+animatix render examples/showcase/quiet-carriage.amx -o out.webm
 
 # WebM with custom resolution and framerate
 animatix render crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 960 --height 540 --fps 24 -o out.webm
@@ -3708,7 +3708,7 @@ animatix render crates/animatix-web/tests/fixtures/amx/composition/14_multiscene
 
 ```bash
 # Low-FPS quick preview
-animatix render web/content/scenes/quiet-carriage.amx -o out.gif --fps 10
+animatix render examples/showcase/quiet-carriage.amx -o out.gif --fps 10
 ```
 
 **Transparent / alpha export (`--transparent`):** Preserves the scene's uncomposited alpha channel (clearing the canvas and any aspect-ratio padding to transparent instead of the theme background) across single scenes and multi-scene transitions. Supported targets are `.webm` (VP9 `yuva420p`), `.mov` (Apple ProRes 4444 `prores_ks` `yuva444p10le`, auto-selected when `--codec auto` is paired with `--transparent`), `.png`, `.webp`, `.gif` (1-bit transparent index with `DisposalMethod::Background`, plus transparent non-JPEG `--poster` frames), and `--format frames` (`png` or `webp`). Passing `--transparent` with opaque-only formats (`.mp4`, `.jpg`) or H.264 codecs exits with status code `2`.

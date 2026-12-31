@@ -1,6 +1,15 @@
 //! Dense per-frame precise-bounds storage (`BoundsTable`).
 
-use super::BoundsTable;
+/// Dense per-frame precise-bounds storage (entity-id indexed).
+///
+/// `slots` is indexed directly by `EntityId.index()`; `written` lists this
+/// frame's slots so clear, stash, and restore are flat `Vec<(u32, kurbo::Rect)>`
+/// work — no string keys or hashing.
+#[derive(Default)]
+pub(super) struct BoundsTable {
+    pub(super) slots: Vec<Option<kurbo::Rect>>,
+    pub(super) written: Vec<u32>,
+}
 
 impl BoundsTable {
     /// Record bounds for `slot`, appending to [`Self::written`] on first write.

@@ -137,7 +137,7 @@ impl Timeline {
                 {
                     std::sync::Arc::make_mut(&mut self.world).write_property_field(
                         track_id,
-                        schema.field_for_actor(&actor_caps, ty),
+                        schema.field_for_actor(&actor_caps),
                         pv,
                         t_start_ms,
                         t_end_ms,
@@ -536,7 +536,7 @@ impl Timeline {
             {
                 continue;
             }
-            let field = schema.field_for_actor(&actor_caps, &actor_type);
+            let field = schema.field_for_actor(&actor_caps);
             let crate::timeline::ActorField::Tagged(_) = field else {
                 continue;
             };
@@ -674,17 +674,17 @@ impl Timeline {
             diagnostics,
         );
         if let Some(entity_id) = self.world.get_id(label) {
-            let parent_is_bar_chart = self.world.get_id(parent).is_some_and(|pid| {
-                animatix_core::builtins::catalog::catalog_lookup(self.world.actor_type(pid))
-                    .is_some_and(|info| {
-                        info.archetype.plot_kind() == Some(animatix_core::caps::PlotKind::BarChart)
-                    })
-            });
-            let generator = if parent_is_bar_chart || label.contains("_bar_label_") {
-                "BarChart"
-            } else {
-                "Graph"
-            };
+            let generator = self
+                .world
+                .get_id(parent)
+                .and_then(|pid| {
+                    animatix_core::builtins::catalog::catalog_lookup(self.world.actor_type(pid))
+                })
+                .and_then(|info| match info.type_name {
+                    std::borrow::Cow::Borrowed(name) => Some(name),
+                    std::borrow::Cow::Owned(_) => None,
+                })
+                .unwrap_or("Graph");
             let mut prov = self.world.provenance(entity_id).cloned().unwrap_or_default();
             prov.synthesized =
                 Some(crate::timeline::world::SynthesizedOrigin::PlotHelper { generator });

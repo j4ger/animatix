@@ -513,7 +513,7 @@ impl Timeline {
                     &prop_subject,
                 )
             {
-                pending_writes.push((schema.field_for_actor(&caps, actor_type), pv));
+                pending_writes.push((schema.field_for_actor(&caps), pv));
             }
         }
 

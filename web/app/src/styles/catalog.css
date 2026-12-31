@@ -481,7 +481,7 @@
   justify-content: space-between;
   gap: 8px;
   font-family: var(--mono);
-  font-size: .68rem;
+  font-size: 0.75rem;
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--muted);

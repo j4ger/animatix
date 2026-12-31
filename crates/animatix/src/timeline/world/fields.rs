@@ -853,7 +853,7 @@ impl World {
         let Some(schema) = crate::timeline::property_registry::lookup_property(property) else {
             return false;
         };
-        let field = schema.field_for_actor(&self.caps(id), self.actor_type(id));
+        let field = schema.field_for_actor(&self.caps(id));
         if let Some(g) = &self.geometry(id).projection
             && let Some(times) = g.times(property)
         {
