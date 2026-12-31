@@ -182,7 +182,7 @@ impl std::str::FromStr for ProjectTemplate {
         match id {
             "minimal" => Ok(Self::Minimal),
             "article" => Ok(Self::Article),
-            "explainer" | "math-explainer" => Ok(Self::Explainer),
+            "explainer" => Ok(Self::Explainer),
             "code" => Ok(Self::Code),
             "algorithm" | "algo" => Ok(Self::Algorithm),
             "derivation" | "math-derivation" => Ok(Self::Derivation),
@@ -1025,10 +1025,6 @@ mod tests {
         assert_eq!("minimal".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Minimal);
         assert_eq!("article".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Article);
         assert_eq!("explainer".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Explainer);
-        assert_eq!(
-            "math-explainer".parse::<ProjectTemplate>().unwrap(),
-            ProjectTemplate::Explainer
-        );
         assert_eq!("code".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Code);
         assert_eq!("algorithm".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Algorithm);
         assert_eq!("algo".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Algorithm);

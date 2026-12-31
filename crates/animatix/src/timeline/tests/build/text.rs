@@ -229,62 +229,6 @@ always {
 }
 
 #[test]
-fn text_anchor_start_and_end_aliases_normalize_to_left_and_right() {
-    let source = r#"
-#0s
-t_start: Text, text: "Animatix", anchor: "start", at: (300, 200)
-t_end: Text, text: "Animatix", anchor: "END", at: (300, 200)
-t_dyn: Text, text: "Animatix", anchor: "start", at: (300, 200)
-
-#1s
-t_dyn.anchor = "end"
-"#;
-    let timeline = build_clean(source);
-
-    let start_id = timeline.world.tracks.get_id("t_start").unwrap();
-    let end_id = timeline.world.tracks.get_id("t_end").unwrap();
-    let dyn_id = timeline.world.tracks.get_id("t_dyn").unwrap();
-
-    assert_eq!(
-        timeline
-            .world
-            .text_or_default(start_id)
-            .text_anchor
-            .get(0, "center".to_string()),
-        "left"
-    );
-    assert_eq!(
-        timeline.world.text_or_default(end_id).text_anchor.get(0, "center".to_string()),
-        "right"
-    );
-    assert_eq!(
-        timeline.world.text_or_default(dyn_id).text_anchor.get(0, "center".to_string()),
-        "left"
-    );
-    assert_eq!(
-        timeline
-            .world
-            .text_or_default(dyn_id)
-            .text_anchor
-            .get(1000, "center".to_string()),
-        "right"
-    );
-
-    let start_paths = timeline
-        .world
-        .text_or_default(start_id)
-        .evaluate_paths(timeline.world.style(start_id), 0);
-    let end_paths = timeline
-        .world
-        .text_or_default(end_id)
-        .evaluate_paths(timeline.world.style(end_id), 0);
-    let (s_min, _) = x_bounds(&start_paths);
-    let (_, e_max) = x_bounds(&end_paths);
-    assert!(s_min.abs() < 1e-3, "start alias should place left edge at 0, got {s_min:.3}");
-    assert!(e_max.abs() < 1e-3, "end alias should place right edge at 0, got {e_max:.3}");
-}
-
-#[test]
 fn text_anchor_unknown_value_emits_warning_and_falls_back_to_center() {
     let source = r#"
 #0s

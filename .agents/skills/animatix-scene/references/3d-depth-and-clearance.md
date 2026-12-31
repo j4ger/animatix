@@ -55,5 +55,5 @@ Choose initial and resting camera azimuths at least `45°` away from the plane o
 - **Default-ON directional shadows:** Directional shadows are enabled by default (`shadows: true`). Set `shadows: false` on `Space3D` for flat, schematic, or orthographic diagrams where cast shadows add visual clutter.
 - **Bias tuning:** Adjust `shadow_bias` within `[0.0, 0.05]` (default `0.0015`) — nudge up slightly to clear shadow acne on grazing surfaces, or down if shadows detach from resting bases (peter-panning).
 - **Flat-shaded casters:** Solids with `shade: flat` preserve their unlit color while still casting shadows; they do not receive shadows.
-- **NPR silhouette & crease outlines:** Set `silhouette_stroke`, `silhouette_width`, and `crease_deg` on `Space3D` for technical-illustration or cel-style ink outlines along depth edges and sharp creases.
-
+- **NPR silhouette & crease outlines:** Set `silhouette_stroke`, `silhouette_width`, and `crease` (in radians, e.g., `35deg`) on `Space3D` for technical-illustration or cel-style ink outlines along depth edges and sharp creases.
+- **Procedural & imported 3D geometry:** Use `Sweep` (2D closed profile along a 3D spine with rotation-minimizing frames) and `Loft` (transitioning across 3D-posed closed profiles) for pipes, cables, ducting, and sculpted housings. Import `std/mech` for reusable mechanical parts (gears, bearings, pulleys, fasteners), and convert CAD meshes with `animatix convert <input.stl|step> -o <out.glb> [--emit-amx]`.

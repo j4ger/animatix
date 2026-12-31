@@ -171,7 +171,7 @@ pub(crate) fn text_frame_values(
         if let Some(Value::Str(s)) = ov.get("text_align") {
             text_align = s.clone();
         }
-        if let Some(Value::Str(s)) = ov.get("anchor").or_else(|| ov.get("text_anchor")) {
+        if let Some(Value::Str(s)) = ov.get("anchor") {
             text_anchor = crate::timeline::declarations_text::canonical_text_anchor(s)
                 .unwrap_or("center")
                 .to_string();

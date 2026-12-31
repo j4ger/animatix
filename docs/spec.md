@@ -994,7 +994,7 @@ img: Image, source: "checker.png", at: (100, 100), size: (200, 150)
 | `Legend` | `at` |
 | `Polygon` | `points: {(x, y), ...}` |
 | `Path` | `commands: {move_to(...), line_to(...), curve_to(...), close()}` |
-| `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `max_width`, `text_align`, `text_anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `max_width` proportionally scales the formula down to fit) |
+| `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `max_width`, `text_align`, `anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `max_width` proportionally scales the formula down to fit) |
 | `Image` / `Svg` | `url` |
 | `Filter` | `bounds` (processed region); declares effect children (`Blur`, `ColorGrade`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, …) whose parameters animate as `scope.stage.param` |
 | `Graph` / plots | `x_domain`, `y_domain`, `func`, `kind`, `resolution`, `density`, `levels` |
@@ -2056,7 +2056,7 @@ always {
 > Note on layout reflow: inside a layout container (`Row`, `Col`, `Grid`,
 > `Stack`), live `Counter` values and `always`-overridden `Text` automatically
 > remeasure and reflow per frame. For standalone uncontained `Text`, anchor it
-> at the desired edge (`text_anchor`) or place it in a fixed-width container if
+> at the desired edge (`anchor`) or place it in a fixed-width container if
 > you want neighboring labels to stay stationary as the digit count changes.
 
 **Stroke icons.** `Path` accepts `icon: icons::<snake_name>` (with LSP completion

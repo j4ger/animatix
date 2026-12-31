@@ -181,7 +181,7 @@ impl<'a> ProjectionProp<'a> {
         // Internal `@face` slot synthesis sets `"mount"` on synthesized child `Plane`s.
         if key == "mount" && kind == Kind::Plane {
             return match value {
-                Value::Str(s) if s == "camera" || Pose::face(s).is_some() => Ok(Self::Mount(s)),
+                Value::Str(s) if Pose::face(s).is_some() => Ok(Self::Mount(s)),
                 _ => Err(PropError::IgnoreApply),
             };
         }

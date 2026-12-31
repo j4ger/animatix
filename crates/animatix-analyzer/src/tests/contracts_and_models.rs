@@ -211,23 +211,6 @@ fn invalid_camera_and_model_dimensions_are_diagnosed() {
 }
 
 #[test]
-fn retired_projection_keys_offer_migrations_only_on_builtin_group() {
-    let a = Analyzer::new(
-        r#"component Dial(pitch_deg:Num) { root: Group }
-#0s
-  viewer: Dial, pitch_deg:10
-  old: Group, pitch_deg:30
-  old_plane: Group, plane_z:45"#,
-    );
-    let issues = messages_for_code(&a, "invalid-property-value");
-    assert_eq!(
-        issues.iter().filter(|d| d.contains("Migrate this Group")).count(),
-        2,
-        "{issues:?}"
-    );
-}
-
-#[test]
 fn spatial_checks_keep_imported_component_private_dependencies() {
     let dir = tempfile::tempdir().expect("create temp dir");
 

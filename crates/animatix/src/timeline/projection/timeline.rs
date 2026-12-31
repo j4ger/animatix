@@ -24,18 +24,6 @@ impl Timeline {
             .world
             .get_id(label)
             .and_then(|id| self.world.geometry(id).projection.as_deref());
-        if animatix_core::spatial::role_for_type(ty) == animatix_core::spatial::SpatialRole::Group {
-            for p in props {
-                let tip = match p.name.as_str() {
-                    "pitch_deg" => "Replace Group.pitch_deg with Space3D and view:ortho(pitch:…)",
-                    "plane_z" => {
-                        "Replace Group.plane_z with a Plane inside Space3D and xyz:(0,0,height)"
-                    },
-                    _ => continue,
-                };
-                diag.push(error(label, tip).with_byte_span(p.value_span));
-            }
-        }
         let domain = self.env.spatial_domain;
         use animatix_core::actor_query::{Slot, Support};
         let placement_error = match Slot::root(Some(domain)).accepts(ty) {
