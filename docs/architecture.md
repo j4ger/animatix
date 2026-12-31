@@ -231,7 +231,7 @@ Key language semantics:
 
 | Variant | Meaning | Example |
 |---------|---------|---------|
-| `Field(f)` | Read from write target | `rotation`, `opacity` |
+| `Field(f)` | Read from write target | `rotate`, `opacity` |
 | `Alias(f)` | Group-handler write; read from `f` | `at` → `Position` |
 | `Component { field, index, scale }` | Scalar component of Vec2 | `width` = `Size.x × 2` |
 | `None_` | Not readable at frame time | `anchor`, `offset` |

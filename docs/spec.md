@@ -861,7 +861,7 @@ different reflow policy. Percentage/fill dimensions continue to resolve against
 the parent content box. Visual transforms such as `scale` do not resize layout
 slots; their painted bounds can therefore overlap neighboring slots.
 
-**Warning:** Setting `at` or `position` on a child of a layout container (Row/Col/Grid/Stack) triggers a build-time warning. The container still owns the layout slot; the authored value is applied as a manual local offset on top of that slot, so the actor keeps its slot but can overlap its siblings. Use `transform` for visual offsets that leave the parent's layout algorithm untouched. A bare `offset` on a layout-managed child is ignored (it only modifies an `at`/`anchor` binding) and reported as `ignored-offset`.
+**Warning:** Setting `at` on a child of a layout container (Row/Col/Grid/Stack) triggers a build-time warning. The container still owns the layout slot; the authored value is applied as a manual local offset on top of that slot, so the actor keeps its slot but can overlap its siblings. Use `transform` for visual offsets that leave the parent's layout algorithm untouched. A bare `offset` on a layout-managed child is ignored (it only modifies an `at`/`anchor` binding) and reported as `ignored-offset`.
 
 ```animatix
 row: Row, gap: 12, padding: 20, align: center {
@@ -983,7 +983,7 @@ img: Image, source: "checker.png", at: (100, 100), size: (200, 150)
 
 | Actor kind | Useful properties |
 |---|---|
-| All actors | `at`, `position`, `anchor`, `offset`, `opacity`, `rotation`, `scale`, `transform`, `solo` |
+| All actors | `at`, `anchor`, `offset`, `opacity`, `rotate`, `scale`, `transform`, `solo` |
 | Sized actors | `size` |
 | Drawables | `color` |
 | Shapes | `stroke`, `stroke_width`, `fill_opacity`, `stroke_progress` |
@@ -995,12 +995,12 @@ img: Image, source: "checker.png", at: (100, 100), size: (200, 150)
 | `Polygon` | `points: {(x, y), ...}` |
 | `Path` | `commands: {move_to(...), line_to(...), curve_to(...), close()}` |
 | `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `max_width`, `text_align`, `anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `max_width` proportionally scales the formula down to fit) |
-| `Image` / `Svg` | `url` |
+| `Image` / `Svg` | `source` |
 | `Filter` | `bounds` (processed region); declares effect children (`Blur`, `ColorGrade`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, …) whose parameters animate as `scope.stage.param` |
 | `Graph` / plots | `x_domain`, `y_domain`, `func`, `kind`, `resolution`, `density`, `levels` |
 | `Row` / `Col` / `Grid` / `Stack` | `gap` / `gap: (row, col)`, `padding` / `padding: (left, top, right, bottom)`, `align`, `vertical_align` (Row/Col), `cols` (Grid) |
 
-> **Layout-managed children** (`Row`/`Col`/`Grid`/`Stack`): `at` and `position` trigger a build-time warning. Use `transform` for visual offsets inside managed layouts — it works seamlessly without disrupting the container's layout algorithm.
+> **Layout-managed children** (`Row`/`Col`/`Grid`/`Stack`): `at` triggers a build-time warning. Use `transform` for visual offsets inside managed layouts — it works seamlessly without disrupting the container's layout algorithm.
 
 **Rounded rectangles.** `Rect` accepts `corner_radius` (default `0`, scene
 pixels): the corners are rounded with that radius, clamped to half the shorter
@@ -1228,12 +1228,12 @@ front of the eye. Keyframes interpolate azimuth, pitch, and reciprocal
 distance. Orthographic views have zero reciprocal distance, so keyframes can
 transition continuously between projection types.
 
-A model-space `Group` inherits its parent's axes. Translate it with `xyz` and rotate
-it with `rotate:(x,y,z)` in degrees about local X, then Y, then Z.
+A model-space `Group` inherits its parent's axes. Translate it with `at:(x,y,z)` and rotate
+it with `rotate:(x,y,z)` (in radians, or with `deg` literals) about local X, then Y, then Z.
 A `Plane` supplies an ordinary 2D drawing surface. Children of a box face use
 the same 2D coordinates with the origin at the face center.
 The 2D `move`, `shift`, `rotate`, `scale`, `shake`, `pulse`, `bounce`, and scale
-entrance/exit actions do not target model-space actors; use `xyz` and
+entrance/exit actions do not target model-space actors; use `at` and
 `rotate` for model transforms. The outer Space3D remains a 2D canvas actor.
 Cylinder requires model space. Its `@top` and `@bottom` slots accept 2D artwork,
 including `Text` with the same `at` syntax used on the canvas.
@@ -1250,25 +1250,25 @@ including `Text` with the same `at` syntax used on the canvas.
     }
   }
 #1s
-  bench.view = ortho(75, 20) [1s]
-  bench.view.pitch = 32 [1s]
-  assembly.rotate = (0,0,30) [1s]
+  bench.view = ortho(75deg, 20deg) [1s]
+  bench.view.pitch = 32deg [1s]
+  assembly.rotate = (0,0,30deg) [1s]
 ```
 
 | Actor | Geometry and rendering |
 |---|---|
 | Space3D | `view` accepts `iso`, the six face names, `ortho(az, pitch)` (`ortho(azimuth:…, pitch:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth:…, pitch:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch`, `space.view.azimuth`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch = 32 [0.85s]`). Dotted properties such as `hero.view` and `hero.light_dir` target the `Space3D` container itself, whereas descendant actors are addressed by their declared/component-qualified flat label (e.g. `store.ring1`; if two sibling containers in the same component declare the same local label, they are disambiguated by container chain such as `store.rip1_plane.ring`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
-| Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
+| Group | Uses `at: (x, y)` on a 2D canvas or surface and `at: (x, y, z)` inside a model. Descendants inherit the group's pose. |
 | Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `at:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
-| Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
+| Plane | A 2D drawing surface in model space placed with `at: (x, y, z)` and `rotate: (rx, ry, rz)` (or attached to a solid's face via `@top`, `@bottom`, `@front`, `@back`, `@left`, `@right` slots). Local artwork uses 2D actors. Set `double_sided: false` to hide the back. Edge-on surfaces disappear. |
 | Box3D | `size:(width,depth,height)` gives the full positive edge lengths. Optional `@front`, `@back`, `@left`, `@right`, `@top` and `@bottom` slots clip artwork to the face. |
-| Sphere | `radius` is positive. `xyz` places the center. The curved surface participates in depth tests against other geometry. |
-| Cylinder | `radius` and full `height` are positive and animatable. The cylinder is centered at `xyz` along local +Z. Rotate it with `rotate`. Its side and two caps participate in depth tests. Fill `@top` or `@bottom` with artwork clipped to the disc. |
+| Sphere | `radius` is positive. `at: (x, y, z)` places the center. The curved surface participates in depth tests against other geometry. |
+| Cylinder | `radius` and full `height` are positive and animatable. The cylinder is centered at `at: (x, y, z)` along local +Z. Rotate it with `rotate`. Its side and two caps participate in depth tests. Fill `@top` or `@bottom` with artwork clipped to the disc. |
 | Line and Arrow | Use local Vec3 endpoints `from:(x,y,z)` and `to:(x,y,z)`. Stroke width and arrowhead size are drawn in the projected plane. |
 | PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:parametric`. The default `domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
 | Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
 | SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
-| Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `xyz` and `rotate` keyframes; `texture` replaces that node's UV-mapped base-color image. |
+| Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `at` and `rotate` keyframes; `texture` replaces that node's UV-mapped base-color image. |
 | Torus | A closed 3D torus in the local XY plane with major `radius`, cross-section `tube_radius`, and tessellation `segments` (default 48). |
 | Extrude | Extrudes 2D profile children (`Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or 2D `Boolean`) symmetrically along local Z with `depth` and optional `bevel` (default 0). |
 | Lathe | Revolves a 2D `(r, z)` profile child around the local Z axis over `sweep` in `(0, 360]` (default 360) with `segments` (default 48); partial sweeps generate planar caps. |
@@ -1311,7 +1311,7 @@ Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, Sweep
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Directional shadows on `Space3D` are enabled by default (`shadows: true | false`, default `true`, automatically skipped under `lighting: none`), with light-space bias `shadow_bias` (default `0.0015`, clamped to `[0.0, 0.05]`) to prevent shadow acne or peter-panning.
 Solids with `shade: flat` cast shadows without receiving them.
-`Space3D` supports up to 4 active unshadowed local lights via declarative `Light` child nodes (`xyz`, `color`, `radius`, `intensity`; omnidirectional by default, or a directional spotlight when `cone > 0` with `spot_dir` and `penumbra` defaulting to `0.3`), inheriting parent `Group` transforms and `opacity`; all properties are animatable via keyframes and `always`. Derived `Space3D` viewports (`source:`) inherit active host-world `Light` nodes by default—even when scoped to a child subtree—while any light listed in `hide:` (within the `source` subtree) is suppressed for that viewport.
+`Space3D` supports up to 4 active unshadowed local lights via declarative `Light` child nodes (`at`, `color`, `radius`, `intensity`; omnidirectional by default, or a directional spotlight when `cone > 0` with `spot_dir` and `penumbra` defaulting to `0.3`), inheriting parent `Group` transforms and `opacity`; all properties are animatable via keyframes and `always`. Derived `Space3D` viewports (`source:`) inherit active host-world `Light` nodes by default—even when scoped to a child subtree—while any light listed in `hide:` (within the `source` subtree) is suppressed for that viewport.
 `Space3D` also supports atmospheric depth fog via `fog_color` (`Color`), `fog_density` (`Num`, exponential-squared mode), and `fog_near` / `fog_far` (`Num`, linear distance mode), with `emissive` punch-through so glowing beacons remain readable through haze.
 Translucent smooth dielectrics (`opacity < 0.99`, `roughness < 0.35`, `metallic < 0.1`) receive a lightweight Schlick Fresnel grazing-angle opacity boost.
 Metallic environment reflections follow the active `lighting` preset sky/ground tint, and analytic `Sphere` and `Cylinder` primitives share the same PBR, local-light, fog, and `emissive` shading model as meshed solids.
@@ -1384,13 +1384,13 @@ provides a second camera. [Demo source](../examples/reference/space3d.amx) · [W
 
 ### Transform Property
 
-Canvas and surface actors support a `transform` property: a 6-element tuple `(a, b, c, d, tx, ty)` representing a full 2D affine matrix. This coexists with `rotation` and `scale` as independent transform layers.
+Canvas and surface actors support a `transform` property: a 6-element tuple `(a, b, c, d, tx, ty)` representing a full 2D affine matrix. This coexists with `rotate` and `scale` as independent transform layers.
 
 ```animatix
 sheared: Rect, size: (100, 100), transform: (1, 0.5, 0, 1, 0, 0)
 ```
 
-> **Layout compatibility:** Unlike `at`/`position`, `transform` works seamlessly inside managed layouts. A child of a `Row` or `Col` can use `transform` to offset itself visually without the container losing track of its layout slot.
+> **Layout compatibility:** Unlike `at`, `transform` works seamlessly inside managed layouts. A child of a `Row` or `Col` can use `transform` to offset itself visually without the container losing track of its layout slot.
 
 ```animatix
 row: Row, gap: 8, padding: 10 {
@@ -1421,7 +1421,7 @@ defaulting to the identity:
 |---|---|---|
 | `camera.at` / `camera.position` / `camera.pan` | pan the frame | screen pixels |
 | `camera.zoom` / `camera.scale` | magnify about the scene center | multiplier (`1` is no change) |
-| `camera.rotation` / `camera.spin` | turn about the scene center | radians, like every actor's `rotation` |
+| `camera.rotation` / `camera.spin` | turn about the scene center | radians, like every actor's `rotate` |
 
 ```animatix
 #0.5s
@@ -1585,7 +1585,7 @@ exclude it (for example, a full-viewport background).
 
 ### Graph Coordinate Mapping
 
-Actors declared inside a `Graph` block have their `at`/`position`/`from`/`to` properties automatically mapped from math coordinates to screen pixels.
+Actors declared inside a `Graph` block have their `at`/`from`/`to` properties automatically mapped from math coordinates to screen pixels.
 
 > **Labels are required inside a `Graph`.** An unlabeled child generates an
 > internal `__anon_*` label that trips the reserved-label check at build
@@ -2522,10 +2522,10 @@ btn: Button, text: "Submit"
 **Shipped behavior:**
 - `pub` required for cross-file visibility
 - Instance positional arguments bind to component parameters in declaration order, followed by named parameter/forwarded props (`Comp("hello", width: 240)` or `Comp, label: "hello", width: 240`)
-- Every instance has its own placement and transform (`at`/`anchor`/`offset` in 2D; `xyz`/`rotate` in model space). These compose with each part’s local transform.
+- Every instance has its own placement and transform (`at`/`anchor`/`offset` in 2D; `at`/`rotate` in model space). These compose with each part’s local transform.
 - Instance `opacity` is a group opacity: it multiplies into the component subtree, including the root's own authored opacity (`0.5` on both renders at `0.25`)
 - A component-body `let` can derive geometry from its instance parameters. Later actor declarations can use the value, including when the instance is a container child. A caller can use the same variable name independently.
-- Named parts keep their names in the instance scope, even when the component has only one part. For example, `press.xyz` places the assembly, while `press.piston.stem.xyz` moves its rod locally. `self` names the instance; `self.stem` names the part. Adding another part does not change these paths.
+- Named parts keep their names in the instance scope, even when the component has only one part. For example, `press.at` places the assembly, while `press.piston.stem.at` moves its rod locally. `self` names the instance; `self.stem` names the part. Adding another part does not change these paths.
 - External dotted assignment: `left.badge.color = red`
 - RHS dotted lookup: `echo.at = right.badge.at`
 - Public property aliases & defaults: `pub self.legend.text` and `pub self.digits.value as reading` at the top level of a component body expose part properties as assignable instance properties (`meter.text = "Power"`, `meter.reading = 70 [1s, linear]`) without hiding direct part access (`meter.digits.value`). Declare at most one `pub default self.<child>.<prop> [as <alias>]` per component to enable concise direct instance assignment (`caption = "Next"`, `tile[0] = "9"`). Alias names cannot duplicate another export, shadow a component parameter, or collide with built-in `Group` properties.

@@ -48,9 +48,9 @@
 
 - 在 `rig: Space3D` 的模型内容中声明 actor，补全会列出 `Cylinder`。
   在 `top_flange` 的 `@top` 内声明 actor，补全会列出 `Text`。
-- 给 `reel: Group` 增加属性时，补全会提供 `xyz` 和 `rotate`。在画布上
-  声明 `Group` 时，同一位置会提示 `at`。如果手动给模型组写 `at`，
-  诊断会指出它需要模型坐标。
+- 给 `reel: Group` 增加属性时，补全会提供 `at`（三维模型坐标）和 `rotate`。在画布上
+  声明 `Group` 时，`at` 接受二维画布坐标。如果手动给模型组写二维 `at`，
+  诊断会指出它需要三维模型坐标。
 - 一次声明中的端盖插槽各填一次。在已有的 `@top` 之后键入 `@`，
   插槽补全会提供尚未填写的 `bottom`。
 
@@ -154,7 +154,7 @@ Web 播放、Studio 预览以及原生图片和视频导出共用同一条 WGPU 
 | `g: Group, pitch:25` | `g: Space3D, view:ortho(azimuth:0,pitch:25)` |
 | `lid: Group, plane_z:h` | `lid: Plane, at:(0,0,h)`，里面继续写二维美术 |
 | 模型中的 `project(x,y,z)` | 把绘图面或组放在 `at:(x,y,z)`，画布标注跟随命名 actor 的 `.origin` 或 `.center` |
-| 整套模型的升降 | 给模型 Group 的 `xyz` 做关键帧 |
+| 整套模型的升降 | 给模型 Group 的 `at` 做关键帧 |
 | 角度不同的嵌套 pitch | 将两个 Space3D 放在外层二维布局里，各设自己的 view |
 
 ## 导入 CAD 模型：`animatix convert`
