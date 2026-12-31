@@ -118,3 +118,5 @@ on click(card) {
 - Keep a value and unit in one text run when they can move together. If the unit must stay fixed as digits change, reserve room for the widest formatted value, anchor the unit at that boundary, and check both widest and narrowest poses on actual frames.
 - For small delivery views, inspect the downsized render and simplify labels before shrinking font sizes.
 - Use local, relative imagery only when it materially helps; keep occlusion, causal state, and live readouts editable and inspect actual contrast/compositing.
+- **CAD conversion (`animatix convert`):** convert `.stl` (native binary/ASCII, zero external tools) or `.step`/`.stp` (via `freecadcmd` or `python3` + `cadquery-ocp`) to self-contained GLB 2.0: `animatix convert part.stl -o assets/part.glb --tolerance 0.1 --unit-scale 1.0 --emit-amx [scene.amx] --backend auto|freecad|ocp [--json]`. Core/WASM stay zero-B-Rep.
+
