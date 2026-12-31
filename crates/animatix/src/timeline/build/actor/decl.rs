@@ -472,19 +472,26 @@ impl Timeline {
         );
 
         if let Some(geometry) = spatial {
+            let role = animatix_core::spatial::role_for_type(ty);
+            let has_faces = geometry.has_faces();
             // Model children may read an earlier sibling's face in scene coordinates.
             // Install the complete parent pose (including its 2D placement) first.
             std::sync::Arc::make_mut(&mut self.world).geometry_mut(track_id).projection =
                 Some(Box::new(geometry));
-            if animatix_core::spatial::role_for_type(ty)
-                == animatix_core::spatial::SpatialRole::Space
-            {
+            if has_faces {
+                let solids = self
+                    .env
+                    .spatial_face_solids
+                    .get_or_insert_with(|| std::sync::Arc::new(std::collections::HashMap::new()));
+                std::sync::Arc::make_mut(solids).insert(label.to_string(), role);
+            } else {
+                self.clear_spatial_face_host(label, track_id);
+            }
+            if role == animatix_core::spatial::SpatialRole::Space {
                 let eval_env = self.build_eval_env(time_ms as u64);
                 self.set_space_source(track_id, props, &eval_env, diagnostics);
             }
-            // Build-time face lookups are injected even for unreferenced roots.
-            self.eval_caches.build_lookup_index.replace(None);
-            if animatix_core::spatial::role_for_type(ty).leaf_in_model() && !children.is_empty() {
+            if role.leaf_in_model() && !children.is_empty() {
                 diagnostics.push(
                     Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,
@@ -495,8 +502,19 @@ impl Timeline {
                     .with_ast_span(decl_span),
                 );
             } else {
+                if has_faces
+                    && !children.is_empty()
+                    && !self.declared_face_hosts.contains(&track_id)
+                {
+                    self.declared_face_hosts.push(track_id);
+                }
                 self.process_inline_items(time_ms, children, label, diagnostics);
+                if has_faces {
+                    self.sync_declared_face_host(label, track_id, role);
+                }
             }
+        } else {
+            self.clear_spatial_face_host(label, track_id);
         }
         if caps.transcript {
             super::super::speech::attach_transcript_from_props(
@@ -511,6 +529,36 @@ impl Timeline {
         self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
         self.sync_along_and_actor_path(track_id, label, props, time_ms, &eval_env, diagnostics);
         self.finalize_actor_container(label, ty, props, time_ms, parent_label, diagnostics);
+    }
+
+    pub(in crate::timeline) fn clear_spatial_face_host(&mut self, label: &str, track_id: EntityId) {
+        if self.env.spatial_face_solids.as_deref().is_some_and(|m| m.contains_key(label))
+            && let Some(solids) = self.env.spatial_face_solids.as_mut()
+        {
+            std::sync::Arc::make_mut(solids).remove(label);
+        }
+        if !self.declared_face_hosts.is_empty() {
+            self.declared_face_hosts.retain(|&id| id != track_id);
+        }
+    }
+
+    fn sync_declared_face_host(
+        &mut self,
+        label: &str,
+        track_id: EntityId,
+        role: animatix_core::spatial::SpatialRole,
+    ) {
+        let has_face_child = role
+            .face_slots()
+            .iter()
+            .any(|slot| self.world.get_id(&format!("{label}.faces.{slot}")).is_some());
+        if has_face_child {
+            if !self.declared_face_hosts.contains(&track_id) {
+                self.declared_face_hosts.push(track_id);
+            }
+        } else if !self.declared_face_hosts.is_empty() {
+            self.declared_face_hosts.retain(|&id| id != track_id);
+        }
     }
 
     fn declaration_timing(

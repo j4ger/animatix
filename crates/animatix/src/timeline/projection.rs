@@ -643,6 +643,14 @@ impl ProjectedGeometry {
         self.kind().has_faces()
     }
 
+    pub(super) fn face_role(&self) -> Option<animatix_core::spatial::SpatialRole> {
+        match self.kind() {
+            Kind::Box => Some(animatix_core::spatial::SpatialRole::Box),
+            Kind::Cylinder => Some(animatix_core::spatial::SpatialRole::Cylinder),
+            _ => None,
+        }
+    }
+
     pub(super) fn face_dimensions(&self, t: u64) -> Option<[f64; 3]> {
         match &self.data {
             KindData::Box(b) => Some(b.dimensions.evaluate(t).map(f64::from)),

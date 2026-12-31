@@ -510,7 +510,8 @@ pub static GROUP3D: PrimitiveInfo = PrimitiveInfo::new(
     GROUP_CAPS,
 )
 .with_doc("A 3D local coordinate hierarchy container with uniform scale inside Space3D.")
-.with_spatial(SpatialRole::Group3D);
+.with_spatial(SpatialRole::Group3D)
+.with_direct_decl_eval();
 const LIGHT_CAPS: crate::caps::PrimitiveCapabilities = crate::caps::PrimitiveCapabilities {
     has_visual_content: true,
     is_container: false,
@@ -524,11 +525,13 @@ pub static LIGHT: PrimitiveInfo = PrimitiveInfo::new(
     LIGHT_CAPS,
 )
 .with_doc("An unshadowed local light inside Space3D (omnidirectional by default; set cone_deg > 0 for a directional spotlight).")
-.with_spatial(SpatialRole::Light);
+.with_spatial(SpatialRole::Light)
+.with_direct_decl_eval();
 pub static PLANE: PrimitiveInfo =
     PrimitiveInfo::new("Plane", "Plane", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
         .with_doc("A flat drawing surface in model coordinates.")
-        .with_spatial(SpatialRole::Plane);
+        .with_spatial(SpatialRole::Plane)
+        .with_direct_decl_eval();
 pub static BOX3D: PrimitiveInfo = PrimitiveInfo::new(
     "Box3D",
     "Box3D",
@@ -541,7 +544,8 @@ pub static BOX3D: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A solid box with width, depth and height and six named artwork faces.")
 .with_positional_keys(&["size"])
-.with_spatial(SpatialRole::Box);
+.with_spatial(SpatialRole::Box)
+.with_direct_decl_eval();
 pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
     "Sphere",
     "Sphere",
@@ -554,7 +558,8 @@ pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A solid sphere centered at xyz.")
 .with_positional_keys(&["radius"])
-.with_spatial(SpatialRole::Sphere);
+.with_spatial(SpatialRole::Sphere)
+.with_direct_decl_eval();
 pub static CYLINDER: PrimitiveInfo = PrimitiveInfo::new(
     "Cylinder",
     "Cylinder",
@@ -568,7 +573,8 @@ pub static CYLINDER: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("An upright solid cylinder with radius, axial height, and top and bottom artwork caps.")
 .with_stub("radius: 30, height: 60")
 .with_positional_keys(&["radius", "height"])
-.with_spatial(SpatialRole::Cylinder);
+.with_spatial(SpatialRole::Cylinder)
+.with_direct_decl_eval();
 pub static TUBE: PrimitiveInfo = PrimitiveInfo::new(
     "Tube",
     "Tube",
@@ -601,6 +607,7 @@ pub static MESH3D: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("A static STL or GLB model, or a named GLB mesh node, placed inside Space3D.")
 .with_stub("source: \"model.glb\"")
 .with_spatial(SpatialRole::Mesh)
+.with_direct_decl_eval()
 .requires(FeatureMask::IMAGE_DECODE);
 pub static TORUS: PrimitiveInfo = PrimitiveInfo::new(
     "Torus",
@@ -614,7 +621,8 @@ pub static TORUS: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A solid torus in the XY plane with major radius and tube radius.")
 .with_stub("radius: 60, tube_radius: 18")
-.with_spatial(SpatialRole::Torus);
+.with_spatial(SpatialRole::Torus)
+.with_direct_decl_eval();
 pub static EXTRUDE: PrimitiveInfo = PrimitiveInfo::new(
     "Extrude",
     "Extrude",

@@ -371,6 +371,7 @@ impl Clone for Timeline {
             stats_used: self.stats_used,
             is_animating_used: self.is_animating_used,
             faces_referenced: self.faces_referenced,
+            declared_face_hosts: self.declared_face_hosts.clone(),
             wildcard_actors: Arc::clone(&self.wildcard_actors),
             frame_wildcard_actors: Arc::clone(&self.frame_wildcard_actors),
             has_opaque_frame_calls: self.has_opaque_frame_calls,

@@ -147,11 +147,11 @@ fn bundled_fonts_include_sans_cjk_math_and_mono() {
 #[test]
 fn load_font_bytes_grows_the_database() {
     let mut ctx = FontContext::new();
-    let before = ctx.db.faces().count();
+    let before = ctx.db().faces().count();
 
     ctx.load_font_bytes(BUNDLED_FONTS[0].data.to_vec());
     assert_eq!(
-        ctx.db.faces().count(),
+        ctx.db().faces().count(),
         before + 1,
         "the registered face must land in the database"
     );
@@ -167,12 +167,12 @@ fn load_font_bytes_grows_the_database() {
 #[test]
 fn load_fonts_loads_a_batch() {
     let mut ctx = FontContext::new();
-    let before = ctx.db.faces().count();
+    let before = ctx.db().faces().count();
     ctx.load_fonts(vec![
         BUNDLED_FONTS[0].data.to_vec(),
         BUNDLED_FONTS[1].data.to_vec(),
     ]);
-    assert_eq!(ctx.db.faces().count(), before + 2);
+    assert_eq!(ctx.db().faces().count(), before + 2);
 }
 
 /// CJK text must shape through the bundled Noto Sans SC face: the wasm
@@ -559,3 +559,13 @@ fn fast_path_with_bold_weight() {
 mod caching;
 mod layout;
 mod unicode;
+
+#[test]
+fn load_font_bytes_ignores_empty_and_corrupt_data_without_materializing() {
+    let baseline_id = FontContext::new().font_set_id();
+    let mut ctx = FontContext::new();
+    ctx.load_font_bytes(Vec::new());
+    ctx.load_font_bytes(b"not a valid font file".to_vec());
+    assert_eq!(ctx.registered_face_count(), 0);
+    assert_eq!(ctx.font_set_id(), baseline_id);
+}

@@ -419,12 +419,6 @@ impl Timeline {
         env: &mut Environment,
     ) {
         let role = role_for_type(self.world.actor_type(id));
-        let marker = if role == SpatialRole::Cylinder {
-            "$cylinder"
-        } else {
-            "$box"
-        };
-        env.set(&format!("{label}.{marker}"), Value::Bool(true));
         let empty = crate::timeline::modifiers::FrameOverridesRef::Empty;
         let frame = Self::point_query_frame(t, self.canvas_dimensions(), empty);
         for name in role.face_slots() {

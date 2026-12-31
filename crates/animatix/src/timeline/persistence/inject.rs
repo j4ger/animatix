@@ -352,6 +352,24 @@ fn carry_auxiliary_state(
             .collect();
         dest.set_container_layout(label, metadata);
     }
+
+    // Restore build-phase face tracking for carried Box3D/Cylinder solids.
+    if let Some(role) = entry.geometry.projection.as_deref().and_then(|g| g.face_role()) {
+        let solids = dest
+            .env
+            .spatial_face_solids
+            .get_or_insert_with(|| std::sync::Arc::new(std::collections::HashMap::new()));
+        std::sync::Arc::make_mut(solids).insert(label.to_string(), role);
+        if let Some(id) = dest.world.get_id(label)
+            && role
+                .face_slots()
+                .iter()
+                .any(|slot| dest.world.get_id(&format!("{label}.faces.{slot}")).is_some())
+            && !dest.declared_face_hosts.contains(&id)
+        {
+            dest.declared_face_hosts.push(id);
+        }
+    }
 }
 
 impl Timeline {

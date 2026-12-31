@@ -243,3 +243,182 @@ gear: Group {
         "authored_t_binding must be restored after leaving container scope"
     );
 }
+
+#[test]
+fn spatial_declarations_keep_build_lookup_index_and_face_queries_working() {
+    let source = r#"
+#0s
+stage: Space3D, at: (320, 180), view: ortho(35, 25) {
+    cube: Box3D, size: (80, 60, 40) {
+        @top {
+            badge: Circle, radius: 8
+        }
+    }
+    drum: Cylinder, radius: 20, height: 40
+    orb: Sphere, radius: 15
+}
+pin_top: Circle, radius: 4, at: cube.faces.top.center
+let f = face(cube, "top")
+pin_face: Circle, radius: 4, at: f.center
+"#;
+    let stmts = crate::test_support::parse(source);
+    let report = Timeline::build_with_diagnostics(&stmts, &Default::default());
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "unexpected build diagnostics: {:?}",
+        report.diagnostics
+    );
+    let tl = report.output;
+    assert_eq!(tl.declared_face_hosts.len(), 2);
+    assert!(
+        tl.env
+            .spatial_face_solids
+            .as_deref()
+            .is_some_and(|m| m.contains_key("cube") && m.contains_key("drum")),
+        "Box3D and Cylinder must register in spatial_face_solids"
+    );
+
+    // Invalid face queries must still produce the exact build errors.
+    let bad_cyl = crate::test_support::parse(
+        r#"
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    drum: Cylinder, radius: 20, height: 40
+}
+let bad = face(drum, "front")
+"#,
+    );
+    let bad_cyl_rep = Timeline::build_with_diagnostics(&bad_cyl, &Default::default());
+    assert!(
+        bad_cyl_rep
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("Cylinder has top and bottom faces")),
+        "expected Cylinder face diagnostic, got: {:?}",
+        bad_cyl_rep.diagnostics
+    );
+
+    let bad_orb = crate::test_support::parse(
+        r#"
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    orb: Sphere, radius: 15
+}
+let bad = face(orb, "top")
+"#,
+    );
+    let bad_orb_rep = Timeline::build_with_diagnostics(&bad_orb, &Default::default());
+    assert!(
+        bad_orb_rep
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("face requires a declared Box3D or Cylinder")),
+        "expected non-face-solid diagnostic, got: {:?}",
+        bad_orb_rep.diagnostics
+    );
+}
+
+#[test]
+fn sibling_face_slot_can_read_earlier_face_center() {
+    // Box3D face slots expand in canonical order (front, back, left, right, top, bottom),
+    // so `@top` runs after `@front` and can read `cube.faces.front.center` while `cube`
+    // is still processing its inline children.
+    let source = r#"
+#0s
+stage: Space3D, at: (320, 180), view: ortho(35, 25) {
+    cube: Box3D, size: (80, 60, 40) {
+        @front {
+            badge: Circle, radius: 8
+        }
+        @top {
+            pin: Circle, radius: 4, at: cube.faces.front.center
+        }
+    }
+}
+"#;
+    let stmts = crate::test_support::parse(source);
+    let report = Timeline::build_with_diagnostics(&stmts, &Default::default());
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "sibling face slot should resolve cube.faces.front.center without errors: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn clear_spatial_face_host_removes_face_tracking_entries() {
+    let source = r#"
+#0s
+stage: Space3D, at: (320, 180), view: front {
+    cube: Box3D, size: (80, 60, 40) {
+        @top {
+            badge: Circle, radius: 8
+        }
+    }
+}
+"#;
+    let stmts = crate::test_support::parse(source);
+    let report = Timeline::build_with_diagnostics(&stmts, &Default::default());
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let mut tl = report.output;
+    let cube_id = tl.get_entity_id("cube").expect("cube entity");
+    assert!(tl.env.spatial_face_solids.as_deref().is_some_and(|m| m.contains_key("cube")));
+    assert!(tl.declared_face_hosts.contains(&cube_id));
+
+    tl.clear_spatial_face_host("cube", cube_id);
+    assert!(!tl.env.spatial_face_solids.as_deref().is_some_and(|m| m.contains_key("cube")));
+    assert!(tl.declared_face_hosts.is_empty());
+}
+
+#[test]
+fn carried_box3d_restores_spatial_face_solids_and_face_hosts() {
+    let (stmts, errors) = animatix_syntax::parser::parse_source(
+        r#"
+# SceneA
+#0s
+stage: Space3D, at: (320, 180), view: ortho(35, 25) {
+    cube: Box3D, size: (80, 60, 40) {
+        @top {
+            badge: Circle, radius: 8
+        }
+    }
+}
+#1s
+persist(target: stage)
+play SceneB
+
+# SceneB
+#0s
+let f = face(cube, "top")
+dot_face: Circle, radius: 4, at: f.center
+dot_slot: Circle, radius: 4, at: cube.faces.top.center
+#1s
+"#,
+    );
+    assert!(errors.is_empty(), "parse errors: {errors:?}");
+    let report = crate::composition::Composition::build_with_options(
+        &stmts.unwrap(),
+        &Default::default(),
+        Default::default(),
+    );
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "SceneB should resolve face(cube, \"top\") and cube.faces.top.center on carried Box3D: {:?}",
+        report.diagnostics
+    );
+    let scene_b = report.output.scenes.get("SceneB").expect("SceneB");
+    assert!(
+        scene_b
+            .timeline
+            .env
+            .spatial_face_solids
+            .as_deref()
+            .is_some_and(|m| m.get("cube") == Some(&animatix_core::spatial::SpatialRole::Box)),
+        "carried Box3D must restore spatial_face_solids entry"
+    );
+    let cube_id = scene_b.timeline.get_entity_id("cube").expect("carried cube entity");
+    assert!(
+        scene_b.timeline.declared_face_hosts.contains(&cube_id),
+        "carried Box3D with face child must restore declared_face_hosts entry"
+    );
+}

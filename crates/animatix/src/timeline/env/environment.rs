@@ -37,6 +37,10 @@ pub struct Environment {
         Option<Arc<HashMap<String, crate::timeline::evolve::BakedTrackState>>>,
     /// Resolved local-space `BezPath` + affine transform for `Path` actors, used by `path_point`/`path_angle`.
     pub(crate) actor_paths: Option<Arc<HashMap<String, (kurbo::BezPath, kurbo::Affine)>>>,
+    /// Declared `Box3D` / `Cylinder` labels mapped to their `SpatialRole` for
+    /// O(1) build-time `face(actor, slot)` checks without per-env marker keys.
+    pub(crate) spatial_face_solids:
+        Option<Arc<HashMap<String, animatix_core::spatial::SpatialRole>>>,
     /// Precomputed 60 Hz 3-band audio spectra keyed by Audio actor label.
     pub(crate) audio_spectra: Option<Arc<AudioSpectrumMap>>,
     /// Shared base layer. `get()` checks overrides first, then falls back to
@@ -106,6 +110,7 @@ impl Clone for Environment {
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
             actor_paths: self.actor_paths.clone(),
+            spatial_face_solids: self.spatial_face_solids.clone(),
             audio_spectra: self.audio_spectra.clone(),
             base: self.base.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
@@ -150,6 +155,7 @@ impl Environment {
             runtime_inputs: None,
             baked_signals: None,
             actor_paths: None,
+            spatial_face_solids: None,
             audio_spectra: None,
             base: None,
             actor_ref_base: None,
@@ -184,6 +190,7 @@ impl Environment {
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
             actor_paths: self.actor_paths.clone(),
+            spatial_face_solids: self.spatial_face_solids.clone(),
             audio_spectra: self.audio_spectra.clone(),
             base: self.base.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
@@ -218,6 +225,7 @@ impl Environment {
             runtime_inputs: None,
             baked_signals: None,
             actor_paths: None,
+            spatial_face_solids: None,
             audio_spectra: None,
             base: None,
             actor_ref_base: None,
@@ -252,6 +260,7 @@ impl Environment {
             runtime_inputs: None,
             baked_signals: None,
             actor_paths: None,
+            spatial_face_solids: None,
             audio_spectra: None,
             base: Some(base),
             actor_ref_base: None,
@@ -471,6 +480,7 @@ impl Environment {
         local.function_context = Some(Arc::clone(context));
         local.evaluation_phase = caller_env.evaluation_phase;
         local.spatial_domain = caller_env.spatial_domain;
+        local.spatial_face_solids = caller_env.spatial_face_solids.clone();
         local.canvas_defaults = caller_env.canvas_defaults.clone();
         local.frame_time_seconds = caller_env.frame_time_seconds;
         local.source_path = source_path;
@@ -507,6 +517,7 @@ impl Environment {
         self.function_context = source.function_context.clone();
         self.evaluation_phase = source.evaluation_phase;
         self.spatial_domain = source.spatial_domain;
+        self.spatial_face_solids = source.spatial_face_solids.clone();
         if !self.host_globals.is_empty() {
             let globals = self
                 .host_globals
