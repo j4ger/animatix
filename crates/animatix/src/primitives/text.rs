@@ -29,7 +29,7 @@ pub(crate) fn handle_text_assignment(
         None => panic!("{type_name} assignment requires the geometry tier"),
     };
     let style = ctx.style.as_deref_mut().expect("assignment style tier");
-    let target_text = if matches!(property, "anchor" | "text_anchor") {
+    let target_text = if property == "anchor" {
         let raw = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
             value,
             env,

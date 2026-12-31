@@ -42,7 +42,7 @@ Article figures sit **next to prose** and are read on both desktop and mobile (`
 Format every `.amx` with `animatix fmt` before exporting, and always export a resting-frame PNG poster (`--at <rest_s>`) alongside animated files:
 
 - **Article-embed GIF (Markdown, GitHub, WeChat, Zhihu):**
-  - Canvas: `canvas_size: (960, 540)`, duration `6–10s`, `--fps 12` (or `15` for fast continuous curves). Check file size after rendering—target `< 1.5 MB` and strictly `< 5 MB` for WeChat/Zhihu compatibility.
+  - Canvas: `canvas: (960, 540)`, duration `6–10s`, `--fps 12` (or `15` for fast continuous curves). Check file size after rendering—target `< 1.5 MB` and strictly `< 5 MB` for WeChat/Zhihu compatibility.
   - Single-command preset (exports `960×540` @ 12 fps delta-compressed GIF + resting-frame `<stem>_poster.png` and prints size budget):
     ```sh
     animatix render scenes/fig1.amx --preset article-gif --poster-time <rest_s> -o assets/fig1.gif
@@ -53,7 +53,7 @@ Format every `.amx` with `animatix fmt` before exporting, and always export a re
     animatix render scenes/fig1.amx --preset article-gif --theme studio --appearance dark -o assets/fig1_dark.gif
     ```
 - **Static diagram / trade-off curve (`animatix render --at <t>`):**
-  - Canvas: `canvas_size: (960, 540)`, single clean frame:
+  - Canvas: `canvas: (960, 540)`, single clean frame:
     ```sh
     animatix render scenes/fig3_curve.amx --at 0.5s -o assets/fig3_curve.png
     ```
@@ -64,7 +64,7 @@ Format every `.amx` with `animatix fmt` before exporting, and always export a re
     animatix render scenes/fig1.amx --gif ./fig1.gif --poster ./fig1_poster.png -o assets/fig1.html
     ```
 - **Self-hosted Web / HTML / MDX / Slides (MP4 preferred — 5–10× smaller than GIF):**
-  - Canvas: `canvas_size: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix doctor --install -y` once:
+  - Canvas: `canvas: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix doctor --install -y` once:
     ```sh
     animatix render scenes/fig1.amx -o assets/fig1.mp4
     animatix render scenes/fig1.amx --at <rest_s> -o assets/fig1_poster.png

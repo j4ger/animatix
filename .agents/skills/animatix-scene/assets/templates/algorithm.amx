@@ -26,9 +26,9 @@ component Cell(value: Str, index: Str, width: Num = cell_w, height: Num = cell_h
   shell: Col, gap: 8 * unit(), align: center {
     box: Stack, align: center {
       plate: Rect, size: (width, height), corner_radius: theme.radius, color: theme.color.surface_raised, stroke: tone, stroke_width: 2 * unit()
-      val: Text, text: value, role: roles::title, color: theme.color.ink, text_max_width: max(1, width - 16 * unit()), fit_min_size: 20 * unit(), fit_max_lines: 1
+      val: Text, text: value, role: roles::title, color: theme.color.ink, max_width: max(1, width - 16 * unit()), fit_min_size: 20 * unit(), fit_max_lines: 1
     }
-    idx: Text, text: index, role: roles::note, color: theme.color.ink_muted, text_max_width: width, fit_min_size: 13 * unit(), fit_max_lines: 1
+    idx: Text, text: index, role: roles::note, color: theme.color.ink_muted, max_width: width, fit_min_size: 13 * unit(), fit_max_lines: 1
   }
 }
 
@@ -51,7 +51,7 @@ component Cell(value: Str, index: Str, width: Num = cell_w, height: Num = cell_h
       }
     }
     @footer {
-      complexity: Text(complexity_note), role: roles::note, color: theme.color.ink_muted, text_align: center, text_max_width: safe_width(), fit_min_size: 14 * unit(), fit_max_lines: 1
+      complexity: Text(complexity_note), role: roles::note, color: theme.color.ink_muted, text_align: center, max_width: safe_width(), fit_min_size: 14 * unit(), fit_max_lines: 1
     }
   }
 

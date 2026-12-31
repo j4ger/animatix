@@ -24,14 +24,14 @@ mod text_impl;
 
 /// Normalize a text `anchor` string to canonical alignment keyword.
 ///
-/// Accepts `"start"` (alias for `"left"`) and `"end"` (alias for `"right"`),
-/// plus `"baseline"`, `"baseline_left"`, and `"baseline_right"`,
-/// matched case-insensitively. Returns `None` for unknown values.
+/// Accepts `"left"`, `"center"`, `"right"`, `"baseline"`, `"baseline_left"`,
+/// and `"baseline_right"`, matched case-insensitively. Returns `None` for
+/// unknown values.
 pub(crate) fn canonical_text_anchor(raw: &str) -> Option<&'static str> {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "left" | "start" => Some("left"),
+        "left" => Some("left"),
         "center" => Some("center"),
-        "right" | "end" => Some("right"),
+        "right" => Some("right"),
         "baseline" => Some("baseline"),
         "baseline_left" => Some("baseline_left"),
         "baseline_right" => Some("baseline_right"),
@@ -54,7 +54,7 @@ pub(crate) fn normalize_text_anchor(
             crate::diagnostics::DiagnosticCode::InvalidPropertyValue,
             crate::diagnostics::DiagnosticPhase::Build,
             format!(
-                "Unknown anchor '{raw}'; expected \"left\", \"center\", \"right\", \"start\", \"end\", \"baseline\", \"baseline_left\", or \"baseline_right\". Falling back to \"center\"."
+                "Unknown anchor '{raw}'; expected \"left\", \"center\", \"right\", \"baseline\", \"baseline_left\", or \"baseline_right\". Falling back to \"center\"."
             ),
         )
         .with_subject(subject),

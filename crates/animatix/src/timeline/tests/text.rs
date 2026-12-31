@@ -498,9 +498,9 @@ dyn_anchor.anchor = "right"
     let override_tl = build_output(
         r#"
 #0s
-lbl: Text, text: "ALWAYS", at: (100, 100), font_size: 32, text_anchor: "left"
+lbl: Text, text: "ALWAYS", at: (100, 100), font_size: 32, anchor: "left"
 always {
-  lbl.text_anchor = "right"
+  lbl.anchor = "right"
 }
 "#,
     );

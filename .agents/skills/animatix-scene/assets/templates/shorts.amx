@@ -31,12 +31,12 @@ let bar_h = 26 * unit()
         visual_bars: Col, size: (card_w, auto), padding: theme.inset * 1.15, align: start, gap: theme.gap * 0.72,
           backdrop: true, backdrop_color: theme.color.surface_raised, backdrop_radius: theme.radius,
           backdrop_stroke: theme.color.line, backdrop_stroke_width: 1.5 * unit() {
-          linear_label: Text("LINEAR · 1,000,000 OPS"), role: roles::eyebrow, color: theme.color.warn, text_align: left, text_max_width: bar_track_w, fit_min_size: 13 * unit(), fit_max_lines: 1
+          linear_label: Text("LINEAR · 1,000,000 OPS"), role: roles::eyebrow, color: theme.color.warn, text_align: left, max_width: bar_track_w, fit_min_size: 13 * unit(), fit_max_lines: 1
           linear_track: Stack, align: start {
             linear_bg: Rect, size: (bar_track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.1)
             linear_bar: Rect, size: (bar_h, bar_h), corner_radius: bar_h * 0.5, color: theme.color.warn
           }
-          binary_label: Text("BINARY · 20 OPS"), role: roles::eyebrow, color: theme.color.ok, text_align: left, text_max_width: bar_track_w, fit_min_size: 13 * unit(), fit_max_lines: 1
+          binary_label: Text("BINARY · 20 OPS"), role: roles::eyebrow, color: theme.color.ok, text_align: left, max_width: bar_track_w, fit_min_size: 13 * unit(), fit_max_lines: 1
           binary_track: Stack, align: start {
             binary_bg: Rect, size: (bar_track_w, bar_h), corner_radius: bar_h * 0.5, color: with_alpha(theme.color.ink, 0.1)
             binary_bar: Rect, size: (6 * unit(), bar_h), corner_radius: bar_h * 0.5, color: theme.color.ok

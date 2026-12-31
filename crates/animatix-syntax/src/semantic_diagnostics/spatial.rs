@@ -88,12 +88,6 @@ fn value_error(
         }
     }
     match (role, n, v) {
-        (SpatialRole::Group, "pitch_deg", _) => {
-            Some("Migrate this Group to Space3D with view:ortho(pitch:…)")
-        },
-        (SpatialRole::Group, "plane_z", _) => {
-            Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
-        },
         (SpatialRole::Space, "view", Expr::Ident(s))
             if s != "iso"
                 && !FACES.contains(&s.as_str())
@@ -277,8 +271,7 @@ impl<'s> Placement<'s> {
         if !spatial
             && !tokens.is_empty()
             && !tokens.iter().any(|t| {
-                matches!(&t.kind,crate::token::TokenKind::Ident(n) if n=="pitch_deg"||n=="plane_z")
-                    || matches!(&t.kind, crate::token::TokenKind::Keyword(n) if n=="always")
+                matches!(&t.kind, crate::token::TokenKind::Keyword(n) if n=="always")
                     || t.kind == crate::token::TokenKind::ReactiveAssign
             })
         {

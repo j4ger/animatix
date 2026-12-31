@@ -57,8 +57,6 @@ mod keyframe_times;
 #[cfg(test)]
 mod layout;
 #[cfg(test)]
-mod legacy_compat;
-#[cfg(test)]
 mod legend;
 #[cfg(test)]
 mod lookup;
