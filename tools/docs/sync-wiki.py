@@ -34,7 +34,6 @@ PAGE_MAP: dict[str, tuple[str, str]] = {
     "performance_evaluation.md": ("Performance-Evaluation", "Performance Evaluation"),
     "gui_design_language.md": ("GUI-Design-Language", "GUI Design Language"),
     "branding.md": ("Application-Identity", "Application Identity"),
-    "cloudflare-pages.md": ("Cloudflare-Pages-Deployment", "Cloudflare Pages Deployment"),
     "roadmap.md": ("Roadmap", "Roadmap"),
     "space3d-design.md": ("Orthographic-Model-Design", "Orthographic Model Design"),
 }
@@ -70,7 +69,6 @@ SIDEBAR_GROUPS: list[tuple[str, list[str]]] = [
             "performance_evaluation.md",
             "gui_design_language.md",
             "branding.md",
-            "cloudflare-pages.md",
         ],
     ),
     (

@@ -210,7 +210,6 @@ These are acceptance goals, not a claim of full accessibility certification:
 For component screenshots, use `crates/animatix-gui/tools/qa/gui-screenshots.sh` in the development
 shell (with a display or `xvfb-run`). It writes to `target/gui-screenshots/` and
 bounds each capture. Component screenshots do not replace workbench interaction
-tests. See [contributing](contributing.md) for the test gates and
-[workbench validation limits](gui-workbench.md#remaining-platform-checks)
-for the last recorded platform coverage. Remaining work belongs in
-[the roadmap](roadmap.md), not a second feature-status table here.
+tests. See [contributing](contributing.md) for the test gates. Remaining platform
+acceptance checks and work belong in [the roadmap](roadmap.md), not a second
+feature-status table here.

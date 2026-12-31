@@ -27,95 +27,15 @@ cargo run --bin animatix -- render examples/learn/first-move.amx --at 1.5s -o fr
 cargo run --bin animatix -- render examples/learn/first-move.amx -o demo.gif
 ```
 
-### Downloaded builds
+### Prebuilt releases, templates, and narration
 
-[Releases](https://github.com/j4ger/animatix/releases) publish prebuilt
-`animatix` + `animatix-lsp` CLI archives for Linux (`x86_64`, `aarch64`),
-macOS (`aarch64`, `x86_64`), and Windows (`x86_64`), plus Studio packages
-(Linux `.AppImage`, macOS `.dmg`, Windows portable single-file `.exe`). Install
-the CLI via `https://amx.j4ger.dev/install.sh` / `https://amx.j4ger.dev/install.ps1`
-(canonical sources in `tools/release/install.sh` and `tools/release/install.ps1`,
-mirrored to `web/app/public/install.sh` and `web/app/public/install.ps1` and
-checked by `tools/content/content-sync.sh`; falls back automatically to rolling
-`nightly` when no stable `v*` release is published yet).
-Video export uses a sidecar `ffmpeg` binary (`animatix doctor` checks GPU, text
-shaping, and encoders; `animatix doctor --install` downloads a managed `ffmpeg`
-and optional sibling `ffprobe` when available).
+For prebuilt CLI/Studio binaries, starter templates (`animatix init --help`), and Agent Skills/MCP setup, see the root [README](../README.md#quick-start). For narrated project workflows and recording setup, see [Narration](narration.md#record-and-generate-in-the-native-workbench).
 
-### Start from a built-in template
-
-| `animatix init --template` | Starting point |
-|---|---|
-| `minimal` (default) | A zero-import minimal scene demonstrating the core animation loop (`main.amx`) |
-| `article` | An article companion layout with `article.md`, `shared/theme.amx`, `scenes/fig1_example.amx`, and `assets/` |
-| `explainer` | A math and science explainer with an animated graph, formula, and responsive split layout (`main.amx`) |
-| `algorithm` | A two-pointer array step-through with status badges and `CalloutCard` narration (`main.amx`) |
-| `architecture` | A 2D request-pipeline diagram with cache-hit highlight and dashed fallback path (`main.amx`) |
-| `code` | A synchronized code and state-diagram walkthrough (`main.amx`) |
-| `derivation` | A step-by-step formula derivation on warm paper with term highlighting (`main.amx`) |
-| `metrics` | An animated quarterly bar chart with single-accent peak callout (`main.amx`) |
-| `launch` | A kinetic 16:9 product-launch reveal with staggered feature pills and CTA card (`main.amx`) |
-| `mechanism-3d` | An exploded 3D drive assembly with orbit camera, Z-axis lift, and 2D callout (`main.amx`) |
-| `shorts` | A 9:16 portrait explainer with platform safe-area insets and kinetic bar comparison (`main.amx`) |
-| `square` | A 1:1 square feed card (`1080×1080`) with typed work inputs and content budgets (`main.amx`) — see [`motion-corpus.md`](motion-corpus.md) |
-| `narrated` | An 11-second project with bundled narration (`narration.mp3`, `narration.speech.json`) and synchronized captions (`main.amx`) |
-
-Both `animatix init` and Studio's **New project…** menu create self-contained
-projects that import built-in `std/*` modules (`std/layout`, `std/diagram`,
-`std/media`, `std/fx`) directly instead of copying a local `layout.amx`. Legacy
-template aliases (`math-explainer` → `explainer`, `metric-brief` /
-`atmospheric-showcase` → `minimal`) remain accepted for compatibility. You can
-also scaffold a multi-scene narrated project directly from a Markdown script
-with `animatix init --from script.md <dir>`, or bundle built-in Agent Skills and
-MCP client configs at creation time:
-
-```bash
-animatix init --template explainer --theme blueprint --appearance light Lesson
-animatix init my-video --template article --skills --with-mcp --agent claude
-animatix skills install          # standalone skill install/upgrade (add --global or --force)
-animatix skills check            # verify installed skill versions & SHA-256 integrity
-animatix mcp --write --client claude
-animatix render Lesson/main.amx --at 4 --theme paper --appearance dark -o frame.png
-animatix storyboard Lesson/main.amx
-animatix eject std/layout
-```
-
-Select a theme and appearance mode at init or render time with `--theme`
-(`studio`, `paper`, `chalk`, `blueprint`, or a custom theme from `animatix.toml`
-/ `themes/*.toml`) and `--appearance` (`dark`, `light`, `auto`), and run
-`animatix eject` if you want to copy a `std/*` module into the
-project for local customization. Set `canvas: (720, 1280)` in `config` for
-portrait layouts (`explainer` reflows into a stacked layout automatically) and
-verify framing with `storyboard`.
-
-### Create a narrated project from a video-enabled package
-
-From a folder outside the repository (on Windows, binaries have `.exe`):
-
-```bash
-animatix doctor
-animatix init --template narrated "My Narrated Project"
-animatix check "My Narrated Project/main.amx"
-animatix-gui "My Narrated Project/main.amx"
-animatix render "My Narrated Project/main.amx" --hold 0 -o narrated.mp4
-```
-
-Keep `narration.mp3` and `narration.speech.json` beside `main.amx`
-([recording and sharing](narration.md#record-in-the-native-workbench)). Run
-`animatix-gui --doctor` to diagnose renderer, text shaping, FFmpeg sidecar
-AAC/H.264 encoders, and preview audio output (a missing playback device does not
-block export audio). Native releases are built by
-[reusable-dist.yml](../.github/workflows/reusable-dist.yml) via
-`tools/release/sidecar-dist.sh` (pure-Sidecar: zero bundled FFmpeg; users run
-`animatix doctor --install` or host `ffmpeg`), alongside one-line installers
-(`tools/release/install.sh`, `tools/release/install.ps1`) and prebuilt Agent Skills
-archives (`animatix-skills-*.tar.gz`).
+Native releases are built by [reusable-dist.yml](../.github/workflows/reusable-dist.yml) via `tools/release/sidecar-dist.sh` (sidecar FFmpeg, one-line installers in `tools/release/install.{sh,ps1}`, and `animatix-skills-*.tar.gz`).
 
 ### Video export
 
-Default native CLI and GUI builds support MP4, WebM, MOV, PNG, WebP, and GIF
-out of the box by invoking `ffmpeg` and `ffprobe` as CLI sidecars (no FFmpeg C
-headers or `--features video` flag required at build time):
+Default native builds export PNG, WebP, and GIF directly, and shell out to `ffmpeg` and `ffprobe` as CLI sidecars for MP4, WebM, and MOV (no FFmpeg C headers or `--features video` flag required at build time):
 
 ```bash
 cargo build -p animatix-cli -p animatix-gui

@@ -33,7 +33,6 @@ Start with the [contribution guide](../CONTRIBUTING.md). For implementation deta
 - [Architecture](architecture.md) and [timeline ECS contract](ecs.md)
 - [Performance evaluation](performance_evaluation.md)
 - [GUI design language](gui_design_language.md) and [application identity](branding.md)
-- [Cloudflare Pages deployment](cloudflare-pages.md) — production Pages Git integration and SDK artifact publishing
 
 ## Plans and design notes
 
