@@ -730,7 +730,20 @@ impl Timeline {
         else {
             return;
         };
-        let pose = sample.placed(g, parent, owner_size, cam, parent_scale);
+        let mut visited = std::collections::HashSet::new();
+        visited.insert(id);
+        let pose = self.resolve_placed_pose(
+            id,
+            g,
+            &sample,
+            parent,
+            owner_size,
+            cam,
+            parent_scale,
+            t,
+            frame.overrides,
+            &mut visited,
+        );
         let accumulated_scale = parent_scale
             * if g.kind() == Kind::Group {
                 f64::from(sample.scale)

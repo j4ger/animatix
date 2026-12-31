@@ -949,6 +949,14 @@ impl ProjectedGeometry {
         self.at_target_label.as_deref()
     }
 
+    pub(super) fn anchor_port(&self) -> Option<&str> {
+        self.anchor_port.as_deref()
+    }
+
+    pub(super) fn orient(&self) -> Option<bool> {
+        self.orient
+    }
+
     pub(super) fn easing(&self, n: &str, t: u64) -> Option<Easing> {
         self.track(n)?.easing(t)
     }

@@ -142,11 +142,27 @@ impl ModelSample {
         owner: Option<[f32; 3]>,
         parent_scale: f64,
     ) -> Pose {
+        self.local_pose_with_anchors(g, owner, parent_scale, None, None)
+    }
+
+    pub fn local_pose_with_anchors(
+        &self,
+        g: &ProjectedGeometry,
+        owner: Option<[f32; 3]>,
+        parent_scale: f64,
+        external_bounds: Option<[[f64; 3]; 2]>,
+        anchor_port_offset: Option<[f64; 3]>,
+    ) -> Pose {
         // Post-alignment displacement (`offset`) is added in parent space after anchoring.
         let origin = std::array::from_fn(|i| (self.xyz[i] + self.offset[i]) * parent_scale);
         let authored = Pose::rigid(origin, self.angles);
-        // Rotate around the actor's current `anchor` point when no separate `pivot` is set.
-        let anchor_off = self.anchor_offset(g, parent_scale, None);
+        // Rotate around the actor's current `anchor` point (named port or face/extents anchor)
+        // when no separate `pivot` is set.
+        let anchor_off = if let Some(port_off) = anchor_port_offset {
+            port_off
+        } else {
+            self.anchor_offset(g, parent_scale, external_bounds)
+        };
         let authored = if anchor_off.iter().any(|c| c.abs() > 1e-12) {
             authored.compose(Pose {
                 o: anchor_off,
@@ -186,7 +202,27 @@ impl ModelSample {
         camera: Camera,
         parent_scale: f64,
     ) -> Pose {
-        let mut pose = parent.compose(self.local_pose(g, owner, parent_scale));
+        self.placed_with_anchors(g, parent, owner, camera, parent_scale, None, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn placed_with_anchors(
+        &self,
+        g: &ProjectedGeometry,
+        parent: Pose,
+        owner: Option<[f32; 3]>,
+        camera: Camera,
+        parent_scale: f64,
+        external_bounds: Option<[[f64; 3]; 2]>,
+        anchor_port_offset: Option<[f64; 3]>,
+    ) -> Pose {
+        let mut pose = parent.compose(self.local_pose_with_anchors(
+            g,
+            owner,
+            parent_scale,
+            external_bounds,
+            anchor_port_offset,
+        ));
         if g.kind() == Kind::Plane && g.mount() == "camera" {
             pose.u = camera.right;
             pose.v = camera.down;

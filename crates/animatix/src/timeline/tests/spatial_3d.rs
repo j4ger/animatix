@@ -1236,13 +1236,27 @@ pub component Link() {
         "expected multi-Anchor component port binding to build cleanly, got errors: {errors:?}"
     );
     let arm_id = report.output.world().get_id("arm").expect("arm entity");
-    let arm_pos = report.output.world().read_property_value_or_default(
-        arm_id,
-        crate::timeline::property_registry::lookup_property("at").expect("at prop"),
-        0,
+    let [arm_o, _, _, _] =
+        report.output.debug_model_pose_at(arm_id, 0).expect("arm evaluated 3D pose");
+    // base.port_a is (40, 0, 20), arm.small_end is local (0, 0, 60) => arm origin is (40, 0, -40).
+    assert!(
+        (arm_o[0] - 40.0).abs() < 1e-3
+            && arm_o[1].abs() < 1e-3
+            && (arm_o[2] - (-40.0)).abs() < 1e-3,
+        "expected arm pose origin (40, 0, -40), got {:?}",
+        arm_o
     );
-    // Just verify the scene builds and evaluates without panicking.
-    let _ = arm_pos;
+    let small_end_id = report.output.world().get_id("arm.small_end").expect("arm.small_end");
+    let [se_o, _, _, _] = report
+        .output
+        .debug_model_pose_at(small_end_id, 0)
+        .expect("arm.small_end evaluated 3D pose");
+    assert!(
+        (se_o[0] - 40.0).abs() < 1e-3 && se_o[1].abs() < 1e-3 && (se_o[2] - 20.0).abs() < 1e-3,
+        "expected arm.small_end to align onto base.port_a (40, 0, 20), got {:?}",
+        se_o
+    );
+
     let _ = report.output.evaluate(
         0.0,
         SceneDimensions {
@@ -1251,7 +1265,7 @@ pub component Link() {
         },
     );
 
-    // Direct 3D cycle must produce an error diagnostic rather than looping.
+    // Direct 2-node 3D cycle must produce an error diagnostic rather than looping.
     let cycle_src = r#"
 #0s
   stage: Space3D {
@@ -1276,8 +1290,40 @@ pub component Link() {
             .diagnostics
             .iter()
             .any(|d| d.is_error() && d.message.to_lowercase().contains("cycl")),
-        "expected cycle diagnostic for cyclic 3D anchor refs, got: {:?}",
+        "expected cycle diagnostic for 2-node cyclic 3D anchor refs, got: {:?}",
         cycle_report.diagnostics
+    );
+
+    // 3-node cycle (a -> b -> c -> a) must also produce a cycle diagnostic.
+    let cycle3_src = r#"
+#0s
+  stage: Space3D {
+    a: Group, at: b.p {
+      p: Anchor, at: (0, 0, 10)
+    }
+    b: Group, at: c.p {
+      p: Anchor, at: (0, 0, 10)
+    }
+    c: Group, at: a.p {
+      p: Anchor, at: (0, 0, 10)
+    }
+  }
+"#;
+    let cycle3_report = build(cycle3_src);
+    let _ = cycle3_report.output.evaluate(
+        0.0,
+        SceneDimensions {
+            width: 800,
+            height: 600,
+        },
+    );
+    assert!(
+        cycle3_report
+            .diagnostics
+            .iter()
+            .any(|d| d.is_error() && d.message.to_lowercase().contains("cycl")),
+        "expected cycle diagnostic for 3-node cyclic 3D anchor refs, got: {:?}",
+        cycle3_report.diagnostics
     );
 }
 
@@ -1317,5 +1363,100 @@ fn orient_controls_rotated_anchor_inheritance_in_3d() {
     assert_eq!(
         report.output.world().read_property_value_or_default(up_id, orient_prop, 0),
         crate::timeline::PropertyValue::Bool(false)
+    );
+
+    let [inh_o, inh_u, _, inh_n] =
+        report.output.debug_model_pose_at(inh_id, 0).expect("inherited pose");
+    let [up_o, up_u, _, up_n] = report.output.debug_model_pose_at(up_id, 0).expect("upright pose");
+    // Both share the target anchor origin (0, 0, 20).
+    assert!((inh_o[2] - 20.0).abs() < 1e-3 && (up_o[2] - 20.0).abs() < 1e-3);
+    // `orient: false` keeps identity basis (u = (1,0,0), n = (0,0,1)).
+    assert!(
+        (up_u[0] - 1.0).abs() < 1e-3 && up_u[2].abs() < 1e-3,
+        "expected upright u=(1,0,0), got {:?}",
+        up_u
+    );
+    assert!(
+        up_n[0].abs() < 1e-3 && (up_n[2] - 1.0).abs() < 1e-3,
+        "expected upright n=(0,0,1), got {:?}",
+        up_n
+    );
+    // `orient: true` inherits the 90deg Y rotation from hub.socket.
+    assert!(
+        inh_u[0].abs() < 1e-3 && inh_u[2].abs() > 0.99,
+        "expected inherited u rotated by 90deg around Y, got {:?}",
+        inh_u
+    );
+    assert!(
+        inh_n[0].abs() > 0.99 && inh_n[2].abs() < 1e-3,
+        "expected inherited n rotated by 90deg around Y, got {:?}",
+        inh_n
+    );
+}
+
+#[test]
+fn lathe_and_extrude_anchor_bottom_vs_top_shift_z() {
+    let source = r#"
+#0s
+  stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
+    ex_bot: Extrude, depth: 30, anchor: bottom {
+      p1: Rect, size: (20, 20)
+    }
+    ex_top: Extrude, depth: 30, anchor: top {
+      p2: Rect, size: (20, 20)
+    }
+    lt_bot: Lathe, segments: 12, anchor: bottom {
+      p3: Path, commands: {
+        move_to(10, 0),
+        line_to(20, 0),
+        line_to(20, 40),
+        line_to(10, 40)
+      }
+    }
+    lt_top: Lathe, segments: 12, anchor: top {
+      p4: Path, commands: {
+        move_to(10, 0),
+        line_to(20, 0),
+        line_to(20, 40),
+        line_to(10, 40)
+      }
+    }
+  }
+"#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let box_of = |name: &str| {
+        report
+            .output
+            .spatial_actor_box(&format!("stage.{name}"), 0)
+            .or_else(|| report.output.spatial_actor_box(name, 0))
+            .unwrap_or_else(|| panic!("missing box for {name}"))
+    };
+    let ex_bot = box_of("ex_bot");
+    let ex_top = box_of("ex_top");
+    assert!(
+        ex_bot.model_min[2].abs() < 1e-2 && (ex_bot.model_max[2] - 30.0).abs() < 1e-2,
+        "ex_bot={ex_bot:?}"
+    );
+    assert!(
+        (ex_top.model_min[2] + 30.0).abs() < 1e-2 && ex_top.model_max[2].abs() < 1e-2,
+        "ex_top={ex_top:?}"
+    );
+
+    let lt_bot = box_of("lt_bot");
+    let lt_top = box_of("lt_top");
+    assert!(
+        lt_bot.model_min[2].abs() < 1e-2 && lt_bot.model_max[2] > 1.0,
+        "lt_bot={lt_bot:?}"
+    );
+    assert!(
+        lt_top.model_max[2].abs() < 1e-2 && lt_top.model_min[2] < -1.0,
+        "lt_top={lt_top:?}"
+    );
+    assert!(
+        (lt_bot.model_max[2] - lt_top.model_max[2]) > 1.0,
+        "Lathe bottom vs top should shift Z: lt_bot={lt_bot:?} lt_top={lt_top:?}"
     );
 }

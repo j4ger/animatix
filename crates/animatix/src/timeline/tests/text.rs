@@ -928,17 +928,26 @@ resumed_riso: Rect, size: (120, 80), color: hex_color("f43f5e"), stroke: hex_col
 fn text_multiline_baseline_anchors_and_math_baseline_offset() {
     let source = r#"
 #0s
+  t_center: Text, text: "Line 1\nLine 2", at: (200, 200), font_size: 28, anchor: center
   t_base: Text, text: "Line 1\nLine 2", at: (200, 200), font_size: 28, anchor: baseline
   t_left: Text, text: "Line 1\nLine 2", at: (200, 200), font_size: 28, anchor: baseline_left
   t_right: Text, text: "Line 1\nLine 2", at: (200, 200), font_size: 28, anchor: baseline_right
   dot: Circle(radius: 4), at: t_base.baseline
 "#;
     let timeline = build_output(source);
+    let center_id = timeline.world.tracks.get_id("t_center").expect("t_center");
     let base_id = timeline.world.tracks.get_id("t_base").expect("t_base");
     let left_id = timeline.world.tracks.get_id("t_left").expect("t_left");
     let right_id = timeline.world.tracks.get_id("t_right").expect("t_right");
     assert_ne!(base_id, left_id);
     assert_ne!(base_id, right_id);
+
+    let center_bounds = timeline.world.local_bounds(center_id).expect("t_center bounds");
+    let base_bounds = timeline.world.local_bounds(base_id).expect("t_base bounds");
+    assert!(
+        (base_bounds.y0 - center_bounds.y0).abs() > 1.0,
+        "expected anchor: baseline to shift Y bounds relative to anchor: center: base={base_bounds:?} center={center_bounds:?}"
+    );
 
     // Check that timeline's Math actor exposes a non-zero baseline offset via `.baseline` vs `.center`.
     let math_src = r#"

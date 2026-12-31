@@ -102,9 +102,13 @@ pub(crate) fn recompile_text_at_assignment(
         "right" | "baseline_right" => -new_half_size[0],
         _ => 0.0,
     };
-    if anchor_offset_x != 0.0 {
+    let anchor_offset_y = match text_anchor.as_str() {
+        "baseline" | "baseline_left" | "baseline_right" => -baseline_offset,
+        _ => 0.0,
+    };
+    if anchor_offset_x != 0.0 || anchor_offset_y != 0.0 {
         for p in &mut new_paths_vec {
-            p.translate((anchor_offset_x as f64, 0.0));
+            p.translate((anchor_offset_x as f64, anchor_offset_y as f64));
         }
     }
 

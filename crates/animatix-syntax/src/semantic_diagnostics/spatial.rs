@@ -256,7 +256,7 @@ impl<'s> Placement<'s> {
         let spatial = imports.is_some_and(|i| i.has_models)
             || tokens.iter().any(|t| {
                 matches!(&t.kind, crate::token::TokenKind::Ident(n)
-                    if matches!(n.as_str(), "xyz" | "rotate")
+                    if matches!(n.as_str(), "rotate" | "offset" | "orient")
                         || SPATIAL_TYPES.contains(n.as_str()))
             });
         if !spatial

@@ -241,6 +241,10 @@ impl Timeline {
             "right" | "baseline_right" => -new_half_size[0],
             _ => 0.0,
         };
+        let anchor_offset_y = match parsed.text_anchor.as_str() {
+            "baseline" | "baseline_left" | "baseline_right" => -compiled.baseline_offset,
+            _ => 0.0,
+        };
 
         let world = std::sync::Arc::make_mut(&mut self.world);
         let text = world.text.get_mut(track_id).expect("text component");
@@ -253,7 +257,10 @@ impl Timeline {
         // state. Later declarations need frame-time sampling of their tracks.
         let has_static_content = duration_ms == 0.0
             && text.text_content.as_ref().is_some_and(|track| track.keyframes().len() == 1);
-        let static_only = has_static_content && anchor_offset_x == 0.0 && text.text_paths.is_none();
+        let static_only = has_static_content
+            && anchor_offset_x == 0.0
+            && anchor_offset_y == 0.0
+            && text.text_paths.is_none();
 
         if duration_ms > 0.0 {
             let start_val = text.evaluate_paths(style, t_start_ms);
@@ -299,13 +306,14 @@ impl Timeline {
 
         text.hardware_layout = if has_static_content {
             compiled.hardware_layout.as_ref().map(|hw| {
-                if anchor_offset_x == 0.0 {
+                if anchor_offset_x == 0.0 && anchor_offset_y == 0.0 {
                     std::sync::Arc::clone(hw)
                 } else {
                     let mut shifted = (**hw).clone();
                     for run in &mut shifted.runs {
                         for glyph in &mut run.glyphs {
                             glyph.x += anchor_offset_x;
+                            glyph.y += anchor_offset_y;
                         }
                     }
                     std::sync::Arc::new(shifted)
@@ -328,14 +336,14 @@ impl Timeline {
             union_bounds(&compiled.paths)
         } else {
             let mut new_paths = compiled.paths.to_vec();
-            if anchor_offset_x != 0.0 {
+            if anchor_offset_x != 0.0 || anchor_offset_y != 0.0 {
                 for p in &mut new_paths {
-                    p.translate((anchor_offset_x as f64, 0.0));
+                    p.translate((anchor_offset_x as f64, anchor_offset_y as f64));
                 }
             }
             text.static_paths = if !has_static_content {
                 None
-            } else if anchor_offset_x == 0.0 {
+            } else if anchor_offset_x == 0.0 && anchor_offset_y == 0.0 {
                 Some(std::sync::Arc::clone(&compiled.paths))
             } else {
                 Some(std::sync::Arc::from(new_paths.clone()))

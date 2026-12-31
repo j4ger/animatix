@@ -122,26 +122,37 @@ impl Timeline {
                 if p.name == "at"
                     && let Some(target_path) = expr_to_target_path(&p.value)
                 {
-                    if target_path == label || target_path.starts_with(&format!("{label}.")) {
-                        diag.push(
-                            error(
-                                label,
-                                format!("Actor '{label}' cannot have a cyclic `at` reference to '{target_path}'"),
-                            )
-                            .with_byte_span(p.value_span),
-                        );
-                    } else if let Some(target_root) = target_path.split('.').next()
-                        && let Some(target_id) = self.world.get_id(target_root)
-                        && let Some(target_g) = self.world.geometry(target_id).projection.as_ref()
-                        && target_g
-                            .at_target()
-                            .is_some_and(|t| t == label || t.starts_with(&format!("{label}.")))
-                    {
+                    let mut cyclic = false;
+                    let mut visited_roots = std::collections::HashSet::new();
+                    visited_roots.insert(label.to_string());
+                    let mut cur_target = target_path.clone();
+                    loop {
+                        if cur_target == label || cur_target.starts_with(&format!("{label}.")) {
+                            cyclic = true;
+                            break;
+                        }
+                        let Some(cur_root) = cur_target.split('.').next() else {
+                            break;
+                        };
+                        if !visited_roots.insert(cur_root.to_string()) {
+                            break;
+                        }
+                        let next_target = self
+                            .world
+                            .get_id(cur_root)
+                            .and_then(|tid| self.world.geometry(tid).projection.as_ref())
+                            .and_then(|tg| tg.at_target().map(str::to_string));
+                        match next_target {
+                            Some(nt) => cur_target = nt,
+                            None => break,
+                        }
+                    }
+                    if cyclic {
                         diag.push(
                             error(
                                 label,
                                 format!(
-                                    "Cyclic 3D `at` reference between '{label}' and '{target_root}'"
+                                    "Actor '{label}' cannot have a cyclic 3D `at` reference to '{target_path}'"
                                 ),
                             )
                             .with_byte_span(p.value_span),
@@ -418,37 +429,219 @@ impl Timeline {
         let (cam, pose, par, _) = self.model_pose_and_scale_at(id, t, overrides)?;
         Some((cam, pose, par))
     }
+    #[cfg(test)]
+    pub(in crate::timeline) fn debug_model_pose_at(
+        &self,
+        id: EntityId,
+        t: u64,
+    ) -> Option<[[f64; 3]; 4]> {
+        let (_, pose, _) =
+            self.model_pose_at(id, t, crate::timeline::modifiers::FrameOverridesRef::Empty)?;
+        Some([pose.o, pose.u, pose.v, pose.n])
+    }
+    pub(super) fn external_anchor_bounds(
+        &self,
+        id: EntityId,
+        g: &ProjectedGeometry,
+        sample: &ModelSample,
+        t: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> Option<[[f64; 3]; 2]> {
+        if g.anchor_z == AnchorZ::Center {
+            return None;
+        }
+        match g.kind() {
+            Kind::Extrude | Kind::Lathe => self
+                .procedural_mesh_for(id, g, *sample, t, self.canvas_dimensions(), overrides)
+                .map(|mesh| mesh.bounds),
+            Kind::Boolean => {
+                let frame = Self::point_query_frame(t, self.canvas_dimensions(), overrides);
+                let batches =
+                    self.evaluate_3d_boolean_batches(id, g, *sample, [1.0; 4], 1.0, &frame);
+                let mut lower = [f64::INFINITY; 3];
+                let mut upper = [f64::NEG_INFINITY; 3];
+                for batch in &batches {
+                    let [b_lo, b_hi] = batch.mesh.bounds;
+                    for axis in 0..3 {
+                        lower[axis] = lower[axis].min(b_lo[axis]);
+                        upper[axis] = upper[axis].max(b_hi[axis]);
+                    }
+                }
+                (lower[0].is_finite() && upper[0].is_finite()).then_some([lower, upper])
+            },
+            _ => None,
+        }
+    }
+
+    pub(super) fn resolve_actor_port_offset(
+        &self,
+        actor_id: EntityId,
+        port_name: &str,
+        parent_scale: f64,
+        t: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> Option<[f64; 3]> {
+        let suffix = format!(".{port_name}");
+        let direct_id = self
+            .world
+            .label(actor_id)
+            .and_then(|lbl| self.world.get_id(&format!("{lbl}.{port_name}")));
+        let port_id = direct_id.or_else(|| {
+            let mut stack: Vec<EntityId> = self.world.hierarchy(actor_id).children.to_vec();
+            while let Some(cid) = stack.pop() {
+                if let Some(lbl) = self.world.label(cid)
+                    && (lbl == port_name || lbl.ends_with(&suffix))
+                    && self.world.geometry(cid).projection.is_some()
+                {
+                    return Some(cid);
+                }
+                stack.extend_from_slice(&self.world.hierarchy(cid).children);
+            }
+            None
+        })?;
+        // Walk from port_id up to actor_id to accumulate local offset inside this actor.
+        let mut chain = Vec::new();
+        let mut cur = port_id;
+        while cur != actor_id {
+            chain.push(cur);
+            cur = self.world.hierarchy(cur).parent?;
+        }
+        let mut local_pose = Pose::ID;
+        let mut cur_scale = parent_scale;
+        for cid in chain.into_iter().rev() {
+            let cg = self.world.geometry(cid).projection.as_ref()?;
+            let cs = self.model_sample(cid, t, overrides)?;
+            local_pose = local_pose.compose(cs.local_pose(cg, None, cur_scale));
+            if cg.kind() == Kind::Group {
+                cur_scale *= f64::from(cs.scale);
+            }
+        }
+        Some(local_pose.o.map(|c| -c))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn resolve_placed_pose(
+        &self,
+        id: EntityId,
+        g: &ProjectedGeometry,
+        sample: &ModelSample,
+        par: Pose,
+        owner: Option<[f32; 3]>,
+        camera: Camera,
+        parent_scale: f64,
+        t: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        visited: &mut std::collections::HashSet<EntityId>,
+    ) -> Pose {
+        let external_bounds = self.external_anchor_bounds(id, g, sample, t, overrides);
+        let anchor_port_offset = g
+            .anchor_port()
+            .and_then(|port| self.resolve_actor_port_offset(id, port, parent_scale, t, overrides));
+        let target_id = g.at_target().and_then(|target_path| {
+            let segs: Vec<&str> = target_path.split('.').collect();
+            self.world
+                .resolve_path(&segs)
+                .and_then(|lbl| self.world.get_id(&lbl))
+                .or_else(|| self.world.get_id(target_path))
+        });
+        if let Some(target_id) = target_id
+            && !visited.contains(&target_id)
+            && let Some((_, target_pose, _, _)) =
+                self.model_pose_and_scale_at_inner(target_id, t, overrides, visited)
+        {
+            let orient = g.orient().unwrap_or(true);
+            let base_pose = if orient {
+                target_pose
+            } else {
+                Pose {
+                    o: target_pose.o,
+                    ..par
+                }
+            };
+            let mut anchored_sample = *sample;
+            anchored_sample.xyz = [0.0; 3];
+            return anchored_sample.placed_with_anchors(
+                g,
+                base_pose,
+                owner,
+                camera,
+                parent_scale,
+                external_bounds,
+                anchor_port_offset,
+            );
+        }
+        sample.placed_with_anchors(
+            g,
+            par,
+            owner,
+            camera,
+            parent_scale,
+            external_bounds,
+            anchor_port_offset,
+        )
+    }
+
     pub(super) fn model_pose_and_scale_at(
         &self,
         id: EntityId,
         t: u64,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<(Camera, Pose, Pose, f64)> {
-        let g = self.world.geometry(id).projection.as_ref()?;
-        let s = self.model_sample(id, t, overrides)?;
-        if g.kind() == Kind::Space {
-            return Some((s.camera(), s.root_pose(), Pose::ID, 1.0));
+        let mut visited = std::collections::HashSet::new();
+        self.model_pose_and_scale_at_inner(id, t, overrides, &mut visited)
+    }
+
+    pub(super) fn model_pose_and_scale_at_inner(
+        &self,
+        id: EntityId,
+        t: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        visited: &mut std::collections::HashSet<EntityId>,
+    ) -> Option<(Camera, Pose, Pose, f64)> {
+        if !visited.insert(id) {
+            return None;
         }
-        let parent = self.world.hierarchy(id).parent?;
-        let (cam, par, _, parent_scale) = self.model_pose_and_scale_at(parent, t, overrides)?;
-        let owner = self
-            .world
-            .geometry(parent)
-            .projection
-            .as_ref()
-            .filter(|g| g.kind().has_faces())
-            .and_then(|g| {
-                self.model_sample(parent, t, overrides)?
-                    .with_scale(parent_scale)
-                    .face_owner(g.kind())
-            });
-        let pose = s.placed(g, par, owner, cam, parent_scale);
-        let accumulated_scale = if g.kind() == Kind::Group {
-            parent_scale * f64::from(s.scale)
-        } else {
-            parent_scale
-        };
-        Some((cam, pose, par, accumulated_scale))
+        let result = (|| {
+            let g = self.world.geometry(id).projection.as_ref()?;
+            let s = self.model_sample(id, t, overrides)?;
+            if g.kind() == Kind::Space {
+                return Some((s.camera(), s.root_pose(), Pose::ID, 1.0));
+            }
+            let parent = self.world.hierarchy(id).parent?;
+            let (cam, par, _, parent_scale) =
+                self.model_pose_and_scale_at_inner(parent, t, overrides, visited)?;
+            let owner = self
+                .world
+                .geometry(parent)
+                .projection
+                .as_ref()
+                .filter(|g| g.kind().has_faces())
+                .and_then(|g| {
+                    self.model_sample(parent, t, overrides)?
+                        .with_scale(parent_scale)
+                        .face_owner(g.kind())
+                });
+            let pose = self.resolve_placed_pose(
+                id,
+                g,
+                &s,
+                par,
+                owner,
+                cam,
+                parent_scale,
+                t,
+                overrides,
+                visited,
+            );
+            let accumulated_scale = if g.kind() == Kind::Group {
+                parent_scale * f64::from(s.scale)
+            } else {
+                parent_scale
+            };
+            Some((cam, pose, par, accumulated_scale))
+        })();
+        visited.remove(&id);
+        result
     }
     pub(in crate::timeline) fn inject_build_face_members(
         &self,
