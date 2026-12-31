@@ -251,9 +251,11 @@ component Badge() {
         }) * kurbo::Point::ORIGIN
     };
     assert_eq!(point("empty_screen", 1000), kurbo::Point::new(11., 12.));
-    assert_eq!(point("empty_model", 1000), kurbo::Point::new(109., 73.));
+    let em = point("empty_model", 1000);
+    assert!((em.x - 109.).abs() < 1e-5 && (em.y - 73.).abs() < 1e-5, "em={em:?}");
     assert_eq!(point("mark", 0), kurbo::Point::new(20., 30.));
-    assert_eq!(point("serial", 0), kurbo::Point::new(125., 78.));
+    let sp = point("serial", 0);
+    assert!((sp.x - 125.).abs() < 1e-5 && (sp.y - 78.).abs() < 1e-5, "sp={sp:?}");
 }
 
 #[test]
@@ -322,7 +324,8 @@ component Tray {
         for (index, dx) in [-24.0, 24.0].into_iter().enumerate() {
             let rail = format!("{instance}.rail__{index}");
             assert_eq!(timeline.world.hierarchy(entity(&rail)).parent, Some(entity(instance)));
-            assert_eq!(point(&rail, 0), kurbo::Point::new(x + dx, 78.0));
+            let rp = point(&rail, 0);
+            assert!((rp.x - (x + dx)).abs() < 1e-9 && (rp.y - 78.0).abs() < 1e-9, "rp={rp:?}");
         }
     }
     assert_eq!(point("left.pin", 0), point("left.pin", 2000));
@@ -367,7 +370,7 @@ config { canvas_size:(240,160) }
   }
   body.size=(80,40,40) [1s]
   body.xyz=(12,0,4) [1s]
-  bench.view=ortho(azimuth_deg:30,pitch_deg:20) [1s]
+  bench.view=ortho(azimuth: 30deg, pitch: 20deg) [1s]
 #1s
   persist(target:bench)
 # After
@@ -404,7 +407,7 @@ component Gauge {
   base: Box3D, xyz:(0,0,-4), size:(28,28,8)
 }
 #0s
-  model: Space3D, at:(160,180), view:ortho(pitch_deg:30) {
+  model: Space3D, at:(160,180), view:ortho(pitch: 30deg) {
     still: Gauge, xyz:(-40,0,0)
     gauge: Gauge, xyz:(40,0,0)
   }
@@ -424,7 +427,7 @@ component Gauge {
 #1s
   gauge.stem.height = 80 [1s]
 #2s
-  model.view = ortho(azimuth_deg:0,pitch_deg:-30) [1s]
+  model.view = ortho(azimuth: 0, pitch: -30deg) [1s]
 #3s
 "#,
     ) else {
@@ -517,10 +520,16 @@ component Press {
     for t in [0, 1500, 2000, 0] {
         let point =
             |label| timeline.actor_world_affine(label, t, dims).unwrap() * kurbo::Point::ORIGIN;
-        assert_eq!(point("press"), kurbo::Point::new(260., 150.));
-        assert_eq!(point("press.piston"), kurbo::Point::new(280., 145.));
+        let pp = point("press");
+        assert!((pp.x - 260.).abs() < 1e-9 && (pp.y - 150.).abs() < 1e-9, "pp={pp:?}");
+        let piston = point("press.piston");
+        assert!((piston.x - 280.).abs() < 1e-5 && (piston.y - 145.).abs() < 1e-5, "{piston:?}");
         let dx = ((t as f64 - 1000.) / 1000.).clamp(0., 1.) * 10.;
-        assert_eq!(point("press.piston.stem.faces.top"), kurbo::Point::new(280. + dx, 105. - dx));
+        let top = point("press.piston.stem.faces.top");
+        assert!(
+            (top.x - (280. + dx)).abs() < 1e-5 && (top.y - (105. - dx)).abs() < 1e-5,
+            "{top:?}"
+        );
     }
 }
 

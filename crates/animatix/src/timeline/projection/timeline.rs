@@ -27,9 +27,7 @@ impl Timeline {
         if animatix_core::spatial::role_for_type(ty) == animatix_core::spatial::SpatialRole::Group {
             for p in props {
                 let tip = match p.name.as_str() {
-                    "pitch_deg" => {
-                        "Replace Group.pitch_deg with Space3D and view:ortho(pitch_deg:…)"
-                    },
+                    "pitch_deg" => "Replace Group.pitch_deg with Space3D and view:ortho(pitch:…)",
                     "plane_z" => {
                         "Replace Group.plane_z with a Plane inside Space3D and xyz:(0,0,height)"
                     },
@@ -74,6 +72,7 @@ impl Timeline {
                 for p in props.iter().filter(|p| {
                     spatial_key(&p.name)
                         && p.name != "radius"
+                        && p.name != "rotate"
                         && !self
                             .extensions
                             .as_ref()
@@ -245,7 +244,7 @@ impl Timeline {
             segments: 48.,
             depth: 40.,
             bevel: 0.,
-            sweep_deg: 360.,
+            sweep: std::f32::consts::TAU,
             scale: 1.,
             light_dir: default_light,
             lighting,
@@ -254,7 +253,7 @@ impl Timeline {
             fog: Default::default(),
             dof: Default::default(),
             spot_dir: [0.0, 0.0, -1.0],
-            cone_deg: 0.0,
+            cone: 0.0,
             penumbra: 0.3,
             intensity: 1.0,
             section_normal: None,
@@ -265,7 +264,7 @@ impl Timeline {
         };
         match &g.data {
             KindData::Space(sp) => {
-                s.view = [sp.azimuth_deg.evaluate(t), sp.pitch_deg.evaluate(t)];
+                s.view = [sp.azimuth.evaluate(t), sp.pitch.evaluate(t)];
                 s.inverse_distance = sp.inverse_distance.as_ref().map_or(0., |tr| tr.evaluate(t));
                 s.look_at = sp.look_at.as_ref().map_or([0.; 3], |tr| tr.evaluate(t).map(f64::from));
                 s.viewport_size = sp.viewport_size.as_ref().map(|tr| tr.evaluate(t).map(f64::from));
@@ -311,12 +310,12 @@ impl Timeline {
             },
             KindData::Lathe(lt) => {
                 s.segments = lt.segments.evaluate(t);
-                s.sweep_deg = lt.sweep_deg.evaluate(t);
+                s.sweep = lt.sweep.evaluate(t);
             },
             KindData::Light(l) => {
                 s.radius = l.radius.evaluate(t);
                 s.spot_dir = l.tracks.direction.evaluate(t);
-                s.cone_deg = l.tracks.cone_deg.evaluate(t);
+                s.cone = l.tracks.cone.evaluate(t);
                 s.penumbra = l.tracks.penumbra.evaluate(t);
                 s.intensity = l.tracks.intensity.evaluate(t);
             },

@@ -59,7 +59,7 @@ pub enum SpatialRole {
     Extrude,
     Lathe,
     Boolean,
-    /// An unshadowed local light node (omnidirectional point light by default, cone spotlight when `cone_deg > 0`) inside Space3D.
+    /// An unshadowed local light node (omnidirectional point light by default, cone spotlight when `cone > 0`) inside Space3D.
     Light,
 }
 
@@ -157,8 +157,8 @@ impl Domain {
             (
                 Self::Model,
                 "at" | "position" | "offset" | "shift" | "anchor" | "above" | "below" | "left_of"
-                | "right_of" | "rotation" | "transform" | "rotate_x" | "rotate_y" | "elevation",
-            ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
+                | "right_of" | "transform" | "elevation",
+            ) => Some("Use xyz and rotate to place a model in Space3D"),
             (Self::Model, "scale") => Some(
                 "Model-space actors are rigid bodies and cannot be scaled directly; animate geometry dimensions (radius, tube_radius, size, height), wrap in a Group, or scale the enclosing Space3D instead",
             ),
@@ -166,7 +166,7 @@ impl Domain {
             (Self::Canvas | Self::Surface, "hidden_stroke") => {
                 Some("hidden_stroke is available only on Line, Arrow, or PlotCurve in Space3D")
             },
-            (Self::Canvas | Self::Surface, "xyz" | "rotate_deg") => {
+            (Self::Canvas | Self::Surface, "xyz") => {
                 Some("Use at on a 2D surface, or move its enclosing Plane with xyz")
             },
             _ => None,

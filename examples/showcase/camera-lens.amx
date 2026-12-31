@@ -126,7 +126,7 @@ let vp_h  = 420
         // 3B. EXTERIOR LENS BARREL (Visible in Act 1, splits & dissolves in Act 2)
         barrel_front: Group, xyz: (0, 0, 0), opacity: 1 {
           bf_shell: Cylinder, xyz: (-82, 0, 0), radius: 95, height: 118,
-            rotate_deg: (0, 90, 0), color: #161f30, metallic: 0.62, roughness: 0.34
+            rotate: (0, 90deg, 0), color: #161f30, metallic: 0.62, roughness: 0.34
           bf_accent: Tube,
             func: (u) => (-136, 95.5 * cos(tau * u), 95.5 * sin(tau * u)),
             domain: (0, 1), radius: 2.2, color: accent_red, shade: flat
@@ -155,14 +155,14 @@ let vp_h  = 420
 
         barrel_rear: Group, xyz: (0, 0, 0), opacity: 1 {
           br_shell: Cylinder, xyz: (46, 0, 0), radius: 91, height: 144,
-            rotate_deg: (0, 90, 0), color: #1b2638, metallic: 0.58, roughness: 0.36
+            rotate: (0, 90deg, 0), color: #1b2638, metallic: 0.58, roughness: 0.36
           for k, i in {-12, -2, 8, 18, 28} {
             br_knurl[i]: Tube,
               func: (u) => (k, 92.6 * cos(tau * u), 92.6 * sin(tau * u)),
               domain: (0, 1), radius: 1.6, color: #334155, shade: matte
           }
           br_mount: Cylinder, xyz: (128, 0, 0), radius: 84, height: 22,
-            rotate_deg: (0, 90, 0), color: #64748b, metallic: 0.78, roughness: 0.24
+            rotate: (0, 90deg, 0), color: #64748b, metallic: 0.78, roughness: 0.24
           br_gold_ring: Tube,
             func: (u) => (117, 91.5 * cos(tau * u), 91.5 * sin(tau * u)),
             domain: (0, 1), radius: 1.8, color: tungsten, shade: flat
@@ -200,42 +200,42 @@ let vp_h  = 420
             i_ring: Circle(85), fill_opacity: 0, stroke: titanium_md, stroke_width: 10
             i_bezel: Circle(80), fill_opacity: 0, stroke: titanium_hi, stroke_width: 1.4
 
-            b0: Group, at: (68.0, 0.0), rotation: 0.0 {
+            b0: Group, at: (68.0, 0.0), rotate: 0.0 {
               leaf0: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #293952, stroke: #94a3b8dd, stroke_width: 1.4
               pin0: Circle(2.4), at: (0, 0), color: titanium_hi
             }
-            b1: Group, at: (48.083, 48.083), rotation: 0.7854 {
+            b1: Group, at: (48.083, 48.083), rotate: 0.7854 {
               leaf1: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #223045, stroke: #94a3b8dd, stroke_width: 1.4
               pin1: Circle(2.4), at: (0, 0), color: titanium_hi
             }
-            b2: Group, at: (0.0, 68.0), rotation: 1.5708 {
+            b2: Group, at: (0.0, 68.0), rotate: 1.5708 {
               leaf2: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #2c3e58, stroke: #94a3b8dd, stroke_width: 1.4
               pin2: Circle(2.4), at: (0, 0), color: titanium_hi
             }
-            b3: Group, at: (-48.083, 48.083), rotation: 2.3562 {
+            b3: Group, at: (-48.083, 48.083), rotate: 2.3562 {
               leaf3: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #1f2c40, stroke: #94a3b8dd, stroke_width: 1.4
               pin3: Circle(2.4), at: (0, 0), color: titanium_hi
             }
-            b4: Group, at: (-68.0, 0.0), rotation: 3.1416 {
+            b4: Group, at: (-68.0, 0.0), rotate: 3.1416 {
               leaf4: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #293952, stroke: #94a3b8dd, stroke_width: 1.4
               pin4: Circle(2.4), at: (0, 0), color: titanium_hi
             }
-            b5: Group, at: (-48.083, -48.083), rotation: 3.9270 {
+            b5: Group, at: (-48.083, -48.083), rotate: 3.9270 {
               leaf5: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #223045, stroke: #94a3b8dd, stroke_width: 1.4
               pin5: Circle(2.4), at: (0, 0), color: titanium_hi
             }
-            b6: Group, at: (0.0, -68.0), rotation: 4.7124 {
+            b6: Group, at: (0.0, -68.0), rotate: 4.7124 {
               leaf6: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #2c3e58, stroke: #94a3b8dd, stroke_width: 1.4
               pin6: Circle(2.4), at: (0, 0), color: titanium_hi
             }
-            b7: Group, at: (48.083, -48.083), rotation: 5.4978 {
+            b7: Group, at: (48.083, -48.083), rotate: 5.4978 {
               leaf7: Path, commands: {move_to(2, -7), line_to(4, 16), line_to(-12, 42), line_to(-48, 58), line_to(-30, 19), line_to(-9, -7), close()},
                 color: #1f2c40, stroke: #94a3b8dd, stroke_width: 1.4
               pin7: Circle(2.4), at: (0, 0), color: titanium_hi
@@ -339,7 +339,7 @@ let vp_h  = 420
 
     // 3I. Shared 3D Subject: Translucent Crystal Prism + Glowing Tungsten Core
     // Lives ONCE at x = -232 on the optical axis — seen simultaneously by BOTH cameras!
-    subj_prism: Group, xyz: (-232, 0, -4), rotate_deg: (0, 0, 18), opacity: 0 {
+    subj_prism: Group, xyz: (-232, 0, -4), rotate: (0, 0, 18deg), opacity: 0 {
       sp_base: Cylinder, xyz: (0, 0, -48), radius: 22, top_radius: 20, height: 7,
         color: #1e293b, metallic: 0.55, roughness: 0.35, rim: 0.45
       sp_base_ring: Tube,
@@ -413,7 +413,7 @@ let vp_h  = 420
     optics_blur: Blur, radius: 9
     optics_bloom: Bloom, intensity: 0.72, keep: 1.0, threshold: 0.38
     bench: Space3D, source: scene_world, hide: {scene_world.skyline}, scale: 1.38,
-      view: perspective(-26, 13, 810),
+      view: perspective(-26deg, 13deg, 810),
       dof_blur: 0, dof_focus: 810, dof_range: 46
   }
 
@@ -451,7 +451,7 @@ let vp_h  = 420
       vf_bloom: Bloom, intensity: 0.65, keep: 1.0, threshold: 0.48
       vf_space: Space3D, source: scene_world, hide: {scene_world.rig}, scale: 1.12,
         look_at: (-232, 0, -10),
-        view: perspective(90, 4.0, 355),
+        view: perspective(90deg, 4.0deg, 355),
         light_dir: (0.58, 0.42, 0.72),
         dof_blur: 16.5, dof_focus: 655, dof_range: 32
     }
@@ -510,7 +510,7 @@ let vp_h  = 420
     let cam_az = -26.0 - 14.0 * c1 - 10.0 * c2 + 18.0 * c3 - 6.0 * c4 + 4.0 * c5
     let cam_el = 13.0 + 3.5 * c1 + 4.5 * c2 - 5.0 * c3 - 1.0 * c4 + 1.2 * sin(tau * c5 * 0.5)
     let cam_dist = 810.0 + 135.0 * exp_u + 85.0 * sstep(11.1, 12.2, tt)
-    optics_fx.bench.view = perspective(cam_az, cam_el, cam_dist)
+    optics_fx.bench.view = perspective(deg_to_rad(cam_az), deg_to_rad(cam_el), cam_dist)
 
     // --- 2. Axial Positions & Spotlight Dimming (0.24 floor) of 4 Components ---
     let x_front  = -128.0 - 48.0 * exp_u
@@ -591,14 +591,14 @@ let vp_h  = 420
     let ri = 45.5 - 32.5 * iris_u
     let sw = deg_to_rad(36.5 * iris_u)
 
-    scene_world.rig.iris_grp.iris_plane.b0.rotation = 0.0 + sw
-    scene_world.rig.iris_grp.iris_plane.b1.rotation = 0.7854 + sw
-    scene_world.rig.iris_grp.iris_plane.b2.rotation = 1.5708 + sw
-    scene_world.rig.iris_grp.iris_plane.b3.rotation = 2.3562 + sw
-    scene_world.rig.iris_grp.iris_plane.b4.rotation = 3.1416 + sw
-    scene_world.rig.iris_grp.iris_plane.b5.rotation = 3.9270 + sw
-    scene_world.rig.iris_grp.iris_plane.b6.rotation = 4.7124 + sw
-    scene_world.rig.iris_grp.iris_plane.b7.rotation = 5.4978 + sw
+    scene_world.rig.iris_grp.iris_plane.b0.rotate = 0.0 + sw
+    scene_world.rig.iris_grp.iris_plane.b1.rotate = 0.7854 + sw
+    scene_world.rig.iris_grp.iris_plane.b2.rotate = 1.5708 + sw
+    scene_world.rig.iris_grp.iris_plane.b3.rotate = 2.3562 + sw
+    scene_world.rig.iris_grp.iris_plane.b4.rotate = 3.1416 + sw
+    scene_world.rig.iris_grp.iris_plane.b5.rotate = 3.9270 + sw
+    scene_world.rig.iris_grp.iris_plane.b6.rotate = 4.7124 + sw
+    scene_world.rig.iris_grp.iris_plane.b7.rotate = 5.4978 + sw
     scene_world.rig.iris_grp.iris_plane.ap_glow.radius = ri
 
     // --- 5. Exact 3D Light Rays for Focus Pull (Act 3) & Aperture Stop-Down (Act 4) ---
@@ -669,8 +669,8 @@ let vp_h  = 420
     let vf_t = max(0.0, tt - 11.2)
     let vf_az = 4.2 * sin(vf_t * 0.42)
     let prism_spin = 18.0 + vf_t * 14.0
-    scene_world.subj_prism.rotate_deg = (0, 0, prism_spin)
-    vf_mask.vf_stage.vf_space.view = perspective(90.0 + vf_az, 4.0, 355)
+    scene_world.subj_prism.rotate = (0, 0, (prism_spin) * 1deg)
+    vf_mask.vf_stage.vf_space.view = perspective(deg_to_rad(90.0 + vf_az), 4.0deg, 355)
 
     // Act 3: Rack focus plane from far skyline (655) to foreground 3D prism (355) at wide-open f/1.4
     // Act 4: Physical 1/N stop-down: CoC scales as 1.4/N (50% at f/2.8, 17.5% at f/8.0), DoF ~ 1/(1.4/N)^2

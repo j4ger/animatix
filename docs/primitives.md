@@ -826,7 +826,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 
 ### Space3D
 
-A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:iso`, a named face, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/labs/micro-section.amx) · [Perspective and material alpha](../examples/comparisons/manim/community/rotating-different-axis.amx) · [Hinged hatch](../examples/reference/hinged-hatch.amx)
+A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:iso`, a named face, `ortho(az, pitch)` (`ortho(azimuth:…, pitch:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth:…, pitch:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch`, `space.view.azimuth`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/labs/micro-section.amx) · [Perspective and material alpha](../examples/comparisons/manim/community/rotating-different-axis.amx) · [Hinged hatch](../examples/reference/hinged-hatch.amx)
 
 ### Anchor
 
@@ -849,7 +849,7 @@ A centered solid with a positive `radius`. Use `xyz` to position the center. Sph
 A solid of positive `radius` and full axial `height`, centered on its local Z axis.
 Set optional `top_radius` (`>= 0`) to taper the solid into a frustum (`0 < top_radius < radius`)
 or a cone (`top_radius: 0`), with smooth keyframe interpolation between cylinder, frustum, and cone.
-Use `xyz` and `rotate_deg` for placement. Artwork in `@top` and `@bottom` moves with
+Use `xyz` and `rotate` for placement. Artwork in `@top` and `@bottom` moves with
 the cap and clips to a circle. Cylinder sides and caps share depth with other solids.
 Use `stem.faces.top.center` for the projected center of a cap.
 [Model-space syntax](spec.md#orthographic-model-spaces)
@@ -864,12 +864,12 @@ Use `source:"part.stl"` or `source:"part.glb"` inside a Space3D or model-space G
 Relative paths resolve from the declaring file. STL uses Animatix's +Z-up convention.
 GLB imports the default scene's static triangle primitives, preserving node transforms
 and converting +Y up to +Z up. Both formats retain the model origin. Set a positive
-`unit_scale` to convert units, then animate `xyz` and `rotate_deg` to place the mesh.
+`unit_scale` to convert units, then animate `xyz` and `rotate` to place the mesh.
 Mesh3D shares depth with other actors in the space.
 
 To animate a GLB part on the ordinary timeline, declare another Mesh3D actor with
 `node:"Rotor"`, using its exact case-sensitive GLB node name. The selected node keeps
-its GLB rest transform and pivot; its `xyz` and `rotate_deg` keyframes apply in that
+its GLB rest transform and pivot; its `xyz` and `rotate` keyframes apply in that
 node's local frame. A selected Mesh3D draws only that node's primitives, so a
 `texture:"finish.png"` replacement affects that part alone. The node must have a mesh
 and a unique name in the GLB; duplicate names are diagnosed, and node-path selection
@@ -893,7 +893,7 @@ coordinates by that scale when matching a point in the imported geometry.
     }
   }
 #1s
-  handle.rotate_deg = (0,90,0) [1s]
+  handle.rotate = (0,90,0) [1s]
 ```
 
 An unselected Mesh3D still imports and draws the whole GLB as one static actor.
@@ -937,7 +937,7 @@ Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, de
 ### Lathe
 
 Revolves a 2D `(r, z)` profile child around the local Z axis in `Space3D`.
-Set `sweep_deg` in `(0, 360]` (default `360`) and `segments` (default `48`). Partial sweeps (`sweep_deg < 360`) automatically generate watertight planar start and end caps.
+Set `sweep` in `(0, 360]` (default `360`) and `segments` (default `48`). Partial sweeps (`sweep < 360`) automatically generate watertight planar start and end caps.
 
 ### Boolean
 
@@ -1183,7 +1183,7 @@ legend: Legend, at: (320, 100), title: "Series", swatch_size: 16, gap: 8, max_wi
 ## 5. Common Animated Properties
 
 Runtime supports explicit assignment for: `color`, `stroke`, `stroke_width`, `stroke_progress`,
-`fill_opacity`, `size`, `at`/`position`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch_deg, azimuth_deg, distance}`,
+`fill_opacity`, `size`, `at`/`position`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch, azimuth, distance}`,
 direct value assignment (`value_prop` on built-ins like `Text`/`Counter`/`Image` and `pub default` on components), and the paint/compositing set below. Relative layout properties `above`, `below`, `left_of`, `right_of` (with `gap`) place an actor next to another actor without manual pixel arithmetic.
 
 **Stroke and compositing vocabulary** (see [`properties.md`](properties.md#style) for the full

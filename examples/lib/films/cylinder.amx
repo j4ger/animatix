@@ -5,7 +5,7 @@ let shell = #3b6972
 let brass = #e09f45
 let seal_dark = #102226
 let ivory = #f8edd0
-pub let bench_view = ortho(-56, 12)
+pub let bench_view = ortho(-56deg, 12deg)
 pub let model_center = (284,204)
 pub let model_scale = 1.53
 pub let open_cut = 0
@@ -42,7 +42,7 @@ pub component CylinderBench(travel_mm: Num) {
       (65%, #050c0e55),
       (100%, #050c0e00)
     })
-  model: Space3D, at:model_center, scale:model_scale, view:ortho(-56, 12),
+  model: Space3D, at:model_center, scale:model_scale, view:ortho(-56deg, 12deg),
     light_dir:(-0.48,-0.38,0.92), section_normal:(1,0,0), section_offset:shut_cut {
     casing: Housing
     moving: RodAssembly

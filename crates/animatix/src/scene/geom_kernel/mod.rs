@@ -187,12 +187,12 @@ mod tests {
         profile.line_to(Point::new(1.0, 1.0));
         profile.line_to(Point::new(0.0, 1.0));
 
-        let full = mesh_lathe(&profile, 360.0, 48, 0.05);
+        let full = mesh_lathe(&profile, 2.0 * PI, 48, 0.05);
         assert_valid_closed_mesh(&full, "lathe_360");
         let expected_full = 2.0 * PI;
         assert!((mesh_signed_volume(&full) - expected_full).abs() / expected_full < 0.01);
 
-        let half = mesh_lathe(&profile, 180.0, 24, 0.05);
+        let half = mesh_lathe(&profile, PI, 24, 0.05);
         assert_valid_closed_mesh(&half, "lathe_180_capped");
         let expected_half = PI;
         assert!((mesh_signed_volume(&half) - expected_half).abs() / expected_half < 0.02);

@@ -12,27 +12,37 @@ use crate::timeline::SceneDimensions;
 fn space3d_view_subfields_tween_independently_and_concurrently() {
     let source = r#"
 #0s
-  persp: Space3D, anchor: center, view: perspective(azimuth_deg: 20, pitch_deg: 10, distance: 800) {
+  persp: Space3D, anchor: center, view: perspective(azimuth: 20deg, pitch: 10deg, distance: 800) {
     cube: Box3D, size: (40, 40, 40), color: #f9b980
   }
-  flat: Space3D, anchor: center, view: ortho(15, 0) {
+  flat: Space3D, anchor: center, view: ortho(15deg, 0) {
     cube2: Box3D, size: (40, 40, 40), color: #69c0ff
   }
 
 #0s
-  persp.view.azimuth_deg = 120 [1s, linear]
-  persp.view.pitch_deg = 50 [0.5s, linear]
+  persp.view.azimuth = 120deg [1s, linear]
+  persp.view.pitch = 50deg [0.5s, linear]
   persp.view.distance = 400 [0.8s, linear]
-  flat.view.pitch_deg = 30 [0.5s, linear]
+  flat.view.pitch = 30deg [0.5s, linear]
 "#;
     let timeline = build_clean(source);
 
     // At 250ms: azimuth = 20 + 100*0.25 = 45, pitch = 10 + 40*0.5 = 30.
-    assert!((read_view_num(&timeline, "persp", "view.azimuth_deg", 250) - 45.0).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "persp", "view.pitch_deg", 250) - 30.0).abs() < 1e-3);
+    assert!(
+        (read_view_num(&timeline, "persp", "view.azimuth", 250) - 45.0_f64.to_radians()).abs()
+            < 1e-3
+    );
+    assert!(
+        (read_view_num(&timeline, "persp", "view.pitch", 250) - 30.0_f64.to_radians()).abs() < 1e-3
+    );
     // At 500ms: pitch settled at 50, azimuth still halfway at 70!
-    assert!((read_view_num(&timeline, "persp", "view.azimuth_deg", 500) - 70.0).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "persp", "view.pitch_deg", 500) - 50.0).abs() < 1e-3);
+    assert!(
+        (read_view_num(&timeline, "persp", "view.azimuth", 500) - 70.0_f64.to_radians()).abs()
+            < 1e-3
+    );
+    assert!(
+        (read_view_num(&timeline, "persp", "view.pitch", 500) - 50.0_f64.to_radians()).abs() < 1e-3
+    );
     // At 400ms (halfway through 0.8s distance tween from 800 -> 400 via inverse_distance):
     // inv_d = 0.5 * (1/800 + 1/400) = 3/1600 => distance = 1600/3 ≈ 533.333.
     let mid_dist = read_view_num(&timeline, "persp", "view.distance", 400);
@@ -41,20 +51,30 @@ fn space3d_view_subfields_tween_independently_and_concurrently() {
         "expected harmonic-midpoint distance ~533.33, got {mid_dist}"
     );
     assert!((read_view_num(&timeline, "persp", "view.distance", 800) - 400.0).abs() < 1e-2);
-    assert!((read_view_num(&timeline, "persp", "view.azimuth_deg", 1000) - 120.0).abs() < 1e-3);
+    assert!(
+        (read_view_num(&timeline, "persp", "view.azimuth", 1000) - 120.0_f64.to_radians()).abs()
+            < 1e-3
+    );
 
     // Ortho Space3D keeps azimuth 15 and remains orthographic (distance == 0 / non-perspective)
-    // while pitch_deg tweens independently.
-    assert!((read_view_num(&timeline, "flat", "view.azimuth_deg", 500) - 15.0).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "flat", "view.pitch_deg", 250) - 15.0).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "flat", "view.pitch_deg", 500) - 30.0).abs() < 1e-3);
+    // while pitch tweens independently.
+    assert!(
+        (read_view_num(&timeline, "flat", "view.azimuth", 500) - 15.0_f64.to_radians()).abs()
+            < 1e-3
+    );
+    assert!(
+        (read_view_num(&timeline, "flat", "view.pitch", 250) - 15.0_f64.to_radians()).abs() < 1e-3
+    );
+    assert!(
+        (read_view_num(&timeline, "flat", "view.pitch", 500) - 30.0_f64.to_radians()).abs() < 1e-3
+    );
 }
 
 #[test]
 fn space3d_orbit_a_coil_builds_and_evaluates() {
     let source = r#"
 config { canvas: (640, 360), bg: #202c39, ease: in_out }
-let pitch = 90
+let pitch = 90deg
 let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 
 #0s
@@ -64,9 +84,9 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
   angle: Text("View elevation  {pitch}°"), at: (50%, 85%), font_size: 22, color: #c4d2df, opacity: 0
 
 #>0.7s
-  coil.view.pitch_deg = pitch * 0.36 [0.85s]
+  coil.view.pitch = pitch * 0.36 [0.85s]
 #>0.6s
-  coil.view.pitch_deg = pitch [0.95s]
+  coil.view.pitch = pitch [0.95s]
 #>
   angle.opacity = 1 [0.3s]
 "#;
@@ -77,12 +97,18 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
         "expected auto duration 3.4s, got {}",
         timeline.playback_duration_seconds()
     );
-    assert!((read_view_num(&timeline, "coil", "view.azimuth_deg", 0) - 0.0).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "coil", "view.pitch_deg", 0) - 0.0).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "coil", "view.pitch_deg", 1550) - 32.4).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "coil", "view.pitch_deg", 2150) - 32.4).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "coil", "view.pitch_deg", 3100) - 90.0).abs() < 1e-3);
-    assert!((read_view_num(&timeline, "coil", "view.azimuth_deg", 3100) - 0.0).abs() < 1e-3);
+    assert!((read_view_num(&timeline, "coil", "view.azimuth", 0) - 0.0).abs() < 1e-3);
+    assert!((read_view_num(&timeline, "coil", "view.pitch", 0) - 0.0).abs() < 1e-3);
+    assert!(
+        (read_view_num(&timeline, "coil", "view.pitch", 1550) - 32.4_f64.to_radians()).abs() < 1e-3
+    );
+    assert!(
+        (read_view_num(&timeline, "coil", "view.pitch", 2150) - 32.4_f64.to_radians()).abs() < 1e-3
+    );
+    assert!(
+        (read_view_num(&timeline, "coil", "view.pitch", 3100) - 90.0_f64.to_radians()).abs() < 1e-3
+    );
+    assert!((read_view_num(&timeline, "coil", "view.azimuth", 3100) - 0.0).abs() < 1e-3);
     assert!((opacity_at(&timeline, "angle", 3100) - 0.0).abs() < 1e-4);
     assert!((opacity_at(&timeline, "angle", 3400) - 1.0).abs() < 1e-4);
 
@@ -108,37 +134,39 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 
 #[test]
 fn space3d_view_subfield_reads_always_overrides_validation_and_carry() {
-    // 1. Reading `coil.view.{pitch_deg, azimuth_deg, distance}` in build & `always` expressions,
-    //    and `always { coil.view.pitch_deg = 60 }` overriding pitch without wiping azimuth.
+    // 1. Reading `coil.view.{pitch, azimuth, distance}` in build & `always` expressions,
+    //    and `always { coil.view.pitch = 60deg }` overriding pitch without wiping azimuth.
     let dynamic = build_clean(
         r#"
 #0s
-  coil: Space3D, anchor: center, view: perspective(azimuth_deg: 45, pitch_deg: 20, distance: 600) {
+  coil: Space3D, anchor: center, view: perspective(azimuth: 45deg, pitch: 20deg, distance: 600) {
     cube: Box3D, size: (50, 50, 50), color: #f9b980
   }
-  marker: Rect((10, 10)), at: (coil.view.azimuth_deg, coil.view.pitch_deg)
+  marker: Rect((10, 10)), at: (coil.view.azimuth, coil.view.pitch)
   always {
-    coil.view.pitch_deg = 60
-    marker.at = (coil.view.pitch_deg, coil.view.distance / 2)
+    coil.view.pitch = 60deg
+    marker.at = (coil.view.pitch, coil.view.distance / 2)
   }
 "#,
     );
     let marker_pos = dynamic.resolve_actor_world_position("marker", 0, [640.0, 360.0]).unwrap();
     assert!(
-        (marker_pos[0] - 45.0).abs() < 1e-3 && (marker_pos[1] - 20.0).abs() < 1e-3,
+        (marker_pos[0] - 45.0_f32.to_radians()).abs() < 1e-3
+            && (marker_pos[1] - 20.0_f32.to_radians()).abs() < 1e-3,
         "marker={marker_pos:?}"
     );
-    // In frame evaluation, `marker` reads the updated `coil.view.pitch_deg` (60) and `coil.view.distance / 2` (300).
+    // In frame evaluation, `marker` reads the updated `coil.view.pitch` (60deg in rad) and `coil.view.distance / 2` (300).
     let marker_frame = frame_item_pos(&dynamic, "marker", 0.5);
     assert!(
-        (marker_frame[0] - 60.0).abs() < 1e-2 && (marker_frame[1] - 300.0).abs() < 1e-2,
-        "expected marker center (60, 300) from always read of coil.view.*, got {marker_frame:?}"
+        (marker_frame[0] - 60.0_f64.to_radians()).abs() < 1e-2
+            && (marker_frame[1] - 300.0).abs() < 1e-2,
+        "expected marker center (60deg, 300) from always read of coil.view.*, got {marker_frame:?}"
     );
 
     let reference = build_clean(
         r#"
 #0s
-  coil: Space3D, anchor: center, view: perspective(azimuth_deg: 45, pitch_deg: 60, distance: 600) {
+  coil: Space3D, anchor: center, view: perspective(azimuth: 45deg, pitch: 60deg, distance: 600) {
     cube: Box3D, size: (50, 50, 50), color: #f9b980
   }
 "#,
@@ -176,7 +204,7 @@ fn space3d_view_subfield_reads_always_overrides_validation_and_carry() {
 #0s
   coil: Space3D, anchor: center, view: ortho(0, 0)
 #1s
-  coil.view.pitch_deg = 120
+  coil.view.pitch = 120deg
   coil.view.distance = 0
 "#,
     );
@@ -188,10 +216,10 @@ fn space3d_view_subfield_reads_always_overrides_validation_and_carry() {
 # s1
 config { duration: 1s }
 #0s
-  coil: Space3D, anchor: center, view: perspective(azimuth_deg: 10, pitch_deg: 15, distance: 500) {
+  coil: Space3D, anchor: center, view: perspective(azimuth: 10deg, pitch: 15deg, distance: 500) {
     cube: Box3D, size: (40, 40, 40), color: #f9b980
   }
-  coil.view.pitch_deg = 55 [1s, linear]
+  coil.view.pitch = 55deg [1s, linear]
 #1s
   persist(target: coil)
   play s2
@@ -199,13 +227,13 @@ config { duration: 1s }
 # s2
 config { duration: 1s }
 #0s
-  coil.view.azimuth_deg = 70 [1s, linear]
+  coil.view.azimuth = 70deg [1s, linear]
 "#;
     let comp = build_composition(comp_src);
     let s2 = &comp.scenes["s2"].timeline;
-    assert!((read_view_num(s2, "coil", "view.pitch_deg", 0) - 55.0).abs() < 1e-2);
-    assert!((read_view_num(s2, "coil", "view.azimuth_deg", 0) - 10.0).abs() < 1e-2);
-    assert!((read_view_num(s2, "coil", "view.azimuth_deg", 1000) - 70.0).abs() < 1e-2);
+    assert!((read_view_num(s2, "coil", "view.pitch", 0) - 55.0_f64.to_radians()).abs() < 1e-2);
+    assert!((read_view_num(s2, "coil", "view.azimuth", 0) - 10.0_f64.to_radians()).abs() < 1e-2);
+    assert!((read_view_num(s2, "coil", "view.azimuth", 1000) - 70.0_f64.to_radians()).abs() < 1e-2);
     assert!((read_view_num(s2, "coil", "view.distance", 0) - 500.0).abs() < 1.0);
 }
 
@@ -213,7 +241,7 @@ config { duration: 1s }
 fn spatial_material_tracks_and_shading_response() {
     let source = r#"
 #0s
-stage: Space3D, at: (200, 150), view: (20, 20), light_dir: (0, 0, 1) {
+stage: Space3D, at: (200, 150), view: ortho(20deg, 20deg), light_dir: (0, 0, 1) {
     orb: Sphere, xyz: (0, 0, 0), radius: 40, color: #e0b354, metallic: 0.9, roughness: 0.2, rim: 0.5, emissive: 0.4, surface_pattern: "brushed"
 }
 #1s
@@ -249,7 +277,7 @@ stage.orb.roughness = 0.8 [1s]
 fn spatial_tube_taper_pattern_phase_and_surface_plot_uvs() {
     let source = r#"
 #0s
-stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (25, 25, 10) {
+stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: perspective(25deg, 25deg, 10) {
     orbit: Tube, func: (t) => (t * 2.0, 0.3 * sin(t * 3.0), 0), domain: (0, 1), radius: 0.2, taper: 0.9, surface_pattern: "trail", pattern_phase: 0.0, color: #ffaa44
     well: SurfacePlot, x_domain: (-2, 2), y_domain: (-2, 2), resolution: 8, surface_pattern: "grid", pattern_phase: 0.25, color: #4488ff, func: (x, y) => -0.2 * (x * x + y * y)
 }
@@ -353,7 +381,7 @@ stage.orbit.pattern_phase = 2.0 [1s]
 fn spatial_star_magma_and_keyframed_surface_pattern_switching() {
     let source = r#"
 #0s
-stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (25, 25, 10) {
+stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: perspective(25deg, 25deg, 10) {
     sun: Sphere, xyz: (1.5, 0, 0), radius: 0.4, color: #f59e0b, emissive: 0.5, surface_pattern: "star"
     planet: Sphere, xyz: (0, 0, 0), radius: 0.8, color: #2b5b84, roughness: 0.75, surface_pattern: "marble"
 }
@@ -443,7 +471,7 @@ fn spatial_tube_accepts_direct_points_polyline() {
         config { duration: 1s }
         let pts = {(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.5)}
         #0s
-        stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (20, 25, 8) {
+        stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: perspective(20deg, 25deg, 8) {
             path: Tube, points: pts, radius: 0.08, color: #38bdf8, stroke_progress: 1.0
         }
     "#;
@@ -470,7 +498,7 @@ fn surface_plot_accepts_stroke_and_stroke_width_for_gpu_wireframe() {
     let source = r#"
         config { duration: 1s }
         #0s
-        stage: Space3D, at: (200, 150), size: (400, 300), view: ortho(34.0, 28.0) {
+        stage: Space3D, at: (200, 150), size: (400, 300), view: ortho(34.0deg, 28.0deg) {
             lobe: SurfacePlot,
                 x_domain: (-2.0, 2.0), y_domain: (-2.0, 2.0), resolution: 16,
                 func: (x, y) => exp(-(x * x + y * y)),
@@ -565,9 +593,9 @@ fn declarative_lights_inherit_group3d_and_support_omni_and_spot_modes() {
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
             look_at: (10, 0, 0) {
             floor: Box3D, size: (120, 120, 8), color: #888888
-            rig: Group, xyz: (20, 0, 10), rotate_deg: (0, 0, 90), scale: 2.0 {
+            rig: Group, xyz: (20, 0, 10), rotate: (0, 0, 90deg), scale: 2.0 {
                 head: Light, xyz: (5, 0, 0), radius: 50, intensity: 1.5,
-                    spot_dir: (1, 0, 0), cone_deg: 30, penumbra: 0.5, color: #00ffff
+                    spot_dir: (1, 0, 0), cone: 30deg, penumbra: 0.5, color: #00ffff
                 bulb: Light, xyz: (0, 10, 0), radius: 40, intensity: 0.6, color: #ff00ff
             }
             fill: Light, xyz: (30, 0, 0), color: #ffaa00, radius: 100, intensity: 0.8
@@ -609,7 +637,7 @@ fn declarative_lights_inherit_group3d_and_support_omni_and_spot_modes() {
     assert!((spot.cos_outer - 30.0_f32.to_radians().cos()).abs() < 1e-3);
     assert!((spot.cos_inner - 15.0_f32.to_radians().cos()).abs() < 1e-3);
 
-    // Slot 1: omnidirectional Light (cone_deg defaults to 0 -> cos_outer < -1.0)
+    // Slot 1: omnidirectional Light (cone defaults to 0 -> cos_outer < -1.0)
     let bulb = layer.point_lights[1];
     assert!(bulb.is_active());
     assert!(bulb.cos_outer < -1.0, "default Light should be omni: {}", bulb.cos_outer);
@@ -669,7 +697,7 @@ fn group_hierarchy_transforms_inside_space3d() {
         config { duration: 1s }
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
-            rig: Group, xyz: (10, 0, 0), rotate_deg: (0, 0, 90), scale: 2.0 {
+            rig: Group, xyz: (10, 0, 0), rotate: (0, 0, 90deg), scale: 2.0 {
                 part: Box3D, xyz: (5, 0, 0), size: (10, 10, 10), color: #ff5555
             }
         }
@@ -697,7 +725,7 @@ fn anchor_z_positions_box_cylinder_sphere_with_rotate_deg() {
         config { duration: 1s }
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
-            b_bot: Box3D, size: (20, 20, 40), anchor_z: bottom, rotate_deg: (0, 0, 45)
+            b_bot: Box3D, size: (20, 20, 40), anchor_z: bottom, rotate: (0, 0, 45deg)
             b_top: Box3D, size: (20, 20, 40), anchor_z: top
             c_bot: Cylinder, radius: 10, height: 30, anchor_z: bottom
             s_bot: Sphere, radius: 12, anchor_z: bottom
@@ -804,7 +832,7 @@ fn lighting_none_darkroom_skips_directional_shadows_and_accepts_aliases() {
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso, lighting: none {
             floor: Box3D, size: (120, 120, 8), color: #cc8844
             lamp: Light, xyz: (0, 0, 60), radius: 140, intensity: 2.0,
-                spot_dir: (0, 0, -1), cone_deg: 35, penumbra: 0.4, color: #ffd080
+                spot_dir: (0, 0, -1), cone: 35deg, penumbra: 0.4, color: #ffd080
         }
     "#;
     let report = build(source);
@@ -1149,4 +1177,26 @@ dot: Circle, at: cube.faces.front.center, radius: 4
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
     let scene_b = report.output.scenes.get("SceneB").expect("SceneB");
     assert!(scene_b.timeline.get_entity_id("cube.faces.front").is_some());
+}
+
+#[test]
+fn space3d_rotate_axis_constructor() {
+    let timeline = build_clean(
+        r#"
+#0s
+  stage: Space3D, at: (320, 180), view: ortho(0deg, 0deg) {
+    cube: Box3D, size: (50, 50, 50), rotate: axis((0, 1, 0), 90deg), color: #f9b980
+  }
+"#,
+    );
+    let id = timeline.world().get_id("cube").expect("cube entity");
+    let schema = crate::timeline::property_registry::lookup_property("rotate").unwrap();
+    let val = timeline.world().read_property_value_or_default(id, schema, 0);
+    let crate::timeline::PropertyValue::Vec3([rx, ry, rz]) = val else {
+        panic!("expected Vec3 rotation from axis((0, 1, 0), 90deg), got {val:?}");
+    };
+    assert!(
+        rx.abs() < 1e-4 && (ry - std::f32::consts::FRAC_PI_2).abs() < 1e-4 && rz.abs() < 1e-4,
+        "expected (0, FRAC_PI_2, 0) from axis((0, 1, 0), 90deg), got ({rx}, {ry}, {rz})"
+    );
 }

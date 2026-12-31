@@ -10,7 +10,7 @@ let amber = #ffb24e
 #0s
   backdrop: Rect((640,360)), at: center,
     fill_gradient:linear(120,{#152733,#2c4552})
-  instrument: Space3D, at:(320,175), scale:1.17, view:ortho(28,23) {
+  instrument: Space3D, at:(320,175), scale:1.17, view:ortho(28deg, 23deg) {
     assembly: Group {
       base: Box3D, xyz:(0,0,-30), size:(232,146,13), color:enamel {
         @bottom {
@@ -46,9 +46,9 @@ let amber = #ffb24e
   }
 
 #0.6s
-  instrument.view = ortho(16,74) [1.4s]
+  instrument.view = ortho(16deg, 74deg) [1.4s]
 #>0.15s
-  instrument.view = ortho(72,-73) [1.8s]
+  instrument.view = ortho(72deg, -73deg) [1.8s]
 #>0.1s
-  instrument.view = ortho(38,23) [1.45s]
-  assembly.rotate_deg = (0,0,10) [1.45s]
+  instrument.view = ortho(38deg, 23deg) [1.45s]
+  assembly.rotate = (0, 0, 10deg) [1.45s]

@@ -7,8 +7,8 @@ use super::{
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct SpaceData {
-    pub(super) azimuth_deg: PropertyTrack<f32>,
-    pub(super) pitch_deg: PropertyTrack<f32>,
+    pub(super) azimuth: PropertyTrack<f32>,
+    pub(super) pitch: PropertyTrack<f32>,
     #[cfg_attr(feature = "serde", serde(default))]
     pub(super) inverse_distance: Option<PropertyTrack<f32>>,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -44,8 +44,8 @@ pub(super) struct SpaceData {
 impl SpaceData {
     pub(super) fn new() -> Self {
         Self {
-            azimuth_deg: track(ISO[0]),
-            pitch_deg: track(ISO[1]),
+            azimuth: track(ISO[0]),
+            pitch: track(ISO[1]),
             inverse_distance: None,
             look_at: None,
             viewport_size: None,
@@ -123,7 +123,7 @@ pub(super) struct ExtrudeData {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct LatheData {
     pub(super) segments: PropertyTrack<f32>,
-    pub(super) sweep_deg: PropertyTrack<f32>,
+    pub(super) sweep: PropertyTrack<f32>,
 }
 
 #[derive(Clone, Debug)]
@@ -199,7 +199,7 @@ impl KindData {
             })),
             Kind::Lathe => Self::Lathe(Box::new(LatheData {
                 segments: track(48.),
-                sweep_deg: track(360.),
+                sweep: track(std::f32::consts::TAU),
             })),
             Kind::Boolean => Self::Boolean,
             Kind::Light => Self::Light(Box::new(LightData {
@@ -235,8 +235,8 @@ impl KindData {
     pub(super) fn animated(&self) -> bool {
         match self {
             Self::Space(s) => {
-                s.azimuth_deg.keyframes.len() > 1
-                    || s.pitch_deg.keyframes.len() > 1
+                s.azimuth.keyframes.len() > 1
+                    || s.pitch.keyframes.len() > 1
                     || s.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
                     || s.look_at.as_ref().is_some_and(|t| t.keyframes.len() > 1)
                     || s.viewport_size.as_ref().is_some_and(|t| t.keyframes.len() > 1)
@@ -274,7 +274,7 @@ impl KindData {
                     || t.segments.keyframes.len() > 1
             },
             Self::Extrude(e) => e.depth.keyframes.len() > 1 || e.bevel.keyframes.len() > 1,
-            Self::Lathe(l) => l.segments.keyframes.len() > 1 || l.sweep_deg.keyframes.len() > 1,
+            Self::Lathe(l) => l.segments.keyframes.len() > 1 || l.sweep.keyframes.len() > 1,
             Self::Light(l) => l.radius.keyframes.len() > 1 || l.tracks.has_keyframes(),
         }
     }
@@ -282,8 +282,8 @@ impl KindData {
     pub(super) fn freeze(&mut self, t: u64) {
         match self {
             Self::Space(s) => {
-                s.azimuth_deg = track(s.azimuth_deg.evaluate(t));
-                s.pitch_deg = track(s.pitch_deg.evaluate(t));
+                s.azimuth = track(s.azimuth.evaluate(t));
+                s.pitch = track(s.pitch.evaluate(t));
                 if let Some(d) = &mut s.inverse_distance {
                     *d = track(d.evaluate(t));
                 }
@@ -364,7 +364,7 @@ impl KindData {
             },
             Self::Lathe(l) => {
                 l.segments = track(l.segments.evaluate(t));
-                l.sweep_deg = track(l.sweep_deg.evaluate(t));
+                l.sweep = track(l.sweep.evaluate(t));
             },
             Self::Light(l) => {
                 l.radius = track(l.radius.evaluate(t));
@@ -376,8 +376,8 @@ impl KindData {
     pub(super) fn latest(&self) -> Option<u64> {
         match self {
             Self::Space(s) => [
-                s.azimuth_deg.last_keyframe_time(),
-                s.pitch_deg.last_keyframe_time(),
+                s.azimuth.last_keyframe_time(),
+                s.pitch.last_keyframe_time(),
                 s.inverse_distance.as_ref().and_then(PropertyTrack::last_keyframe_time),
                 s.look_at.as_ref().and_then(PropertyTrack::last_keyframe_time),
                 s.viewport_size.as_ref().and_then(PropertyTrack::last_keyframe_time),
@@ -442,7 +442,7 @@ impl KindData {
                 .max(),
             Self::Lathe(l) => [
                 l.segments.last_keyframe_time(),
-                l.sweep_deg.last_keyframe_time(),
+                l.sweep.last_keyframe_time(),
             ]
             .into_iter()
             .flatten()

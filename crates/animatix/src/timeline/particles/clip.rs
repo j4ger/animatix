@@ -105,10 +105,7 @@ impl ClipFrame<'_> {
 }
 
 pub(in crate::timeline) fn local_property(property: &str) -> bool {
-    matches!(
-        property,
-        "at" | "position" | "shift" | "rotation" | "scale" | "color" | "opacity"
-    )
+    matches!(property, "at" | "position" | "shift" | "rotate" | "scale" | "color" | "opacity")
 }
 
 fn validate_statements(body: &[Stmt]) -> Result<(), String> {

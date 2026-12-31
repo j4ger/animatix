@@ -412,7 +412,7 @@ impl NprGpu {
         }
         queue.write_buffer(&self.obj_buf, 0, &obj_staging);
 
-        let cos_crease = npr.crease_deg.to_radians().cos();
+        let cos_crease = npr.crease.cos();
         let uniform = NprUniform {
             stroke: npr.stroke,
             params: [npr.width, cos_crease, extent[0] as f32, extent[1] as f32],
@@ -838,7 +838,7 @@ mod tests {
 config { canvas_size: (400, 300), duration: 1s }
 #0s
 stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
-    silhouette_stroke: #00ff00, silhouette_width: 2, crease_deg: 35 {
+    silhouette_stroke: #00ff00, silhouette_width: 2, crease: 35deg {
     cube: Box3D, xyz: (0, -40, 0), size: (100, 100, 100), color: #204080
     glass: Box3D, xyz: (35, 50, 0), size: (70, 6, 140), color: #ff0000, opacity: 0.5
 }

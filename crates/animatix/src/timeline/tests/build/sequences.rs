@@ -87,7 +87,7 @@ fn sequence_helpers_compose_in_amx_and_frame_evaluation() {
         always {
             let p = std::linear_progress(t, from: 1, to: 3)
             for angle, i in list_slice(angles, 1) {
-                dot[i].rotation = angle * p
+                dot[i].rotate = angle * p
             }
         }
         "#,
@@ -108,7 +108,7 @@ fn sequence_helpers_compose_in_amx_and_frame_evaluation() {
         execute_modifier_block(program, &mut env, &mut overrides).unwrap();
     }
     for (label, rotation) in [("dot__0", 30.0), ("dot__1", 20.0), ("dot__2", 10.0)] {
-        assert_eq!(overrides[label]["rotation"], Value::Num(rotation));
+        assert_eq!(overrides[label]["rotate"], Value::Num(rotation));
     }
     assert!(!overrides.contains_key("dot__3"));
 }
@@ -128,7 +128,7 @@ fn list_callbacks_generate_map_and_scan_typed_values() {
         }
         always {
             let rotated = list_map(sizes, (size) => size * t)
-            dot[3].rotation = rotated[2]
+            dot[3].rotate = rotated[2]
         }
         "#,
     );
@@ -147,7 +147,7 @@ fn list_callbacks_generate_map_and_scan_typed_values() {
     for program in &timeline.modifier_programs {
         execute_modifier_block(program, &mut env, &mut overrides).unwrap();
     }
-    assert_eq!(overrides["dot__3"]["rotation"], Value::Num(18.0));
+    assert_eq!(overrides["dot__3"]["rotate"], Value::Num(18.0));
 }
 
 #[test]

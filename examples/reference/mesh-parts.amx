@@ -27,7 +27,7 @@ let mint = theme.color.ok
   foot: Text("Anchor tip drives the 2D marker."), at:(52,492), text_anchor:left,
     font_size:14, color:muted
 
-  rig: Space3D, at:(605,300), view:ortho(-18, 28),
+  rig: Space3D, at:(605,300), view:ortho(-18deg, 28deg),
     light_dir:(-0.4,0.6,1) {
     assembly: Group {
       housing: Mesh3D, source:"../assets/mesh-assets/valve-assembly.glb", node:"Housing",
@@ -54,10 +54,10 @@ let mint = theme.color.ok
   inlet.xyz = (-38,0,0) [0.8s]
   outlet.xyz = (38,0,0) [0.8s]
   handle.xyz = (0,22,0) [0.8s]
-  handle.rotate_deg = (0,115,0) [1.2s]
+  handle.rotate = (0, 115deg, 0) [1.2s]
 
 #2.8s
   inlet.xyz = (0,0,0) [0.8s]
   outlet.xyz = (0,0,0) [0.8s]
   handle.xyz = (0,0,0) [0.8s]
-  handle.rotate_deg = (0,0,0) [1.0s]
+  handle.rotate = (0, 0, 0) [1.0s]

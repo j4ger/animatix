@@ -131,7 +131,7 @@ fn contact_falloff_can_be_independent_of_the_footprint_depth() {
 const SPATIAL_TABLE: &str = r#"
 config { canvas_size:(320,200) }
 #0s
-  room: Space3D, at:(160,100), view:ortho(pitch_deg:30) {
+  room: Space3D, at:(160,100), view:ortho(pitch: 30deg) {
     bench: Group {
       desk: Box3D, size:(100,80,16)
       lens: Sphere, radius:12, xyz:(0,0,20),

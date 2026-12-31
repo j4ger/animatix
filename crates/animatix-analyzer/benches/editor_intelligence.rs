@@ -105,7 +105,7 @@ fn bench_spatial_completion(c: &mut Criterion) {
         use std::fmt::Write;
         writeln!(source, "stage{id}: Space3D {{ g{id}: Group }}").unwrap();
     }
-    source.push_str("#1s\ng63.rotate_deg = (0,0,0)\n");
+    source.push_str("#1s\ng63.rotate = (0,0,0)\n");
     let analyzer = Analyzer::new(&source);
     let line = source.lines().count() - 1;
     let mut group = c.benchmark_group("analyzer_spatial_completion");

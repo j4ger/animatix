@@ -26,6 +26,15 @@ fn number(v: &Expr) -> Option<f64> {
     }
 }
 
+fn angle_rad(v: &Expr) -> Option<f64> {
+    match v {
+        Expr::Num(n) => Some(*n),
+        Expr::Angle(deg) => Some(deg.to_radians()),
+        Expr::Unary(UnaryOp::Neg, v) => angle_rad(v).map(|n| -n),
+        _ => None,
+    }
+}
+
 fn property_range_error(v: &Expr) -> bool {
     match v {
         Expr::Tuple(values) if values.len() != 2 => true,
@@ -80,7 +89,7 @@ fn value_error(
     }
     match (role, n, v) {
         (SpatialRole::Group, "pitch_deg", _) => {
-            Some("Migrate this Group to Space3D with view:ortho(pitch_deg:…)")
+            Some("Migrate this Group to Space3D with view:ortho(pitch:…)")
         },
         (SpatialRole::Group, "plane_z", _) => {
             Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
@@ -153,10 +162,12 @@ fn value_error(
         {
             Some("Group scale in Space3D must be finite and positive")
         },
-        (SpatialRole::Lathe, "sweep_deg", v)
-            if number(v).is_some_and(|n| !(n as f32).is_finite() || n <= 0. || n > 360.) =>
+        (SpatialRole::Lathe, "sweep", v)
+            if angle_rad(v).is_some_and(|n| {
+                !(n as f32).is_finite() || n <= 0. || n > std::f64::consts::TAU + 1e-6
+            }) =>
         {
-            Some("Lathe sweep_deg must be within (0, 360]")
+            Some("Lathe sweep must be within (0, 360deg]")
         },
         (SpatialRole::Box, "size", Expr::Tuple(values))
             if values.len() != 3
@@ -184,11 +195,12 @@ fn value_error(
         (SpatialRole::Space, "view", Expr::Call(f, args))
             if matches!(f.as_ref(),Expr::Ident(n) if matches!(n.as_str(), "ortho" | "perspective"))
                 && args.iter().enumerate().any(|(i, arg)| {
-                    (arg.name.as_deref() == Some("pitch_deg") || (i == 1 && arg.name.is_none()))
-                        && number(&arg.value).is_some_and(|n| n.abs() > 90.)
+                    (arg.name.as_deref() == Some("pitch") || (i == 1 && arg.name.is_none()))
+                        && angle_rad(&arg.value)
+                            .is_some_and(|n| n.abs() > std::f64::consts::FRAC_PI_2 + 1e-6)
                 }) =>
         {
-            Some("Camera pitch must be within -90..90 degrees")
+            Some("Camera pitch must be within -90deg..90deg (-pi/2..pi/2)")
         },
         (SpatialRole::Space, "view", Expr::Call(f, args))
             if matches!(f.as_ref(), Expr::Ident(n) if n == "perspective")
@@ -244,7 +256,7 @@ impl<'s> Placement<'s> {
         let spatial = imports.is_some_and(|i| i.has_models)
             || tokens.iter().any(|t| {
                 matches!(&t.kind, crate::token::TokenKind::Ident(n)
-                    if matches!(n.as_str(), "xyz" | "rotate_deg")
+                    if matches!(n.as_str(), "xyz" | "rotate")
                         || SPATIAL_TYPES.contains(n.as_str()))
             });
         if !spatial
@@ -529,13 +541,13 @@ impl<'s> Placement<'s> {
             );
             return;
         }
-        if !matches!(subfield, "azimuth_deg" | "pitch_deg" | "distance") {
+        if !matches!(subfield, "azimuth" | "pitch" | "distance") {
             self.diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,
                     DiagnosticPhase::Build,
                     format!(
-                        "Space3D.view has no sub-field '{subfield}'; expected azimuth_deg, pitch_deg, or distance"
+                        "Space3D.view has no sub-field '{subfield}'; expected azimuth, pitch, or distance"
                     ),
                 )
                 .with_subject(subject)
@@ -550,13 +562,15 @@ impl<'s> Placement<'s> {
             self.types.insert(vspan.start, Type::Num);
         }
         let message = match subfield {
-            "azimuth_deg" if number(value).is_some_and(|n| !(n as f32).is_finite()) => {
+            "azimuth" if angle_rad(value).is_some_and(|n| !(n as f32).is_finite()) => {
                 Some("Camera azimuth must be finite")
             },
-            "pitch_deg"
-                if number(value).is_some_and(|n| !(n as f32).is_finite() || n.abs() > 90.) =>
+            "pitch"
+                if angle_rad(value).is_some_and(|n| {
+                    !(n as f32).is_finite() || n.abs() > std::f64::consts::FRAC_PI_2 + 1e-6
+                }) =>
             {
-                Some("Camera pitch must be within -90..90 degrees")
+                Some("Camera pitch must be within -90deg..90deg (-pi/2..pi/2)")
             },
             "distance"
                 if number(value).is_some_and(|n| {

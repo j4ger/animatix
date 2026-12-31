@@ -162,7 +162,7 @@ mod tests {
         timeline.world_mut().style_mut(id).opacity = Some(opacity);
 
         assert!(timeline.world().has_keyframes_for(id, "opacity"));
-        assert!(!timeline.world().has_keyframes_for(id, "rotation"));
+        assert!(!timeline.world().has_keyframes_for(id, "rotate"));
         assert_eq!(timeline.world().list_keyframes(id, "opacity"), vec![100]);
         assert!(timeline.world().has_keyframe_at(id, "opacity", 100));
         assert!(!timeline.world().has_keyframe_at(id, "opacity", 50));

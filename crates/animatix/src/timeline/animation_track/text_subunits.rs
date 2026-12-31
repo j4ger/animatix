@@ -96,7 +96,7 @@ impl SubUnitProp {
             "x" => Some(Self::X),
             "y" => Some(Self::Y),
             "scale" => Some(Self::Scale),
-            "rotation" => Some(Self::Rotation),
+            "rotate" => Some(Self::Rotation),
             "font_weight" => Some(Self::FontWeight),
             _ => None, // Unsupported subunit property.
         }

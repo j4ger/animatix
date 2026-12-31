@@ -101,22 +101,42 @@ impl Timeline {
                 .unwrap_or(1.0)
         };
         let local_scale = id.map_or(1.0, |entity_id| {
-            let uniform = read_scale(
-                entity_id,
-                "scale",
-                crate::timeline::property_registry::ActorField::Scale,
-            );
-            let sx = read_scale(
-                entity_id,
-                "scale_x",
-                crate::timeline::property_registry::ActorField::Tagged("scale_x"),
-            );
-            let sy = read_scale(
-                entity_id,
-                "scale_y",
-                crate::timeline::property_registry::ActorField::Tagged("scale_y"),
-            );
-            uniform * sx.max(sy)
+            let from_override = node_overrides.and_then(|ov| match ov.get("scale") {
+                Some(crate::timeline::Value::Num(s)) if s.is_finite() => Some(s.abs()),
+                Some(crate::timeline::Value::Vec2(v)) if v[0].is_finite() && v[1].is_finite() => {
+                    Some(v[0].abs().max(v[1].abs()))
+                },
+                Some(crate::timeline::Value::Vec3(v)) if v[0].is_finite() && v[1].is_finite() => {
+                    Some(v[0].abs().max(v[1].abs()))
+                },
+                _ => None,
+            });
+            from_override.unwrap_or_else(|| {
+                let _ = &read_scale;
+                let (px, py) = self.world.sample_plan_scale_xy(entity_id, time_ms);
+                let plan_max = px.abs().max(py.abs());
+                let scalar = match self.world.read_property_value(
+                    entity_id,
+                    crate::timeline::property_registry::ActorField::Scale,
+                    time_ms,
+                ) {
+                    Some(crate::timeline::PropertyValue::F32(s)) if s.is_finite() => {
+                        f64::from(s.abs())
+                    },
+                    Some(crate::timeline::PropertyValue::Vec2(v))
+                        if v[0].is_finite() && v[1].is_finite() =>
+                    {
+                        f64::from(v[0].abs().max(v[1].abs()))
+                    },
+                    Some(crate::timeline::PropertyValue::Vec3(v))
+                        if v[0].is_finite() && v[1].is_finite() =>
+                    {
+                        f64::from(v[0].abs().max(v[1].abs()))
+                    },
+                    _ => 1.0,
+                };
+                scalar * plan_max
+            })
         });
         let effective_scale = parent_scale * local_scale;
 
@@ -268,7 +288,7 @@ group: Group {
             r#"
 #0s
 group: Group {
-    box: Rect, size:(100, 60), at:(320, 180), scale_x:3, color:blue, stroke:white, stroke_width:10
+    box: Rect, size:(100, 60), at:(320, 180), scale:(3, 1), color:blue, stroke:white, stroke_width:10
 }
 "#,
             "group",

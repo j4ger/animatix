@@ -9,9 +9,9 @@ let torus = (u,v)=>(
 )
 #0s
   model: Space3D, at:(240,142), scale:1.18,
-    view:ortho(azimuth_deg:19,pitch_deg:27), light_dir:(0.4,0.55,0.75) {
+    view:ortho(azimuth:19deg,pitch:27deg), light_dir:(0.4,0.55,0.75) {
     surface: SurfacePlot, func:torus,
       x_domain:(0,2*pi), y_domain:(0,2*pi), resolution:17,
       color:hex_color("e9a66a")
   }
-  model.view = ortho(azimuth_deg:177,pitch_deg:31) [8s, ease:linear]
+  model.view = ortho(azimuth:177deg,pitch:31deg) [8s, ease:linear]

@@ -50,7 +50,7 @@ fn sectioned_cylinder_perspective_sphere_stroke_and_plane_stay_on_gpu() {
 
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(32,32), view:perspective(45, 25, 220), section_normal:(1,0,0), section_offset:0 {
+stage: Space3D, at:(32,32), view:perspective(45deg, 25deg, 220), section_normal:(1,0,0), section_offset:0 {
   drum: Cylinder, radius:8, height:16, xyz:(0,0,0), color:#44aaee
   orb: Sphere, radius:10, xyz:(0,0,12), color:#ee8844
   axis: Arrow, from:(-18,0,0), to:(18,0,0), stroke:#ffffff, stroke_width:2
@@ -178,10 +178,10 @@ fn intersecting_orthogonal_planes_bsp_split_on_gpu() {
 
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(32,32), view:perspective(35, 25, 220) {
+stage: Space3D, at:(32,32), view:perspective(35deg, 25deg, 220) {
   xy: Plane, mount:"top" { r0: Rect, size:(30,30), color:hex_color("ff444480") }
-  xz: Plane, mount:"top", rotate_deg:(90,0,0) { r1: Rect, size:(30,30), color:hex_color("44ff4480") }
-  yz: Plane, mount:"top", rotate_deg:(0,90,0) { r2: Rect, size:(30,30), color:hex_color("4444ff80") }
+  xz: Plane, mount:"top", rotate:(90deg, 0, 0) { r1: Rect, size:(30,30), color:hex_color("44ff4480") }
+  yz: Plane, mount:"top", rotate:(0, 90deg, 0) { r2: Rect, size:(30,30), color:hex_color("4444ff80") }
 }"#,
     );
     tl.set_gpu_spatial(true);
@@ -253,7 +253,7 @@ component SolidRig() {
   ring: Tube, func: (u) => (58 * cos(tau * u), 58 * sin(tau * u), 0), domain: (0, 1), radius: 2.5, color: #f8fafc, shade: flat
 }
 #0s
-  stage: Space3D, at: (640, 360), scale: 1.4, view: ortho(-35, 25) {
+  stage: Space3D, at: (640, 360), scale: 1.4, view: ortho(-35deg, 25deg) {
     floor: Plane, mount: top, xyz: (0, 0, -70) {
       shadow_sq: Rect((140, 140)), color: #1e293b88, stroke: #475569, stroke_width: 1.5
     }
@@ -263,9 +263,9 @@ component SolidRig() {
     rig: SolidRig
   }
 #2.5s
-  stage.view = ortho(-55, 32) [2.0s]
+  stage.view = ortho(-55deg, 32deg) [2.0s]
 #5.5s
-  stage.view = ortho(-15, 18) [2.0s]
+  stage.view = ortho(-15deg, 18deg) [2.0s]
   stage.rig.opacity = 0.65 [1.5s]
 #8.0s
   stage.rig.opacity = 1.0 [1.0s]
@@ -422,7 +422,7 @@ fn perspective_sectioned_sphere_and_cylinder_caps_separate_in_eye_depth() {
 
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(80,80), view:perspective(-48, 26, 400), section_normal:(1,0,0), section_offset:6 {
+stage: Space3D, at:(80,80), view:perspective(-48deg, 26deg, 400), section_normal:(1,0,0), section_offset:6 {
   core: Cylinder, xyz:(0,0,4), radius:20, height:52, color:#336699
   orb: Sphere, xyz:(0,0,34), radius:21, color:#ee8844
 }"#,

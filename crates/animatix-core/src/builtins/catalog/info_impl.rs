@@ -514,7 +514,7 @@ pub static LIGHT: PrimitiveInfo = PrimitiveInfo::new(
     ActorCategory::Shape,
     LIGHT_CAPS,
 )
-.with_doc("An unshadowed local light inside Space3D (omnidirectional by default; set cone_deg > 0 for a directional spotlight).")
+.with_doc("An unshadowed local light inside Space3D (omnidirectional by default; set cone > 0 for a directional spotlight).")
 .with_spatial(SpatialRole::Light)
 .with_direct_decl_eval();
 pub static PLANE: PrimitiveInfo =
@@ -637,7 +637,7 @@ pub static LATHE: PrimitiveInfo = PrimitiveInfo::new(
     },
 )
 .with_doc("Revolves a 2D child profile around the Z axis into a 3D solid.")
-.with_stub("sweep_deg: 360")
+.with_stub("sweep: 360deg")
 .with_spatial(SpatialRole::Lathe);
 pub static BOOLEAN: PrimitiveInfo = PrimitiveInfo::new(
     "Boolean",

@@ -412,8 +412,8 @@ pub struct SpatialNpr {
     pub stroke: [f32; 4],
     /// Contour width in pixels (`<= 0` disables).
     pub width: f32,
-    /// Dihedral crease threshold in degrees (default `35.0`).
-    pub crease_deg: f32,
+    /// Dihedral crease threshold in radians (default `35deg`).
+    pub crease: f32,
 }
 
 impl Default for SpatialNpr {
@@ -421,7 +421,7 @@ impl Default for SpatialNpr {
         Self {
             stroke: [0.0; 4],
             width: 0.0,
-            crease_deg: 35.0,
+            crease: 35.0_f32.to_radians(),
         }
     }
 }

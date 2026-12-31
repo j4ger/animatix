@@ -70,7 +70,7 @@
 
 ## 3D Model Space (`Space3D` children)
 
-- `Light` — An unshadowed local light inside Space3D (omnidirectional by default; set cone_deg > 0 for a directional spotlight).
+- `Light` — An unshadowed local light inside Space3D (omnidirectional by default; set cone > 0 for a directional spotlight).
 - `Plane` (children: Default → Surface) — A flat drawing surface in model coordinates.
 - `Box3D(size)` (children: @front, @back, @left, @right, @top, @bottom → Surface) — A solid box with width, depth and height and six named artwork faces.
 - `Sphere(radius)` — A solid sphere centered at xyz.

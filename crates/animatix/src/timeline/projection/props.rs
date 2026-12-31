@@ -3,7 +3,7 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum ProjectionProp<'a> {
     Xyz([f64; 3]),
-    RotateDeg([f64; 3]),
+    Rotate([f64; 3]),
     BoxSize([f32; 3]),
     ViewportSize([f64; 2]),
     Radius(f32),
@@ -13,7 +13,7 @@ pub(super) enum ProjectionProp<'a> {
     Segments(f32),
     Depth(f32),
     Bevel(f32),
-    SweepDeg(f32),
+    Sweep(f32),
     Scale(f32),
     AnchorZ(AnchorZ),
     View {
@@ -21,8 +21,8 @@ pub(super) enum ProjectionProp<'a> {
         inverse: f32,
         preset: bool,
     },
-    ViewAzimuthDeg(f32),
-    ViewPitchDeg(f32),
+    ViewAzimuth(f32),
+    ViewPitch(f32),
     ViewDistance(f32),
     LookAt([f64; 3]),
     LightDir(V3),
@@ -54,9 +54,9 @@ pub(super) enum ProjectionProp<'a> {
     DofRange(f32),
     SilhouetteStroke([f32; 4]),
     SilhouetteWidth(f32),
-    CreaseDeg(f32),
+    Crease(f32),
     SpotDir([f32; 3]),
-    ConeDeg(f32),
+    Cone(f32),
     Penumbra(f32),
     Intensity(f32),
     FlatShade(bool),
@@ -96,7 +96,7 @@ mod prop_ids {
     use animatix_core::property::{PropertyId, const_descriptor_id};
 
     pub const XYZ: PropertyId = const_descriptor_id("xyz");
-    pub const ROTATE_DEG: PropertyId = const_descriptor_id("rotate_deg");
+    pub const ROTATE: PropertyId = const_descriptor_id("rotate");
     pub const SIZE: PropertyId = const_descriptor_id("size");
     pub const RADIUS: PropertyId = const_descriptor_id("radius");
     pub const HEIGHT: PropertyId = const_descriptor_id("height");
@@ -105,7 +105,7 @@ mod prop_ids {
     pub const SEGMENTS: PropertyId = const_descriptor_id("segments");
     pub const DEPTH: PropertyId = const_descriptor_id("depth");
     pub const BEVEL: PropertyId = const_descriptor_id("bevel");
-    pub const SWEEP_DEG: PropertyId = const_descriptor_id("sweep_deg");
+    pub const SWEEP: PropertyId = const_descriptor_id("sweep");
     pub const VIEW: PropertyId = const_descriptor_id("view");
     pub const LOOK_AT: PropertyId = const_descriptor_id("look_at");
     pub const LIGHT_DIR: PropertyId = const_descriptor_id("light_dir");
@@ -139,7 +139,7 @@ mod prop_ids {
     pub const DOF_FOCUS: PropertyId = const_descriptor_id("dof_focus");
     pub const SILHOUETTE_STROKE: PropertyId = const_descriptor_id("silhouette_stroke");
     pub const SILHOUETTE_WIDTH: PropertyId = const_descriptor_id("silhouette_width");
-    pub const CREASE_DEG: PropertyId = const_descriptor_id("crease_deg");
+    pub const CREASE: PropertyId = const_descriptor_id("crease");
 }
 
 impl<'a> ProjectionProp<'a> {
@@ -150,15 +150,19 @@ impl<'a> ProjectionProp<'a> {
                 return Err(INVALID_OVERRIDE);
             }
             return match sub {
-                "azimuth_deg" => match value {
-                    Value::Num(a) if finite_f32(*a) => Ok(Self::ViewAzimuthDeg(*a as f32)),
-                    _ => Err(PropError::Both("azimuth_deg must be a finite number")),
+                "azimuth" => match value {
+                    Value::Num(a) if finite_f32(*a) => Ok(Self::ViewAzimuth(*a as f32)),
+                    _ => Err(PropError::Both("azimuth must be a finite number")),
                 },
-                "pitch_deg" => match value {
-                    Value::Num(p) if finite_f32(*p) && p.abs() <= 90. => {
-                        Ok(Self::ViewPitchDeg(*p as f32))
+                "pitch" => match value {
+                    Value::Num(p)
+                        if finite_f32(*p) && p.abs() <= std::f64::consts::FRAC_PI_2 + 1e-6 =>
+                    {
+                        Ok(Self::ViewPitch(*p as f32))
                     },
-                    _ => Err(PropError::Both("pitch_deg must be a finite number within -90..90")),
+                    _ => Err(PropError::Both(
+                        "pitch must be a finite number within -90deg..90deg (-pi/2..pi/2)",
+                    )),
                 },
                 "distance" => match value {
                     Value::Num(d) => view::inverse_distance(*d)
@@ -179,9 +183,12 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
-            prop_ids::ROTATE_DEG => match value {
+            prop_ids::ROTATE => match value {
                 Value::Vec3(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
-                    Ok(Self::RotateDeg(*a))
+                    Ok(Self::Rotate(*a))
+                },
+                Value::Num(z) if kind != Kind::Space && finite_f32(*z) => {
+                    Ok(Self::Rotate([0.0, 0.0, *z]))
                 },
                 _ => Err(INVALID_OVERRIDE),
             },
@@ -212,7 +219,7 @@ impl<'a> ProjectionProp<'a> {
                 (Kind::Cylinder, _) => Err(PropError::Apply("expected positive finite height")),
                 _ => Err(PropError::IgnoreApply),
             },
-            prop_ids::TOP_RADIUS | prop_ids::TUBE_RADIUS | prop_ids::SEGMENTS | prop_ids::DEPTH | prop_ids::BEVEL | prop_ids::SWEEP_DEG => {
+            prop_ids::TOP_RADIUS | prop_ids::TUBE_RADIUS | prop_ids::SEGMENTS | prop_ids::DEPTH | prop_ids::BEVEL | prop_ids::SWEEP => {
                 Self::parse_procedural(kind, key, value)
             },
             prop_ids::VIEW if kind == Kind::Space => {
@@ -455,13 +462,11 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            prop_ids::CREASE_DEG => match value {
+            prop_ids::CREASE => match value {
                 Value::Num(v) if kind == Kind::Space && finite_f32(*v) => {
-                    Ok(Self::CreaseDeg((*v as f32).clamp(0.0, 180.0)))
+                    Ok(Self::Crease((*v as f32).clamp(0.0, std::f32::consts::PI)))
                 },
-                _ if kind == Kind::Space => {
-                    Err(PropError::Both("crease_deg must be a finite number"))
-                },
+                _ if kind == Kind::Space => Err(PropError::Both("crease must be a finite number")),
                 _ => Err(PropError::IgnoreApply),
             },
             _ => match key {
@@ -474,12 +479,13 @@ impl<'a> ProjectionProp<'a> {
                     },
                     _ => Err(PropError::IgnoreApply),
                 },
-                "cone_deg" => match value {
+                "cone" => match value {
                     Value::Num(v) if kind == Kind::Light && finite_f32(*v) && *v >= 0. => {
-                        Ok(Self::ConeDeg((*v as f32).clamp(0.0, 179.0)))
+                        const MAX_CONE: f32 = 179.0 * std::f32::consts::PI / 180.0;
+                        Ok(Self::Cone((*v as f32).clamp(0.0, MAX_CONE)))
                     },
                     _ if kind == Kind::Light => {
-                        Err(PropError::Both("cone_deg must be a finite non-negative number"))
+                        Err(PropError::Both("cone must be a finite non-negative number"))
                     },
                     _ => Err(PropError::IgnoreApply),
                 },
@@ -559,11 +565,13 @@ impl<'a> ProjectionProp<'a> {
                 },
                 _ => Err(PropError::IgnoreApply),
             },
-            "sweep_deg" => match (kind, value) {
-                (Kind::Lathe, Value::Num(deg)) if finite_f32(*deg) && *deg > 0. && *deg <= 360. => {
-                    Ok(Self::SweepDeg(*deg as f32))
+            "sweep" => match (kind, value) {
+                (Kind::Lathe, Value::Num(rad))
+                    if finite_f32(*rad) && *rad > 0. && *rad <= std::f64::consts::TAU + 1e-6 =>
+                {
+                    Ok(Self::Sweep((*rad as f32).min(std::f32::consts::TAU)))
                 },
-                (Kind::Lathe, _) => Err(PropError::Apply("expected finite sweep_deg in (0, 360]")),
+                (Kind::Lathe, _) => Err(PropError::Apply("expected finite sweep in (0, 360deg]")),
                 _ => Err(PropError::IgnoreApply),
             },
             _ => Err(PropError::IgnoreApply),

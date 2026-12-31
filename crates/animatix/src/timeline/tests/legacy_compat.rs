@@ -56,7 +56,7 @@ title: Text, at: center + (0, -90), text: "Legacy Title", color: hex_color("ffff
   orb_size: Ellipse, at: center, size: (80, 60), color: hex_color("f9b980")
   orb_extent: Ellipse, at: (160, 120), extent: (40, 20), color: hex_color("c4d2df")
   caption: Text, at: (400, 360), text: format("Value: {:.1}", readout_val)
-  stage: Space3D, at: center, view: ortho(azimuth_deg: 0, pitch_deg: 0) {
+  stage: Space3D, at: center, view: ortho(azimuth: 0, pitch: 0) {
     cube: Box3D, size: (30, 30, 30), color: hex_color("a1d8cb")
   }
   img_src: Image, src: "assets/a.png", at: (80, 80)
@@ -77,7 +77,7 @@ title: Text, at: center + (0, -90), text: "Legacy Title", color: hex_color("ffff
   caption.text = format("Next: {:.1}", readout_val + 1)
 
 #+0.5s
-  stage.view = ortho(azimuth_deg: 45, pitch_deg: 30) [1s, ease: ease_in_out]
+  stage.view = ortho(azimuth: 45deg, pitch: 30deg) [1s, ease: ease_in_out]
 "#;
 
     let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
@@ -122,8 +122,8 @@ title: Text, at: center + (0, -90), text: "Legacy Title", color: hex_color("ffff
     // #1500ms formatting and #+0.5s relative-previous offset at 2000ms -> 3000ms.
     assert_eq!(text_at(&tl, "caption", 0), "Value: 7.2");
     assert_eq!(text_at(&tl, "caption", 1500), "Next: 8.2");
-    assert!((read_view_num(&tl, "stage", "view.pitch_deg", 2000) - 0.0).abs() < 1e-3);
-    assert!((read_view_num(&tl, "stage", "view.pitch_deg", 3000) - 30.0).abs() < 1e-3);
+    assert!((read_view_num(&tl, "stage", "view.pitch", 2000) - 0.0).abs() < 1e-3);
+    assert!((read_view_num(&tl, "stage", "view.pitch", 3000) - 30.0_f64.to_radians()).abs() < 1e-3);
 
     // Both `src` and `url` load asset paths cleanly.
     assert_eq!(
@@ -210,25 +210,25 @@ let end = center + track_half
 fn orbit_a_coil_legacy_and_migrated_have_equivalent_frames() {
     let legacy_source = r#"
 config { canvas_size: (640, 360), duration: 5 }
-let pitch = 90
+let pitch = 90deg
 let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 
 #0s
   scene.background_color = hex_color("202c39")
-  coil: Space3D, anchor: scene.center, view: ortho(azimuth_deg: 0, pitch_deg: 0) {
+  coil: Space3D, anchor: scene.center, view: ortho(azimuth: 0, pitch: 0) {
     wire: Tube, func: helix, domain: (0, 3*tau/2), radius: 5, color: hex_color("f9b980")
   }
   angle: Text, at: (50%, 85%), text: format("View elevation  {}°", pitch), font_size: 22, color: hex_color("c4d2df"), opacity: 0
 #0.7s
-  coil.view = ortho(azimuth_deg: 0, pitch_deg: pitch * 0.36) [0.85s, ease: ease_in_out]
+  coil.view = ortho(azimuth: 0, pitch: pitch * 0.36) [0.85s, ease: ease_in_out]
 #2.15s
-  coil.view = ortho(azimuth_deg: 0, pitch_deg: pitch) [0.95s, ease: ease_in_out]
+  coil.view = ortho(azimuth: 0, pitch: pitch) [0.95s, ease: ease_in_out]
 #3.1s
   angle.opacity = 1 [0.3s, ease: ease_in_out]
 "#;
     let migrated_source = r#"
 config { canvas: (640, 360), bg: #202c39, ease: in_out, tail: 1.6s }
-let pitch = 90
+let pitch = 90deg
 let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 
 #0s
@@ -237,9 +237,9 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
   }
   angle: Text("View elevation  {pitch}°"), at: (50%, 85%), font_size: 22, color: #c4d2df, opacity: 0
 #>0.7s
-  coil.view.pitch_deg = pitch * 0.36 [0.85s]
+  coil.view.pitch = pitch * 0.36 [0.85s]
 #>0.6s
-  coil.view.pitch_deg = pitch [0.95s]
+  coil.view.pitch = pitch [0.95s]
 #>
   angle.opacity = 1 [0.3s]
 "#;
@@ -259,15 +259,15 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
     }
 
     for ms in [0, 700, 1125, 2150, 3100, 3400, 5000] {
-        let lp = read_view_num(&legacy, "coil", "view.pitch_deg", ms);
-        let mp = read_view_num(&migrated, "coil", "view.pitch_deg", ms);
+        let lp = read_view_num(&legacy, "coil", "view.pitch", ms);
+        let mp = read_view_num(&migrated, "coil", "view.pitch", ms);
         assert!(
             (lp - mp).abs() < 1e-3,
             "coil pitch mismatch at {ms}ms: legacy={lp} vs migrated={mp}"
         );
 
-        let la = read_view_num(&legacy, "coil", "view.azimuth_deg", ms);
-        let ma = read_view_num(&migrated, "coil", "view.azimuth_deg", ms);
+        let la = read_view_num(&legacy, "coil", "view.azimuth", ms);
+        let ma = read_view_num(&migrated, "coil", "view.azimuth", ms);
         assert!(
             (la - ma).abs() < 1e-3,
             "coil azimuth mismatch at {ms}ms: legacy={la} vs migrated={ma}"

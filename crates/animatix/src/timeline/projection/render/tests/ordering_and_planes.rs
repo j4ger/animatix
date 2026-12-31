@@ -86,7 +86,7 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
         config { duration:4 }
         #0s
         space: Space3D, at:(120,90), view:"iso" {
-          assembly: Group, xyz:(12,-8,4), rotate_deg:(0,0,25) {
+          assembly: Group, xyz:(12,-8,4), rotate:(0, 0, 25deg) {
             housing: Mesh3D, source:"valve.glb", node:"Housing", unit_scale:100
             inlet: Mesh3D, source:"valve.glb", node:"Inlet", unit_scale:100
             outlet: Mesh3D, source:"valve.glb", node:"Outlet", unit_scale:100
@@ -97,10 +97,10 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
         }
         #1s
         handle.xyz = (0,22,0) [1s, ease:linear]
-        handle.rotate_deg = (0,90,0) [1s, ease:linear]
+        handle.rotate = (0, 90deg, 0) [1s, ease:linear]
         #2.5s
         handle.xyz = (0,0,0) [1s, ease:linear]
-        handle.rotate_deg = (0,0,0) [1s, ease:linear]
+        handle.rotate = (0, 0, 0) [1s, ease:linear]
     "#;
     let (ast, errors) = animatix_syntax::parser::parse_source(source);
     assert!(errors.is_empty(), "{errors:?}");
@@ -346,7 +346,7 @@ fn benchmark_hundred_solids_scrub() {
         let y = (i / 20) * 28 - 56;
         source.push_str(&format!("b_{i}: Sphere,xyz:({x},{y},0),radius:6\n"));
     }
-    source.push_str("}\n#0.1s\ns.view = ortho(azimuth_deg:145,pitch_deg:50) [4s]");
+    source.push_str("}\n#0.1s\ns.view = ortho(azimuth: 145deg, pitch: 50deg) [4s]");
     let tl = timeline(&source);
     let dims = SceneDimensions {
         width: 320,

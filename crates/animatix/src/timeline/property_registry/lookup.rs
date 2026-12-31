@@ -204,7 +204,7 @@ fn resolved() -> &'static Resolved {
             Some((&PROPERTY_REGISTRY[index], slot))
         };
         let transform = TransformPropertyReads {
-            rotation: resolve("rotation"),
+            rotation: resolve("rotate"),
             elevation: resolve("elevation"),
             scale: resolve("scale"),
             opacity: resolve("opacity"),
@@ -510,7 +510,7 @@ mod tests {
             "at",
             "position",
             "shift",
-            "rotation",
+            "rotate",
             "scale",
             "opacity",
             "size",
@@ -626,6 +626,12 @@ mod tests {
                 );
                 continue;
             }
+            if matches!(schema.name, "rotate" | "scale")
+                && descriptor.value_kind == Kind::Generic
+                && schema.value_type == ValueType::F32
+            {
+                continue;
+            }
             assert_eq!(
                 kind_of(schema.value_type),
                 descriptor.value_kind,
@@ -671,7 +677,7 @@ mod tests {
             "to",
             "shift",
             "offset",
-            "rotation",
+            "rotate",
             "scale",
             "transform",
             "opacity",
@@ -799,6 +805,6 @@ mod tests {
         assert_eq!(fields.read_tagged_key(keys::SOLO, 0), Some(true));
         assert_eq!(fields.read_tagged_key(keys::SHADOW_COLOR, 0), Some([0.1, 0.2, 0.3, 0.4]));
         assert_eq!(fields.read_tagged_key(keys::IDLE, 0).as_deref(), Some("float"));
-        assert_eq!(fields.read_tagged_key(keys::ROTATE_X, 0), None);
+        assert_eq!(fields.read_tagged_key(keys::POP_SCALE, 0), None);
     }
 }

@@ -21,7 +21,7 @@ let field_radius = 152
       let dy = gy - (270 + 60 * sin(angle * 2))
       let w = smoothstep(field_radius, 0, hypot(dx, dy))
       cell[idx].scale = 0.44 + 1.04 * w
-      cell[idx].rotation = atan2(dy, dx) * w + 0.35 * (1 - w)
+      cell[idx].rotate = atan2(dy, dx) * w + 0.35 * (1 - w)
       cell[idx].opacity = 0.38 + 0.62 * w
       cell[idx].color = if w > 0.62 { #fb923c } else if w > 0.25 { #38bdf8 } else { #475569 }
     }

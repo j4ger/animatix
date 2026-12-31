@@ -490,8 +490,9 @@ fn incomplete_document_completes_a_model_receiver_from_tokens() {
     let source = "#0s\nstage: Space3D { g: Group }\n#1s\ng.ro";
     let analyzer = crate::Analyzer::new(source);
     let items = analyzer.completions_at(3, 4);
-    assert!(items.iter().any(|item| item.label == "rotate_deg"), "{items:?}");
+    assert!(items.iter().any(|item| item.label == "rotate"), "{items:?}");
     assert!(!items.iter().any(|item| item.label == "rotation"));
+    assert!(!items.iter().any(|item| item.label == "rotate_deg"));
 }
 
 #[test]
@@ -533,9 +534,10 @@ rig: Space3D, view:"top" {
 }
 
 #[test]
-fn rotation_help_distinguishes_2d_radians_from_3d_degrees() {
-    assert!(property_documentation("rotation").unwrap().contains("radians"));
-    assert!(property_documentation("rotate_deg").unwrap().contains("degrees"));
+fn rotation_help_documents_unified_rotate() {
+    let doc = property_documentation("rotate").unwrap();
+    assert!(doc.contains("radians"), "expected radians in rotate doc: {doc}");
+    assert!(doc.contains("axis("), "expected axis() in rotate doc: {doc}");
 }
 
 #[test]

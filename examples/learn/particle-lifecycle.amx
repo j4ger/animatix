@@ -4,7 +4,7 @@ pub component Leaf() {
     return #{
       self.blade.face.color = end_color [1s, linear]
       self.blade.shade.opacity = 0.23 [1s, linear]
-      self.blade.rotation = 1.18 [1s, linear]
+      self.blade.rotate = 1.18 [1s, linear]
     }
   }
   blade: Group {

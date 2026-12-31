@@ -53,7 +53,7 @@ impl Pose {
         [dot(d, self.u), dot(d, self.v), dot(d, self.n)]
     }
     pub fn rigid(o: V3, angles: V3) -> Self {
-        let [(sx, cx), (sy, cy), (sz, cz)] = angles.map(|d| d.to_radians().sin_cos());
+        let [(sx, cx), (sy, cy), (sz, cz)] = angles.map(|r| r.sin_cos());
         let u = [cz * cy, sz * cy, -sy];
         let v = [cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx];
         Self {
@@ -99,7 +99,7 @@ impl Camera {
     }
 
     pub fn with_perspective(angles: [f32; 2], inverse_distance: f64) -> Self {
-        let [(sa, ca), (sp, cp)] = angles.map(|v| (v as f64).to_radians().sin_cos());
+        let [(sa, ca), (sp, cp)] = angles.map(|v| (v as f64).sin_cos());
         Self {
             right: [ca, -sa, 0.],
             down: [sa * sp, ca * sp, -cp],

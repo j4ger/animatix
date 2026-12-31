@@ -101,11 +101,11 @@ mod direct_read_tests {
     #[test]
     fn full_scene_lookup_preserves_direct_receivers_for_opaque_consumers() {
         let (ast, errors) = animatix_syntax::parser::parse_source(
-            "let value = sample.rotation\nlet handle = other\nlet call = method_target.rotation()",
+            "let value = sample.rotate\nlet handle = other\nlet call = method_target.rotation()",
         );
         assert!(errors.is_empty());
         let scan = scan_references(&ast.unwrap());
-        assert!(scan.referenced_properties["sample"].contains("rotation"));
+        assert!(scan.referenced_properties["sample"].contains("rotate"));
         assert!(scan.wildcard_actors.contains("sample"));
         assert!(scan.wildcard_actors.contains("other"));
         assert!(scan.wildcard_actors.contains("method_target"));
@@ -156,10 +156,10 @@ always {
     fn opaque_frame_calls_trigger_conservative_fallback() {
         let source = r#"
 #0s
-gauge: Rect, rotation: 0.5
-out: Rect, rotation: 0
+gauge: Rect, rotate: 0.5
+out: Rect, rotate: 0
 always {
-  out.rotation = test::angle()
+  out.rotate = test::angle()
 }
 "#;
         let (ast, errors) = animatix_syntax::parser::parse_source(source);
@@ -244,7 +244,7 @@ mod lookup_visibility_tests {
     #[test]
     fn misspelled_receiver_suggests_a_property_not_explicitly_read() {
         let (ast, errors) = animatix_syntax::parser::parse_source(
-            "#0s\ngauge: Rect, rotation: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, stroke_width: guage.rotation",
+            "#0s\ngauge: Rect, rotate: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, stroke_width: guage.rotate",
         );
         assert!(errors.is_empty());
         let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
@@ -252,14 +252,14 @@ mod lookup_visibility_tests {
             report
                 .diagnostics
                 .iter()
-                .any(|d| d.message.contains("Did you mean 'gauge.rotation'?"))
+                .any(|d| d.message.contains("Did you mean 'gauge.rotate'?"))
         );
     }
 
     #[test]
     fn registered_callable_can_read_other_properties_of_a_referenced_actor() {
         let (ast, errors) = animatix_syntax::parser::parse_source(
-            "#0s\ngauge: Rect, rotation: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, rotation: test::angle()",
+            "#0s\ngauge: Rect, rotate: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, rotate: test::angle()",
         );
         assert!(errors.is_empty());
         let mut ctx = ExtensionContext::new();
@@ -273,13 +273,13 @@ mod lookup_visibility_tests {
                 help: "Read the gauge rotation".into(),
                 category: "Test".into(),
             },
-            |_, env| Ok(env.get("gauge.rotation").unwrap_or(Value::Num(-1.0))),
+            |_, env| Ok(env.get("gauge.rotate").unwrap_or(Value::Num(-1.0))),
         )
         .unwrap();
         let report = Timeline::build_with_context(&ast.unwrap(), &Default::default(), ctx.into());
         assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
         let id = report.output.get_entity_id("out").unwrap();
-        let field = crate::timeline::property_registry::lookup_property("rotation").unwrap();
+        let field = crate::timeline::property_registry::lookup_property("rotate").unwrap();
         assert_eq!(
             report.output.world().read_property_value_or_default(id, field, 0),
             crate::timeline::PropertyValue::F32(0.75),
@@ -290,7 +290,7 @@ mod lookup_visibility_tests {
     fn host_merge_and_stdlib_reload_preserve_build_binding_precedence() {
         use crate::timeline::{Environment, env::EnvMap, load_standard_library};
         let (ast, errors) = animatix_syntax::parser::parse_source(
-            "#0s\nsample: Rect, rotation: test::scope()\ngauge: Rect\nsin: Rect",
+            "#0s\nsample: Rect, rotate: test::scope()\ngauge: Rect\nsin: Rect",
         );
         assert!(errors.is_empty());
         let mut ctx = ExtensionContext::new();
@@ -322,7 +322,7 @@ mod lookup_visibility_tests {
         let report = Timeline::build_with_context(&ast.unwrap(), &Default::default(), ctx.into());
         assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
         let id = report.output.get_entity_id("sample").unwrap();
-        let field = crate::timeline::property_registry::lookup_property("rotation").unwrap();
+        let field = crate::timeline::property_registry::lookup_property("rotate").unwrap();
         assert_eq!(
             report.output.world().read_property_value_or_default(id, field, 0),
             crate::timeline::PropertyValue::F32(0.75)

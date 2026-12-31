@@ -466,7 +466,7 @@ b.color = (0.9, 0.1, 0.1, 1.0) [300ms, ease: expo_out]
         source: "\
 sequence {
   b.opacity = 1.0
-  b.rotation = 20
+  b.rotate = 20
 }
 ",
     },
@@ -475,7 +475,7 @@ sequence {
         source: "\
 stagger [150ms] {
   b.opacity = 1.0
-  b.rotation = 20
+  b.rotate = 20
 }
 ",
     },
@@ -490,7 +490,7 @@ always {
     Probe {
         variant: "ReactiveBinding",
         source: "\
-b.rotation := ledger_total * 2
+b.rotate := ledger_total * 2
 ",
     },
     Probe {

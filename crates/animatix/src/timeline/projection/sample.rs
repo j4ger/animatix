@@ -13,7 +13,7 @@ pub(super) struct ModelSample {
     pub segments: f32,
     pub depth: f32,
     pub bevel: f32,
-    pub sweep_deg: f32,
+    pub sweep: f32,
     pub scale: f32,
     pub view: [f32; 2],
     pub inverse_distance: f32,
@@ -27,7 +27,7 @@ pub(super) struct ModelSample {
     pub dof: crate::scene::SpatialDof,
     pub npr: crate::scene::SpatialNpr,
     pub spot_dir: [f32; 3],
-    pub cone_deg: f32,
+    pub cone: f32,
     pub penumbra: f32,
     pub intensity: f32,
     pub section_normal: Option<V3>,
@@ -175,7 +175,7 @@ impl ModelSample {
         };
         match prop {
             ProjectionProp::Xyz(v) => self.xyz = v,
-            ProjectionProp::RotateDeg(v) => self.angles = v,
+            ProjectionProp::Rotate(v) => self.angles = v,
             ProjectionProp::BoxSize(v) => self.dimensions = v,
             ProjectionProp::ViewportSize(v) => self.viewport_size = Some(v),
             ProjectionProp::Radius(r) => self.radius = r,
@@ -185,15 +185,15 @@ impl ModelSample {
             ProjectionProp::Segments(s) => self.segments = s,
             ProjectionProp::Depth(d) => self.depth = d,
             ProjectionProp::Bevel(b) => self.bevel = b,
-            ProjectionProp::SweepDeg(deg) => self.sweep_deg = deg,
+            ProjectionProp::Sweep(rad) => self.sweep = rad,
             ProjectionProp::Scale(s) => self.scale = s,
             ProjectionProp::AnchorZ(_) => {},
             ProjectionProp::View { view, inverse, .. } => {
                 self.view = view;
                 self.inverse_distance = inverse;
             },
-            ProjectionProp::ViewAzimuthDeg(a) => self.view[0] = a,
-            ProjectionProp::ViewPitchDeg(p) => self.view[1] = p,
+            ProjectionProp::ViewAzimuth(a) => self.view[0] = a,
+            ProjectionProp::ViewPitch(p) => self.view[1] = p,
             ProjectionProp::ViewDistance(inv) => self.inverse_distance = inv,
             ProjectionProp::LookAt(a) => self.look_at = a,
             ProjectionProp::LightDir(dir) => self.light_dir = dir,
@@ -209,9 +209,9 @@ impl ModelSample {
             ProjectionProp::DofRange(r) => self.dof.range = r,
             ProjectionProp::SilhouetteStroke(c) => self.npr.stroke = c,
             ProjectionProp::SilhouetteWidth(w) => self.npr.width = w,
-            ProjectionProp::CreaseDeg(deg) => self.npr.crease_deg = deg,
+            ProjectionProp::Crease(rad) => self.npr.crease = rad,
             ProjectionProp::SpotDir(d) => self.spot_dir = d,
-            ProjectionProp::ConeDeg(c) => self.cone_deg = c,
+            ProjectionProp::Cone(c) => self.cone = c,
             ProjectionProp::Penumbra(p) => self.penumbra = p,
             ProjectionProp::Intensity(i) => self.intensity = i,
             ProjectionProp::SectionNormal(normal) => {

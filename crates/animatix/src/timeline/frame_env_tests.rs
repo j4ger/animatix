@@ -19,25 +19,25 @@ fn declaration_scope_does_not_inject_other_referenced_actors() {
     use crate::ast::{BinaryOp, Expr, Property};
     use crate::timeline::plan_value::ActorRef;
 
-    let mut timeline = two_actor_timeline("rotation");
-    let field = |label: &str| Expr::Field(Box::new(Expr::Ident(label.into())), "rotation".into());
+    let mut timeline = two_actor_timeline("rotate");
+    let field = |label: &str| Expr::Field(Box::new(Expr::Ident(label.into())), "rotate".into());
     let mut props = [Property::new(
-        "rotation",
+        "rotate",
         Expr::Binary(Box::new(field("first")), BinaryOp::Add, Box::new(Expr::Num(0.1))),
     )];
     let all = timeline.build_eval_env(0);
     let scoped = timeline.build_declaration_eval_env("Rect", &props, 0);
-    assert!(all.get("first.rotation").is_some() && all.get("second.rotation").is_some());
-    assert_eq!(scoped.get("first.rotation"), all.get("first.rotation"));
-    assert!(scoped.get("second.rotation").is_none());
+    assert!(all.get("first.rotate").is_some() && all.get("second.rotate").is_some());
+    assert_eq!(scoped.get("first.rotate"), all.get("first.rotate"));
+    assert!(scoped.get("second.rotate").is_none());
 
     timeline.env.set("first", Value::ActorRef(ActorRef::caller("second")));
     let aliased = timeline.build_declaration_eval_env("Rect", &props, 0);
-    assert!(aliased.get("second.rotation").is_some());
+    assert!(aliased.get("second.rotate").is_some());
     timeline.env.set("first", Value::ActorRef(ActorRef::caller("first")));
     props[0].value = Expr::Call(Box::new(Expr::Ident("pick".into())), vec![]);
     let called = timeline.build_declaration_eval_env("Rect", &props, 0);
-    assert!(called.get("second.rotation").is_some());
+    assert!(called.get("second.rotate").is_some());
 }
 
 #[test]
@@ -46,12 +46,12 @@ fn declaration_reads_two_actors_at_its_own_time() {
         r#"
 config { duration: 3 }
 #0s
-first: Rect, rotation: 0.125
-second: Rect, rotation: 0.25
+first: Rect, rotate: 0.125
+second: Rect, rotate: 0.25
 #1s
-first.rotation = 0.5
+first.rotate = 0.5
 #2s
-third: Rect, rotation: first.rotation + second.rotation
+third: Rect, rotate: first.rotate + second.rotate
 "#,
     );
     assert!(errors.is_empty(), "{errors:?}");
@@ -59,7 +59,7 @@ third: Rect, rotation: first.rotation + second.rotation
     assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
     let timeline = report.output;
     let id = timeline.get_entity_id("third").unwrap();
-    let field = super::super::property_registry::lookup_property("rotation").unwrap();
+    let field = super::super::property_registry::lookup_property("rotate").unwrap();
     assert_eq!(
         timeline.world().read_property_value_or_default(id, field, 2000),
         super::super::PropertyValue::F32(0.75)
@@ -77,7 +77,7 @@ fn unrestricted_world_edit_invalidates_cached_build_slots() {
     let world = timeline.world_mut();
     world.clear();
     world.spawn("target", "Rect");
-    assert!(timeline.build_eval_env(0).get("target.rotation").is_some());
+    assert!(timeline.build_eval_env(0).get("target.rotate").is_some());
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn sparse_build_index_extends_only_new_matching_slots() {
     let _unread = std::sync::Arc::make_mut(&mut timeline.world).tracks.insert("unread".into());
     assert_eq!(&*timeline.build_lookup_ids().unwrap(), &[later]);
 
-    let (ast, errors) = animatix_syntax::parser::parse_source("let angle = earlier.rotation");
+    let (ast, errors) = animatix_syntax::parser::parse_source("let angle = earlier.rotate");
     assert!(errors.is_empty());
     timeline.merge_reference_scan(crate::timeline::build::referenced_roots::scan_references(
         &ast.unwrap(),
@@ -207,10 +207,10 @@ config { duration: 2 }
 #0s
 gear: Group {
     for t in range(0, 4) {
-        tooth[t]: Rect, size: (10, 10), rotation: t * 0.25
+        tooth[t]: Rect, size: (10, 10), rotate: t * 0.25
     }
     let t = 7
-    marker[t]: Rect, size: (5, 5), rotation: t * 0.25
+    marker[t]: Rect, size: (5, 5), rotate: t * 0.25
 }
 "#,
     );
@@ -218,7 +218,7 @@ gear: Group {
     let report = Timeline::build_with_diagnostics(&stmts.unwrap(), &Default::default());
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
     let timeline = report.output;
-    let rot_field = super::super::property_registry::lookup_property("rotation").unwrap();
+    let rot_field = super::super::property_registry::lookup_property("rotate").unwrap();
     for i in 0..4 {
         let label = format!("tooth__{i}");
         let id = timeline
@@ -248,7 +248,7 @@ gear: Group {
 fn spatial_declarations_keep_build_lookup_index_and_face_queries_working() {
     let source = r#"
 #0s
-stage: Space3D, at: (320, 180), view: ortho(35, 25) {
+stage: Space3D, at: (320, 180), view: ortho(35deg, 25deg) {
     cube: Box3D, size: (80, 60, 40) {
         @top {
             badge: Circle, radius: 8
@@ -325,7 +325,7 @@ fn sibling_face_slot_can_read_earlier_face_center() {
     // is still processing its inline children.
     let source = r#"
 #0s
-stage: Space3D, at: (320, 180), view: ortho(35, 25) {
+stage: Space3D, at: (320, 180), view: ortho(35deg, 25deg) {
     cube: Box3D, size: (80, 60, 40) {
         @front {
             badge: Circle, radius: 8
@@ -376,7 +376,7 @@ fn carried_box3d_restores_spatial_face_solids_and_face_hosts() {
         r#"
 # SceneA
 #0s
-stage: Space3D, at: (320, 180), view: ortho(35, 25) {
+stage: Space3D, at: (320, 180), view: ortho(35deg, 25deg) {
     cube: Box3D, size: (80, 60, 40) {
         @top {
             badge: Circle, radius: 8

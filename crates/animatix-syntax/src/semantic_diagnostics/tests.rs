@@ -310,7 +310,7 @@ sp: Space3D, size: (600, 400) {
         hole: Circle, radius: 16
         outline: Path, commands: { move_to(0, 0), line_to(10, 0), line_to(10, 10), close() }
     }
-    vase: Lathe, sweep_deg: 180, segments: 32, color: #cc66dd {
+    vase: Lathe, sweep: 180deg, segments: 32, color: #cc66dd {
         profile: Path, commands: { move_to(0, -20), line_to(15, 0), line_to(0, 20) }
     }
 }
@@ -318,7 +318,7 @@ sp: Space3D, size: (600, 400) {
 cone.top_radius = 20 [1s]
 ring.tube_radius = 24 [1s]
 plate.depth = 60 [1s]
-vase.sweep_deg = 360 [1s]
+vase.sweep = 360deg [1s]
 "#;
     let parsed = crate::parser::parse_source_complete(src);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
@@ -334,7 +334,7 @@ fn p1_3d_solids_reject_invalid_domains_and_values() {
     let outside_space = r#"
 r: Torus, radius: 40, tube_radius: 10
 e: Extrude, depth: 20 { Rect, size: (10, 10) }
-l: Lathe, sweep_deg: 180 { Rect, size: (10, 10) }
+l: Lathe, sweep: 180deg { Rect, size: (10, 10) }
 "#;
     let parsed = crate::parser::parse_source_complete(outside_space);
     let stmts = parsed.ast.as_deref().expect("parse");
@@ -351,7 +351,7 @@ sp: Space3D {
     e: Extrude, depth: 40 {
         bad: Box3D, size: (10, 10, 10)
     }
-    l: Lathe, sweep_deg: 400
+    l: Lathe, sweep: 400deg
 }
 "#;
     let parsed = crate::parser::parse_source_complete(invalid_values);
@@ -367,8 +367,8 @@ sp: Space3D {
         "3D child inside Extrude Surface domain must error: {diags:?}"
     );
     assert!(
-        diags.iter().any(|d| d.message.contains("sweep_deg")),
-        "sweep_deg > 360 must error: {diags:?}"
+        diags.iter().any(|d| d.message.contains("sweep")),
+        "sweep > 360deg must error: {diags:?}"
     );
 }
 
@@ -387,8 +387,8 @@ shape2d_str: Boolean, op: union, at: (260, 120), color: #ee8844 {
 sp: Space3D, at: (400, 300), view: iso {
     roof: Boolean, op: subtract, color: #77bbee, metallic: 0.2, roughness: 0.5 {
         body: Cylinder, radius: 40, height: 80
-        cut_a: Box3D, size: (120, 120, 80), xyz: (0, 25, 45), rotate_deg: (35, 0, 0)
-        cut_b: Box3D, size: (120, 120, 80), xyz: (0, -25, 45), rotate_deg: (-35, 0, 0)
+        cut_a: Box3D, size: (120, 120, 80), xyz: (0, 25, 45), rotate: (35deg, 0, 0)
+        cut_b: Box3D, size: (120, 120, 80), xyz: (0, -25, 45), rotate: (-35deg, 0, 0)
     }
     ext: Extrude, depth: 30, color: #55cc88 {
         profile: Boolean, op: intersect {

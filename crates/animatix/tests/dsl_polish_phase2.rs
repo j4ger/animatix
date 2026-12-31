@@ -213,7 +213,7 @@ config { canvas: (1280, 720), bg: #060911, duration: 1.0 }
 #0s
   fx: Filter {
     blur: Blur, radius: 12
-    stage: Space3D, at: (640, 360), view: perspective(-38, 22, 920) {
+    stage: Space3D, at: (640, 360), view: perspective(-38deg, 22deg, 920) {
       floor_plane: Plane, mount: top, xyz: (0, 0, -90) {
         plate: Rect((320, 180)), color: #1e293b
       }

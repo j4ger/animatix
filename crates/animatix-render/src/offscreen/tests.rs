@@ -212,7 +212,7 @@ stage: Space3D, at:(80,124), view:"back" {
 }
 #1s
 probe.xyz = (0,-28,53)
-stage.view = ortho(azimuth_deg:168,pitch_deg:0)
+stage.view = ortho(azimuth: 168deg, pitch: 0)
 #2s
 cylinder.opacity = 0.5
 "#;
@@ -301,13 +301,13 @@ fn sectioned_mesh_and_box_cap_stay_on_gpu_and_match_reference_across_orbit() {
     let source = r#"
 config { canvas_size:(240,180) }
 #0s
-stage: Space3D, at:(120,90), view:ortho(azimuth_deg:270,pitch_deg:0),
+stage: Space3D, at:(120,90), view:ortho(azimuth: 270deg, pitch: 0),
     light_dir:(0.3,-1,0.9), shadows:false, section_normal:(1,0,0), section_offset:0 {
     base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:hex_color("374d5a")
     model: Mesh3D, source:"avocado.glb", texture:"contours.png", unit_scale:2900
 }
 #1s
-stage.view = ortho(azimuth_deg:159,pitch_deg:12) [0.8s, ease:ease_in_out]
+stage.view = ortho(azimuth: 159deg, pitch: 12deg) [0.8s, ease:ease_in_out]
 "#;
     let report = Timeline::build_with_options(
         &common::parse(source),
@@ -1277,7 +1277,7 @@ fn oblique_minified_textured_mesh_uses_mipmaps_to_suppress_aliasing() {
 config { canvas_size:(320,200) }
 #0s
 scene.background_color = hex_color("000080")
-stage: Space3D, at:(160,100), view:ortho(azimuth_deg:28,pitch_deg:58) {
+stage: Space3D, at:(160,100), view:ortho(azimuth: 28deg, pitch: 58deg) {
     sample: Mesh3D, source:"dual-filter.glb", texture:"checker256.png", unit_scale:36, shade:"flat"
 }
 "#,

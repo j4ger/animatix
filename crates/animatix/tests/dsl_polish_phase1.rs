@@ -54,7 +54,7 @@ stage: Space3D {
 }
 "#,
     );
-    let rot_schema = lookup_property("rotate_deg").expect("rotate_deg schema");
+    let rot_schema = lookup_property("rotate").expect("rotate schema");
     let world = timeline.world();
 
     let read_rot = |prefix: &str| -> [f32; 3] {
@@ -64,7 +64,7 @@ stage: Space3D {
             .unwrap_or_else(|| panic!("missing FlowStream cone for {prefix}"));
         match world.read_property_value_or_default(id, rot_schema, 0) {
             PropertyValue::Vec3(v) => v,
-            other => panic!("expected Vec3 rotate_deg, got {other:?}"),
+            other => panic!("expected Vec3 rotate, got {other:?}"),
         }
     };
 
@@ -241,8 +241,8 @@ stage: Space3D {
   }
   l1: Light, radius: 120, intensity: 1.0
   l2: Light, radius: 120, intensity: 1.0
-  l3: Light, radius: 150, intensity: 1.0, cone_deg: 35
-  l4: Light, radius: 150, intensity: 1.0, cone_deg: 45
+  l3: Light, radius: 150, intensity: 1.0, cone: 35deg
+  l4: Light, radius: 150, intensity: 1.0, cone: 45deg
   l5: Light, radius: 200, intensity: 1.0
 }
 "#,

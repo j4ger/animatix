@@ -31,12 +31,12 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `transform`: `Vec2 | Vec4 | (Num, Num, Num, Num, Num, Num)` [AS] — all 2D actors except Anchor
 - `width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `corner_radius`: `Num` [AS] — Rect, Image, Group, Mask, Filter, Connector
-- `rotate_x`: `Num` [AS] — all 2D actors except Anchor
-- `rotate_y`: `Num` [AS] — all 2D actors except Anchor
+- `rotate`: `Num` [AS] — all 2D actors except Anchor
+- `rotate`: `Num` [AS] — all 2D actors except Anchor
 - `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
 - `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Light, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `rotate_deg`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `rotate`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `view`: `Enum(iso, front, back, left, right, top, bottom) | Vec2 | Vec3` [AS] — Space3D
 - `mount`: `Enum(front, back, left, right, top, bottom, camera)` [I] — Plane
 - `radius`: `Num` [AS] — Ellipse, Light, Sphere, Cylinder, Tube, Torus
@@ -45,7 +45,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `segments`: `Num` [AS] — Torus, Lathe
 - `depth`: `Num` [AS] — Extrude
 - `bevel`: `Num` [AS] — Box3D, Extrude
-- `sweep_deg`: `Num` [AS] — Lathe
+- `sweep`: `Num` [AS] — Lathe
 - `taper`: `Num` [AS] — Tube
 - `double_sided`: `Bool` [I] — Plane
 - `section_normal`: `Vec3` [AS] — Group, Space3D
@@ -59,8 +59,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `clip_viewport`: `Bool` [I] — Space3D
 - `op`: `Enum(union, subtract, intersect)` [AS] — Boolean
 - `pivot`: `Vec2` [AS] — all except Anchor
-- `scale_x`: `Num` [AS] — all except Anchor
-- `scale_y`: `Num` [AS] — all except Anchor
+- `scale`: `Num` [AS] — all except Anchor
+- `scale`: `Num` [AS] — all except Anchor
 - `coord`: `Enum(local, data)` [AS] — all except Anchor
 - `anchor_z`: `Enum(center, bottom, top)` [I] — Box3D, Sphere, Cylinder, Mesh3D, Torus, Extrude
 - `dof_blur`: `Num` [AS] — Space3D
@@ -352,7 +352,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `lighting`: `Enum(default, studio_pbr, cyber_rim, matte_draft, none)` [I] — Space3D
 - `intensity`: `Num` [AS] — Light
 - `spot_dir`: `Vec3` [AS] — Light
-- `cone_deg`: `Num` [AS] — Light
+- `cone`: `Num` [AS] — Light
 - `penumbra`: `Num` [AS] — Light
 - `fog_color`: `Color` [AS] — Space3D
 - `fog_density`: `Num` [AS] — Space3D
@@ -360,7 +360,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `fog_far`: `Num` [AS] — Space3D
 - `silhouette_stroke`: `Color` [AS] — Space3D
 - `silhouette_width`: `Num` [AS] — Space3D
-- `crease_deg`: `Num` [AS] — Space3D
+- `crease`: `Num` [AS] — Space3D
 
 ## Scene & Camera
 

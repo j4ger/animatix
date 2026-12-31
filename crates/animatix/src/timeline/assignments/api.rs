@@ -467,13 +467,13 @@ impl Timeline {
                         );
                         return None;
                     }
-                    if !matches!(property, "azimuth_deg" | "pitch_deg" | "distance") {
+                    if !matches!(property, "azimuth" | "pitch" | "distance") {
                         diagnostics.push(
                             Diagnostic::error(
                                 DiagnosticCode::InvalidPropertyValue,
                                 DiagnosticPhase::Build,
                                 format!(
-                                    "Space3D.view has no sub-field '{property}'; expected azimuth_deg, pitch_deg, or distance"
+                                    "Space3D.view has no sub-field '{property}'; expected azimuth, pitch, or distance"
                                 ),
                             )
                             .with_subject(assignment_subject)

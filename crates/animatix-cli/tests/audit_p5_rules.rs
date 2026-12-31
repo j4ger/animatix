@@ -225,7 +225,7 @@ fn spatial_clearance_flags_captions_over_3d_silhouettes() {
 fn spatial_clearance_flags_deep_solid_penetration() {
     let source = concat!(
         "config { canvas_size: (640, 360) }\n#0s\n",
-        "rig: Space3D, at: (320, 180), view: ortho(20, 20) {\n",
+        "rig: Space3D, at: (320, 180), view: ortho(20deg, 20deg) {\n",
         "  first: Box3D, xyz: (0, 0, 0), size: (180, 140, 100), color: #f0a020\n",
         "  second: Box3D, xyz: (40, 0, 20), size: (160, 120, 100), color: #20a0f0\n",
         "}\n",
@@ -285,7 +285,7 @@ fn spatial_clearance_stays_clean_for_separated_geometry_and_captions() {
         "p5-spatial-clean",
         concat!(
             "config { canvas_size: (640, 360) }\n#0s\n",
-            "rig: Space3D, at: (320, 160), view: ortho(20, 20) {\n",
+            "rig: Space3D, at: (320, 160), view: ortho(20deg, 20deg) {\n",
             "  first: Box3D, xyz: (-120, 0, 0), size: (80, 80, 70), color: #f0a020\n",
             "  second: Box3D, xyz: (120, 0, 0), size: (80, 80, 70), color: #20a0f0\n",
             "}\n",

@@ -118,5 +118,5 @@ always {
   let local_y = water_y0 + wave_y(lx, t)
   let slope = (wave_y(lx + 24.0, t) - wave_y(lx - 24.0, t)) / 48.0
   buoy.at = (bx, local_y - 6.0 + heave)
-  buoy.rotation = atan(slope) * 0.8 + 0.14 * damped_osc(dt, 1.4, 3.8)
+  buoy.rotate = atan(slope) * 0.8 + 0.14 * damped_osc(dt, 1.4, 3.8)
 }

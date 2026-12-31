@@ -60,7 +60,7 @@ enum ProceduralMeshKey {
     Lathe {
         path_hash: u64,
         path_len: usize,
-        sweep_deg: u64,
+        sweep: u64,
         segs: usize,
     },
 }
@@ -227,7 +227,7 @@ pub(super) fn cached_extrude_mesh(profile: &BezPath, depth: f64, bevel: f64) -> 
 
 pub(super) fn cached_lathe_mesh(
     profile: &BezPath,
-    sweep_deg: f64,
+    sweep: f64,
     segments: usize,
 ) -> Arc<SpatialMesh> {
     let segs = segments.clamp(3, 256);
@@ -235,10 +235,10 @@ pub(super) fn cached_lathe_mesh(
     let key = ProceduralMeshKey::Lathe {
         path_hash,
         path_len,
-        sweep_deg: canonical_bits(sweep_deg),
+        sweep: canonical_bits(sweep),
         segs,
     };
-    get_or_build(key, || mesh_lathe(profile, sweep_deg, segs, PROFILE_FLATTEN_TOL))
+    get_or_build(key, || mesh_lathe(profile, sweep, segs, PROFILE_FLATTEN_TOL))
 }
 
 impl Timeline {
@@ -348,7 +348,7 @@ impl Timeline {
                     self.collect_2d_profile_path(id, time_ms, scene_dimensions, overrides);
                 Some(cached_lathe_mesh(
                     &profile,
-                    f64::from(sample.sweep_deg),
+                    f64::from(sample.sweep),
                     sample.segments.round().max(3.0) as usize,
                 ))
             },

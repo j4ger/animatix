@@ -33,7 +33,7 @@ fn held_exposures_follow_shutter_time_on_cold_forward_and_reverse_seeks() {
   camera: Group, at:(-4000,0), scale:3 {
     rotor: Group { pattern: Group { mark: Rect, at:(20,0), size:(4,4) } }
   }
-  always { camera.rotor.rotation = t * pi / 2 }
+  always { camera.rotor.rotate = t * pi / 2 }
 #1s
   photo: Snapshot, source:camera.rotor.pattern, relative_to:camera, at:(100,100)
 #2s
@@ -145,7 +145,7 @@ config { duration: 10 }
   camera: Group, at:(-4000,0), scale:3 {
     rotor: Group { pattern: Group { mark: Rect, at:(20,0), size:(4,4) } }
   }
-  always { camera.rotor.rotation = (t - 1) * pi / (2 * 7.04) }
+  always { camera.rotor.rotate = (t - 1) * pi / (2 * 7.04) }
 #1s
   photo: Snapshot, source:camera.rotor.pattern, relative_to:camera, at:(100,100)
 #8040ms

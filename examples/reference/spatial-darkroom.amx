@@ -13,7 +13,7 @@ title: Text("lighting: none — Darkroom Light (Omni + Spot) + Fog"),
   at: (480, 40), font_size: 20, color: #dbe4f0
 
 stage: Space3D, at: (480, 295), size: (920, 470),
-  view: perspective(36, 22, 340),
+  view: perspective(36deg, 22deg, 340),
   lighting: none,
   fog_color: #070a10, fog_density: 0.0011 {
 
@@ -41,15 +41,15 @@ stage: Space3D, at: (480, 295), size: (920, 470),
   rim_light: Light, xyz: (165, 95, 78),
     color: violet_rim, radius: 280, intensity: 2.4
 
-  spot_rig: Group, xyz: (0, 0, 0), rotate_deg: (0, 0, -28) {
+  spot_rig: Group, xyz: (0, 0, 0), rotate: (0, 0, -28deg) {
     spot_lamp: Light, xyz: (108, -96, 155),
       color: cyan_spot, radius: 440, intensity: 4.8,
-      spot_dir: (-0.48, 0.44, -0.76), cone_deg: 42, penumbra: 0.50
+      spot_dir: (-0.48, 0.44, -0.76), cone: 42deg, penumbra: 0.50
   }
 }
 
 #0.2s
-stage.spot_rig.rotate_deg = (0, 0, 56) [4.6s, in_out]
-stage.view.azimuth_deg = 62 [4.6s, in_out]
+stage.spot_rig.rotate = (0, 0, 56deg) [4.6s, in_out]
+stage.view.azimuth = 62deg [4.6s, in_out]
 
 #5s

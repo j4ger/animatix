@@ -26,7 +26,7 @@ impl Transform {
     /// SVG stores degrees; the editable AMX property takes radians.
     pub(crate) fn rotation_property(&self) -> Option<Property> {
         (self.rotation_deg != 0.0)
-            .then(|| Property::new("rotation", Expr::Num(self.rotation_deg.to_radians())))
+            .then(|| Property::new("rotate", Expr::Num(self.rotation_deg.to_radians())))
     }
 
     /// Compose `self * other` (other is applied first in SVG convention,

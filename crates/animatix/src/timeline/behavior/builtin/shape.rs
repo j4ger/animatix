@@ -379,7 +379,7 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
                 inner_radius,
             };
             if let Some(overrides) = ctx.overrides
-                && let Some(Value::Num(r)) = overrides.get("rotation")
+                && let Some(Value::Num(r)) = overrides.get("rotate")
             {
                 state.rotation = *r as f32;
             }
@@ -478,7 +478,7 @@ pub fn evaluate_ellipse(
     };
 
     if let Some(overrides) = ctx.overrides
-        && let Some(Value::Num(r)) = overrides.get("rotation")
+        && let Some(Value::Num(r)) = overrides.get("rotate")
     {
         state.rotation = *r as f32;
     }
@@ -594,7 +594,7 @@ pub fn evaluate_polygon(
     };
 
     if let Some(overrides) = ctx.overrides
-        && let Some(Value::Num(r)) = overrides.get("rotation")
+        && let Some(Value::Num(r)) = overrides.get("rotate")
     {
         state.rotation = *r as f32;
     }

@@ -741,7 +741,7 @@
       "display_name": "Light",
       "category": "shape",
       "category_label": "Shapes",
-      "doc": "An unshadowed local light inside Space3D (omnidirectional by default; set cone_deg > 0 for a directional spotlight).",
+      "doc": "An unshadowed local light inside Space3D (omnidirectional by default; set cone > 0 for a directional spotlight).",
       "default_stub": null,
       "positional_keys": [],
       "value_prop": null,
@@ -930,7 +930,7 @@
       "category": "container",
       "category_label": "Containers",
       "doc": "Revolves a 2D child profile around the Z axis into a 3D solid.",
-      "default_stub": "sweep_deg: 360",
+      "default_stub": "sweep: 360",
       "positional_keys": [],
       "value_prop": null,
       "placement": [
@@ -6829,7 +6829,7 @@
       "return_type": "Vec2",
       "params": [
         {
-          "name": "azimuth_deg",
+          "name": "azimuth",
           "ty": "Num",
           "optional": true,
           "variadic": false,
@@ -6837,7 +6837,7 @@
           "help": ""
         },
         {
-          "name": "pitch_deg",
+          "name": "pitch",
           "ty": "Num",
           "optional": true,
           "variadic": false,
@@ -6855,7 +6855,7 @@
       "return_type": "Vec3",
       "params": [
         {
-          "name": "azimuth_deg",
+          "name": "azimuth",
           "ty": "Num",
           "optional": true,
           "variadic": false,
@@ -6863,7 +6863,7 @@
           "help": ""
         },
         {
-          "name": "pitch_deg",
+          "name": "pitch",
           "ty": "Num",
           "optional": true,
           "variadic": false,
@@ -9492,7 +9492,7 @@
           ]
         },
         {
-          "name": "rotate_x",
+          "name": "rotate",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
@@ -9541,7 +9541,7 @@
           ]
         },
         {
-          "name": "rotate_y",
+          "name": "rotate",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
@@ -9702,7 +9702,7 @@
           ]
         },
         {
-          "name": "rotate_deg",
+          "name": "rotate",
           "authored_type": "Vec3",
           "runtime_kind": "Vec3",
           "animated": true,
@@ -9813,7 +9813,7 @@
           ]
         },
         {
-          "name": "sweep_deg",
+          "name": "sweep",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
@@ -10169,7 +10169,7 @@
           ]
         },
         {
-          "name": "scale_x",
+          "name": "scale",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
@@ -10229,7 +10229,7 @@
           ]
         },
         {
-          "name": "scale_y",
+          "name": "scale",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
@@ -14162,7 +14162,7 @@
           ]
         },
         {
-          "name": "cone_deg",
+          "name": "cone",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,
@@ -14242,7 +14242,7 @@
           ]
         },
         {
-          "name": "crease_deg",
+          "name": "crease",
           "authored_type": "Num",
           "runtime_kind": "F32",
           "animated": true,

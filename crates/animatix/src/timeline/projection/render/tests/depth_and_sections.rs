@@ -144,14 +144,14 @@ fn camera_plane_stays_face_on_through_a_model_rotation_and_camera_orbit() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"front" {
-    assembly: Group, rotate_deg:(30,15,60) {
+    assembly: Group, rotate:(30deg, 15deg, 60deg) {
         badge: Plane, mount:"camera", double_sided:false {
             ink: Rect, size:(18,10), color:hex_color("13f24a")
         }
     }
 }
 #1s
-stage.view = ortho(azimuth_deg:175, pitch_deg:65) [1s]
+stage.view = ortho(azimuth: 175deg, pitch: 65deg) [1s]
 "#,
     );
     for t in [2., 0., 1.4, 0.] {
@@ -166,7 +166,13 @@ stage.view = ortho(azimuth_deg:175, pitch_deg:65) [1s]
 fn cylinder_side_and_capped_ray_depth_are_exact() {
     use super::super::geometry::HitFace;
     let pose = Pose::rigid([0., 0., 0.], [0., 0., 0.]);
-    let (top, _) = Geometry::cylinder(pose, 10., 4., Camera::new([0., 90.]), Affine::IDENTITY);
+    let (top, _) = Geometry::cylinder(
+        pose,
+        10.,
+        4.,
+        Camera::new([0., std::f32::consts::FRAC_PI_2]),
+        Affine::IDENTITY,
+    );
     let normal_at = |geometry: &Geometry, x, y| {
         let Some((depth, HitFace::Normal(normal))) = geometry.intersect(Point::new(x, y)) else {
             panic!("expected a cylinder hit with a normal");
@@ -174,7 +180,7 @@ fn cylinder_side_and_capped_ray_depth_are_exact() {
         (depth, normal)
     };
     let (depth, normal) = normal_at(&top, 6., 0.);
-    assert_eq!((depth, normal), (4., [0., 0., 1.]));
+    assert!((depth - 4.).abs() < 1e-9 && normal == [0., 0., 1.], "{depth}, {normal:?}");
     assert!(top.intersect(Point::new(8., 8.)).is_none());
 
     let (side, bounds) = Geometry::cylinder(pose, 10., 4., Camera::new([0., 0.]), Affine::IDENTITY);
@@ -183,11 +189,11 @@ fn cylinder_side_and_capped_ray_depth_are_exact() {
     assert_eq!((depth, normal), (8., [0.6, 0.8, 0.]));
     assert!(side.intersect(Point::new(6., -5.)).is_none());
 
-    let rotated = Pose::rigid([0., 0., 0.], [90., 0., 0.]);
+    let rotated = Pose::rigid([0., 0., 0.], [std::f64::consts::FRAC_PI_2, 0., 0.]);
     let (rotated_bottom, _) =
         Geometry::cylinder(rotated, 10., 4., Camera::new([0., 0.]), Affine::IDENTITY);
     let (depth, normal) = normal_at(&rotated_bottom, 0., 0.);
-    assert!((depth - 4.).abs() < 1e-10 && normal[1] > 0.999_999);
+    assert!((depth - 4.).abs() < 1e-5 && normal[1] > 0.999_999, "{depth}, {normal:?}");
 }
 
 #[test]
@@ -370,7 +376,7 @@ s: Space3D, at:(32,32), view:"iso" {
   axis: Arrow, from:(-12,0,5), to:(12,0,5), stroke_width:2
 }
 #1s
-s.view = ortho(azimuth_deg:80,pitch_deg:30) [1s]"#,
+s.view = ortho(azimuth: 80deg, pitch: 30deg) [1s]"#,
     );
     tl.set_gpu_spatial(true);
     let mesh_at = |t| {

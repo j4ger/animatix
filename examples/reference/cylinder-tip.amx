@@ -19,14 +19,14 @@ component Gauge {
 }
 
 #0s
-  rig: Space3D, at:(280,211), view:ortho(0, 25) {
+  rig: Space3D, at:(280,211), view:ortho(0, 25deg) {
     reference: Gauge, xyz:(-86,0,0)
     gauge: Gauge, xyz:(86,0,0)
   }
   reference_dot: Circle(4.5), color:theme.color.accent
   tip_dot: Circle(4.5), color:theme.color.accent_2
   // The diamond shows the fixed geometric reference; normal callers use tip.
-  datum: Rect((6,6)), rotation:pi / 4, color:theme.color.ink
+  datum: Rect((6,6)), rotate:pi / 4, color:theme.color.ink
   always {
     datum.at = gauge.base.faces.bottom.center
     reference_dot.at = reference.tip.center
@@ -35,4 +35,4 @@ component Gauge {
 #0.5s
   gauge.extend()
 #1.8s
-  rig.view = ortho(45, 60) [1.2s]
+  rig.view = ortho(45deg, 60deg) [1.2s]

@@ -12,7 +12,7 @@ let muted = theme.color.ink_muted
 
 component InspectionCase {
   pub fn swing(angle: Num, travel: Duration = 950ms) {
-    return fit_duration(animation: #{ self.hinge.rotate_deg = (angle,0,0) [1s] }, duration: travel)
+    return fit_duration(animation: #{ self.hinge.rotate = ((angle) * 1deg, 0, 0) [1s] }, duration: travel)
   }
   pub fn lift(height: Num, travel: Duration = 750ms) {
     return fit_duration(animation: #{ self.pin.xyz = (0,8,height) [1s] }, duration: travel)
@@ -32,7 +32,7 @@ component InspectionCase {
       }
     }
   }
-  shaft: Cylinder, xyz:(0,-38,17), rotate_deg:(0,90,0), radius:4.8, height:126, color:mint_ink
+  shaft: Cylinder, xyz:(0,-38,17), rotate:(0, 90deg, 0), radius:4.8, height:126, color:mint_ink
   pin: Sphere, xyz:(0,8,6), radius:6, color:copper_ink,
     contact_shadow:contact(receiver:tray.faces.top, footprint:(28,25), fade_height:30)
 }
@@ -47,7 +47,7 @@ component InspectionCase {
   right_card: Rect((328,228)), at:(607,297), corner_radius:18, color:panel_ink, stroke:card_border, stroke_width:1.2
   left_caption: Text("REFERENCE"), at:(226,423), font_size:13, font_weight:700, letter_spacing:1.2, color:muted
   right_caption: Text("INSPECTION"), at:(607,423), font_size:13, font_weight:700, letter_spacing:1.2, color:mint_ink
-  lab: Space3D, at:(416,299), scale:1.08, view:ortho(12, 37), light_dir:(-0.5,0.5,1) {
+  lab: Space3D, at:(416,299), scale:1.08, view:ortho(12deg, 37deg), light_dir:(-0.5,0.5,1) {
     reference: InspectionCase, xyz:(-176,0,0)
     active: InspectionCase, xyz:(176,0,0)
   }
@@ -56,7 +56,7 @@ component InspectionCase {
 #2s
   active.lift(30)
 #3.05s
-  lab.view = ortho(19, 51) [1.15s]
+  lab.view = ortho(19deg, 51deg) [1.15s]
 #4.45s
   active.lift(6)
 #5.35s

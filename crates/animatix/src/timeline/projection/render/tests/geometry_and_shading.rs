@@ -6,7 +6,7 @@ fn intersecting_translucent_planes_keep_reference_depth_order() {
         r#"#0s
 s: Space3D, at:(32,32), view:"top" {
   a: Plane, mount:"top" { paint_a:Rect, size:(40,40), opacity:0.5 }
-  b: Plane, mount:"top", rotate_deg:(45,0,0) { paint_b:Rect, size:(40,40), opacity:0.5 }
+  b: Plane, mount:"top", rotate:(45deg, 0, 0) { paint_b:Rect, size:(40,40), opacity:0.5 }
   mesh: SurfacePlot, func:(x,y)=>0, x_domain:(-12,12), y_domain:(-12,12), resolution:4
 }"#,
     );
@@ -63,13 +63,13 @@ fn advancing_spatial_hold_keeps_identical_draws() {
         r#"
 config { canvas: (640, 360), bg: #0f172a, duration: 2.0 }
 #0s
-  stage: Space3D, at: (320, 180), view: ortho(-30, 22) {
+  stage: Space3D, at: (320, 180), view: ortho(-30deg, 22deg) {
     base: Cylinder, xyz: (0, 0, -20), radius: 36, height: 14, color: #334155
     stem: Cylinder, xyz: (0, 0, 20), radius: 6, height: 64, color: #94a3b8
     globe: Sphere, xyz: (0, 0, 62), radius: 22, color: #fbbf24
   }
 #0.5s
-  stage.view = ortho(15, 34) [1.0s, in_out]
+  stage.view = ortho(15deg, 34deg) [1.0s, in_out]
 "#,
     );
     tl.set_gpu_spatial(true);
@@ -130,7 +130,7 @@ space: Space3D, at:(32,32), view:"top" {
 fn perspective_sphere_uses_gpu_depth_path() {
     let tl = timeline(
         r#"#0s
-space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+space: Space3D, at:(32,32), view:perspective(45deg, 25deg, 220) {
   orb: Sphere, radius:14, color:hex_color("3388ff")
 }"#,
     );
@@ -163,7 +163,7 @@ space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
 fn spatial_render_path_reports_gpu_and_fallback_reasons() {
     let gpu = timeline(
         r#"#0s
-space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+space: Space3D, at:(32,32), view:perspective(45deg, 25deg, 220) {
   orb: Sphere, radius:14, color:hex_color("3388ff")
   drum: Cylinder, radius:8, height:16, xyz:(20,0,0), color:hex_color("ff8833")
 }"#,
@@ -326,7 +326,7 @@ stage.view = "bottom"
 #[test]
 fn perspective_rays_preserve_scale_and_interpolate_depth_and_uv() {
     use super::super::{Vertex, geometry::HitFace};
-    let camera = Camera::with_perspective([0., 90.], 0.01);
+    let camera = Camera::with_perspective([0., std::f32::consts::FRAC_PI_2], 0.01);
     let [x, _] = camera.project([10., 0., 0.]).unwrap();
     assert!((x - 10.).abs() < 1e-10);
     let [x, _] = camera.project([10., 0., 50.]).unwrap();
@@ -335,7 +335,9 @@ fn perspective_rays_preserve_scale_and_interpolate_depth_and_uv() {
     let ([a, b], _) = camera.segment([0., 0., 0.], [10., 0., 110.]).unwrap();
     assert_eq!(a, [0.; 3]);
     assert!((camera.weight(b[2]) - Camera::NEAR_W).abs() < 1e-10);
-    let [far_x, _] = Camera::with_perspective([0., 90.], 1e-12).project([10., 0., 50.]).unwrap();
+    let [far_x, _] = Camera::with_perspective([0., std::f32::consts::FRAC_PI_2], 1e-12)
+        .project([10., 0., 50.])
+        .unwrap();
     assert!((far_x - 10.).abs() < 1e-8);
 
     let points = [[0., 0., 0.], [10., 0., 50.], [0., 10., 0.]];
@@ -347,8 +349,8 @@ fn perspective_rays_preserve_scale_and_interpolate_depth_and_uv() {
     else {
         panic!("triangle should cover the sample");
     };
-    assert!((depth - 100. / 3.).abs() < 1e-10);
-    assert!((u - 2. / 3.).abs() < 1e-10 && (v - 1. / 6.).abs() < 1e-10);
+    assert!((depth - 100. / 3.).abs() < 1e-4, "depth={depth}");
+    assert!((u - 2. / 3.).abs() < 1e-5 && (v - 1. / 6.).abs() < 1e-5, "u={u}, v={v}");
 }
 
 #[test]
@@ -360,7 +362,7 @@ fn translated_cylinder_caps_keep_camera_depth_in_both_projections() {
         ..Pose::ID
     };
     for (inverse_distance, x) in [(0., 30.), (0.01, 37.5)] {
-        let camera = Camera::with_perspective([0., 90.], inverse_distance);
+        let camera = Camera::with_perspective([0., std::f32::consts::FRAC_PI_2], inverse_distance);
         let (cylinder, _) = Geometry::cylinder(pose, 2., 4., camera, Affine::IDENTITY);
         let point = Point::new(x, 0.);
         let [
@@ -381,7 +383,7 @@ fn translated_cylinder_caps_keep_camera_depth_in_both_projections() {
 
 #[test]
 fn transparent_closed_solids_contribute_two_surfaces_in_reference() {
-    for view in [r#""top""#, "perspective(pitch_deg:90,distance:100)"] {
+    for view in [r#""top""#, "perspective(pitch: 90deg, distance:100)"] {
         for primitive in [
             "Box3D, size:(32,32,12)",
             "Sphere, radius:14",
@@ -408,8 +410,8 @@ fn transparent_closed_solids_contribute_two_surfaces_in_reference() {
 
 #[test]
 fn intersecting_shells_compose_in_ray_order_and_ignore_declaration_order() {
-    let first = r#"first: Box3D, size:(45,38,4), rotate_deg:(0,-25,0), shade:"flat", color:hex_color("ff000080")"#;
-    let second = r#"second: Box3D, size:(45,38,4), rotate_deg:(0,25,0), shade:"flat", color:hex_color("0000ff80")"#;
+    let first = r#"first: Box3D, size:(45,38,4), rotate:(0, -25deg, 0), shade:"flat", color:hex_color("ff000080")"#;
+    let second = r#"second: Box3D, size:(45,38,4), rotate:(0, 25deg, 0), shade:"flat", color:hex_color("0000ff80")"#;
     let a = sample(&timeline(&fixture(first, second)), 0.);
     let b = sample(&timeline(&fixture(second, first)), 0.);
     // Two 128/255 red surfaces are ahead of two blue surfaces at x=40.
@@ -429,7 +431,7 @@ fn intersecting_shells_compose_in_ray_order_and_ignore_declaration_order() {
 fn opaque_internal_stroke_occludes_the_far_surface() {
     let source = r#"
 #0s
-    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:100) {
+    stage: Space3D, at:(32,32), view:perspective(pitch: 90deg, distance:100) {
         wire: Line, from:(-26,0,0), to:(26,0,0), stroke_width:4, stroke:hex_color("00ff00")
         shell: Box3D, size:(36,36,20), shade:"flat", color:hex_color("0000ff80")
     }
@@ -464,12 +466,12 @@ fn perspective_view_sample_switches_at_keyframes_and_accepts_overrides() {
     let tl = timeline(
         r#"
 #0s
-    stage: Space3D, view:perspective(azimuth_deg:10,pitch_deg:90,distance:100) {
+    stage: Space3D, view:perspective(azimuth: 10deg, pitch: 90deg, distance:100) {
         box: Box3D, size:(3,3,3)
     }
-    stage.view = perspective(azimuth_deg:50,pitch_deg:30,distance:50) [1s,ease:linear]
+    stage.view = perspective(azimuth: 50deg, pitch: 30deg, distance:50) [1s,ease:linear]
 #1s
-    stage.view = ortho(azimuth_deg:90,pitch_deg:30) [1s,ease:linear]
+    stage.view = ortho(azimuth: 90deg, pitch: 30deg) [1s,ease:linear]
 "#,
     );
     let id = tl.world().get_id("stage").unwrap();
@@ -478,14 +480,29 @@ fn perspective_view_sample_switches_at_keyframes_and_accepts_overrides() {
     let crate::timeline::PropertyValue::Vec3([azimuth, pitch, distance]) = midpoint else {
         panic!("sample must be a perspective view: {midpoint:?}");
     };
-    assert_eq!([azimuth, pitch], [30., 60.]);
+    assert!(
+        (azimuth - 30.0_f32.to_radians()).abs() < 1e-5
+            && (pitch - 60.0_f32.to_radians()).abs() < 1e-5,
+        "{azimuth}, {pitch}"
+    );
     assert!((distance - 200. / 3.).abs() < 1e-4);
-    assert_eq!(
-        tl.world().read_property_value_or_default(id, schema, 2000),
-        crate::timeline::PropertyValue::Vec2([90., 30.])
+    let crate::timeline::PropertyValue::Vec2([end_az, end_pitch]) =
+        tl.world().read_property_value_or_default(id, schema, 2000)
+    else {
+        panic!("expected Vec2 ortho sample");
+    };
+    assert!(
+        (end_az - 90.0_f32.to_radians()).abs() < 1e-5
+            && (end_pitch - 30.0_f32.to_radians()).abs() < 1e-5,
+        "{end_az}, {end_pitch}"
     );
     let mut overrides = crate::timeline::modifiers::FrameOverrides::new();
-    overrides.set_by_world_label(tl.world(), "stage", "view", Value::Vec3([0., 90., 20.]));
+    overrides.set_by_world_label(
+        tl.world(),
+        "stage",
+        "view",
+        Value::Vec3([0., std::f64::consts::FRAC_PI_2, 20.]),
+    );
     let sample = tl
         .model_sample(id, 2000, crate::timeline::modifiers::FrameOverridesRef::from(&overrides))
         .unwrap();

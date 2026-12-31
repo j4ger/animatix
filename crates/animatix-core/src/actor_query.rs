@@ -291,7 +291,7 @@ impl<'a> Actor<'a> {
             Move | Shift | Rotate | Scale | Shake | Pulse | Bounce | SettleIn | PopIn | GrowIn
             | ShrinkOut => match self.domain {
                 Some(Domain::Model) => Support::Denied(Restriction::Spatial(
-                    "2D motion and transform effects cannot change model-space pose; use xyz or rotate_deg.",
+                    "2D motion and transform effects cannot change model-space pose; use xyz or rotate.",
                 )),
                 Some(_) => Support::Allowed,
                 None => Support::Unknown,
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!(model.supports(Operation::Property("xyz", Access::Declare)), Support::Allowed);
         assert!(model.supports(Operation::Property("at", Access::Declare)).is_denied());
         assert_eq!(surface.supports(Operation::Property("at", Access::Declare)), Support::Allowed);
-        for property in ["opacity", "color", "size", "scale", "rotation", "offset"] {
+        for property in ["opacity", "color", "size", "scale", "rotate", "offset"] {
             assert!(
                 canvas.supports(Operation::Property(property, Access::Declare)).is_denied(),
                 "Anchor must not advertise {property}"
