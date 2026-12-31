@@ -103,7 +103,7 @@ always {
 fn model_blend_declarations_and_always_writes_are_diagnosed_at_the_boundary() {
     let source = r#"#0s
 room: Space3D, blend: screen {
-  plate: Plane, mount: "front", blend: multiply {
+  plate: Plane, blend: multiply {
     glow: Rect, size: (30, 20), blend: screen
   }
   shell: Box3D, size: (40, 30, 20), blend: multiply
@@ -166,7 +166,7 @@ fn model_blend_diagnostics_leave_canvas_and_plane_artwork_supported() {
         r#"#0s
 canvas: Rect, size: (30, 30), blend: screen
 room: Space3D, blend: multiply {
-  plate: Plane, mount: "front" {
+  plate: Plane {
     glow: Rect, size: (30, 20), blend: screen
   }
 }

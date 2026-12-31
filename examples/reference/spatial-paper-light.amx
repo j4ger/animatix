@@ -15,19 +15,19 @@ stage: Space3D, at: (480, 300), size: (920, 470),
   view: ortho(32deg, 25deg),
   lighting: matte_draft {
 
-  base: Box3D, xyz: (0, 0, -68), size: (400, 310, 16),
+  base: Box3D, at: (0, 0, -68), size: (400, 310, 16),
     color: paper_slab
 
-  arch_block: Box3D, xyz: (-78, 18, -10), size: (110, 96, 98),
+  arch_block: Box3D, at: (-78, 18, -10), size: (110, 96, 98),
     bevel: 4, color: slate_blue
 
-  step_slab: Box3D, xyz: (66, -42, -32), size: (132, 106, 56),
+  step_slab: Box3D, at: (66, -42, -32), size: (132, 106, 56),
     bevel: 3, color: clay
 
-  column: Cylinder, xyz: (78, 48, 12), radius: 32, height: 144,
+  column: Cylinder, at: (78, 48, 12), radius: 32, height: 144,
     color: sage
 
-  accent: Sphere, xyz: (-78, 18, 68), radius: 32,
+  accent: Sphere, at: (-78, 18, 68), radius: 32,
     color: brass_accent, metallic: 0.35, roughness: 0.45
 }
 

@@ -249,20 +249,20 @@ fn spatial_pose_and_plane_contents_agree_at_arbitrary_scrub_times() {
 #0s
   bench: Space3D, view:"front" {
     hinge: Group {
-      plate: Plane, mount:"front", xyz:(4,0,12) {
+      plate: Plane, at:(4,0,12), rotate:(90deg, 0, 0) {
         mark: Rect, at:(3,5), size:(2,2)
       }
     }
   }
 #1s
-  hinge.xyz = (10,0,20) [1s]
+  hinge.at = (10,0,20) [1s]
 "#,
     );
     for (t, x, y) in [
-        (2000, 17., -27.),
-        (0, 7., -7.),
-        (1500, 12., -17.),
-        (2000, 17., -27.),
+        (2000, 17., -37.),
+        (0, 7., -17.),
+        (1500, 12., -27.),
+        (2000, 17., -37.),
     ] {
         let at =
             tl.actor_world_affine("mark", t, Default::default()).unwrap() * kurbo::Point::ORIGIN;
@@ -274,7 +274,6 @@ fn spatial_pose_and_plane_contents_agree_at_arbitrary_scrub_times() {
 fn space_rejects_ambiguous_placement() {
     for snippet in [
         "a: Sphere, radius:1",
-        "s: Space3D { g: Group, at:(2,3) }",
         "s: Space3D { a: Rect }",
         "s: Space3D { p: Plane { inner: Space3D } }",
         "s: Space3D { b: Box3D, size:(2,3) }",
@@ -293,14 +292,14 @@ fn spatial_tracks_reads_redeclaration_and_carry_are_sampled_at_the_requested_tim
         r#"
 #0s
   s: Space3D, view:"front" {
-    h: Group, xyz:(4,0,0) {
+    h: Group, at:(4,0,0) {
       b: Box3D, size:(2,4,6)
     }
   }
 #1s
-  h.xyz = (8,0,0)
+  h.at = (8,0,0)
 #2s
-  h: Group, xyz:(9,0,0) {
+  h: Group, at:(9,0,0) {
     ball: Sphere, radius:2
   }
   b.size = (12,14,16) [1s]
@@ -311,7 +310,7 @@ fn spatial_tracks_reads_redeclaration_and_carry_are_sampled_at_the_requested_tim
     let b = world.get_id("b").unwrap();
     for (t, x) in [(2000, 9.), (500, 4.), (1100, 8.), (1999, 8.)] {
         assert_eq!(
-            world.read_property_value_or_default(id, lookup_property("xyz").unwrap(), t),
+            world.read_property_value_or_default(id, lookup_property("at").unwrap(), t),
             PropertyValue::Vec3([x, 0., 0.])
         );
     }
@@ -330,12 +329,12 @@ fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork(
         r#"
 #0s
   s: Space3D, view:"iso" {
-    h: Group, xyz:(4,0,0) { ball: Sphere, radius:2 }
+    h: Group, at:(4,0,0) { ball: Sphere, radius:2 }
   }
   indicator: Rect
   always {
     s.view = ortho(pitch: 0)
-    s.h.xyz = (10*t,0,3)
+    s.h.at = (10*t,0,3)
     s.h.ball.opacity = t / 3
     indicator.opacity = if is_animating(&ball.radius) { 0.5 } else { 1 }
   }

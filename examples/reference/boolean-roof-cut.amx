@@ -9,8 +9,8 @@ let block_alloy = lerp_color_oklab(theme.color.accent_2, theme.color.surface_rai
 let bore_copper = lerp_color_oklab(theme.color.danger, theme.color.warn, 0.28)
 
 #0s
-  eyebrow: Text("BOOLEAN CSG  ·  01"), at: (56, 48), text_anchor: left, font_size: 12, font_weight: 700, letter_spacing: 2, color: theme.color.ink_muted
-  heading: Text("Subtracted solids"), at: (56, 82), text_anchor: left, font_size: 32, font_weight: 700, color: theme.color.ink
+  eyebrow: Text("BOOLEAN CSG  ·  01"), at: (56, 48), anchor: left, font_size: 12, font_weight: 700, letter_spacing: 2, color: theme.color.ink_muted
+  heading: Text("Subtracted solids"), at: (56, 82), anchor: left, font_size: 32, font_weight: 700, color: theme.color.ink
 
   left_plinth: Rect((220, 40)), at: (360, 464), corner_radius: 10, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1
   left_tag: Text("ROOF CUT"), at: (360, 464), font_size: 12, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_secondary
@@ -18,13 +18,13 @@ let bore_copper = lerp_color_oklab(theme.color.danger, theme.color.warn, 0.28)
   right_tag: Text("THROUGH-BORE"), at: (600, 464), font_size: 12, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_secondary
 
   stage: Space3D, at: (480, 294), view: ortho(azimuth: 22deg, pitch: 24deg), lighting: studio_pbr {
-    roof_cut: Boolean, op: subtract, xyz: (-128, 0, 0), color: body_steel, metallic: 0.28, roughness: 0.38 {
+    roof_cut: Boolean, op: subtract, at: (-128, 0, 0), color: body_steel, metallic: 0.28, roughness: 0.38 {
       body: Cylinder, radius: 52, height: 110
-      slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate: (35deg, 0, 0), color: cutter_brass
-      slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate: (-35deg, 0, 0), color: cutter_brass
+      slope_pos: Box3D, size: (160, 140, 110), at: (0, 36, 56), rotate: (35deg, 0, 0), color: cutter_brass
+      slope_neg: Box3D, size: (160, 140, 110), at: (0, -36, 56), rotate: (-35deg, 0, 0), color: cutter_brass
     }
 
-    drilled_block: Boolean, op: subtract, xyz: (128, 0, 0), color: block_alloy, metallic: 0.3, roughness: 0.35 {
+    drilled_block: Boolean, op: subtract, at: (128, 0, 0), color: block_alloy, metallic: 0.3, roughness: 0.35 {
       block: Box3D, size: (100, 100, 90)
       bore: Cylinder, radius: 28, height: 120, color: bore_copper
     }

@@ -108,8 +108,8 @@ config {{ canvas_size:(128, 128), bg:#000000 }}
 #0s
 stage: Space3D, at:(64, 64), size:(128, 128), view:perspective(0, 0, distance:180),
     dof_focus:180, dof_range:4, dof_blur:{blur}, lighting:studio_pbr {{
-    orb: Sphere, radius:14, xyz:(-28, -70, 0), color:#ff3333
-    rod: Cylinder, radius:10, height:28, xyz:(28, -70, 0), color:#3388ff, opacity:0.65
+    orb: Sphere, radius:14, at:(-28, -70, 0), color:#ff3333
+    rod: Cylinder, radius:10, height:28, at:(28, -70, 0), color:#3388ff, opacity:0.65
 }}
 "#
         ))
@@ -184,8 +184,8 @@ config {{ canvas_size:(128, 128), bg:#000000 }}
 #0s
 stage: Space3D, at:(64, 64), size:(128, 128), view:perspective(0, 0, distance:180),
     dof_focus:180, dof_range:4, dof_blur:{blur}, lighting:studio_pbr {{
-    backdrop: Box3D, size:(46, 30, 12), xyz:(-10, -70, 0), color:#ff3333
-    glass: Box3D, size:(24, 24, 24), xyz:(10, 50, 0), color:#33aaff, opacity:0.45
+    backdrop: Box3D, size:(46, 30, 12), at:(-10, -70, 0), color:#ff3333
+    glass: Box3D, size:(24, 24, 24), at:(10, 50, 0), color:#33aaff, opacity:0.45
 }}
 "#
         ))

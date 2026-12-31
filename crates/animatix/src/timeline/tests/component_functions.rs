@@ -228,7 +228,7 @@ component Badge() {
     @parts { mark: Badge }
   }
   view: Space3D, at:(100,80), view:front {
-    model: Carrier, xyz:(20,0,5) {
+    model: Carrier, at:(20,0,5) {
       @parts {
         shell: Box3D, size:(60,40,20) {
           @front { serial: Badge, at:(5,3) }
@@ -240,7 +240,7 @@ component Badge() {
   empty_screen: Carrier
 #1s
   empty_screen.at = (11,12)
-  empty_model.xyz = (9,8,7)
+  empty_model.at = (9,8,7)
 "#;
     let BuildTarget::SingleScene(tl) = build(source) else {
         panic!("single scene")
@@ -287,18 +287,18 @@ fn model_component_keeps_first_part_and_loop_geometry_in_each_instance() {
         r#"
 config { canvas_size:(240,160) }
 component Tray {
-  base: Box3D, xyz:(0,0,-5), size:(66,42,10)
+  base: Box3D, at:(0,0,-5), size:(66,42,10)
   for x, i in {-24,24} {
-    rail[i]: Box3D, xyz:(x,0,2), size:(6,42,4)
+    rail[i]: Box3D, at:(x,0,2), size:(6,42,4)
   }
-  pin: Sphere, xyz:(0,0,6), radius:6,
+  pin: Sphere, at:(0,0,6), radius:6,
     contact_shadow:contact(receiver:base.faces.top, footprint:(18,18), fade_height:20)
-  pub fn lift() { #{ self.pin.xyz = (0,0,16) [1s] } }
+  pub fn lift() { #{ self.pin.at = (0,0,16) [1s] } }
 }
 #0s
   model: Space3D, at:(120,80), view:front {
-    left: Tray, xyz:(-55,0,0)
-    right: Tray, xyz:(55,0,0)
+    left: Tray, at:(-55,0,0)
+    right: Tray, at:(55,0,0)
   }
 #1s
   right.lift()
@@ -339,12 +339,12 @@ fn single_primitive_model_component_preserves_its_named_part() {
     let BuildTarget::SingleScene(timeline) = build(
         r#"
 component Tray {
-  base: Box3D, size:(66,42,10), xyz:(0,0,-5)
+  base: Box3D, size:(66,42,10), at:(0,0,-5)
 }
 #0s
   model: Space3D, view:front {
     tray: Tray
-    pin: Sphere, xyz:(0,0,6), radius:6,
+    pin: Sphere, at:(0,0,6), radius:6,
       contact_shadow:contact(receiver:tray.base.face("top"), footprint:(18,18), fade_height:20)
   }
 "#,
@@ -369,7 +369,7 @@ config { canvas_size:(240,160) }
     }
   }
   body.size=(80,40,40) [1s]
-  body.xyz=(12,0,4) [1s]
+  body.at=(12,0,4) [1s]
   bench.view=ortho(azimuth: 30deg, pitch: 20deg) [1s]
 #1s
   persist(target:bench)
@@ -401,15 +401,15 @@ fn named_solid_faces_share_projected_centers_with_dynamic_selection() {
         r#"
 config { canvas_size:(320,240) }
 component Gauge {
-  stem: Cylinder, radius:15, height:40, xyz:(0,0,20) {
+  stem: Cylinder, radius:15, height:40, at:(0,0,20) {
     @top { stamp: Rect, at:(5,4), size:(3,4) }
   }
-  base: Box3D, xyz:(0,0,-4), size:(28,28,8)
+  base: Box3D, at:(0,0,-4), size:(28,28,8)
 }
 #0s
   model: Space3D, at:(160,180), view:ortho(pitch: 30deg) {
-    still: Gauge, xyz:(-40,0,0)
-    gauge: Gauge, xyz:(40,0,0)
+    still: Gauge, at:(-40,0,0)
+    gauge: Gauge, at:(40,0,0)
   }
   let sampled = gauge.stem.faces.top.center
   fixed: Rect, at:sampled, size:(2,2)
@@ -500,17 +500,17 @@ fn nested_single_part_components_keep_independent_model_coordinates() {
         r#"
 config { canvas_size:(400,300) }
 component Piston {
-  stem: Cylinder, xyz:(0,0,20), radius:10, height:40
+  stem: Cylinder, at:(0,0,20), radius:10, height:40
 }
 component Press {
-  piston: Piston, xyz:(20,0,5)
+  piston: Piston, at:(20,0,5)
 }
 #0s
   view: Space3D, at:(200,150), view:front {
-    press: Press, xyz:(60,0,0)
+    press: Press, at:(60,0,0)
   }
 #1s
-  press.piston.stem.xyz = (10,0,30) [1s]
+  press.piston.stem.at = (10,0,30) [1s]
 #2s
 "#,
     ) else {

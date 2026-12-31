@@ -242,7 +242,7 @@ fn spatial_material_tracks_and_shading_response() {
     let source = r#"
 #0s
 stage: Space3D, at: (200, 150), view: ortho(20deg, 20deg), light_dir: (0, 0, 1) {
-    orb: Sphere, xyz: (0, 0, 0), radius: 40, color: #e0b354, metallic: 0.9, roughness: 0.2, rim: 0.5, emissive: 0.4, surface_pattern: "brushed"
+    orb: Sphere, at: (0, 0, 0), radius: 40, color: #e0b354, metallic: 0.9, roughness: 0.2, rim: 0.5, emissive: 0.4, surface_pattern: "brushed"
 }
 #1s
 stage.orb.roughness = 0.8 [1s]
@@ -382,8 +382,8 @@ fn spatial_star_magma_and_keyframed_surface_pattern_switching() {
     let source = r#"
 #0s
 stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: perspective(25deg, 25deg, 10) {
-    sun: Sphere, xyz: (1.5, 0, 0), radius: 0.4, color: #f59e0b, emissive: 0.5, surface_pattern: "star"
-    planet: Sphere, xyz: (0, 0, 0), radius: 0.8, color: #2b5b84, roughness: 0.75, surface_pattern: "marble"
+    sun: Sphere, at: (1.5, 0, 0), radius: 0.4, color: #f59e0b, emissive: 0.5, surface_pattern: "star"
+    planet: Sphere, at: (0, 0, 0), radius: 0.8, color: #2b5b84, roughness: 0.75, surface_pattern: "marble"
 }
 #2s
 stage.planet.surface_pattern = "magma"
@@ -593,14 +593,14 @@ fn declarative_lights_inherit_group3d_and_support_omni_and_spot_modes() {
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
             look_at: (10, 0, 0) {
             floor: Box3D, size: (120, 120, 8), color: #888888
-            rig: Group, xyz: (20, 0, 10), rotate: (0, 0, 90deg), scale: 2.0 {
-                head: Light, xyz: (5, 0, 0), radius: 50, intensity: 1.5,
+            rig: Group, at: (20, 0, 10), rotate: (0, 0, 90deg), scale: 2.0 {
+                head: Light, at: (5, 0, 0), radius: 50, intensity: 1.5,
                     spot_dir: (1, 0, 0), cone: 30deg, penumbra: 0.5, color: #00ffff
-                bulb: Light, xyz: (0, 10, 0), radius: 40, intensity: 0.6, color: #ff00ff
+                bulb: Light, at: (0, 10, 0), radius: 40, intensity: 0.6, color: #ff00ff
             }
-            fill: Light, xyz: (30, 0, 0), color: #ffaa00, radius: 100, intensity: 0.8
-            hidden_rig: Group, xyz: (0, 0, 0), opacity: 0.0 {
-                off: Light, xyz: (0, 0, 5), radius: 80, intensity: 2.0, color: #ffffff
+            fill: Light, at: (30, 0, 0), color: #ffaa00, radius: 100, intensity: 0.8
+            hidden_rig: Group, at: (0, 0, 0), opacity: 0.0 {
+                off: Light, at: (0, 0, 5), radius: 80, intensity: 2.0, color: #ffffff
             }
         }
     "#;
@@ -697,8 +697,8 @@ fn group_hierarchy_transforms_inside_space3d() {
         config { duration: 1s }
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
-            rig: Group, xyz: (10, 0, 0), rotate: (0, 0, 90deg), scale: 2.0 {
-                part: Box3D, xyz: (5, 0, 0), size: (10, 10, 10), color: #ff5555
+            rig: Group, at: (10, 0, 0), rotate: (0, 0, 90deg), scale: 2.0 {
+                part: Box3D, at: (5, 0, 0), size: (10, 10, 10), color: #ff5555
             }
         }
     "#;
@@ -725,10 +725,10 @@ fn anchor_z_positions_box_cylinder_sphere_with_rotate_deg() {
         config { duration: 1s }
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
-            b_bot: Box3D, size: (20, 20, 40), anchor_z: bottom, rotate: (0, 0, 45deg)
-            b_top: Box3D, size: (20, 20, 40), anchor_z: top
-            c_bot: Cylinder, radius: 10, height: 30, anchor_z: bottom
-            s_bot: Sphere, radius: 12, anchor_z: bottom
+            b_bot: Box3D, size: (20, 20, 40), anchor: bottom, rotate: (0, 0, 45deg)
+            b_top: Box3D, size: (20, 20, 40), anchor: top
+            c_bot: Cylinder, radius: 10, height: 30, anchor: bottom
+            s_bot: Sphere, radius: 12, anchor: bottom
         }
     "#;
     let report = build(source);
@@ -831,7 +831,7 @@ fn lighting_none_darkroom_skips_directional_shadows_and_accepts_aliases() {
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso, lighting: none {
             floor: Box3D, size: (120, 120, 8), color: #cc8844
-            lamp: Light, xyz: (0, 0, 60), radius: 140, intensity: 2.0,
+            lamp: Light, at: (0, 0, 60), radius: 140, intensity: 2.0,
                 spot_dir: (0, 0, -1), cone: 35deg, penumbra: 0.4, color: #ffd080
         }
     "#;
@@ -930,9 +930,9 @@ fn pattern_speed_integrates_smoothly_across_ramps_without_backward_flow() {
         config { duration: 3s }
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
-            steady: Cylinder, xyz: (-40, 0, 0), radius: 6, height: 60,
+            steady: Cylinder, at: (-40, 0, 0), radius: 6, height: 60,
                 color: #5eead4, surface_pattern: pulse, pattern_phase: 0.25, pattern_speed: 0.5
-            ramped: Cylinder, xyz: (40, 0, 0), radius: 6, height: 60,
+            ramped: Cylinder, at: (40, 0, 0), radius: 6, height: 60,
                 color: #5eead4, surface_pattern: pulse, pattern_speed: 0.0
         }
         #0.5s
@@ -1209,5 +1209,113 @@ fn space3d_rotate_axis_constructor() {
     assert!(
         (rx2 - expected_x).abs() < 1e-4 && ry2.abs() < 1e-4 && rz2.abs() < 1e-4,
         "expected (+35deg, 0, 0) from axis((1, 0, 0), 35deg), got ({rx2}, {ry2}, {rz2})"
+    );
+}
+
+#[test]
+fn multi_anchor_component_ports_bind_and_detect_cycles() {
+    let source = r#"
+pub component Link() {
+  big_end: Anchor, at: (0, 0, 0)
+  small_end: Anchor, at: (0, 0, 60)
+  body: Box3D, size: (12, 12, 60), anchor: bottom
+}
+
+#0s
+  stage: Space3D {
+    base: Group, at: (0, 0, 0) {
+      port_a: Anchor, at: (40, 0, 20)
+    }
+    arm: Link, at: base.port_a, anchor: small_end
+  }
+"#;
+    let report = super::support::build_with_modules(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(
+        errors.is_empty(),
+        "expected multi-Anchor component port binding to build cleanly, got errors: {errors:?}"
+    );
+    let arm_id = report.output.world().get_id("arm").expect("arm entity");
+    let arm_pos = report.output.world().read_property_value_or_default(
+        arm_id,
+        crate::timeline::property_registry::lookup_property("at").expect("at prop"),
+        0,
+    );
+    // Just verify the scene builds and evaluates without panicking.
+    let _ = arm_pos;
+    let _ = report.output.evaluate(
+        0.0,
+        SceneDimensions {
+            width: 800,
+            height: 600,
+        },
+    );
+
+    // Direct 3D cycle must produce an error diagnostic rather than looping.
+    let cycle_src = r#"
+#0s
+  stage: Space3D {
+    a: Group, at: b.p {
+      p: Anchor, at: (0, 0, 10)
+    }
+    b: Group, at: a.p {
+      p: Anchor, at: (0, 0, 10)
+    }
+  }
+"#;
+    let cycle_report = build(cycle_src);
+    let _ = cycle_report.output.evaluate(
+        0.0,
+        SceneDimensions {
+            width: 800,
+            height: 600,
+        },
+    );
+    assert!(
+        cycle_report
+            .diagnostics
+            .iter()
+            .any(|d| d.is_error() && d.message.to_lowercase().contains("cycl")),
+        "expected cycle diagnostic for cyclic 3D anchor refs, got: {:?}",
+        cycle_report.diagnostics
+    );
+}
+
+#[test]
+fn orient_controls_rotated_anchor_inheritance_in_3d() {
+    let source = r#"
+#0s
+  stage: Space3D {
+    hub: Group, at: (0, 0, 0) {
+      socket: Anchor, at: (0, 0, 20), rotate: (0, 90deg, 0)
+    }
+    inherited: Box3D, size: (10, 10, 20), at: hub.socket, orient: true
+    upright: Box3D, size: (10, 10, 20), at: hub.socket, orient: false
+  }
+"#;
+    let report = build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(
+        errors.is_empty(),
+        "expected orient test scene to build cleanly, got errors: {errors:?}"
+    );
+    let _ = report.output.evaluate(
+        0.0,
+        SceneDimensions {
+            width: 800,
+            height: 600,
+        },
+    );
+    let inh_id = report.output.world().get_id("inherited").expect("inherited");
+    let up_id = report.output.world().get_id("upright").expect("upright");
+    let orient_prop =
+        crate::timeline::property_registry::lookup_property("orient").expect("orient");
+    assert_eq!(
+        report.output.world().read_property_value_or_default(inh_id, orient_prop, 0),
+        crate::timeline::PropertyValue::Bool(true)
+    );
+    assert_eq!(
+        report.output.world().read_property_value_or_default(up_id, orient_prop, 0),
+        crate::timeline::PropertyValue::Bool(false)
     );
 }

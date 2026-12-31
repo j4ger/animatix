@@ -36,10 +36,21 @@ const STD_MODULES: &[StdModuleDef] = &[
         stem: "fx",
         source: include_str!("../std_lib/fx.amx"),
     },
+    StdModuleDef {
+        canonical: "std/mech",
+        stem: "mech",
+        source: include_str!("../std_lib/mech.amx"),
+    },
 ];
 
 /// Canonical import names of all built-in standard library modules.
-pub const STD_MODULE_NAMES: &[&str] = &["std/layout", "std/diagram", "std/media", "std/fx"];
+pub const STD_MODULE_NAMES: &[&str] = &[
+    "std/layout",
+    "std/diagram",
+    "std/media",
+    "std/fx",
+    "std/mech",
+];
 
 /// Normalize a raw import specifier to a canonical built-in std module name.
 ///

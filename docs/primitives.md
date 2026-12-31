@@ -831,7 +831,7 @@ A model space placed inside the 2D scene. Place and scale it like a Group. Set `
 ### Anchor
 
 Place a named point on the canvas with `at:(x,y)`, on a mounted surface with
-`at:(x,y)`, or in a model with `xyz:(x,y,z)`. The Anchor has no paint, pick
+`at:(x,y)`, or in a model with `at:(x,y,z)`. The Anchor has no paint, pick
 region, content, or children. Read its projected scene-space `.center` to
 position a canvas annotation; the point follows its parent surface and the
 active Space3D camera. [Shaft tip example](../examples/reference/cylinder-tip.amx)
@@ -856,7 +856,7 @@ Use `stem.faces.top.center` for the projected center of a cap.
 
 ### Plane
 
-A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, right, or camera. Declarations inside the surface use their usual 2D coordinates. Use `mount:camera` for a readable label that follows a model-space anchor and participates in depth testing. Its orientation comes from the camera. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
+A 2D drawing surface in model space. Declarations inside the surface use their usual 2D coordinates. Orient and position it with `at:(x,y,z)` and `rotate:(rx,ry,rz)`, or attach 2D artwork to a solid's face with `@top { ... }`, `@front { ... }`, etc. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
 
 ### Mesh3D
 
@@ -888,7 +888,7 @@ coordinates by that scale when matching a point in the imported geometry.
     assembly: Group {
       body: Mesh3D, source:"valve.glb", node:"Housing"
       handle: Mesh3D, source:"valve.glb", node:"Handle" {
-        tip: Anchor, xyz:(0,24,0)
+        tip: Anchor, at:(0,24,0)
       }
     }
   }

@@ -151,26 +151,26 @@ let div_y_max = 24.0
   // =========================================================================
   // 2. HEADER TYPOGRAPHY (Eyebrow + Title + Single-Line Subtitle)
   // =========================================================================
-  kicker: Text("CHAOS  ·  Δθ₀ = 0.001 rad"), at: (56, 68), text_anchor: left,
+  kicker: Text("CHAOS  ·  Δθ₀ = 0.001 rad"), at: (56, 68), anchor: left,
     font_size: 13, font_weight: 700, letter_spacing: 2.6, color: cyan
 
-  hero_title: Text("Double Pendulum"), at: (54, 112), text_anchor: left,
+  hero_title: Text("Double Pendulum"), at: (54, 112), anchor: left,
     font_size: 40, font_weight: 700, color: ink_white
 
-  hero_sub: Text("Identical physics separated by 0.057°"), at: (56, 146), text_anchor: left,
+  hero_sub: Text("Identical physics separated by 0.057°"), at: (56, 146), anchor: left,
     font_size: 16, font_weight: 400, color: subtitle_ink
 
   // Quiet bottom-left legend + single-line caption
   leg_dot_a: Circle(5), at: (62, 628), color: cyan
-  leg_txt_a: Text("System A  θ₁ = 2.350"), at: (76, 632), text_anchor: left,
+  leg_txt_a: Text("System A  θ₁ = 2.350"), at: (76, 632), anchor: left,
     font_size: 12, font_weight: 500, color: subtitle_ink
 
   leg_dot_b: Circle(5), at: (242, 628), color: amber
-  leg_txt_b: Text("System B  θ₁ = 2.351"), at: (256, 632), text_anchor: left,
+  leg_txt_b: Text("System B  θ₁ = 2.351"), at: (256, 632), anchor: left,
     font_size: 12, font_weight: 500, color: subtitle_ink
 
   stage_caption: Text("RK4 · dt = 1/240 s · 2.2 s trailing window"),
-    at: (56, 660), text_anchor: left,
+    at: (56, 660), anchor: left,
     font_size: 13, font_weight: 400, color: eyebrow_ink
 
   // =========================================================================
@@ -241,13 +241,13 @@ let div_y_max = 24.0
     stroke: #28354888, stroke_width: 1.0
 
   div_eyebrow: Text("SEPARATION  |θ₂ₐ − θ₂ᵦ|"), at: (panel_cx - 178, 198),
-    text_anchor: left, font_size: 11, font_weight: 700, letter_spacing: 2.4, color: eyebrow_ink
+    anchor: left, font_size: 11, font_weight: 700, letter_spacing: 2.4, color: eyebrow_ink
 
   div_val_rad: Text("0.000 rad"), at: (panel_cx - 178, 250),
-    text_anchor: left, font_size: 44, font_weight: 700, color: amber
+    anchor: left, font_size: 44, font_weight: 700, color: amber
 
   div_val_deg: Text("0.0°"), at: (panel_cx + 178, 246),
-    text_anchor: right, font_size: 20, font_weight: 500, color: subtitle_ink
+    anchor: right, font_size: 20, font_weight: 500, color: subtitle_ink
 
   div_rule: Line((panel_cx - 178, 278), (panel_cx + 178, 278)),
     stroke: #1e293bcc, stroke_width: 1.0
@@ -277,19 +277,19 @@ let div_y_max = 24.0
   pi_line: Line((div_cx - div_w * 0.5, pi_y), (div_cx + div_w * 0.5, pi_y)),
     stroke: #38bdf844, stroke_width: 1.0
   pi_lbl: Text("π rad"), at: (div_cx + div_w * 0.5 - 6, pi_y - 6),
-    text_anchor: right, font_size: 10, font_weight: 600, color: #38bdf8aa
+    anchor: right, font_size: 10, font_weight: 600, color: #38bdf8aa
 
   // Axis endpoint labels
   div_y_top: Text("24 rad"), at: (div_cx - div_w * 0.5, div_cy - div_h * 0.5 - 10),
-    text_anchor: left, font_size: 11, font_weight: 500, color: eyebrow_ink
+    anchor: left, font_size: 11, font_weight: 500, color: eyebrow_ink
   div_y_lbl: Text("DIVERGENCE OVER TIME"), at: (div_cx + div_w * 0.5, div_cy - div_h * 0.5 - 10),
-    text_anchor: right, font_size: 10, font_weight: 700, letter_spacing: 1.8, color: eyebrow_ink
+    anchor: right, font_size: 10, font_weight: 700, letter_spacing: 1.8, color: eyebrow_ink
   div_x_0: Text("0s"), at: (div_cx - div_w * 0.5, div_cy + div_h * 0.5 + 16),
-    text_anchor: left, font_size: 11, font_weight: 500, color: eyebrow_ink
+    anchor: left, font_size: 11, font_weight: 500, color: eyebrow_ink
   div_x_6: Text("6s"), at: (div_cx, div_cy + div_h * 0.5 + 16),
     font_size: 11, font_weight: 500, color: eyebrow_ink
   div_x_12: Text("12s"), at: (div_cx + div_w * 0.5, div_cy + div_h * 0.5 + 16),
-    text_anchor: right, font_size: 11, font_weight: 500, color: eyebrow_ink
+    anchor: right, font_size: 11, font_weight: 500, color: eyebrow_ink
 
   // Live divergence curve drawn from (0, t)
   div_curve_glow: PlotCurve, kind: parametric,
@@ -313,7 +313,7 @@ let div_y_max = 24.0
 
   // Single-line regime status caption inside bottom of panel
   panel_caption: Text("Trajectories overlap almost identically"), at: (panel_cx - 178, 594),
-    text_anchor: left, font_size: 14, font_weight: 500, color: caption_ink
+    anchor: left, font_size: 14, font_weight: 500, color: caption_ink
 
 // =========================================================================
 // 6. DYNAMIC TRAIL DOMAINS (Reactive Bindings)

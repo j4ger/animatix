@@ -178,11 +178,7 @@ fn common_property_list_stays_in_sync_with_schema() {
 #[test]
 fn shared_schema_contains_common_properties() {
     let specs = property_specs();
-    assert!(
-        specs
-            .iter()
-            .any(|spec| spec.name == "position" && spec.actor_types.contains(&"Rect"))
-    );
+    assert!(specs.iter().any(|spec| spec.name == "at" && spec.actor_types.contains(&"Rect")));
     assert!(specs.iter().any(|spec| {
         spec.name == "text" && spec.actor_types.contains(&"Text") && spec.ty == Type::Str
     }));
@@ -245,7 +241,7 @@ fn reserved_perspective_keeps_its_id_without_advertising_applicability() {
         .into_iter()
         .find(|spec| spec.name == "perspective")
         .expect("reserved property keeps its schema row");
-    assert_eq!(spec.id.0, 114);
+    assert_eq!(spec.id.0, 113);
     assert!(spec.actor_types.is_empty());
     assert!(!common_property_names().contains(&"perspective"));
 }

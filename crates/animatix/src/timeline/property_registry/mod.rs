@@ -183,13 +183,6 @@ pub static PROPERTY_REGISTRY: std::sync::LazyLock<Vec<PropertySchema>> =
 /// [`animatix_core::property::PROPERTY_DESCRIPTORS`] and are joined in by
 /// [`PROPERTY_REGISTRY`]; this is the complete, authoritative binding list.
 static BINDINGS: &[PropertyBinding] = &[
-    b!(
-        "above",
-        V::PositionBinding,
-        PositionBindingGroup,
-        val!(str ""),
-        ReadSource::None_
-    ),
     b!("acceleration", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
     tagged!("active_color", color 1.0, 0.8, 0.0, 1.0),
     b!(
@@ -207,19 +200,12 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str "center"),
         ReadSource::None_
     ),
-    b!(
-        "anchor_z",
-        V::Enum(&["center", "bottom", "top"]),
-        NoStorage,
-        val!(enum "center"),
-        ReadSource::None_
-    ),
     tagged!("arrow", bool true),
     b!("ascent", V::F32, Ascent, val!(f32 0.0)),
     b!(
         "at",
-        V::Vec2,
-        PositionBindingGroup,
+        V::Union(&[V::Vec2, V::Vec3]),
+        Position,
         val!(vec2 0.0, 0.0),
         ReadSource::Alias(ActorField::Position)
     ),
@@ -239,13 +225,6 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("bar_colors", V::BuildTimeOnly, NoStorage, val!(str "auto")),
     b!("bar_width", V::F32, NoStorage, val!(f32 0.0)),
     b!("baseline", V::F32, Baseline, val!(f32 0.0)),
-    b!(
-        "below",
-        V::PositionBinding,
-        PositionBindingGroup,
-        val!(str ""),
-        ReadSource::None_
-    ),
     b!("bevel", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     // `blend` and `dash_pattern` are deliberately not INJECTABLE: the frame
     // environment injects every INJECTABLE row of every actor every frame, and a
@@ -482,13 +461,6 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(color 1.0, 1.0, 1.0, 1.0)
     ),
     b!("language", V::String, Language, val!(str "")),
-    b!(
-        "left_of",
-        V::PositionBinding,
-        PositionBindingGroup,
-        val!(str ""),
-        ReadSource::None_
-    ),
     b!("legend", V::Sum(LEGEND_SUM_VARIANTS), Tagged, val!(bool true)),
     b!("letter_spacing", V::F32, LetterSpacing, val!(f32 0.0)),
     b!("levels", V::Union(&[V::F32, V::F32List]), PlotDomainGroup, val!(f32_list)),
@@ -541,13 +513,12 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     b!(
-        "mount",
-        V::Enum(&animatix_core::spatial::PLANE_MOUNTS),
-        NoStorage,
-        val!(enum ""),
+        "offset",
+        V::Union(&[V::Vec2, V::Vec3]),
+        PositionBindingGroup,
+        val!(vec2 0.0, 0.0),
         ReadSource::None_
     ),
-    b!("offset", V::Vec2, PositionBindingGroup, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!(
         "op",
         V::Enum(&["union", "subtract", "intersect"]),
@@ -630,7 +601,6 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("points", V::PointList, Points, val!(point_list)),
     tagged!("pop_scale", f32 1.15),
-    b!("position", V::Vec2, Position, val!(vec2 0.0, 0.0)),
     tagged!("prefix", str ""),
     b!("prewarm", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     tagged!("progress", f32 0.0),
@@ -643,13 +613,6 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "none")
     ),
     b!("resolution", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_RESOLUTION as f32)),
-    b!(
-        "right_of",
-        V::PositionBinding,
-        PositionBindingGroup,
-        val!(str ""),
-        ReadSource::None_
-    ),
     b!("rim", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("role", str ""),
     tagged!("roll", bool true),
@@ -787,12 +750,6 @@ static BINDINGS: &[PropertyBinding] = &[
         TextAlign,
         val!(enum "left")
     ),
-    b!(
-        "text_anchor",
-        V::Enum(&["left", "center", "right", "start", "end"]),
-        TextAnchor,
-        val!(enum "center")
-    ),
     tagged!("text_cursor", bool false),
     tagged!("text_path", str ""),
     b!("text_spans", V::BuildTimeOnly, NoStorage, val!(str "")),
@@ -862,7 +819,6 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("x_scale", V::Enum(&["linear", "log"]), NoStorage, val!(enum "linear")),
     b!("x_tick_labels", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("x_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
-    b!("xyz", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!(
         "y_domain",
         V::Union(&[V::Vec2, V::Vec3]),

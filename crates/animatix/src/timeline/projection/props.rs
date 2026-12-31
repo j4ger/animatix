@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum ProjectionProp<'a> {
     Xyz([f64; 3]),
+    Offset([f64; 3]),
     Rotate([f64; 3]),
     BoxSize([f32; 3]),
     ViewportSize([f64; 2]),
@@ -16,6 +17,8 @@ pub(super) enum ProjectionProp<'a> {
     Sweep(f32),
     Scale(f32),
     AnchorZ(AnchorZ),
+    AnchorPort(&'a str),
+    Orient(bool),
     View {
         view: [f32; 2],
         inverse: f32,
@@ -95,7 +98,9 @@ impl PropError {
 mod prop_ids {
     use animatix_core::property::{PropertyId, const_descriptor_id};
 
-    pub const XYZ: PropertyId = const_descriptor_id("xyz");
+    pub const AT: PropertyId = const_descriptor_id("at");
+    pub const OFFSET: PropertyId = const_descriptor_id("offset");
+    pub const ORIENT: PropertyId = const_descriptor_id("orient");
     pub const ROTATE: PropertyId = const_descriptor_id("rotate");
     pub const SIZE: PropertyId = const_descriptor_id("size");
     pub const RADIUS: PropertyId = const_descriptor_id("radius");
@@ -123,8 +128,7 @@ mod prop_ids {
     pub const TAPER: PropertyId = const_descriptor_id("taper");
     pub const SURFACE_PATTERN: PropertyId = const_descriptor_id("surface_pattern");
     pub const SCALE: PropertyId = const_descriptor_id("scale");
-    pub const ANCHOR_Z: PropertyId = const_descriptor_id("anchor_z");
-    pub const MOUNT: PropertyId = const_descriptor_id("mount");
+    pub const ANCHOR: PropertyId = const_descriptor_id("anchor");
     pub const DOUBLE_SIDED: PropertyId = const_descriptor_id("double_sided");
     pub const CLIP_VIEWPORT: PropertyId = const_descriptor_id("clip_viewport");
     pub const VISIBLE: PropertyId = const_descriptor_id("visible");
@@ -173,14 +177,37 @@ impl<'a> ProjectionProp<'a> {
                 _ => Err(INVALID_OVERRIDE),
             };
         }
+        // Internal `@face` slot synthesis sets `"mount"` on synthesized child `Plane`s.
+        if key == "mount" && kind == Kind::Plane {
+            return match value {
+                Value::Str(s) if s == "camera" || Pose::face(s).is_some() => Ok(Self::Mount(s)),
+                _ => Err(PropError::IgnoreApply),
+            };
+        }
         let Some(prop_id) = animatix_core::property::descriptor_id(key) else {
             return Err(PropError::IgnoreApply);
         };
         match prop_id {
-            prop_ids::XYZ => match value {
+            prop_ids::AT => match value {
                 Value::Vec3(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
                     Ok(Self::Xyz(*a))
                 },
+                Value::Vec2(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
+                    Ok(Self::Xyz([a[0], a[1], 0.0]))
+                },
+                _ => Err(INVALID_OVERRIDE),
+            },
+            prop_ids::OFFSET => match value {
+                Value::Vec3(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
+                    Ok(Self::Offset(*a))
+                },
+                Value::Vec2(a) if kind != Kind::Space && a.iter().all(|x| finite_f32(*x)) => {
+                    Ok(Self::Offset([a[0], a[1], 0.0]))
+                },
+                _ => Err(INVALID_OVERRIDE),
+            },
+            prop_ids::ORIENT => match value {
+                Value::Bool(b) => Ok(Self::Orient(*b)),
                 _ => Err(INVALID_OVERRIDE),
             },
             prop_ids::ROTATE => match value {
@@ -342,20 +369,19 @@ impl<'a> ProjectionProp<'a> {
                 (Kind::Group, _) => Err(PropError::Both("Group scale in Space3D must be finite and positive")),
                 _ => Err(PropError::IgnoreApply),
             },
-            prop_ids::ANCHOR_Z => match value {
-                Value::Str(s) if kind.supports_anchor_z() => {
-                    AnchorZ::parse(s).map(Self::AnchorZ).ok_or(PropError::Split {
-                        set: "anchor_z must be one of center, bottom, or top",
-                        apply: "invalid spatial override",
-                    })
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            prop_ids::MOUNT => match value {
-                Value::Str(s)
-                    if kind == Kind::Plane && (s == "camera" || Pose::face(s).is_some()) =>
-                {
-                    Ok(Self::Mount(s))
+            prop_ids::ANCHOR => match value {
+                Value::Str(s) => {
+                    if let Some(az) = AnchorZ::parse(s) {
+                        Ok(Self::AnchorZ(az))
+                    } else if !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                        // Deferred pose-time port binding against a named `Anchor` child.
+                        Ok(Self::AnchorPort(s))
+                    } else {
+                        Err(PropError::Split {
+                            set: "anchor must be center, bottom, top, front, back, left, right, or a named Anchor port",
+                            apply: "invalid spatial override",
+                        })
+                    }
                 },
                 _ => Err(PropError::IgnoreApply),
             },

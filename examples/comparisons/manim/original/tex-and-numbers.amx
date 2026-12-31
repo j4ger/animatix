@@ -25,10 +25,10 @@ let eq = (px, py) => format('abs(x)^@px{{{}}} + abs(y)^@py{{{}}} =', px, py)
     expression: Math(eq("2", "2")), scale: 0.8
     rhs: Text("4.00"), font_size: 29
   }
-  radius_note: Text("The circle’s radius squared\nsets this value."), at: (648, 50), text_anchor: left,
+  radius_note: Text("The circle’s radius squared\nsets this value."), at: (648, 50), anchor: left,
     text_align: left, font_size: 21
   pointer: Arrow, from: (632, 48), to: (582, 48), stroke: theme.color.ink, stroke_width: 2, head_size: 9
-  power_note: Text("Exponent p = 2.00"), at: (648, 48), text_anchor: left,
+  power_note: Text("Exponent p = 2.00"), at: (648, 48), anchor: left,
     font_size: 23, color: red_ink, opacity: 0
 
   always {

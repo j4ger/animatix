@@ -7,6 +7,6 @@ config { theme: "blueprint", appearance: dark, canvas: (480, 270) }
     guide: Line, from:(-90,0,0), to:(90,0,0),
       stroke:theme.color.accent_2, stroke_width:4,
       hidden_stroke:with_alpha(theme.color.accent_2, 0.72)
-    blocker: Sphere, xyz:(0,0,0), radius:30, color:theme.color.accent
+    blocker: Sphere, at:(0,0,0), radius:30, color:theme.color.accent
   }
   model.view = ortho(177deg, 31deg) [8s, linear]

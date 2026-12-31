@@ -5,7 +5,7 @@ fn plane_order_many_layers_and_sandwich_stay_on_gpu() {
     let mut planes = String::from("#0s\nstage: Space3D, at:(32,32), view:\"top\" {\n");
     for i in 0..18 {
         planes.push_str(&format!(
-            "  p{i}: Plane, xyz:(0,0,{i}) {{ r{i}: Rect, size:(20,20), color:hex_color(\"3366ff40\") }}\n"
+            "  p{i}: Plane, at:(0,0,{i}) {{ r{i}: Rect, size:(20,20), color:hex_color(\"3366ff40\") }}\n"
         ));
     }
     planes.push_str("}\n");
@@ -29,11 +29,11 @@ fn plane_order_many_layers_and_sandwich_stay_on_gpu() {
     let sandwich = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top" {
-  a: Box3D, size:(20,20,10), xyz:(0,0,0), color:#ff4444
-  mid: Plane, xyz:(0,0,5) {
+  a: Box3D, size:(20,20,10), at:(0,0,0), color:#ff4444
+  mid: Plane, at:(0,0,5) {
     label: Rect, size:(16,16), color:hex_color("ffffff80")
   }
-  b: Box3D, size:(20,20,10), xyz:(0,0,0), color:#4444ff
+  b: Box3D, size:(20,20,10), at:(0,0,0), color:#4444ff
 }"#,
     );
     sandwich.set_gpu_spatial(true);
@@ -51,10 +51,10 @@ fn sectioned_cylinder_perspective_sphere_stroke_and_plane_stay_on_gpu() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:perspective(45deg, 25deg, 220), section_normal:(1,0,0), section_offset:0 {
-  drum: Cylinder, radius:8, height:16, xyz:(0,0,0), color:#44aaee
-  orb: Sphere, radius:10, xyz:(0,0,12), color:#ee8844
+  drum: Cylinder, radius:8, height:16, at:(0,0,0), color:#44aaee
+  orb: Sphere, radius:10, at:(0,0,12), color:#ee8844
   axis: Arrow, from:(-18,0,0), to:(18,0,0), stroke:#ffffff, stroke_width:2
-  card: Plane, xyz:(0,0,-12) {
+  card: Plane, at:(0,0,-12) {
     ink: Rect, size:(24,12), color:#55dd77
   }
 }"#,
@@ -179,9 +179,9 @@ fn intersecting_orthogonal_planes_bsp_split_on_gpu() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:perspective(35deg, 25deg, 220) {
-  xy: Plane, mount:"top" { r0: Rect, size:(30,30), color:hex_color("ff444480") }
-  xz: Plane, mount:"top", rotate:(90deg, 0, 0) { r1: Rect, size:(30,30), color:hex_color("44ff4480") }
-  yz: Plane, mount:"top", rotate:(0, 90deg, 0) { r2: Rect, size:(30,30), color:hex_color("4444ff80") }
+  xy: Plane { r0: Rect, size:(30,30), color:hex_color("ff444480") }
+  xz: Plane, rotate:(90deg, 0, 0) { r1: Rect, size:(30,30), color:hex_color("44ff4480") }
+  yz: Plane, rotate:(0, 90deg, 0) { r2: Rect, size:(30,30), color:hex_color("4444ff80") }
 }"#,
     );
     tl.set_gpu_spatial(true);
@@ -249,15 +249,15 @@ fn component_3d_solids_and_planes_stay_on_gpu_across_acts() {
 config { canvas: (1280, 720), bg: #0c1220, duration: 10.0, ease: in_out }
 component SolidRig() {
   core: Box3D, size: (90, 90, 90), color: #38bdf8, shade: matte
-  collar: Cylinder, xyz: (0, 0, 48), radius: 34, height: 24, color: #fbbf24, shade: matte
+  collar: Cylinder, at: (0, 0, 48), radius: 34, height: 24, color: #fbbf24, shade: matte
   ring: Tube, func: (u) => (58 * cos(tau * u), 58 * sin(tau * u), 0), domain: (0, 1), radius: 2.5, color: #f8fafc, shade: flat
 }
 #0s
   stage: Space3D, at: (640, 360), scale: 1.4, view: ortho(-35deg, 25deg) {
-    floor: Plane, mount: top, xyz: (0, 0, -70) {
+    floor: Plane, at: (0, 0, -70) {
       shadow_sq: Rect((140, 140)), color: #1e293b88, stroke: #475569, stroke_width: 1.5
     }
-    wall: Plane, mount: front, xyz: (0, -90, 0) {
+    wall: Plane, at: (0, -90, 0) {
       shadow_circ: Circle(56), color: #1e293b88, stroke: #475569, stroke_width: 1.5
     }
     rig: SolidRig
@@ -320,8 +320,8 @@ fn hidden_strokes_stay_in_single_gpu_spatial_layer() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top", section_normal:(0,1,0), section_offset:-20 {
-  block: Box3D, size:(24,24,10), xyz:(0,0,4), color:#467ba0
-  label: Plane, xyz:(0,0,12) { badge: Rect, size:(10,10), color:#22cc66 }
+  block: Box3D, size:(24,24,10), at:(0,0,4), color:#467ba0
+  label: Plane, at:(0,0,12) { badge: Rect, size:(10,10), color:#22cc66 }
   wire: Line, from:(-26,0,0), to:(26,0,0), stroke_width:3, stroke:white, hidden_stroke:hex_color("fa3765")
 }"#,
     );
@@ -423,8 +423,8 @@ fn perspective_sectioned_sphere_and_cylinder_caps_separate_in_eye_depth() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(80,80), view:perspective(-48deg, 26deg, 400), section_normal:(1,0,0), section_offset:6 {
-  core: Cylinder, xyz:(0,0,4), radius:20, height:52, color:#336699
-  orb: Sphere, xyz:(0,0,34), radius:21, color:#ee8844
+  core: Cylinder, at:(0,0,4), radius:20, height:52, color:#336699
+  orb: Sphere, at:(0,0,34), radius:21, color:#ee8844
 }"#,
     );
     let scene = tl.evaluate_with_debug(

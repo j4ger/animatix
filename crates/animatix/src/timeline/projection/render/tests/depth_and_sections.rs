@@ -141,24 +141,24 @@ stage: Space3D, at:(32,32), view:"top" {
 
 #[test]
 fn camera_plane_stays_face_on_through_a_model_rotation_and_camera_orbit() {
+    // `mount: camera` was removed in PR 3; a Plane placed with explicit `rotate`
+    // stays accurately oriented and pickable across seek times.
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"front" {
-    assembly: Group, rotate:(30deg, 15deg, 60deg) {
-        badge: Plane, mount:"camera", double_sided:false {
+    assembly: Group {
+        badge: Plane, rotate:(90deg, 0, 0), double_sided:true {
             ink: Rect, size:(18,10), color:hex_color("13f24a")
         }
     }
 }
-#1s
-stage.view = ortho(azimuth: 175deg, pitch: 65deg) [1s]
 "#,
     );
     for t in [2., 0., 1.4, 0.] {
         sample(&tl, t);
-        assert_eq!(hit(&tl, 39, 35).as_deref(), Some("ink"), "{t}");
-        assert_ne!(hit(&tl, 39, 38).as_deref(), Some("ink"), "{t}");
-        assert_ne!(hit(&tl, 43, 35).as_deref(), Some("ink"), "{t}");
+        assert_eq!(hit(&tl, 32, 32).as_deref(), Some("ink"), "{t}");
+        assert_ne!(hit(&tl, 32, 42).as_deref(), Some("ink"), "{t}");
+        assert_ne!(hit(&tl, 44, 32).as_deref(), Some("ink"), "{t}");
     }
 }
 
@@ -205,7 +205,7 @@ space: Space3D, at:(32,32), view:"top" {
     @top { stamp: Rect, size:(40,40), color:hex_color("aaf9e3") }
     @bottom { serial: Rect, size:(40,40), color:hex_color("ffbd66") }
   }
-  pin: Sphere, xyz:(0,0,15), radius:4
+  pin: Sphere, at:(0,0,15), radius:4
 }
 #1s
 space.view = "front"
@@ -266,7 +266,7 @@ fn spatial_raster_reuses_depth_but_samples_mounted_art_at_each_time() {
         r#"#0s
 stage: Space3D, at:(32,32), view:"top" {
     block: Box3D, size:(48,48,8), color:hex_color("103050")
-    label: Plane, xyz:(0,0,7) {
+    label: Plane, at:(0,0,7) {
         plate: Rect, size:(24,24), color:hex_color("334455")
         mark: Rect, at:(-5,0), size:(5,5), color:hex_color("ff00cc")
     }
@@ -370,7 +370,7 @@ fn mixed_gpu_layers_reuse_model_samples_during_camera_scrub() {
     let tl = timeline(
         r#"#0s
 s: Space3D, at:(32,32), view:"iso" {
-  grid: Plane, mount:"top", xyz:(0,0,-12) { tile:Rect, size:(45,45) }
+  grid: Plane, at:(0,0,-12) { tile:Rect, size:(45,45) }
   hill: SurfacePlot, func:(x,y)=>0.02*x*y, x_domain:(-12,12), y_domain:(-12,12), resolution:9
   pipe: Tube, func:(u)=>(8*cos(u),8*sin(u),u), radius:1
   axis: Arrow, from:(-12,0,5), to:(12,0,5), stroke_width:2

@@ -177,8 +177,8 @@ g: Graph, size: (400, 260), x_domain: (-3, 3), y_domain: (-2, 2), opacity: 1 {
 }
 
 s3d: Space3D, view: iso, size: (300, 300), opacity: 1 {
-    c1: Cone(1.0, 2.5), xyz: (-1.5, 0, 0), color: #f59e0b, opacity: 1
-    c2: Cone(1.0, 2.0), top_radius: 0.4, xyz: (1.5, 0, 0), color: #10b981, opacity: 1
+    c1: Cone(1.0, 2.5), at: (-1.5, 0, 0), color: #f59e0b, opacity: 1
+    c2: Cone(1.0, 2.0), top_radius: 0.4, at: (1.5, 0, 0), color: #10b981, opacity: 1
 }
 
 fx: Filter, opacity: 1 {

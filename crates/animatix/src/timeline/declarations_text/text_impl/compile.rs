@@ -237,8 +237,8 @@ impl Timeline {
 
         let new_half_size = compiled.half_size;
         let anchor_offset_x = match parsed.text_anchor.as_str() {
-            "left" => new_half_size[0],
-            "right" => -new_half_size[0],
+            "left" | "baseline_left" => new_half_size[0],
+            "right" | "baseline_right" => -new_half_size[0],
             _ => 0.0,
         };
 

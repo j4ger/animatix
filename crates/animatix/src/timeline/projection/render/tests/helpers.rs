@@ -16,7 +16,7 @@ pub(super) fn timeline(body: &str) -> Timeline {
 pub(super) const RED: &str =
     r#"block: Box3D, size:(40,40,20), color:hex_color("ef1100"), shade:"flat""#;
 pub(super) const BLUE: &str =
-    r#"ball: Sphere, radius:12, xyz:(0,0,2), color:hex_color("1122ff"), shade:"flat""#;
+    r#"ball: Sphere, radius:12, at:(0,0,2), color:hex_color("1122ff"), shade:"flat""#;
 
 pub(super) fn fixture(first: &str, second: &str) -> String {
     format!(

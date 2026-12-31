@@ -13,14 +13,8 @@ pub const PLANE_MOUNTS: [&str; 7] = ["front", "back", "left", "right", "top", "b
 pub const FACES: [&str; 6] = ["front", "back", "left", "right", "top", "bottom"];
 
 /// Spatial properties that must be fixed on declaration rather than mutated on later keyframes.
-pub const DECL_ONLY_SPATIAL_PROPS: [&str; 6] = [
-    "mount",
-    "double_sided",
-    "shade",
-    "clip_viewport",
-    "lighting",
-    "anchor_z",
-];
+pub const DECL_ONLY_SPATIAL_PROPS: [&str; 4] =
+    ["double_sided", "shade", "clip_viewport", "lighting"];
 
 /// Properties owned by a `SurfacePlot` height-field declaration.
 pub const SURFACE_PLOT_PROPS: [&str; 4] = ["func", "x_domain", "y_domain", "resolution"];
@@ -154,20 +148,15 @@ impl Domain {
 
     pub fn property_error(self, property: &str) -> Option<&'static str> {
         match (self, property) {
-            (
-                Self::Model,
-                "at" | "position" | "offset" | "shift" | "anchor" | "above" | "below" | "left_of"
-                | "right_of" | "transform" | "elevation",
-            ) => Some("Use xyz and rotate to place a model in Space3D"),
+            (Self::Model, "shift" | "transform" | "elevation") => {
+                Some("Use at and rotate to place a model in Space3D")
+            },
             (Self::Model, "scale") => Some(
                 "Model-space actors are rigid bodies and cannot be scaled directly; animate geometry dimensions (radius, tube_radius, size, height), wrap in a Group, or scale the enclosing Space3D instead",
             ),
             (Self::Model, "blend") => Some("Model-space blending is not implemented"),
             (Self::Canvas | Self::Surface, "hidden_stroke") => {
                 Some("hidden_stroke is available only on Line, Arrow, or PlotCurve in Space3D")
-            },
-            (Self::Canvas | Self::Surface, "xyz") => {
-                Some("Use at on a 2D surface, or move its enclosing Plane with xyz")
             },
             _ => None,
         }

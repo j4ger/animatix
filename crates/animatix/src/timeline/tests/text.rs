@@ -450,12 +450,12 @@ t: Text, text: "Hardware Stream", at: (300, 200), font_size: 32
 fn non_center_static_text_keeps_shifted_hardware_layout_and_invalidates_on_change() {
     let source = r#"
 #0s
-left_lbl: Text, text: "LEFT ANCHOR", at: (100, 100), font_size: 32, text_anchor: "left"
-right_lbl: Text, text: "RIGHT ANCHOR", at: (500, 100), font_size: 32, text_anchor: "right"
-center_lbl: Text, text: "LEFT ANCHOR", at: (100, 200), font_size: 32, text_anchor: "center"
-dyn_anchor: Text, text: "DYNAMIC", at: (100, 300), font_size: 32, text_anchor: "left"
+left_lbl: Text, text: "LEFT ANCHOR", at: (100, 100), font_size: 32, anchor: "left"
+right_lbl: Text, text: "RIGHT ANCHOR", at: (500, 100), font_size: 32, anchor: "right"
+center_lbl: Text, text: "LEFT ANCHOR", at: (100, 200), font_size: 32, anchor: "center"
+dyn_anchor: Text, text: "DYNAMIC", at: (100, 300), font_size: 32, anchor: "left"
 #1s
-dyn_anchor.text_anchor = "right"
+dyn_anchor.anchor = "right"
 "#;
     let timeline = build_output(source);
     let dims = SceneDimensions {
@@ -922,4 +922,39 @@ resumed_riso: Rect, size: (120, 80), color: hex_color("f43f5e"), stroke: hex_col
     assert_eq!(count_paths("clean_child"), 1);
     // Subsequent top-level actor resumes scene-level `risograph` (dots fill + stroke = 2 paths).
     assert_eq!(count_paths("resumed_riso"), 2);
+}
+
+#[test]
+fn text_multiline_baseline_anchors_and_math_baseline_offset() {
+    let source = r#"
+#0s
+  t_base: Text, text: "Line 1\nLine 2", at: (200, 200), font_size: 28, anchor: baseline
+  t_left: Text, text: "Line 1\nLine 2", at: (200, 200), font_size: 28, anchor: baseline_left
+  t_right: Text, text: "Line 1\nLine 2", at: (200, 200), font_size: 28, anchor: baseline_right
+  dot: Circle(radius: 4), at: t_base.baseline
+"#;
+    let timeline = build_output(source);
+    let base_id = timeline.world.tracks.get_id("t_base").expect("t_base");
+    let left_id = timeline.world.tracks.get_id("t_left").expect("t_left");
+    let right_id = timeline.world.tracks.get_id("t_right").expect("t_right");
+    assert_ne!(base_id, left_id);
+    assert_ne!(base_id, right_id);
+
+    // Check that timeline's Math actor exposes a non-zero baseline offset via `.baseline` vs `.center`.
+    let math_src = r#"
+#0s
+  eq: Math, formula: "f(x) = (x^2 + 1) / y_0", at: (200, 200), font_size: 36
+  bdot: Circle(radius: 2), at: eq.baseline
+  cdot: Circle(radius: 2), at: eq.center
+"#;
+    let math_tl = build_output(math_src);
+    let dims = [800.0, 600.0];
+    let bp = math_tl.resolve_actor_world_position("bdot", 0, dims).unwrap();
+    let cp = math_tl.resolve_actor_world_position("cdot", 0, dims).unwrap();
+    assert!(
+        (bp[1] - cp[1]).abs() > 1e-2,
+        "expected Math .baseline y ({}) to differ from .center y ({})",
+        bp[1],
+        cp[1]
+    );
 }

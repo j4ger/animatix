@@ -541,7 +541,7 @@ last displayed glyph cluster during a character reveal.
 ```animatix
 #0s
 prompt: Text, text: "What should we ship?", at: (120, 180),
-  text_anchor: left, text_cursor: true, font_size: 36
+  anchor: left, text_cursor: true, font_size: 36
 
 #250ms
 draw_in(target: prompt, by: char, duration: 1s, ease: linear)
@@ -890,7 +890,7 @@ badge_row: Row, vertical_align: baseline {
 
 **Scene anchors:** `center` (shorthand for `(w / 2, h / 2)`), `scene.top_left`, `scene.top`, `scene.center`, etc.  
 **Percentage placement:** `at: (82%, 76%)` (resolved relative to logical canvas `(w, h)` at scene root, or container cell when nested).  
-**Relative placement:** Actors can position relative to another sibling or named actor using `above: target`, `below: target`, `left_of: target`, or `right_of: target` with an optional `gap: <Num>` (default `0`, e.g., `caption: Text("Note"), below: card, gap: 16`). Do not combine `%` scene bindings and pixel expressions on the same `.at` track across a tween if continuous interpolation in one coordinate system is desired.
+**Relative placement:** Actors can position relative to another sibling or named actor using `at: target.top, anchor: bottom, offset: (0, -16)` (and similarly `bottom`/`top`, `left`/`right`, `right`/`left` with optional `offset: (dx, dy)`). Do not combine `%` scene bindings and pixel expressions on the same `.at` track across a tween if continuous interpolation in one coordinate system is desired.
 
 ### Phase 7: Percentage & Intrinsic Sizing
 
@@ -1041,7 +1041,7 @@ an explicitly hidden or removed actor is not drawn. `solo` is an authored proper
 > **Anchoring text:** `at` / `anchor` position the **centre** of the text
 > block. That is easy to miss for left-aligned copy: a title at
 > `anchor: scene.top_left, offset: (80, 48)` is centred on x = 80, so half of it
-> hangs off-screen. Set `text_anchor: left` (or `right`) to put the block's
+> hangs off-screen. Set `anchor: left` (or `right`) to put the block's
 > left/right edge on that point. `text_align` only aligns lines *inside* a
 > wrapped box (`max_width`); it does not move a single line.
 >
@@ -1242,11 +1242,11 @@ including `Text` with the same `at` syntax used on the canvas.
 ```animatix
 #0s
   bench: Space3D, at:(320,200), view:iso {
-    assembly: Group, xyz:(0,0,15) {
+    assembly: Group, at:(0,0,15) {
       block: Box3D, size:(130,80,45) {
         @front { serial: Text, text:"A-07", font_size:16 }
       }
-      cap: Sphere, radius:24, xyz:(0,0,25)
+      cap: Sphere, radius:24, at:(0,0,25)
     }
   }
 #1s
@@ -1259,7 +1259,7 @@ including `Text` with the same `at` syntax used on the canvas.
 |---|---|
 | Space3D | `view` accepts `iso`, the six face names, `ortho(az, pitch)` (`ortho(azimuth:…, pitch:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth:…, pitch:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch`, `space.view.azimuth`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch = 32 [0.85s]`). Dotted properties such as `hero.view` and `hero.light_dir` target the `Space3D` container itself, whereas descendant actors are addressed by their declared/component-qualified flat label (e.g. `store.ring1`; if two sibling containers in the same component declare the same local label, they are disambiguated by container chain such as `store.rip1_plane.ring`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
 | Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
-| Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `xyz:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
+| Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `at:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
 | Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
 | Box3D | `size:(width,depth,height)` gives the full positive edge lengths. Optional `@front`, `@back`, `@left`, `@right`, `@top` and `@bottom` slots clip artwork to the face. |
 | Sphere | `radius` is positive. `xyz` places the center. The curved surface participates in depth tests against other geometry. |
@@ -1280,7 +1280,7 @@ including `Text` with the same `at` syntax used on the canvas.
     orbit: PlotCurve, func:(u)=>(70*cos(u),70*sin(u),16*u-50),
       stroke:hex_color("67d8cf"), stroke_width:3, stroke_progress:0
     axis: Arrow, from:(0,0,-60), to:(0,0,60), stroke:hex_color("e6d9bc"), stroke_width:2
-    tag: Plane, mount:camera, xyz:(0,0,78) {
+    tag: Plane, at:(0,0,78) {
       label: Text, text:"Z", font_size:18
     }
   }
@@ -1365,8 +1365,8 @@ The default contact point on a sphere is its lowest point. A model Group can sup
 ```animatix
 #0s
   bench: Space3D, at:(180,150), view:iso {
-    plinth: Box3D, xyz:(0,0,-5), size:(130,85,10)
-    ball: Sphere, xyz:(0,0,21), radius:21,
+    plinth: Box3D, at:(0,0,-5), size:(130,85,10)
+    ball: Sphere, at:(0,0,21), radius:21,
       contact_shadow:contact(receiver:plinth.faces.top, footprint:(37,37), fade_height:30)
   }
   pin: Ellipse, size:(5,5)
@@ -1376,7 +1376,7 @@ The default contact point on a sphere is its lowest point. A model Group can sup
 ```
 
 To migrate the experimental fixed-pitch Group, use `Space3D, view:ortho(pitch:…)`.
-Replace each `plane_z:h` drawing group with `Plane, xyz:(0,0,h)`. Put individual marks
+Replace each `plane_z:h` drawing group with `Plane, at:(0,0,h)`. Put individual marks
 inside a Plane or follow the projected origin of a model Group. A separate Space3D
 provides a second camera. [Demo source](../examples/reference/space3d.amx) · [Watch the camera orbit](assets/space3d-orbit.mp4) · [Coordinate and depth reference](space3d-design.md).
 

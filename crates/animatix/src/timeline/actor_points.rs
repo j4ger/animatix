@@ -266,8 +266,8 @@ impl Timeline {
         let local = self.point_local_bounds(id, time_ms).unwrap_or_else(|| {
             let shift = self.world.text(id).map_or(0.0, |text| {
                 match text.text_anchor.get(time_ms, "center".into()).as_str() {
-                    "left" => w,
-                    "right" => -w,
+                    "left" | "baseline_left" => w,
+                    "right" | "baseline_right" => -w,
                     _ => 0.0,
                 }
             });

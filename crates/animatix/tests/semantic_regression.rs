@@ -44,6 +44,16 @@ fn build(source: &str) -> Timeline {
     timeline
 }
 
+fn build_allowing_always_override(source: &str) -> Timeline {
+    let (timeline, diagnostics) = build_report(source);
+    let unexpected: Vec<_> = diagnostics
+        .into_iter()
+        .filter(|d| !d.contains("AlwaysOverridesKeyframes"))
+        .collect();
+    assert!(unexpected.is_empty(), "build diagnostics: {unexpected:?}");
+    timeline
+}
+
 fn frame(timeline: &Timeline, time_s: f64) -> SceneProgram {
     let mut backend = None;
     timeline.evaluate_program_with_debug(time_s, DIMS, DebugRenderOptions::default(), &mut backend)
@@ -153,16 +163,16 @@ fn text_outline_signature(program: &SceneProgram, actor: &str) -> Vec<String> {
 
 #[test]
 fn local_ticker_example_is_seekable_scoped_and_hands_off_at_clip_end() {
-    let timeline = build(include_str!(
+    let timeline = build_allowing_always_override(include_str!(
         "../../animatix-syntax/tests/fixtures/amx/animation/local_tickers.amx"
     ));
 
     // One authored 500ms ticker is called twice for the same actor at different
     // starts and rates; a second actor runs concurrently at a different rate.
     assert!((timeline.duration_seconds() - 4.9).abs() < 1e-6);
-    assert!(timeline.has_keyframe_at("needle", "position", 2000));
-    assert!(timeline.has_keyframe_at("satellite", "position", 1900));
-    assert!(timeline.has_keyframe_at("needle", "position", 4900));
+    assert!(timeline.has_keyframe_at("needle", "at", 2000));
+    assert!(timeline.has_keyframe_at("satellite", "at", 1900));
+    assert!(timeline.has_keyframe_at("needle", "at", 4900));
 
     let before_start = frame(&timeline, 0.98);
     let at_start = frame(&timeline, 1.0);
@@ -227,7 +237,7 @@ fn local_ticker_example_is_seekable_scoped_and_hands_off_at_clip_end() {
 
 #[test]
 fn nested_local_time_scopes_compose_and_preserve_relative_handoffs() {
-    let timeline = build(
+    let timeline = build_allowing_always_override(
         r#"
 config { theme: "studio", canvas_size: (900, 500), duration: 4 }
 dot: Ellipse, at: (100, 300), size: (24, 24), color: theme.color.info
@@ -259,9 +269,9 @@ stretch(outer(dot, 300), 2.0)
     // Inner's 500ms source becomes 1s at its own 2x rate, then the outer
     // 2x mapping stretches that interval to 2s globally. The enclosing
     // relative marker at local +1200ms maps to scene time 3.4s.
-    assert!(timeline.has_keyframe_at("dot", "position", 1000));
-    assert!(timeline.has_keyframe_at("dot", "position", 3000));
-    assert!(timeline.has_keyframe_at("dot", "position", 3400));
+    assert!(timeline.has_keyframe_at("dot", "at", 1000));
+    assert!(timeline.has_keyframe_at("dot", "at", 3000));
+    assert!(timeline.has_keyframe_at("dot", "at", 3400));
     assert!((timeline.duration_seconds() - 3.4).abs() < 1e-6);
 
     let before = frame(&timeline, 0.98);
@@ -386,7 +396,7 @@ dot: Ellipse, at: (100, 300), size: (20, 20), color: theme.color.info
 {invocation}
 "#
         );
-        let timeline = build(&source);
+        let timeline = build_allowing_always_override(&source);
         close(
             center(bounds(&frame(&timeline, 0.98), "dot")).0,
             100.0,
@@ -761,9 +771,9 @@ fn probability_bar_keeps_its_zero_and_formats_the_visible_fraction() {
         let progress = 0
         always {{ progress = clamp(t / 2, 0, 1) }}
         row: ProbabilityBar, label: "Cat", value: 0.7864, progress: progress, x: 300, y: 250, width: 500
-        zero: Text, text: "0.00%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: left, opacity: 1
-        half: Text, text: "39.32%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: left, opacity: 1
-        full: Text, text: "78.64%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: left, opacity: 1
+        zero: Text, text: "0.00%", at: (820, 250), font_family: "mono", font_size: 23, anchor: left, opacity: 1
+        half: Text, text: "39.32%", at: (820, 250), font_family: "mono", font_size: 23, anchor: left, opacity: 1
+        full: Text, text: "78.64%", at: (820, 250), font_family: "mono", font_size: 23, anchor: left, opacity: 1
         "#,
         include_str!("fixtures/amx/lib/probability.amx"),
     ));

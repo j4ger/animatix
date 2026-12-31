@@ -73,9 +73,9 @@ component RoofSolid {
     fill_gradient: linear(140, {bg_dark, bg_mid, bg_deep})
 
   // Editorial header (top-left) — crisp, mysterious, minimal
-  kicker: Text("OPTICAL PARADOX"), at: (64, 58), text_anchor: left,
+  kicker: Text("OPTICAL PARADOX"), at: (64, 58), anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 2.8, color: muted
-  title: Text("Three Shadows"), at: (64, 98), text_anchor: left,
+  title: Text("Three Shadows"), at: (64, 98), anchor: left,
     font_size: 40, font_weight: 700, color: ink
 
   // Minimal icon pills (top-right)
@@ -97,9 +97,9 @@ component RoofSolid {
   }
 
   // Bottom-left narrative beat & bottom-right view counter
-  caption: Text("Can one object cast all three?"), at: (64, 658), text_anchor: left,
+  caption: Text("Can one object cast all three?"), at: (64, 658), anchor: left,
     font_size: 22, font_weight: 500, color: #dce6f2
-  view_tag: Text(""), at: (1216, 658), text_anchor: right,
+  view_tag: Text(""), at: (1216, 658), anchor: right,
     font_size: 14, font_weight: 700, letter_spacing: 2.2, color: muted, opacity: 0
 
   // 3D Stage: open obsidian corner box with glowing projected silhouettes
@@ -107,7 +107,7 @@ component RoofSolid {
     lighting: studio_pbr, light_dir: (-0.6, -0.4, 0.92) {
 
     // 1. FLOOR PLANE (XY, z = -wall_d) -> CIRCLE
-    floor_wall: Plane, mount: top, xyz: (0, 0, -wall_d) {
+    floor_wall: Plane, at: (0, 0, -wall_d) {
       plate_xy: Rect((box_size, box_size)), color: panel_bg, opacity: 0.95, stroke: axis_line, stroke_width: 1.2
       for g, i in {-90, -45, 0, 45, 90} {
         gx_xy[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
@@ -119,7 +119,7 @@ component RoofSolid {
     }
 
     // 2. BACK WALL (XZ, y = -wall_d) -> TRIANGLE
-    back_wall: Plane, mount: front, xyz: (0, -wall_d, 0) {
+    back_wall: Plane, rotate: (90deg, 0, 0), at: (0, -wall_d, 0) {
       plate_xz: Rect((box_size, box_size)), color: panel_bg, opacity: 0.92, stroke: axis_line, stroke_width: 1.2
       for g, i in {-90, -45, 0, 45, 90} {
         gx_xz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
@@ -133,7 +133,7 @@ component RoofSolid {
     }
 
     // 3. LEFT WALL (YZ, x = -wall_d) -> SQUARE
-    left_wall: Plane, mount: right, xyz: (-wall_d, 0, 0) {
+    left_wall: Plane, rotate: (0, 90deg, 0), at: (-wall_d, 0, 0) {
       plate_yz: Rect((box_size, box_size)), color: panel_bg, opacity: 0.92, stroke: axis_line, stroke_width: 1.2
       for g, i in {-90, -45, 0, 45, 90} {
         gx_yz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
@@ -167,17 +167,17 @@ component RoofSolid {
     }
 
     // Warm gallery spotlight sculpting the bronze solid
-    gallery_spot: Light, xyz: (115, 95, 195), color: #ffdca8, radius: 420, intensity: 2.2,
+    gallery_spot: Light, at: (115, 95, 195), color: #ffdca8, radius: 420, intensity: 2.2,
       spot_dir: (-0.42, -0.35, -0.84), cone: 48deg, penumbra: 0.55
 
     // Starter cylinder (appears before the two angled cuts)
     raw_cyl: Cylinder, radius: rad, height: 2 * rad, color: slope_hi, metallic: 0.45, roughness: 0.32, opacity: 0
 
     // Two glowing translucent amber cutting blades
-    blade_pos: Plane, mount: right, xyz: (72, 0, 132), rotate: (0, -26.6deg, 0), opacity: 0 {
+    blade_pos: Plane, at: (72, 0, 132), rotate: (0, -26.6deg, 0), opacity: 0 {
       sheet_pos: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
     }
-    blade_neg: Plane, mount: right, xyz: (-72, 0, 132), rotate: (0, 26.6deg, 0), opacity: 0 {
+    blade_neg: Plane, at: (-72, 0, 132), rotate: (0, 26.6deg, 0), opacity: 0 {
       sheet_neg: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
     }
 
@@ -203,8 +203,8 @@ component RoofSolid {
 #2.95s
   stage.blade_pos.opacity = 0.85 [0.25s]
   stage.blade_neg.opacity = 0.85 [0.25s]
-  stage.blade_pos.xyz = (32, 0, 0) [0.95s, in_out]
-  stage.blade_neg.xyz = (-32, 0, 0) [0.95s, in_out]
+  stage.blade_pos.at = (32, 0, 0) [0.95s, in_out]
+  stage.blade_neg.at = (-32, 0, 0) [0.95s, in_out]
 #3.65s
   stage.raw_cyl.opacity = 0 [0.45s, in_out]
   stage.solid.opacity = 1 [0.45s, in_out]

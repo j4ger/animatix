@@ -25,10 +25,10 @@ fn imported_mesh_samples_uvs_and_shares_depth() {
             #0s
             space: Space3D, at:(32,54), view:"back"{section} {{
                 avocado: Mesh3D, source:"avocado.glb", unit_scale:750, shade:"flat"{texture}
-                probe: Sphere, xyz:(0,25,24), radius:6, color:hex_color("1122ff"), shade:"flat"
+                probe: Sphere, at:(0,25,24), radius:6, color:hex_color("1122ff"), shade:"flat"
             }}
             #1s
-            probe.xyz = (0,-26,24)
+            probe.at = (0,-26,24)
         "#
         );
         let (ast, errors) = animatix_syntax::parser::parse_source(&source);
@@ -86,20 +86,20 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
         config { duration:4 }
         #0s
         space: Space3D, at:(120,90), view:"iso" {
-          assembly: Group, xyz:(12,-8,4), rotate:(0, 0, 25deg) {
+          assembly: Group, at:(12,-8,4), rotate:(0, 0, 25deg) {
             housing: Mesh3D, source:"valve.glb", node:"Housing", unit_scale:100
             inlet: Mesh3D, source:"valve.glb", node:"Inlet", unit_scale:100
             outlet: Mesh3D, source:"valve.glb", node:"Outlet", unit_scale:100
             handle: Mesh3D, source:"valve.glb", node:"Handle", texture:"finish.png", unit_scale:100 {
-              tip: Anchor, xyz:(67,112,0)
+              tip: Anchor, at:(67,112,0)
             }
           }
         }
         #1s
-        handle.xyz = (0,22,0) [1s, ease:linear]
+        handle.at = (0,22,0) [1s, ease:linear]
         handle.rotate = (0, 90deg, 0) [1s, ease:linear]
         #2.5s
-        handle.xyz = (0,0,0) [1s, ease:linear]
+        handle.at = (0,0,0) [1s, ease:linear]
         handle.rotate = (0, 0, 0) [1s, ease:linear]
     "#;
     let (ast, errors) = animatix_syntax::parser::parse_source(source);
@@ -284,7 +284,7 @@ fn animated_section_offset_clips_mounted_plane_picking() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-20 {
-  sheet: Plane, xyz:(0,0,4) {
+  sheet: Plane, at:(0,0,4) {
     ink: Rect, size:(40,40), color:hex_color("ef1100")
   }
 }
@@ -344,7 +344,7 @@ fn benchmark_hundred_solids_scrub() {
     for i in 0..100 {
         let x = (i % 20) * 15 - 145;
         let y = (i / 20) * 28 - 56;
-        source.push_str(&format!("b_{i}: Sphere,xyz:({x},{y},0),radius:6\n"));
+        source.push_str(&format!("b_{i}: Sphere,at:({x},{y},0),radius:6\n"));
     }
     source.push_str("}\n#0.1s\ns.view = ortho(azimuth: 145deg, pitch: 50deg) [4s]");
     let tl = timeline(&source);
@@ -372,7 +372,7 @@ fn plane_artwork_picking_respects_fill_shape_and_nested_mask() {
 #0s
     stage: Space3D, at:(32,32), view:"top" {
         base: Box3D, size:(48,48,5)
-        sheet: Plane, xyz:(0,0,4) {
+        sheet: Plane, at:(0,0,4) {
             window: Mask, size:(24,24) {
                 clip_shape: Ellipse, size:(20,20)
                 label: Rect, size:(30,30), color:hex_color("bc22ff")

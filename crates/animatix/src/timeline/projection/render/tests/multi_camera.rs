@@ -30,8 +30,8 @@ fn derived_space_shares_world_with_independent_camera() {
     let tl = timeline(
         r#"#0s
         world: Space3D, at:(32, 32), size:(64, 64), view:"top" {
-            block: Box3D, size:(36, 36, 16), xyz:(0, 0, -10), color:hex_color("ef1100"), shade:"flat"
-            ball: Sphere, radius:14, xyz:(0, 0, 14), color:hex_color("1122ff"), shade:"flat"
+            block: Box3D, size:(36, 36, 16), at:(0, 0, -10), color:hex_color("ef1100"), shade:"flat"
+            ball: Sphere, radius:14, at:(0, 0, 14), color:hex_color("1122ff"), shade:"flat"
         }
         cam_bottom: Space3D, source: world, at:(96, 32), size:(64, 64), view:"bottom"
         "#,
@@ -51,11 +51,11 @@ fn derived_space_supports_subtree_source_and_hide() {
         r#"#0s
         world: Space3D, at:(32, 32), size:(64, 64), view:"top" {
             rig: Group {
-                occluder: Box3D, size:(44, 44, 8), xyz:(0, 0, 26), color:hex_color("00cc22"), shade:"flat"
+                occluder: Box3D, size:(44, 44, 8), at:(0, 0, 26), color:hex_color("00cc22"), shade:"flat"
             }
             subject: Group {
-                block: Box3D, size:(36, 36, 12), xyz:(0, 0, -4), color:hex_color("ef1100"), shade:"flat"
-                hidden_ball: Sphere, radius:14, xyz:(0, 0, 14), color:hex_color("1122ff"), shade:"flat"
+                block: Box3D, size:(36, 36, 12), at:(0, 0, -4), color:hex_color("ef1100"), shade:"flat"
+                hidden_ball: Sphere, radius:14, at:(0, 0, 14), color:hex_color("1122ff"), shade:"flat"
             }
         }
         cam: Space3D, source: world.subject, hide: {world.subject.hidden_ball}, at:(96, 32), size:(64, 64), view:"top"
@@ -201,7 +201,7 @@ fn derived_space_does_not_overwrite_owner_child_precise_bounds() {
     let tl = timeline(
         r#"#0s
         world: Space3D, at:(32, 32), size:(64, 64), view:"top" {
-            card: Plane, size:(24, 24), xyz:(0, 0, 0) {
+            card: Plane, size:(24, 24), at:(0, 0, 0) {
                 r: Rect, size:(24, 24), fill:hex_color("ff2200")
             }
         }
@@ -233,9 +233,9 @@ fn derived_space_inherits_host_point_lights_and_respects_hide() {
     let tl = timeline(
         r#"#0s
         world: Space3D, at:(32, 32), size:(64, 64), view:"top", lighting: none {
-            lamp: Light, xyz:(0, 0, 28), color:hex_color("ff2200"), radius:80, intensity:4.0
+            lamp: Light, at:(0, 0, 28), color:hex_color("ff2200"), radius:80, intensity:4.0
             subject: Group {
-                block: Box3D, size:(36, 36, 12), xyz:(0, 0, 0), color:hex_color("ffffff")
+                block: Box3D, size:(36, 36, 12), at:(0, 0, 0), color:hex_color("ffffff")
             }
         }
         cam_sub: Space3D, source: world.subject, at:(96, 32), size:(64, 64), view:"top", lighting: none

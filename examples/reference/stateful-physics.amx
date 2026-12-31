@@ -79,9 +79,9 @@ let ball_r = 24.0
 #0s
   // Header
   title: Text("Stateful Physics · Pure-State evolve"), at: (66, 44),
-    text_anchor: left, font_size: 24, color: theme.color.ink
+    anchor: left, font_size: 24, color: theme.color.ink
   subtitle: Text("Fixed-timestep pre-baked integration (dt: 1/240) projected onto actors via always"),
-    at: (66, 74), text_anchor: left, font_size: 13, color: theme.color.ink_muted
+    at: (66, 74), anchor: left, font_size: 13, color: theme.color.ink_muted
 
   // Left card: Chaotic Double Pendulum
   pendulum_panel: Rect((548, 560)), at: (340, 396), corner_radius: 14,

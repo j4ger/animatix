@@ -30,6 +30,40 @@ pub(crate) fn has_relative_placement_prop(props: &[Property]) -> bool {
     props.iter().any(|p| is_relative_placement_prop(&p.name))
 }
 
+/// Matches `at: <target>.<edge>, anchor: <opposite>` in 2D and returns the
+/// target expression plus the equivalent `RelativeEdge` for dynamic tracking.
+fn parse_target_edge_pair(at_expr: &Expr, anchor_expr: &Expr) -> Option<(Expr, RelativeEdge)> {
+    let own_anchor = match anchor_expr {
+        Expr::Ident(s) | Expr::Str(s) => s.as_str(),
+        _ => return None,
+    };
+    let (target_expr, field) = match at_expr {
+        Expr::Field(base, field) => ((**base).clone(), field.as_str()),
+        Expr::Path(parts) if parts.len() >= 2 => {
+            let field = parts.last()?.as_str();
+            let prefix = &parts[..parts.len() - 1];
+            let target = if prefix.len() == 1 {
+                Expr::Ident(prefix[0].clone())
+            } else {
+                Expr::Path(prefix.to_vec())
+            };
+            (target, field)
+        },
+        _ => return None,
+    };
+    if matches!(&target_expr, Expr::Ident(name) if name == "scene") {
+        return None;
+    }
+    let edge = match (field, own_anchor) {
+        ("top", "bottom") => RelativeEdge::Above,
+        ("bottom", "top") => RelativeEdge::Below,
+        ("left", "right") => RelativeEdge::LeftOf,
+        ("right", "left") => RelativeEdge::RightOf,
+        _ => return None,
+    };
+    Some((target_expr, edge))
+}
+
 fn parse_relative_gap(
     expr: &Expr,
     env: &Environment,
@@ -164,6 +198,79 @@ impl Timeline {
         }
 
         if relative_props.is_empty() {
+            if let (Some(at_e), Some(anc_e)) = (at_expr, anchor_expr)
+                && let Some((target_expr, edge)) = parse_target_edge_pair(at_e, anc_e)
+            {
+                let offset = offset_expr
+                    .and_then(|expr| {
+                        parse_numeric_vec2_with_lookup_diagnostic(
+                            expr,
+                            eval_env,
+                            diagnostics,
+                            label,
+                        )
+                    })
+                    .unwrap_or([0.0, 0.0]);
+                let subject = format!("{label}.at");
+                let target_label = self.resolve_relative_target_label(
+                    &target_expr,
+                    eval_env,
+                    diagnostics,
+                    &subject,
+                    None,
+                )?;
+                if target_label == label {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::InvalidPropertyValue,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "Actor '{label}' cannot be placed relative to itself via `at`."
+                            ),
+                        )
+                        .with_subject(&subject),
+                    );
+                    return None;
+                }
+                if let Some(target) = self.resolve_relative_target_entity(&target_label) {
+                    if self.world.get_id(label) == Some(target) {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::InvalidPropertyValue,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Actor '{label}' cannot be placed relative to itself via `at`."
+                                ),
+                            )
+                            .with_subject(&subject),
+                        );
+                        return None;
+                    }
+                    return Some((
+                        PositionBinding::RelativeTo {
+                            target,
+                            edge,
+                            gap: 0.0,
+                            offset,
+                        },
+                        None,
+                    ));
+                }
+                self.pending_relative_bindings.push(PendingRelativeBinding {
+                    owner_label: label.to_string(),
+                    target_label,
+                    edge,
+                    gap: 0.0,
+                    offset,
+                    t_start_ms: time_ms,
+                    t_end_ms: time_ms,
+                    easing: Easing::Linear,
+                    is_assignment: false,
+                    subject,
+                    span: None,
+                });
+                return Some((PositionBinding::Absolute, None));
+            }
             return resolve_position_binding_with_lookup_diagnostic(
                 at_expr,
                 anchor_expr,

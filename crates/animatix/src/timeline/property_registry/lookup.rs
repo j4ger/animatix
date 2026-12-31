@@ -494,7 +494,7 @@ mod tests {
             "word_spacing",
             "max_width",
             "text_align",
-            "text_anchor",
+            "anchor",
             "overflow",
             "invert",
             "keep_clip",
@@ -508,7 +508,7 @@ mod tests {
             "fill_opacity",
             "language",
             "at",
-            "position",
+            "at",
             "shift",
             "rotate",
             "scale",
@@ -669,7 +669,6 @@ mod tests {
         // Spatial and presence properties MUST affect scene statistics
         let spatial_and_presence = [
             "at",
-            "position",
             "size",
             "width",
             "height",
@@ -743,7 +742,7 @@ mod tests {
             assert!(schema.affects_vector_paths(), "Property '{prop}' should affect vector paths");
         }
 
-        let non_path_affecting = ["color", "opacity", "at", "position", "font_size", "shift"];
+        let non_path_affecting = ["color", "opacity", "at", "font_size", "shift"];
         for prop in non_path_affecting {
             let schema = lookup_property(prop).expect("known property must exist in registry");
             assert!(

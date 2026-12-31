@@ -553,7 +553,16 @@ fn imported_scene_missing_scope_returns_a_structured_error() {
 
 #[test]
 fn std_modules_registry_helpers_cover_all_builtin_modules() {
-    assert_eq!(STD_MODULE_NAMES, &["std/layout", "std/diagram", "std/media", "std/fx"]);
+    assert_eq!(
+        STD_MODULE_NAMES,
+        &[
+            "std/layout",
+            "std/diagram",
+            "std/media",
+            "std/fx",
+            "std/mech"
+        ]
+    );
 
     for &name in STD_MODULE_NAMES {
         let with_ext = format!("{name}.amx");
@@ -768,5 +777,27 @@ bg_solid: Backdrop, kind: solid
     graph.upsert_source(entry.clone(), source.to_string());
     let program = graph.load_program(&entry).expect("Backdrop scene should load");
     let expanded = program.expand_components().expect("Backdrop should expand cleanly");
+    assert!(!expanded.statements.is_empty());
+}
+
+#[test]
+fn std_mech_assembly_resolves_and_expands() {
+    let source = r#"
+import "std/mech"
+stage: Space3D {
+  shaft: Shaft, at: (0, 0, 0), radius: 8, length: 90
+  bearing: Bearing, at: shaft.center_port, anchor: center_port
+  flange: Flange, at: shaft.bottom, anchor: bottom
+  gear: Gear, at: shaft.top, anchor: bottom
+  washer: Washer, at: flange.top, anchor: bottom
+  nut: Nut, at: washer.top, anchor: bottom
+  bolt: Bolt, at: nut.top, anchor: seat
+}
+"#;
+    let entry = PathBuf::from("/virtual/mech_assembly.amx");
+    let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
+    graph.upsert_source(entry.clone(), source.to_string());
+    let program = graph.load_program(&entry).expect("std/mech assembly should load");
+    let expanded = program.expand_components().expect("std/mech assembly should expand cleanly");
     assert!(!expanded.statements.is_empty());
 }

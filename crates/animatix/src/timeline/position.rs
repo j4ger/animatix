@@ -192,49 +192,55 @@ pub(crate) fn resolve_position_binding_with_lookup_diagnostic(
     // ── Conflict detection ──
     // Warn when both `at` and `anchor` specify a position; `anchor` takes precedence.
     if let Some(anchor_expr) = anchor_expr {
-        let mut probe_diagnostics = Vec::new();
-        let at_resolves = at_expr
-            .map(|expr| {
-                parse_scene_anchor(expr).is_some()
-                    || is_bare_center_anchor(expr, env)
-                    || parse_percent_or_mixed_binding(
-                        expr,
-                        offset,
-                        env,
-                        &mut probe_diagnostics,
-                        subject,
+        let scene_anchor =
+            parse_scene_anchor(anchor_expr).or_else(|| parse_bare_scene_anchor(anchor_expr));
+        let percent_binding = if scene_anchor.is_none() {
+            parse_percent_or_mixed_binding(anchor_expr, offset, env, diagnostics, subject)
+        } else {
+            None
+        };
+        let is_position_binding = scene_anchor.is_some() || percent_binding.is_some();
+        if is_position_binding {
+            let mut probe_diagnostics = Vec::new();
+            let at_resolves = at_expr
+                .map(|expr| {
+                    parse_scene_anchor(expr).is_some()
+                        || is_bare_center_anchor(expr, env)
+                        || parse_percent_or_mixed_binding(
+                            expr,
+                            offset,
+                            env,
+                            &mut probe_diagnostics,
+                            subject,
+                        )
+                        .is_some()
+                        || parse_numeric_vec2_with_lookup_diagnostic(
+                            expr,
+                            env,
+                            &mut probe_diagnostics,
+                            subject,
+                        )
+                        .is_some()
+                })
+                .unwrap_or(false);
+            if at_resolves {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::ConflictingPositionBinding,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "`at` and `anchor` both specify position for '{subject}'; `anchor` takes precedence (remove `at` and use `offset: (dx, dy)` to nudge from `anchor`)."
+                        ),
                     )
-                    .is_some()
-                    || parse_numeric_vec2_with_lookup_diagnostic(
-                        expr,
-                        env,
-                        &mut probe_diagnostics,
-                        subject,
-                    )
-                    .is_some()
-            })
-            .unwrap_or(false);
-        if at_resolves {
-            diagnostics.push(
-                Diagnostic::warning(
-                    DiagnosticCode::ConflictingPositionBinding,
-                    DiagnosticPhase::Build,
-                    format!(
-                        "`at` and `anchor` both specify position for '{subject}'; `anchor` takes precedence (remove `at` and use `offset: (dx, dy)` to nudge from `anchor`)."
-                    ),
-                )
-                .with_subject(subject),
-            );
+                    .with_subject(subject),
+                );
+            }
         }
 
-        if let Some(anchor) =
-            parse_scene_anchor(anchor_expr).or_else(|| parse_bare_scene_anchor(anchor_expr))
-        {
+        if let Some(anchor) = scene_anchor {
             return Some((PositionBinding::SceneAnchor { anchor, offset }, None));
         }
-        if let Some(binding) =
-            parse_percent_or_mixed_binding(anchor_expr, offset, env, diagnostics, subject)
-        {
+        if let Some(binding) = percent_binding {
             return Some((binding, None));
         }
     }

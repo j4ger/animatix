@@ -71,8 +71,10 @@ impl Timeline {
             _ => {
                 for p in props.iter().filter(|p| {
                     spatial_key(&p.name)
-                        && p.name != "radius"
-                        && p.name != "rotate"
+                        && !matches!(
+                            p.name.as_str(),
+                            "radius" | "rotate" | "at" | "anchor" | "offset" | "orient"
+                        )
                         && !self
                             .extensions
                             .as_ref()
@@ -97,6 +99,11 @@ impl Timeline {
                 diag.push(error(label, message).with_byte_span(p.value_span));
                 continue;
             }
+            if kind == Kind::Space
+                && matches!(p.name.as_str(), "at" | "anchor" | "offset" | "orient")
+            {
+                continue;
+            }
             if spatial_key(&p.name) || kind.owns_dimension(&p.name) {
                 if old.is_some()
                     && t > 0.
@@ -109,6 +116,38 @@ impl Timeline {
                             error(label, format!("{} is fixed on first declaration", p.name))
                                 .with_byte_span(p.value_span),
                         );
+                    }
+                    continue;
+                }
+                if p.name == "at"
+                    && let Some(target_path) = expr_to_target_path(&p.value)
+                {
+                    if target_path == label || target_path.starts_with(&format!("{label}.")) {
+                        diag.push(
+                            error(
+                                label,
+                                format!("Actor '{label}' cannot have a cyclic `at` reference to '{target_path}'"),
+                            )
+                            .with_byte_span(p.value_span),
+                        );
+                    } else if let Some(target_root) = target_path.split('.').next()
+                        && let Some(target_id) = self.world.get_id(target_root)
+                        && let Some(target_g) = self.world.geometry(target_id).projection.as_ref()
+                        && target_g
+                            .at_target()
+                            .is_some_and(|t| t == label || t.starts_with(&format!("{label}.")))
+                    {
+                        diag.push(
+                            error(
+                                label,
+                                format!(
+                                    "Cyclic 3D `at` reference between '{label}' and '{target_root}'"
+                                ),
+                            )
+                            .with_byte_span(p.value_span),
+                        );
+                    } else {
+                        g.set_at_target(Some(target_path));
                     }
                     continue;
                 }
@@ -230,6 +269,7 @@ impl Timeline {
         };
         let mut s = ModelSample {
             xyz: g.xyz.evaluate(t).map(f64::from),
+            offset: g.offset.evaluate(t).map(f64::from),
             angles: g.angles.evaluate(t).map(f64::from),
             dimensions: [1.; 3],
             view: super::view::ISO,
@@ -434,11 +474,48 @@ impl Timeline {
     }
 }
 
+fn expr_to_target_path(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Path(parts) if parts.len() >= 2 => Some(parts.join(".")),
+        Expr::Field(base, field) => {
+            let mut segments = vec![field.clone()];
+            let mut cur = base.as_ref();
+            loop {
+                match cur {
+                    Expr::Ident(id) => {
+                        segments.push(id.clone());
+                        break;
+                    },
+                    Expr::Path(parts) => {
+                        for p in parts.iter().rev() {
+                            segments.push(p.clone());
+                        }
+                        break;
+                    },
+                    Expr::Field(next, f) => {
+                        segments.push(f.clone());
+                        cur = next.as_ref();
+                    },
+                    _ => return None,
+                }
+            }
+            segments.reverse();
+            Some(segments.join("."))
+        },
+        _ => None,
+    }
+}
+
 pub(super) fn eval_spatial_prop(
     name: &str,
     expr: &crate::ast::Expr,
     env: &crate::timeline::Environment,
 ) -> Result<Value, String> {
+    if name == "anchor"
+        && let crate::ast::Expr::Ident(s) = expr
+    {
+        return Ok(Value::Str(s.clone()));
+    }
     if let Some(s) = crate::timeline::lookup::extract_enum_ident_or_str(name, expr, env) {
         return Ok(Value::Str(s));
     }

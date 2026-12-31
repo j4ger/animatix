@@ -33,27 +33,27 @@ let panel_cy = 416
     })
 
   // Editorial header
-  _: Text("REFERENCE  ·  PARTICLES × VECTOR FIELD"), at: (64, 44), text_anchor: left,
+  _: Text("REFERENCE  ·  PARTICLES × VECTOR FIELD"), at: (64, 44), anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 1.6, color: muted
-  _: Text("Vector Field Particle Advection"), at: (64, 82), text_anchor: left,
+  _: Text("Vector Field Particle Advection"), at: (64, 82), anchor: left,
     font_size: 36, font_weight: 700, color: ink
   _: Text("Same morphing field F(x, y)  ·  velocity advection vs. inertial force coupling"),
-    at: (64, 120), text_anchor: left, font_size: 16, color: muted
+    at: (64, 120), anchor: left, font_size: 16, color: muted
 
   // Phase status label aligned to top-right
-  phase_label: Text("Phase 1 / 2  ·  Pure Vortex"), at: (1216, 84), text_anchor: right,
+  phase_label: Text("Phase 1 / 2  ·  Pure Vortex"), at: (1216, 84), anchor: right,
     font_size: 15, font_weight: 600, color: cyan_soft
 
   // Left panel header
-  _: Text("field_mode: velocity"), at: (64, 174), text_anchor: left,
+  _: Text("field_mode: velocity"), at: (64, 174), anchor: left,
     font_size: 18, font_weight: 700, color: cyan
-  _: Text("RK2 midpoint  ·  particles track local streamlines"), at: (616, 174), text_anchor: right,
+  _: Text("RK2 midpoint  ·  particles track local streamlines"), at: (616, 174), anchor: right,
     font_size: 13, color: muted
 
   // Right panel header
-  _: Text("field_mode: force"), at: (664, 174), text_anchor: left,
+  _: Text("field_mode: force"), at: (664, 174), anchor: left,
     font_size: 18, font_weight: 700, color: amber
-  _: Text("exp-drag midpoint  ·  inertia curves & slingshots"), at: (1216, 174), text_anchor: right,
+  _: Text("exp-drag midpoint  ·  inertia curves & slingshots"), at: (1216, 174), anchor: right,
     font_size: 13, color: muted
 
   // Left panel: velocity-advected particles (speed: 0, motion: linear => pure v = s·F(p))

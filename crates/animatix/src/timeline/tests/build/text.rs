@@ -73,9 +73,10 @@ fn x_bounds(paths: &[crate::renderer::text::TextPath]) -> (f64, f64) {
 #[test]
 fn text_anchor_left_center_right_alignments() {
     let source = r#"
+#0s
 t_center: Text, text: "Animatix", at: (300, 200)
-t_left: Text, text: "Animatix", text_anchor: "left", at: (300, 200)
-t_right: Text, text: "Animatix", text_anchor: "right", at: (300, 200)
+t_left: Text, text: "Animatix", anchor: "left", at: (300, 200)
+t_right: Text, text: "Animatix", anchor: "right", at: (300, 200)
 "#;
     let timeline = build_clean(source);
 
@@ -128,10 +129,10 @@ t_right: Text, text: "Animatix", text_anchor: "right", at: (300, 200)
 fn text_anchor_assignment_reanchors_paths() {
     let source = r#"
 #0s
-t: Text, text: "AnchorTest", text_anchor: "left", at: (300, 200)
+t: Text, text: "AnchorTest", anchor: "left", at: (300, 200)
 
 #1s
-t.text_anchor = "right"
+t.anchor = "right"
 "#;
     let timeline = build_clean(source);
 
@@ -157,15 +158,16 @@ t.text_anchor = "right"
 #[test]
 fn text_anchor_override_shifts_paths() {
     let source = r#"
-t: Text, text: "OverrideAnchor", text_anchor: "center", at: (300, 200)
+#0s
+t: Text, text: "OverrideAnchor", anchor: "center", at: (300, 200)
 
 always {
-  t.text_anchor = "left"
+  t.anchor = "left"
 }
 "#;
     let timeline = build_clean(source);
     let mut overrides = std::collections::HashMap::new();
-    overrides.insert("text_anchor".to_string(), Value::Str("left".to_string()));
+    overrides.insert("anchor".to_string(), Value::Str("left".to_string()));
 
     let t_track = timeline.world.tracks.get_id("t").unwrap();
     let font_ctx = crate::renderer::text::FontContext::new();
@@ -230,12 +232,12 @@ always {
 fn text_anchor_start_and_end_aliases_normalize_to_left_and_right() {
     let source = r#"
 #0s
-t_start: Text, text: "Animatix", text_anchor: "start", at: (300, 200)
-t_end: Text, text: "Animatix", text_anchor: "END", at: (300, 200)
-t_dyn: Text, text: "Animatix", text_anchor: "start", at: (300, 200)
+t_start: Text, text: "Animatix", anchor: "start", at: (300, 200)
+t_end: Text, text: "Animatix", anchor: "END", at: (300, 200)
+t_dyn: Text, text: "Animatix", anchor: "start", at: (300, 200)
 
 #1s
-t_dyn.text_anchor = "end"
+t_dyn.anchor = "end"
 "#;
     let timeline = build_clean(source);
 
@@ -286,11 +288,11 @@ t_dyn.text_anchor = "end"
 fn text_anchor_unknown_value_emits_warning_and_falls_back_to_center() {
     let source = r#"
 #0s
-t_decl: Text, text: "Animatix", text_anchor: "middle", at: (300, 200)
-t_assign: Text, text: "Animatix", text_anchor: "left", at: (300, 200)
+t_decl: Text, text: "Animatix", anchor: "middle", at: (300, 200)
+t_assign: Text, text: "Animatix", anchor: "left", at: (300, 200)
 
 #1s
-t_assign.text_anchor = "bogus"
+t_assign.anchor = "bogus"
 "#;
     let report = super::support::build(source);
     let warnings: Vec<_> = report

@@ -17,7 +17,7 @@ let hues = {theme.color.ink, theme.color.ink_secondary, theme.color.line, theme.
   for name, i in names {
     let y = 128 + i * 74
     rail[i]: Line((240, y), (690, y)), stroke: theme.color.line_subtle, stroke_width: 2
-    lbl[i]: Text(name), at: (76, y), text_anchor: left, font_size: 15, font_weight: 600, color: theme.color.ink
+    lbl[i]: Text(name), at: (76, y), anchor: left, font_size: 15, font_weight: 600, color: theme.color.ink
     dot[i]: Circle(13), at: (240, y), color: hues[i], stroke: theme.color.ink, stroke_width: 1.5
   }
 

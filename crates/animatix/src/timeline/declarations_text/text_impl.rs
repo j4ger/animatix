@@ -239,9 +239,14 @@ impl Timeline {
                 .add_keyframe(t_start_ms, track_color, Easing::Linear);
         }
 
+        let pos_props: Vec<Property> = if parsed.anchor_expr.is_none() {
+            props.iter().filter(|p| p.name != "anchor").cloned().collect()
+        } else {
+            props.to_vec()
+        };
         if let Some((binding, position)) = self.resolve_declaration_position_binding(
             label_str,
-            props,
+            &pos_props,
             eval_env,
             t_start_ms,
             diagnostics,

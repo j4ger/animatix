@@ -26,7 +26,7 @@ impl Primitive for CodePrimitive {
         subject: &str,
     ) -> bool {
         super::text::handle_text_assignment(
-            &["text", "code", "text_anchor"],
+            &["text", "code", "anchor"],
             self.type_name(),
             property,
             value,

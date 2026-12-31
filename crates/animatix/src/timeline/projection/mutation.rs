@@ -12,9 +12,13 @@ impl ProjectedGeometry {
     pub(super) fn new(kind: Kind) -> Self {
         Self {
             xyz: track([0.; 3]),
+            offset: track([0.; 3]),
             angles: track([0.; 3]),
             material: None,
             anchor_z: AnchorZ::Center,
+            anchor_port: None,
+            at_target_label: None,
+            orient: None,
             flat: false,
             data: KindData::new(kind),
         }
@@ -32,6 +36,9 @@ impl ProjectedGeometry {
         let prop = ProjectionProp::parse(kind, n, &v).map_err(|err| err.into_set_error(n, kind))?;
         match prop {
             ProjectionProp::Xyz(a) => write(&mut self.xyz, a.map(|v| v as f32), start, end, e),
+            ProjectionProp::Offset(a) => {
+                write(&mut self.offset, a.map(|v| v as f32), start, end, e);
+            },
             ProjectionProp::Rotate(a) => {
                 write(&mut self.angles, a.map(|v| v as f32), start, end, e);
             },
@@ -196,7 +203,15 @@ impl ProjectedGeometry {
                 write_stepped(&mut section.hatch, hatch, start, end);
             },
             ProjectionProp::FlatShade(f) => self.flat = f,
-            ProjectionProp::AnchorZ(az) => self.anchor_z = az,
+            ProjectionProp::AnchorZ(az) => {
+                self.anchor_z = az;
+                self.anchor_port = None;
+            },
+            ProjectionProp::AnchorPort(port) => {
+                self.anchor_port = Some(port.to_string());
+                self.anchor_z = AnchorZ::Center;
+            },
+            ProjectionProp::Orient(b) => self.orient = Some(b),
             ProjectionProp::Scale(s) => {
                 if let KindData::Group(g) = &mut self.data {
                     write(&mut g.scale, s, start, end, e);

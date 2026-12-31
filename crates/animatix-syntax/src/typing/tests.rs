@@ -344,7 +344,7 @@ fn math_and_code_share_common_layout_properties() {
     for actor in ["Math", "Code"] {
         let props = properties.get(actor).unwrap_or_else(|| panic!("{actor} property list"));
         for property in [
-            "position", "anchor", "offset", "scale", "rotate", "opacity", "color",
+            "at", "anchor", "offset", "scale", "rotate", "opacity", "color",
         ] {
             assert!(props.contains(&property.to_string()), "{actor} missing common {property}");
         }

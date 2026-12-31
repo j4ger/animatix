@@ -6,7 +6,7 @@ use animatix_core::spatial::Domain;
 
 static COMMON_PROPERTY_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
     [
-        "position", "anchor", "offset", "scale", "rotate", "opacity", "color",
+        "at", "anchor", "offset", "scale", "rotate", "opacity", "color",
     ]
     .into_iter()
     .map(|prop| CompletionItem {
@@ -209,7 +209,7 @@ fn property_completions_inner(
                     });
                 let mut detail = if domain.is_none() {
                     match prop {
-                        "xyz" => format!("{detail} · model coordinates"),
+                        "at" => format!("{detail} · position (2D/3D or Anchor ref)"),
                         _ => detail,
                     }
                 } else {
@@ -256,7 +256,7 @@ fn property_completions_inner(
 /// Documentation for common properties.
 pub fn property_documentation(name: &str) -> Option<&str> {
     match name {
-        "xyz" => Some("Local (x, y, z) model position; positive z points up"),
+        "at" => Some("Position as (x, y) in 2D, (x, y, z) in 3D, or an Anchor/face reference"),
         "rotate" => Some(
             "Rotation in radians: scalar (2D/Z), (rx, ry, rz) tuple, or axis((ax, ay, az), angle)",
         ),
@@ -266,7 +266,6 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "azimuth" => Some("Camera azimuth angle in radians on Space3D.view (use deg literals)"),
         "pitch" => Some("Camera pitch angle in radians (-90deg..90deg) on Space3D.view"),
         "distance" => Some("Perspective camera distance (positive) on Space3D.view"),
-        "mount" => Some("Face orientation of the Plane"),
         "double_sided" => Some("Draw the Plane when seen from behind"),
         "shade" => Some("Matte lighting or flat actor color"),
         "z_index" => Some(
@@ -276,7 +275,9 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "lighting" => Some(
             "Named Space3D lighting preset: default, studio_pbr, cyber_rim, matte_draft, or none (darkroom for Light/emissive; declaration-only)",
         ),
-        "anchor_z" => Some("Vertical Z anchor on 3D solids: center (default), bottom, or top"),
+        "anchor" => Some(
+            "Anchor keyword (2D: center/edges/corners/baseline*; 3D: center/bottom/top/front/back/left/right) or named Anchor port",
+        ),
         "intensity" => Some("Luminous intensity multiplier on Light (0 disables)"),
         "spot_dir" => {
             Some("Local-space aim direction vector for Light when cone > 0 (default (0, 0, -1))")
@@ -299,24 +300,8 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         ),
         "look_at" => Some("Model-space target point the Space3D camera orbits around"),
         "clip_viewport" => Some("Clip Space3D projection output to its declared 2D size"),
-        "position" | "at" => Some("Position as (x, y) coordinates"),
-        "anchor" => Some("Anchor point for positioning"),
         "offset" => Some("Offset from position"),
-        "above" => {
-            Some("Place this actor above the target actor's bounds (use `gap:` for spacing)")
-        },
-        "below" => {
-            Some("Place this actor below the target actor's bounds (use `gap:` for spacing)")
-        },
-        "left_of" => Some(
-            "Place this actor to the left of the target actor's bounds (use `gap:` for spacing)",
-        ),
-        "right_of" => Some(
-            "Place this actor to the right of the target actor's bounds (use `gap:` for spacing)",
-        ),
-        "gap" => {
-            Some("Spacing in pixels between container children or between relatively placed actors")
-        },
+        "gap" => Some("Spacing in pixels between container children"),
         "scale" => Some("Uniform scale factor, (sx, sy) tuple in 2D, or (sx, sy, sz) in 3D"),
         "opacity" => Some("Opacity (0.0 = transparent, 1.0 = opaque)"),
         "color" => Some("Color value (name, hex, or rgb)"),
@@ -331,9 +316,6 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "word_spacing" => Some("Word spacing in points (default 0)"),
         "max_width" => Some("Max width for text wrapping (0 = no wrap)"),
         "text_align" => Some("Text alignment (left, center, right, justify)"),
-        "text_anchor" => Some(
-            "Text anchor placement relative to 'at': 'left' ('start'), 'center', 'right' ('end') (default 'center')",
-        ),
         "overflow" => Some("Overflow behavior (visible, clip, ellipsis)"),
         "stroke" => Some("Stroke color"),
         "stroke_width" => Some("Stroke width in pixels"),

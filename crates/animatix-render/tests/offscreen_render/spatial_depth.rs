@@ -15,10 +15,10 @@ fn native_depth_export_matches_reference_through_camera_and_reveal_seeks() {
 config { canvas_size:(160,100) }
 #0s
 stage: Space3D, at:(80,53), view:"iso", shadows:false {
-  deck: Box3D, size:(80,56,6), xyz:(0,0,-23) {
+  deck: Box3D, size:(80,56,6), at:(0,0,-23) {
     @top { ink: Rect, at:(12,8), size:(22,8), color:hex_color("ebd86a") }
   }
-  ball: Sphere, radius:11, xyz:(1,0,-6), color:hex_color("d26656")
+  ball: Sphere, radius:11, at:(1,0,-6), color:hex_color("d26656")
   pipe: Tube, func:(u)=>(18*cos(u),18*sin(u),2*u-10), radius:3, stroke_progress:0.1,
     color:hex_color("45c5bb")
 }
@@ -155,7 +155,7 @@ window: Mask, size:(1600,80), at:(960,48), clip:window_shape {
     rear_block: Box3D, size:(1800,62,8), shade:"flat", color:hex_color("dd493d")
   }
   front: Space3D, at:(0,0), rotate:8, view:"front" {
-    front_block: Box3D, size:(1000,50,8), xyz:(0,0,1), shade:"flat", color:hex_color("276eea")
+    front_block: Box3D, size:(1000,50,8), at:(0,0,1), shade:"flat", color:hex_color("276eea")
   }
 }
 "#,
@@ -206,7 +206,7 @@ rear: Space3D, at:(960,48), view:"front" {
   rear_block: Box3D, size:(1800,72,8), shade:"flat", color:hex_color("dd493d")
 }
 front: Space3D, at:(960,48), view:"front" {
-  front_block: Box3D, size:(900,56,8), xyz:(0,0,1), shade:"flat", color:hex_color("276eea")
+  front_block: Box3D, size:(900,56,8), at:(0,0,1), shade:"flat", color:hex_color("276eea")
 }
 "#,
     );
@@ -484,11 +484,11 @@ config { canvas_size:(64,64) }
     stage: Space3D, at:(32,32), view:"top" {
         cluster: Group, opacity:0.5 {
             base: Box3D, size:(30,30,2), color:hex_color("ff0000"), shade:"flat"
-            face: Plane, xyz:(0,0,6) {
+            face: Plane, at:(0,0,6) {
                 blue: Rect, size:(30,30), color:hex_color("0000ff80")
             }
         }
-        in_between: Plane, xyz:(0,0,3) {
+        in_between: Plane, at:(0,0,3) {
             green: Rect, size:(30,30), color:hex_color("00ff0080")
         }
     }
@@ -693,10 +693,10 @@ config { canvas_size:(64,64) }
 stage: Space3D, at:(32,32), view:"top" {
     panel: SurfacePlot, func:(x,y)=>4, x_domain:(-18,18), y_domain:(-18,18),
         resolution:3, color:hex_color("467ba0"), shade:"flat"
-    front_art: Plane, xyz:(0,0,6) {
+    front_art: Plane, at:(0,0,6) {
         badge: Rect, size:(10,10), color:hex_color("22cc55")
     }
-    back_art: Plane, xyz:(0,10,1) {
+    back_art: Plane, at:(0,10,1) {
         hidden_badge: Rect, size:(16,10), color:hex_color("eecc22")
     }
     wire: Line, from:(-28,0,0), to:(28,0,0), stroke_width:4,
@@ -895,9 +895,9 @@ config { canvas: (400, 225), bg: #0f172a, duration: 5.0, ease: in_out }
 #0s
   rig: Space3D, at: (200, 112), view: ortho(-32deg, 22deg), section_normal: (1, 0, 0), section_offset: -45 {
     housing: Box3D, size: (72, 56, 48), color: #38bdf8, shade: matte
-    core: Cylinder, xyz: (0, 0, 0), radius: 18, height: 64, color: #fbbf24, shade: matte
-    bead: Sphere, xyz: (12, 0, 0), radius: 11, color: #ef4444, shade: matte
-    label_plane: Plane, mount: top, xyz: (0, 0, -34) {
+    core: Cylinder, at: (0, 0, 0), radius: 18, height: 64, color: #fbbf24, shade: matte
+    bead: Sphere, at: (12, 0, 0), radius: 11, color: #ef4444, shade: matte
+    label_plane: Plane, at: (0, 0, -34) {
       pad: Rect((96, 76)), color: #1e293bcc, stroke: #64748b, stroke_width: 1.5
     }
   }
@@ -974,8 +974,8 @@ fn perspective_near_plane_clipping_matches_reference_for_uv_sections_and_occlusi
 config { canvas_size:(96,80) }
 #0s
     stage: Space3D, at:(48,40), view:perspective(pitch: 90deg, distance:50) {
-        backdrop: Box3D, size:(60,50,4), xyz:(0,0,-10), shade:"flat", color:hex_color("1b263b")
-        card: Plane, xyz:(0,0,54), rotate:(68deg, 0, 0) {
+        backdrop: Box3D, size:(60,50,4), at:(0,0,-10), shade:"flat", color:hex_color("1b263b")
+        card: Plane, at:(0,0,54), rotate:(68deg, 0, 0) {
             left: Rect, at:(-10,0), size:(16,32), color:hex_color("e84855")
             right: Rect, at:(10,0), size:(16,32), color:hex_color("3185fc")
         }
@@ -989,8 +989,8 @@ config { canvas_size:(96,80) }
 config { canvas_size:(96,80) }
 #0s
     stage: Space3D, at:(48,40), view:perspective(pitch: 90deg, distance:50), section_normal:(1,0,0), section_offset:-2 {
-        slab: Box3D, size:(28,28,16), xyz:(0,0,46), shade:"flat", color:hex_color("d95d39")
-        card: Plane, xyz:(0,0,46), rotate:(60deg, 0, 0) {
+        slab: Box3D, size:(28,28,16), at:(0,0,46), shade:"flat", color:hex_color("d95d39")
+        card: Plane, at:(0,0,46), rotate:(60deg, 0, 0) {
             stripe: Rect, size:(34,34), color:hex_color("2ec4b6")
         }
     }
@@ -1003,9 +1003,9 @@ config { canvas_size:(96,80) }
 config { canvas_size:(96,80) }
 #0s
     stage: Space3D, at:(48,40), view:perspective(pitch: 90deg, distance:50) {
-        box_near: Box3D, size:(24,24,14), xyz:(-6,0,46), shade:"flat", color:hex_color("ff595e80")
-        orb: Sphere, radius:12, xyz:(8,0,34), shade:"flat", color:hex_color("ffca3a")
-        sheet: Plane, xyz:(0,0,42), rotate:(55deg, 0, 0) {
+        box_near: Box3D, size:(24,24,14), at:(-6,0,46), shade:"flat", color:hex_color("ff595e80")
+        orb: Sphere, radius:12, at:(8,0,34), shade:"flat", color:hex_color("ffca3a")
+        sheet: Plane, at:(0,0,42), rotate:(55deg, 0, 0) {
             panel: Rect, size:(40,40), color:hex_color("1982c4")
         }
     }
@@ -1080,11 +1080,11 @@ fn intersecting_planes_preserve_asymmetric_artwork_uvs_on_gpu() {
 config { canvas_size:(64,64) }
 #0s
 stage: Space3D, at:(32,32), view:"top" {
-  a: Plane, mount:"top", rotate:(0, 45deg, 0) {
+  a: Plane, rotate:(0, 45deg, 0) {
     left: Rect, at:(-10,0), size:(16,32), color:hex_color("ff222280")
     right: Rect, at:(10,0), size:(16,32), color:hex_color("22ff2280")
   }
-  b: Plane, mount:"top", rotate:(0, -45deg, 0) {
+  b: Plane, rotate:(0, -45deg, 0) {
     top: Rect, at:(0,-10), size:(32,16), color:hex_color("2222ff80")
     bot: Rect, at:(0,10), size:(32,16), color:hex_color("ffff2280")
   }
@@ -1222,16 +1222,16 @@ fn p1_p2_procedural_solids_and_3d_boolean_render_on_gpu_without_cpu_fallback() {
 config { canvas_size: (256, 160), bg: #000000 }
 #0s
 stage: Space3D, at: (128, 84), view: ortho(azimuth: 35deg, pitch: 24deg) {
-  cone: Cylinder, radius: 18, top_radius: 0, height: 38, xyz: (-90, 0, 0), color: #ff6b6b
-  ring: Torus, radius: 18, tube_radius: 6, segments: 32, xyz: (-45, 0, 0), color: #f5b700
-  ext: Extrude, depth: 20, bevel: 2, xyz: (0, 0, 0), color: #55cc88 {
+  cone: Cylinder, radius: 18, top_radius: 0, height: 38, at: (-90, 0, 0), color: #ff6b6b
+  ring: Torus, radius: 18, tube_radius: 6, segments: 32, at: (-45, 0, 0), color: #f5b700
+  ext: Extrude, depth: 20, bevel: 2, at: (0, 0, 0), color: #55cc88 {
     sq: Rect, size: (28, 28)
     hole: Circle, radius: 7
   }
-  vase: Lathe, sweep: 360deg, segments: 32, xyz: (45, 0, 0), color: #a78bfa {
+  vase: Lathe, sweep: 360deg, segments: 32, at: (45, 0, 0), color: #a78bfa {
     prof: Path, commands: { move_to(0, -18), line_to(14, -18), line_to(10, 0), line_to(16, 18), line_to(0, 18) }
   }
-  cut: Boolean, op: subtract, xyz: (90, 0, 0), color: #44aaee {
+  cut: Boolean, op: subtract, at: (90, 0, 0), color: #44aaee {
     block: Box3D, size: (30, 30, 30)
     bore: Cylinder, radius: 9, height: 42, color: #ff4466
   }

@@ -98,8 +98,8 @@ pub(crate) fn recompile_text_at_assignment(
     let text_anchor = text.text_anchor.get(t_end_ms, "center".to_string());
     let mut new_paths_vec = new_paths.to_vec();
     let anchor_offset_x = match text_anchor.as_str() {
-        "left" => new_half_size[0],
-        "right" => -new_half_size[0],
+        "left" | "baseline_left" => new_half_size[0],
+        "right" | "baseline_right" => -new_half_size[0],
         _ => 0.0,
     };
     if anchor_offset_x != 0.0 {

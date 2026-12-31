@@ -508,27 +508,26 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 fn relative_layout_descriptors_typecheck_and_component_forwarding() {
     for name in ["above", "below", "left_of", "right_of"] {
         assert!(
-            PROPERTY_DESCRIPTORS.iter().any(|d| d.name == name),
-            "missing relative layout descriptor `{name}`"
+            !PROPERTY_DESCRIPTORS.iter().any(|d| d.name == name),
+            "removed relative layout descriptor `{name}` should not exist"
         );
     }
 
-    // `Text` with `above: row, gap: 40` does NOT trigger UnknownProperty on `gap`.
     let source = r#"
 #0s
   row: Row, at: center, gap: 16 {
     a: Rect((60, 40))
     b: Rect((60, 40))
   }
-  caption: Text("Above row"), above: row, gap: 40
-  side: Rect((24, 24)), right_of: row, gap: 24, offset: (0, 4)
+  caption: Text("Above row"), at: row.top, anchor: bottom, offset: (0, -40)
+  side: Rect((24, 24)), at: row.right, anchor: left, offset: (24, 4)
 #1s
-  caption.below = row [0.5s]
-  caption.gap = 32 [0.5s]
+  caption.at = row.bottom [0.5s]
+  caption.anchor = top [0.5s]
 "#;
     let stmts = parse(source);
     let diags = typecheck_stmts(&stmts);
-    assert!(diags.is_empty(), "expected clean relative layout typecheck, got: {diags:?}");
+    assert!(diags.is_empty(), "expected clean unified placement typecheck, got: {diags:?}");
     let rel_symbols = SymbolTable::build_from_ast(&stmts);
     let rel_tokens = tokenize(source);
     let rel_sem = collect_semantic_diagnostics(&stmts, &rel_symbols, &rel_tokens, source);
@@ -536,11 +535,11 @@ fn relative_layout_descriptors_typecheck_and_component_forwarding() {
         rel_sem
             .iter()
             .all(|d| !d.is_error() && d.code != DiagnosticCode::UnknownProperty),
-        "expected no errors or UnknownProperty on relative layout, got: {rel_sem:?}"
+        "expected no errors or UnknownProperty on unified placement, got: {rel_sem:?}"
     );
     assert_format_roundtrip(source);
 
-    // Component instances forward `above` and `gap` onto the expanded wrapper group.
+    // Component instances forward `at`, `anchor`, and `offset` onto the expanded wrapper group.
     let comp_source = r#"
 pub component SceneCaption(text: Str = "caption") {
   pub default self.label.text
@@ -551,7 +550,7 @@ pub component SceneCaption(text: Str = "caption") {
   row: Row, at: center {
     Rect((60, 40))
   }
-  cap: SceneCaption("Hello"), above: row, gap: 40
+  cap: SceneCaption("Hello"), at: row.top, anchor: bottom, offset: (0, -40)
 "#;
     let mut graph = ModuleGraph::new();
     let program = graph
@@ -568,8 +567,9 @@ pub component SceneCaption(text: Str = "caption") {
     let Stmt::ActorDecl { props, .. } = cap_decl else {
         unreachable!();
     };
-    assert!(props.iter().any(|p| p.name == "above"), "expected forwarded above: {props:?}");
-    assert!(props.iter().any(|p| p.name == "gap"), "expected forwarded gap: {props:?}");
+    assert!(props.iter().any(|p| p.name == "at"), "expected forwarded at: {props:?}");
+    assert!(props.iter().any(|p| p.name == "anchor"), "expected forwarded anchor: {props:?}");
+    assert!(props.iter().any(|p| p.name == "offset"), "expected forwarded offset: {props:?}");
 }
 
 #[test]

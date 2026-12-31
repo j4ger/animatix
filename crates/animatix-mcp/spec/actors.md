@@ -73,7 +73,7 @@
 - `Light` — An unshadowed local light inside Space3D (omnidirectional by default; set cone > 0 for a directional spotlight).
 - `Plane` (children: Default → Surface) — A flat drawing surface in model coordinates.
 - `Box3D(size)` (children: @front, @back, @left, @right, @top, @bottom → Surface) — A solid box with width, depth and height and six named artwork faces.
-- `Sphere(radius)` — A solid sphere centered at xyz.
+- `Sphere(radius)` — A solid sphere centered at `at`.
 - `SurfacePlot` — Samples a height function (x, y) => z or a parametric surface (u, v) => (x, y, z) in Space3D.
 - `Cylinder(radius, height)` (children: @top, @bottom → Surface) — An upright solid cylinder with radius, axial height, and top and bottom artwork caps.
 - `Tube(func, domain)` — A circular solid swept along a parametric model-space curve in Space3D.

@@ -261,14 +261,14 @@ fn group_placement_completion_follows_the_target_and_surface() {
     }
   }
 #1s
-  model_group.xyz = (4,5,6)
+  model_group.at = (4,5,6)
   surface_group.at = (0,0)
 "#;
     for (needle, want, excluded) in [
         ("canvas_group: Group,", "at", "xyz"),
-        ("model_group: Group,", "xyz", "at"),
+        ("model_group: Group,", "at", "xyz"),
         ("surface_group: Group,", "at", "xyz"),
-        ("model_group.", "xyz", "at"),
+        ("model_group.", "at", "xyz"),
         ("surface_group.", "at", "xyz"),
     ] {
         let items = complete_space(source, needle);
@@ -329,7 +329,6 @@ stage: Space3D {
     trajectory: PlotCurve, kind:"parametric", func:(u) => (u, u, u)
     plot: SurfacePlot, func:(x, y) => x * y
   }
-  tag: Plane, mount:"camera"
 }
 #1s
   stage.axis.to = (1,1,5)
@@ -346,7 +345,6 @@ stage: Space3D {
         ("kind:\"parametric\", func:", "(u) => (x, y, z)"),
         ("plot: SurfacePlot, func:", "(x, y) => z"),
         ("plot: SurfacePlot, func:", "(u, v) => (x, y, z)"),
-        ("mount:", "camera"),
     ] {
         let labels = complete_space(source, needle)
             .into_iter()
@@ -753,7 +751,6 @@ fn enum_property_completions_are_driven_by_schema_for_all_enum_properties() {
     for (needle, expected) in [
         ("align: ", &["start", "center", "end"][..]),
         ("place: ", &["auto", "top", "bottom", "left", "right"][..]),
-        ("mount: ", &["front", "back", "left", "right", "top", "bottom", "camera"][..]),
         ("shade: ", &["matte", "flat"][..]),
         ("op: ", &["union", "subtract", "intersect"][..]),
     ] {
