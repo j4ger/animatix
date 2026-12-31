@@ -2,8 +2,7 @@ import {catalogSpecimens} from './catalog';
 import {lessonCopy, techniqueCopy} from './catalog-zh';
 import {comparisons} from './comparisons';
 import {lessons} from './content';
-import {galleryGroups, galleryInteractive} from './gallery';
-import {smallExamples} from './home-films';
+import {galleryGroups, galleryInteractive, smallExamples} from './gallery';
 import {insertionId} from './insertion-steps';
 import {techniques} from './techniques';
 import type {Language} from './language';
@@ -31,6 +30,11 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
     (byDomain.get(id)?.entries ?? []).map(entry => ({id: entry.id, title: entry.title}));
 
   return [
+    {
+      id: 'interactive',
+      label: title('Interactive sliders', '交互调参'),
+      scenes: galleryInteractive(language).map(lab => ({id: lab.id, title: lab.title})),
+    },
     {
       id: 'getting-started',
       label: title('Getting started', '入门'),
@@ -61,16 +65,13 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
       ],
     },
     {
-      id: 'interactive',
-      label: title('Interactive & techniques', '交互与技巧'),
-      scenes: [
-        ...galleryInteractive(language).map(lab => ({id: lab.id, title: lab.title})),
-        ...techniques.map(x => ({id: x.file, title: title(x.title, techniqueCopy[x.id].title)})),
-      ],
+      id: 'techniques',
+      label: title('Techniques', '技巧示例'),
+      scenes: techniques.map(x => ({id: x.file, title: title(x.title, techniqueCopy[x.id].title)})),
     },
     {
       id: 'comparisons',
-      label: title('Comparisons', '竞品对比'),
+      label: title('Comparisons', '效果对比'),
       scenes: comparisons.map(entry => ({id: entry.id, title: entry.title[language]})),
     },
     {

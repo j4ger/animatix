@@ -1,7 +1,6 @@
 ---
 import Page from '../layouts/Page.astro';
 import HeroStage from '../components/HeroStage.astro';
-import CodeLab from '../components/CodeLab.astro';
 import EditorialSpreads from '../components/EditorialSpreads.astro';
 import InstallPanel from '../components/InstallPanel.astro';
 import {featuredGalleryFilms} from '../lib/gallery';
@@ -13,7 +12,6 @@ const [hero] = featuredGalleryFilms(language);
 ---
 <Page home preloadRuntime>
   <HeroStage {hero}/>
-  <CodeLab/>
   <EditorialSpreads/>
   <InstallPanel/>
 </Page>

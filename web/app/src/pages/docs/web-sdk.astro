@@ -175,9 +175,37 @@ amx-player {
         {copiedLabel}
       />
 
+      <div class="docs-table-wrap">
+        <table class="docs-api-table">
+          <thead>
+            <tr>
+              <th>{en ? 'Action' : '操作'}</th>
+              <th>{en ? 'Shortcut (with controls)' : '快捷键（启用 controls 时）'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{en ? 'Next stop (press again mid-flight to jump)' : '下一停点（播到一半再按直接跳达）'}</td>
+              <td><kbd>Page Down</kbd> / <kbd>Space</kbd> / <kbd>→</kbd> / <kbd>Enter</kbd> / <kbd>N</kbd> · {en ? 'click empty canvas' : '点击画布空白处'}</td>
+            </tr>
+            <tr>
+              <td>{en ? 'Previous stop' : '上一停点'}</td>
+              <td><kbd>Page Up</kbd> / <kbd>←</kbd> / <kbd>Backspace</kbd> / <kbd>P</kbd></td>
+            </tr>
+            <tr>
+              <td>{en ? 'Blackout' : '黑屏'}</td>
+              <td><kbd>B</kbd></td>
+            </tr>
+            <tr>
+              <td>{en ? 'Fullscreen' : '全屏'}</td>
+              <td><kbd>F</kbd></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p>{en
-        ? <>With <code>controls</code> enabled, click empty canvas space or press <kbd>Page Down</kbd>, <kbd>Space</kbd>, <kbd>→</kbd>, <kbd>Enter</kbd>, or <kbd>N</kbd> (while focused) to play to the next stop; press again mid-flight to jump straight there (interactive actors with <code>on click</code> handlers receive pointer clicks first before canvas step-advance). Press <kbd>Page Up</kbd>, <kbd>←</kbd>, <kbd>Backspace</kbd>, or <kbd>P</kbd> to step back, <kbd>B</kbd> for blackout, and <kbd>F</kbd> for fullscreen. For custom slide buttons, call <code>stepNext()</code> and <code>stepPrev()</code> after <code>amxready</code>:</>
-        : <>启用 <code>controls</code> 后，点击画布空白区域或在画布聚焦时按 <kbd>Page Down</kbd>、<kbd>Space</kbd>、<kbd>→</kbd>、<kbd>Enter</kbd> 或 <kbd>N</kbd> 会播到下一个停点；播放中途再按一次可直接跳至该停点（带有 <code>on click</code> 交互事件的图元会优先响应点击，不会误触翻页）。按 <kbd>Page Up</kbd>、<kbd>←</kbd>、<kbd>Backspace</kbd> 或 <kbd>P</kbd> 回到上一个停点，<kbd>B</kbd> 切换黑屏，<kbd>F</kbd> 切换全屏。若要接自己的按钮，可在 <code>amxready</code> 后调用 <code>stepNext()</code> 与 <code>stepPrev()</code>：</>}</p>
+        ? <>Actors with <code>on click</code> handlers receive clicks before canvas step-advance. For custom slide buttons, call <code>stepNext()</code> and <code>stepPrev()</code> after <code>amxready</code>:</>
+        : <>带 <code>on click</code> 的图元会优先响应点击，不会误触翻页。如需自定义翻页按钮，在 <code>amxready</code> 后调用 <code>stepNext()</code> 与 <code>stepPrev()</code>：</>}</p>
 
       <CodeBlock
         code={presentationCustomControlsExample}
@@ -258,8 +286,8 @@ amx-player {
       />
 
       <p>{en
-        ? <>For pinned production or intranet self-hosting, download <code>web-sdk.zip</code> from <a href={releases}>GitHub Releases</a> (or <a href={readme + '#single-sdk-and-runtime-manifest'}>build <code>web/runtime/</code> from source</a>) and serve the unpacked folder (<code>amx-player.js</code>, <code>runtime-manifest.json</code>, the hashed <code>.wasm</code> binary with <code>Content-Type: application/wasm</code>, and <code>fonts/</code>) from your own origin. When exporting an HTML embed via the CLI, <code>-o dist/index.html</code> automatically bundles imported <code>.amx</code> modules and local assets into <code>dist/</code> (pass <code>--no-bundle</code> to skip copying, or <code>--runtime-url</code> / <code>--sdk-url</code> to point at your self-hosted SDK):</>
-        : <>在生产环境锁定版本或内网离线自托管时，可从 <a href={releases}>GitHub 发布页</a>下载预构建的 <code>web-sdk.zip</code>（或<a href={readme + '#single-sdk-and-runtime-manifest'}>从源码构建 <code>web/runtime/</code></a>），将解压后的目录（含 <code>amx-player.js</code>、<code>runtime-manifest.json</code>、返回 <code>Content-Type: application/wasm</code> 的 <code>.wasm</code> 模块及 <code>fonts/</code> 字体包）托管到自有域名下。使用 CLI 导出网页时，<code>-o dist/index.html</code> 会自动将关联的 <code>.amx</code> 模块与本地静态素材一并打包进 <code>dist/</code>（传入 <code>--no-bundle</code> 可跳过复制，传入 <code>--runtime-url</code> 或 <code>--sdk-url</code> 可指向自托管运行时路径）：</>}</p>
+        ? <>For self-hosting, unpack <code>web-sdk.zip</code> from <a href={releases}>GitHub Releases</a> (or <a href={readme + '#single-sdk-and-runtime-manifest'}>build <code>web/runtime/</code></a>) and serve <code>.wasm</code> with <code>Content-Type: application/wasm</code>. CLI HTML export (<code>-o dist/index.html</code>) bundles imported modules and local assets automatically (override with <code>--no-bundle</code> or <code>--sdk-url</code> / <code>--runtime-url</code>):</>
+        : <>需要自托管时，从 <a href={releases}>GitHub 发布页</a>下载 <code>web-sdk.zip</code>（或<a href={readme + '#single-sdk-and-runtime-manifest'}>从源码构建 <code>web/runtime/</code></a>），并确保 <code>.wasm</code> 返回 <code>Content-Type: application/wasm</code>。用 CLI 导出 <code>-o dist/index.html</code> 时会自动打包关联模块与素材（可用 <code>--no-bundle</code>、<code>--sdk-url</code> 或 <code>--runtime-url</code> 覆盖）：</>}</p>
 
       <CodeBlock
         code={cliEmbedSelfHostExample}

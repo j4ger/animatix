@@ -19,7 +19,6 @@ const platforms = [
 ];
 const webSdkSnippet = `<script\n  type="module"\n  src="https://amx.j4ger.dev/runtime/amx-player.js"\n></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
 const agentCmd = `animatix init my-video --agent claude\n# Existing repo:\n# animatix skills install\n# animatix mcp --write --client claude`;
-const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`;
 ---
 <section class="install-chapter" id="install" aria-labelledby="local-title" data-install>
   <header class="install-head">
@@ -57,7 +56,6 @@ const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`
         <div class="install-tabs" role="tablist" aria-label={t('web-install-animatix')}>
           <button type="button" role="tab" id="install-tab-desktop" aria-controls="install-panel-desktop" aria-selected="true" tabindex="0">{t('web-install-tab-desktop')}</button>
           <button type="button" role="tab" id="install-tab-agent" aria-controls="install-panel-agent" aria-selected="false" tabindex="-1">{t('web-install-tab-agent')}</button>
-          <button type="button" role="tab" id="install-tab-source" aria-controls="install-panel-source" aria-selected="false" tabindex="-1">{t('web-install-tab-source')}</button>
         </div>
         <button type="button" class="swiss-mini-copy" data-copy-active data-copied-label={t('web-install-copied')}>{t('web-install-copy')}</button>
       </div>
@@ -79,24 +77,18 @@ const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`
           ))}
         </div>
         <p class="swiss-output-note">
-          <span>{choose(language, 'Render deterministic MP4 or PNG sequences from the same .amx script.', '使用同一份 .amx 脚本在本地渲染逐帧一致的 MP4 或 PNG 序列。')}</span>
+          <span>{choose(language, 'Render frame-identical MP4 or PNG sequences from the same .amx script.', '使用同一份 .amx 脚本在本地渲染逐帧一致的 MP4 或 PNG 序列。')}</span>
         </p>
       </div>
 
       <div class="swiss-output-body" role="tabpanel" id="install-panel-agent" aria-labelledby="install-tab-agent" hidden>
         <pre><code>{agentCmd}</code></pre>
         <p class="swiss-output-note">
-          <span>{choose(language, 'Built-in Agent Skills + MCP setup for Claude Code, Cursor, VS Code, Codex, and more.', '内置零依赖 Agent Skills 与 MCP 配置，支持 Claude Code、Cursor、VS Code、Codex 等。')}</span>
+          <span>{choose(language, 'Built-in Agent Skills + MCP setup for Claude Code, Cursor, VS Code, Codex, and more.', '内置 Agent Skills 与 MCP 配置，支持 Claude Code、Cursor、VS Code、Codex 等客户端。')}</span>
           <a class="install-inline-link" href={pageUrl(language, 'docs/mcp/')}>{t('web-install-agent-link')} <span aria-hidden="true">→</span></a>
         </p>
       </div>
 
-      <div class="swiss-output-body" role="tabpanel" id="install-panel-source" aria-labelledby="install-tab-source" hidden>
-        <pre><code>{sourceCmd}</code></pre>
-        <p class="swiss-output-note">
-          <span>{choose(language, 'Run directly via Nix flakes without global installation.', '通过 Nix Flakes 直接运行，无需全局安装。')}</span>
-        </p>
-      </div>
     </div>
   </div>
 </section>

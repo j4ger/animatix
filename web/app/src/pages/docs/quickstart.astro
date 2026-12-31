@@ -19,8 +19,8 @@ const copiedLabel = t('web-install-copied');
     <DocsBackLink/>
     <h1>{quickstart}</h1>
     <p id="local">{language === 'en'
-      ? <>Install the CLI (<code>animatix</code> + <code>animatix-lsp</code>) in one line from <a href={install}>Install Animatix</a> so <code>animatix</code> is on your <code>PATH</code> (automatically uses the latest stable <code>v*</code> release or falls back to the rolling <code>nightly</code> build when no stable tag is cut yet), or download an archive from <a href={github + '/releases'}>GitHub Releases</a>. Save <a href={download} download>insertion-sort.amx</a> to a working folder, or <a href={edit}>edit it in your browser</a> and export a ready-to-run project ZIP (complete with a local <code>README.md</code>) from the Playground toolbar.</>
-      : <>通过<a href={install}>安装 Animatix</a>一键安装命令行工具（<code>animatix</code> 与 <code>animatix-lsp</code>，自动优先最新稳定版 <code>v*</code>，尚未发布稳定版时平滑回退到滚动 <code>nightly</code> 通道），或从 <a href={github + '/releases'}>GitHub 发布页</a>下载便携包。将 <a href={download} download>insertion-sort.amx</a> 保存到工作目录，也可以<a href={edit}>在浏览器中编辑</a>并从编辑器顶部导出自带本地运行说明 <code>README.md</code> 的项目 ZIP。</>}</p>
+      ? <>Install the CLI (<code>animatix</code> + <code>animatix-lsp</code>) from <a href={install}>Install Animatix</a> or download a release archive from <a href={github + '/releases'}>GitHub Releases</a>. Save <a href={download} download>insertion-sort.amx</a> to a working folder, or <a href={edit}>edit it in your browser</a> and export a project ZIP from the Playground.</>
+      : <>从<a href={install}>安装 Animatix</a>或 <a href={github + '/releases'}>GitHub 发布页</a>获取命令行工具（<code>animatix</code> 与 <code>animatix-lsp</code>）。将 <a href={download} download>insertion-sort.amx</a> 保存到本地目录，也可以<a href={edit}>在浏览器中编辑</a>并从在线编辑器导出项目 ZIP。</>}</p>
     <section id="cli" aria-labelledby="cli-title">
       <h2 id="cli-title">{t('web-cli')}</h2>
       <p>{t('web-from-the-extracted-folder-validate-the-scene-and-render-a-still')}</p>
@@ -35,32 +35,27 @@ animatix render insertion-sort.amx --at 7.6 -o frame.png`}
       <p>{t('web-use-a-video-enabled-build-to-render-the-full-scene-to-mp4')}</p>
       <CodeBlock
         code={`animatix doctor --install
-animatix render insertion-sort.amx -o insertion-sort.mp4
-
-# Or export a portable HTML embed directory (loads the player SDK from CDN, or pass --sdk-url)
-animatix render insertion-sort.amx -o dist/index.html
-python3 -m http.server 8000 -d dist`}
+animatix render insertion-sort.amx -o insertion-sort.mp4`}
         lang="bash"
-        label={language === 'en' ? 'Render MP4 video or portable HTML embed' : '渲染 MP4 视频或便携 HTML 嵌入目录'}
+        label={language === 'en' ? 'Render MP4 video' : '渲染 MP4 视频'}
         {copyLabel}
         {copiedLabel}
       />
       <p>{t('web-for-a-narrated-example-with-audio-and-captions-create-a-starter-project')}</p>
       <CodeBlock
-        code={`animatix init --template narrated narrated-example
-animatix init my-explainer --template article --agent claude`}
+        code={`animatix init --template narrated narrated-example`}
         lang="bash"
-        label={language === 'en' ? 'Create a starter or AI-ready project' : '创建带旁白或预置 AI Agent 的项目'}
+        label={language === 'en' ? 'Create a narrated starter project' : '创建带旁白的示例项目'}
         {copyLabel}
         {copiedLabel}
       />
       <p class="quickstart-note">{language === 'en'
-        ? <>Generating fresh voiceover via <code>animatix narration build</code> uses free online Edge TTS by default (requires internet access; pass <code>--provider openai</code> with <code>OPENAI_API_KEY</code> for OpenAI TTS). Using an extracted release archive without adding it to <code>PATH</code>? Prefix commands with <code>./animatix</code> on Linux/macOS or <code>{String.raw`.\animatix.exe`}</code> on Windows.</>
-        : <>使用 <code>animatix narration build</code> 生成新配音默认调用在线 Edge TTS（需联网；也可配置 <code>OPENAI_API_KEY</code> 并传入 <code>--provider openai</code>）。如果直接解压发布包且未加入 <code>PATH</code>，Linux / macOS 请使用 <code>./animatix</code>，Windows 请使用 <code>{String.raw`.\animatix.exe`}</code>。</>}</p>
+        ? <><code>animatix narration build</code> uses online Edge TTS by default (pass <code>--provider openai</code> with <code>OPENAI_API_KEY</code> for OpenAI TTS). For interactive HTML embeds, see the <a href={pageUrl(language, 'docs/web-sdk/')}>Web SDK guide</a>.</>
+        : <><code>animatix narration build</code> 默认调用在线 Edge TTS（也可配置 <code>OPENAI_API_KEY</code> 并传入 <code>--provider openai</code>）。如需导出交互式网页嵌入，详见 <a href={pageUrl(language, 'docs/web-sdk/')}>Web SDK 指南</a>。</>}</p>
       <div class="docs-callout" role="note">
         <p>{language === 'en'
-          ? <><strong>Authoring with an AI agent?</strong> Run <code>animatix skills install</code> and <code>animatix mcp --write --client claude</code> in a project (or add <code>--global</code> to configure your editor user-wide) — supports <code>claude</code>, <code>cursor</code>, <code>vscode</code>, <code>windsurf</code>, <code>gemini</code>, and <code>codex</code>. See the <a href={pageUrl(language, 'docs/mcp/')}>AI Agents &amp; MCP guide</a>.</>
-          : <><strong>想用 AI Agent 写动画？</strong>在项目目录运行 <code>animatix skills install</code> 与 <code>animatix mcp --write --client claude</code>（或加 <code>--global</code> 一键写入编辑器全局配置），支持 <code>claude</code>、<code>cursor</code>、<code>vscode</code>、<code>windsurf</code>、<code>gemini</code>、<code>codex</code>，详见 <a href={pageUrl(language, 'docs/mcp/')}>AI Agent 与 MCP 指南</a>。</>}</p>
+          ? <><strong>Authoring with an AI agent?</strong> See the <a href={pageUrl(language, 'docs/mcp/')}>AI Agents &amp; MCP guide</a> for one-command MCP and Agent Skills setup.</>
+          : <><strong>想用 AI Agent 写动画？</strong>详见 <a href={pageUrl(language, 'docs/mcp/')}>AI Agent 与 MCP 指南</a>，按客户端快速配置 MCP 与内置 Skills。</>}</p>
       </div>
     </section>
     <section id="gui" aria-labelledby="gui-title">
@@ -79,11 +74,6 @@ animatix init my-explainer --template article --agent claude`}
           ? <><strong>Linux (<code>.AppImage</code>):</strong> Run <code>chmod +x Animatix-Studio-*.AppImage</code> and launch it (ensure <code>libfuse2</code> is installed on Ubuntu 22.04+).</>
           : <><strong>Linux（<code>.AppImage</code>）：</strong>执行 <code>chmod +x Animatix-Studio-*.AppImage</code> 后直接启动（Ubuntu 22.04+ 需确保已安装 <code>libfuse2</code>）。</>}</li>
       </ul>
-      <ol>
-        <li>{language === 'en' ? <>Launch Animatix Studio (or <code>animatix-gui</code> when built from source) and open the <code>.amx</code> file from the filename menu.</> : <>启动 Animatix Studio（源码构建环境下为 <code>animatix-gui</code>），从文件名菜单打开 <code>.amx</code> 文件。</>}</li>
-        <li>{language === 'en' ? <>Choose <strong>Write</strong> to change the source. Change the <code>1.25s</code> on the <code>sorted[1].at</code> line to <code>1.6s</code> to slow the move.</> : <>选择 <strong>Write</strong> 进入编辑。把 <code>sorted[1].at</code> 那一行的 <code>1.25s</code> 改为 <code>1.6s</code>，让卡片移动得更慢。</>}</li>
-        <li>{language === 'en' ? <>Choose <strong>Review</strong> and scrub to <code>7.6s</code> to see the move in progress. Save the file when you’re done.</> : <>选择 <strong>Review</strong>，拖到 <code>7.6s</code> 查看移动中的画面。修改完成后保存文件。</>}</li>
-      </ol>
       <a class="text-link" href={github + '/blob/main/docs/gui-workbench.md'}>{t('web-workbench-guide')}</a>
     </section>
   </article>

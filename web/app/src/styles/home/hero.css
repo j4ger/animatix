@@ -57,9 +57,6 @@
   text-transform: uppercase;
 }
 
-.swiss-eyebrow {
-  color: var(--muted);
-}
 
 a.swiss-spec-id {
   color: inherit;

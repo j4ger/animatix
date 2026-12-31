@@ -12,9 +12,8 @@ const lead = choose(
   '所有完整作品与交互示例均由可编辑的 AMX 脚本实时渲染。',
 );
 
-const sections = galleryGroups(language).map((group, groupIndex) => ({
+const sections = galleryGroups(language).map(group => ({
   id: group.id,
-  num: String(groupIndex + 1).padStart(2, '0'),
   label: group.label,
   items: group.entries.map(entry => ({
     id: entry.id,
@@ -49,11 +48,7 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     {sections.map((section, sectionIndex) => (
       <section class="showcase-section" aria-labelledby={`gallery-${section.id}`}>
         <div class="showcase-section-head">
-          <div class="showcase-section-title">
-            <span class="showcase-section-num" aria-hidden="true">{section.num}</span>
-            <h2 id={`gallery-${section.id}`}>{section.label}</h2>
-          </div>
-          <span class="showcase-count">{String(section.items.length).padStart(2, '0')}</span>
+          <h2 id={`gallery-${section.id}`}>{section.label}</h2>
         </div>
         <div class="showcase-grid">
           {section.items.map((item, i) => {
@@ -71,15 +66,12 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
                 </div>
                 <div class="showcase-card-body">
                   <div class="showcase-card-top">
-                    <span class="showcase-card-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-                    <span class="showcase-card-top-right">
-                      <span class:list={['showcase-tag', item.featured && 'showcase-tag-featured']}>{item.tag}</span>
-                      <span class="showcase-arrow" aria-hidden="true">→</span>
-                    </span>
+                    <span class:list={['showcase-tag', item.featured && 'showcase-tag-featured']}>{item.tag}</span>
+                    <span class="showcase-arrow" aria-hidden="true">→</span>
                   </div>
                   <h3>{item.title}</h3>
                   {item.summary && <p>{item.summary}</p>}
-                  <span class="showcase-meta">{item.meta}</span>
+                  {item.meta && <span class="showcase-meta">{item.meta}</span>}
                 </div>
               </a>
             );
@@ -259,30 +251,7 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
-  .showcase-section-title {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-  }
-  .showcase-section-num {
-    font-family: var(--mono);
-    font-size: .76rem;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: .1em;
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
-  }
   .showcase-section-head h2 { margin: 0; font-size: 1.18rem; font-weight: 600; letter-spacing: -.02em; }
-  .showcase-count {
-    font-family: var(--mono);
-    font-size: .76rem;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: .08em;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
   .showcase-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -422,11 +391,6 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     justify-content: space-between;
     gap: 10px;
   }
-  .showcase-card-top-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
   .showcase-arrow {
     font-family: var(--mono);
     font-size: .78rem;
@@ -438,16 +402,6 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     transform: translateX(3px);
     color: var(--ink);
   }
-  .showcase-card-num {
-    font-family: var(--mono);
-    font-size: .72rem;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: .08em;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .showcase-card:hover .showcase-card-num { color: var(--accent); }
   .showcase-card-body h3 { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.35; letter-spacing: -.015em; color: var(--ink); }
   .showcase-card:hover .showcase-card-body h3 { color: var(--accent); }
   .showcase-card-body p { margin: 0; font-size: .84rem; line-height: 1.55; color: var(--muted); }

@@ -53,7 +53,6 @@ const presetPayload = JSON.stringify(
     <div class="swiss-hero-left">
       <div class="swiss-hero-top">
         <div class="swiss-meta-row">
-          <span class="swiss-eyebrow">{t('web-hero-preview-eyebrow')}</span>
           <a class="swiss-spec-id" href={github + '/releases'}>{t('web-hero-preview-version')}</a>
         </div>
         <h1 id="product-title" class="hero-title">
@@ -212,6 +211,29 @@ const presetPayload = JSON.stringify(
       bindTablist(strip, tab => {
         void selectPreset(tab);
       });
+    }
+
+    const heroSample = stageFrame?.querySelector<HTMLElement>('[data-sample]');
+    if (heroSample) {
+      const heroApi = editableScene(heroSample);
+      let pausedByObserver = false;
+      heroSample.addEventListener('scene-interaction', () => {
+        pausedByObserver = false;
+      });
+      const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            if (pausedByObserver && heroApi.loaded && !reducedMotion.matches) {
+              pausedByObserver = false;
+              heroApi.play();
+            }
+          } else if (heroApi.playing) {
+            pausedByObserver = true;
+            heroApi.pause();
+          }
+        }
+      }, {threshold: 0.05});
+      observer.observe(heroSample);
     }
   }
 </script>

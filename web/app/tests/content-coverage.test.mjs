@@ -22,7 +22,7 @@ const {
   galleryGroups,
   works,
 } = await import('../src/lib/gallery.ts');
-const {homeFilms, microScenes, smallExamples} = await import('../src/lib/home-films.ts');
+const {galleryFilms: homeFilms, galleryInteractive: microScenes, smallExamples} = await import('../src/lib/gallery.ts');
 const {techniques} = await import('../src/lib/techniques.ts');
 
 const src = path => new URL(path, import.meta.url);

@@ -2,6 +2,7 @@
 import Page from '../layouts/Page.astro';
 import EditableScene from '../components/EditableScene.astro';
 import {pageUrl, sceneUrl, url} from '../lib/content';
+import {microScenes} from '../lib/gallery';
 import {firstSceneId, playgroundSceneGroups} from '../lib/scene-catalog';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
@@ -9,6 +10,9 @@ const language = pageLanguage(Astro.currentLocale);
 const labels = ui(language);
 const {t, playground, reference} = labels;
 const groups = playgroundSceneGroups(language);
+const curatedControlsPayload = JSON.stringify(
+  Object.fromEntries(microScenes(language).map(scene => [scene.id, scene.controls])),
+).replaceAll('<', '\\u003c');
 const description = choose(
   language,
   'Edit and run Animatix scenes live in the browser with instant diagnostics and timeline scrubbing.',
@@ -32,7 +36,7 @@ const description = choose(
           </select>
         </label>
         <span class="play-bar-sep" aria-hidden="true"></span>
-        <div class="play-bar-polarity" role="group" aria-label={choose(language, 'Appearance', '明暗模式')}>
+        <div class="play-bar-polarity" role="group" aria-label={choose(language, 'Scene appearance', '画布明暗')}>
           <button type="button" class="play-bar-pol-btn" data-appearance-choice="dark" aria-pressed="false" disabled>{choose(language, 'Dark', '深色')}</button>
           <button type="button" class="play-bar-pol-btn" data-appearance-choice="light" aria-pressed="false" disabled>{choose(language, 'Light', '浅色')}</button>
         </div>
@@ -53,7 +57,9 @@ const description = choose(
           )}</optgroup>
         )}</select>
       </label>
+      <div slot="presets" class="scene-presets play-sliders" data-param-sliders hidden aria-label={t('web-lab-controls')}></div>
     </EditableScene>
+    <script is:inline type="application/json" data-playground-controls set:html={curatedControlsPayload}/>
   </div>
 </Page>
 <style>
@@ -225,6 +231,45 @@ const description = choose(
       padding: 2px 0;
       gap: 6px 14px;
     }
+  }
+  .play-sliders {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px 18px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface, var(--paper)) 92%, var(--ink) 8%);
+  }
+  .play-sliders[hidden] {
+    display: none;
+  }
+  .play-sliders :global(.play-slider-field) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .play-sliders :global(.play-slider-meta) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .play-sliders :global(.play-slider-meta output) {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .play-sliders :global(input[type='range']) {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  :global(.source-editor .is-line-pulsed) {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    transition: background-color 280ms ease-out;
   }
 </style>
 <script src="../scripts/playground.ts"></script>

@@ -87,7 +87,7 @@ for promise, cancellation and error behavior.
 
 Current work and lesson metadata lives in `web/app/src/lib/content.ts`; technique
 metadata lives in `techniques.ts`; homepage films, micro-scenes, and small
-examples live in `home-films.ts`; the Playground scene catalog lives in
+examples live in `gallery.ts`; the Playground scene catalog lives in
 `scene-catalog.ts`; and documentation feature specimens are indexed in
 `catalog.ts`. Canonical published AMX and media live under `web/content/`. Update
 the Astro templates and their content metadata when changing a public

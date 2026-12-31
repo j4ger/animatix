@@ -3,25 +3,16 @@ import Page from '../../layouts/Page.astro';
 import {pageUrl} from '../../lib/content';
 import {choose, pageLanguage} from '../../lib/language';
 import {ui} from '../../lib/ui';
-import {tokenizeAmx} from '../../lib/amx-static-highlight';
 const language = pageLanguage(Astro.currentLocale);
 const {t, docs, quickstart, tutorials, techniques, reference} = ui(language);
 const sections = [
-  {path: 'docs/catalog/', title: choose(language, 'Syntax & motion catalog', '语法与动效目录'), description: choose(language, 'Inspect 16 standalone AMX specimens for primitives, motion, filters, and transitions.', '16 个独立 AMX 示例，覆盖图元、入场形变、滤镜与转场。')},
+  {path: 'docs/catalog/', title: choose(language, 'Syntax & motion catalog', '语法与动效目录'), description: choose(language, 'Inspect 16 standalone AMX examples for primitives, motion, filters, and transitions.', '16 个独立 AMX 示例，覆盖图元、入场形变、滤镜与转场。')},
   {path: 'learn/', title: tutorials, description: t('web-learn-layout-timing-and-motion-in-six-lessons')},
   {path: 'learn/techniques/', title: techniques, description: t('web-reuse-patterns-for-reveals-emphasis-and-labels')},
   {path: 'docs/web-sdk/', title: t('web-sdk-guide-title'), description: t('web-sdk-guide-summary')},
   {path: 'docs/reference/', title: reference, description: t('web-look-up-amx-syntax-primitives-and-properties')},
   {path: 'docs/mcp/', title: t('web-mcp-guide-title'), description: t('web-mcp-guide-summary')},
 ];
-const minimalSnippet = `config { canvas: (1280, 720), ease: in_out }
-
-#0s
-dot: Circle(44), at: (440, 360), color: accent.primary
-
-#0.8s
-dot.at = (840, 360) [1.2s]`;
-const amxTokens = tokenizeAmx(minimalSnippet);
 ---
 <Page
   title={docs}
@@ -46,19 +37,9 @@ const amxTokens = tokenizeAmx(minimalSnippet);
           <span class="docs-arrow" aria-hidden="true">→</span>
         </div>
       </a>
-      <div class="docs-sample">
-        <div class="docs-sample-head">
-          <span>hello.amx</span>
-          <a href={pageUrl(language, 'playground/')}>{choose(language, 'Open in editor →', '在编辑器中运行 →')}</a>
-        </div>
-        <pre class="docs-code-amx"><code>{amxTokens.map((tok) => (
-          tok.role ? <span data-role={tok.role}>{tok.text}</span> : tok.text
-        ))}</code></pre>
-      </div>
     </div>
     <div class="docs-links">
-      {sections.map((section, i) => <a href={pageUrl(language, section.path)}>
-        <span class="docs-link-index" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+      {sections.map(section => <a href={pageUrl(language, section.path)}>
         <h2>{section.title} <span aria-hidden="true">→</span></h2>
         <p>{section.description}</p>
       </a>)}

@@ -1,7 +1,7 @@
 import type {APIRoute} from 'astro';
 import {lessons, pageUrl, works} from '../lib/content';
 import {comparisons} from '../lib/comparisons';
-import {homeFilms} from '../lib/home-films';
+import {galleryFilms as homeFilms} from '../lib/gallery';
 import {techniques} from '../lib/techniques';
 
 const staticRoutes = [

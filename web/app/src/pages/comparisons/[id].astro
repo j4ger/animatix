@@ -75,6 +75,7 @@ const copiedLabel = choose(language, 'Copied', '已复制');
           height={item.height}
           duration={item.duration}
           download
+          hideSourceToggle
           playgroundHref={pageUrl(language, `playground/?scene=${item.id}`)}
         />
       </section>
@@ -154,14 +155,6 @@ const copiedLabel = choose(language, 'Copied', '已复制');
     font-size: .84rem;
     color: var(--muted);
   }
-  .cmp-pill {
-    font: 600 .74rem/1 var(--mono);
-    padding: 4px 9px;
-    border-radius: 0;
-    color: light-dark(color-mix(in srgb, var(--cmp-accent) 42%, #0a0a0a), var(--cmp-accent));
-    background: light-dark(color-mix(in srgb, var(--cmp-accent) 16%, transparent), color-mix(in srgb, var(--cmp-accent) 14%, transparent));
-    border: 1px solid light-dark(color-mix(in srgb, var(--cmp-accent) 45%, rgba(10, 10, 10, 0.25)), color-mix(in srgb, var(--cmp-accent) 30%, transparent));
-  }
   .cmp-upstream-link {
     margin-inline-start: auto;
     color: var(--ink);
@@ -237,45 +230,11 @@ const copiedLabel = choose(language, 'Copied', '已复制');
     }
   }
   .cmp-code-section { display: grid; gap: 16px; }
-  .cmp-section-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 12px 24px;
-  }
-  .cmp-kicker {
-    display: block;
-    font: 600 .74rem/1 var(--mono);
-    letter-spacing: .12em;
-    color: light-dark(color-mix(in srgb, var(--cmp-accent) 45%, #0a0a0a), var(--cmp-accent));
-    margin-bottom: 6px;
-  }
-  .cmp-section-head h2 {
+  .cmp-code-section h2 {
     margin: 0;
     font-size: clamp(1.35rem, 2.2vw, 1.8rem);
     letter-spacing: -.025em;
   }
-  .cmp-metrics {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    font: 500 .78rem/1.4 var(--mono);
-  }
-  :global(:lang(zh)) .cmp-kicker,
-  :global(:lang(zh)) .cmp-metrics {
-    font-family: inherit;
-    letter-spacing: .01em;
-    text-transform: none;
-  }
-  .cmp-metric {
-    padding: 5px 10px;
-    border-radius: 0;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    color: var(--ink);
-  }
-  .cmp-metric-muted { color: var(--muted); }
   .cmp-code-grid {
     display: grid;
     grid-template-columns: 1fr;

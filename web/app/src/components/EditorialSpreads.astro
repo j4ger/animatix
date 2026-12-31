@@ -8,41 +8,11 @@ const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const filmsById = new Map(galleryFilms(language).map(film => [film.id, film]));
 
-const filmSpecs: {
-  id: string;
-  tagEn: string;
-  tagZh: string;
-  fallbackDescEn: string;
-  fallbackDescZh: string;
-}[] = [
-  {
-    id: 'valve-cutaway',
-    tagEn: '3D · Cutaway',
-    tagZh: '三维剖切',
-    fallbackDescEn: 'Explodes a procedural 3D valve assembly on the timeline with 2D callout leaders.',
-    fallbackDescZh: '在时间轴上直接拆解程序化三维阀门装配，配合实时二维引线标注与角度读数。',
-  },
-  {
-    id: 'responsive-story',
-    tagEn: 'Layout · Mask · Captions',
-    tagZh: '布局与字幕',
-    fallbackDescEn: 'Combines responsive frames and split layouts with animated mask wipes and synced captions.',
-    fallbackDescZh: '融合响应式画框、分栏布局、遮罩擦除揭示与逐词同步字幕。',
-  },
-  {
-    id: 'sci-color-field',
-    tagEn: 'Sci-Vis · Colorbar',
-    tagZh: '科学色标',
-    fallbackDescEn: 'Diverging RdBu Heatmap, nodal contours, and a live Colorbar synced to one scale.',
-    fallbackDescZh: 'RdBu 发散热力图、零值等高线与同步色标呈现双波干涉场。',
-  },
-  {
-    id: 'wagon-wheel',
-    tagEn: 'Multi-scene · i18n',
-    tagZh: '多幕双语',
-    fallbackDescEn: 'Three-chapter bilingual explainer showing temporal aliasing across frame rates.',
-    fallbackDescZh: '三幕双语讲解动画，拆解帧率采样如何让旋转车轮产生倒转错觉。',
-  },
+const filmSpecs: {id: string; tagEn: string; tagZh: string}[] = [
+  {id: 'valve-cutaway', tagEn: '3D · Cutaway', tagZh: '三维剖切'},
+  {id: 'responsive-story', tagEn: 'Layout · Mask · Captions', tagZh: '布局与字幕'},
+  {id: 'sci-color-field', tagEn: 'Sci-Vis · Colorbar', tagZh: '科学色标'},
+  {id: 'wagon-wheel', tagEn: 'Multi-scene · i18n', tagZh: '多幕双语'},
 ];
 
 const items = [
@@ -67,7 +37,7 @@ const items = [
       id: spec.id,
       href: pageUrl(language, `films/${spec.id}/`),
       title: film?.title ?? spec.id,
-      desc: film?.summary || choose(language, spec.fallbackDescEn, spec.fallbackDescZh),
+      desc: film?.summary ?? '',
       tag: choose(language, spec.tagEn, spec.tagZh),
       duration: `${film?.duration ?? 12}s`,
       aspect: film ? `${film.width}:${film.height}` : '1280:720',
@@ -128,12 +98,6 @@ const scrubHint = choose(language, 'Scrub · move cursor', '移动鼠标预览')
     </div>
 
     <div class="swiss-preview-stage">
-      <div class="swiss-stage-bar">
-        <span data-stage-tag>{first.tag}</span>
-        <span data-stage-scrub data-scrub-hint={scrubHint}>
-          <span class="scrub-hint-text">{scrubHint}<span aria-hidden="true"> · </span></span><span class="scrub-dur">{first.duration}</span>
-        </span>
-      </div>
       <a class="swiss-preview-media" href={first.href} data-stage-link aria-label={first.title}>
         <img
           class="swiss-preview-poster"
