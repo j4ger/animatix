@@ -597,6 +597,7 @@ function bindEditableScene(sample: HTMLElement) {
       savedCopy = null;
       editor.value = original;
       editor.scrollTop = 0;
+      sample.dispatchEvent(new Event('scene-reset'));
       diag.clear();
       if (presetStatus) presetStatus.textContent = '';
       renderSource();

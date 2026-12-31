@@ -338,7 +338,7 @@ class MovingCameraOnGraph(MovingCameraScene):
       },
       {
         en: 'Nested 3D groups compose world-axis half-turns inside a shared perspective 3D camera.',
-        zh: '嵌套 3D 分组在共享透视相机中干净地组合三次世界轴半周旋转。',
+        zh: '嵌套 3D 分组在共享透视相机中直接组合三次世界轴半周旋转。',
       },
     ],
     tryEdit: {
