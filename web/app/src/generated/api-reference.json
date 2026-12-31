@@ -16,7 +16,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -35,7 +35,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -96,7 +96,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -115,7 +115,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "icon"
       ],
@@ -136,7 +136,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -155,7 +155,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -174,7 +174,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "highlight_color",
         "highlight_opacity",
@@ -198,7 +198,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "value",
         "prefix",
@@ -215,16 +215,16 @@
       "category": "media",
       "category_label": "Media",
       "doc": "Raster image element.",
-      "default_stub": "url: \"image.png\"",
+      "default_stub": "source: \"image.png\"",
       "positional_keys": [
-        "url"
+        "source"
       ],
-      "value_prop": "url",
+      "value_prop": "source",
       "placement": [
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -234,16 +234,16 @@
       "category": "media",
       "category_label": "Media",
       "doc": "SVG image element.",
-      "default_stub": "url: \"graphic.svg\"",
+      "default_stub": "source: \"graphic.svg\"",
       "positional_keys": [
-        "url"
+        "source"
       ],
-      "value_prop": "url",
+      "value_prop": "source",
       "placement": [
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -262,7 +262,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -279,7 +279,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -292,7 +292,7 @@
       "default_stub": "func: (x) => sin(x)",
       "positional_keys": [
         "func",
-        "t_domain"
+        "domain"
       ],
       "value_prop": null,
       "placement": [
@@ -320,7 +320,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "density"
       ],
@@ -339,7 +339,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -356,7 +356,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "levels"
       ],
@@ -375,7 +375,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -394,7 +394,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "bar_colors",
         "bar_width",
@@ -439,7 +439,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -456,7 +456,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -473,7 +473,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "cols"
       ],
@@ -492,7 +492,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -510,7 +510,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default \u2192 inherits placement",
+      "children": "Default → inherits placement",
       "own_properties": [],
       "advanced": false
     },
@@ -527,7 +527,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "clip",
         "invert",
@@ -550,7 +550,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -567,7 +567,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -584,7 +584,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -601,7 +601,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -618,7 +618,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -638,7 +638,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "routing",
         "arrow"
@@ -661,7 +661,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "direction"
       ],
@@ -682,7 +682,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -699,7 +699,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -716,7 +716,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -732,7 +732,7 @@
       "placement": [
         "Canvas"
       ],
-      "children": "Default \u2192 Model",
+      "children": "Default → Model",
       "own_properties": [],
       "advanced": false
     },
@@ -764,7 +764,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -782,7 +782,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@front, @back, @left, @right, @top, @bottom \u2192 Surface",
+      "children": "@front, @back, @left, @right, @top, @bottom → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -835,7 +835,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@top, @bottom \u2192 Surface",
+      "children": "@top, @bottom → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -848,7 +848,7 @@
       "default_stub": "func: (u) => (cos(u) * 16, sin(u) * 16, u * 2), domain: (0, 12.56), radius: 2",
       "positional_keys": [
         "func",
-        "t_domain"
+        "domain"
       ],
       "value_prop": null,
       "placement": [
@@ -888,7 +888,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Model",
+      "children": "Default → Model",
       "own_properties": [],
       "advanced": false
     },
@@ -920,7 +920,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -936,7 +936,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -954,7 +954,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default \u2192 inherits placement",
+      "children": "Default → inherits placement",
       "own_properties": [
         "op"
       ],
@@ -973,7 +973,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     }
@@ -7294,7 +7294,7 @@
       "qualified_name": "std::path_map",
       "category": "Calculation",
       "phase": "frame",
-      "help": "Map a 2D path's anchors and transport its B\u00e9zier handles through a point function.",
+      "help": "Map a 2D path's anchors and transport its Bézier handles through a point function.",
       "return_type": "List<Any>",
       "params": [
         {
@@ -8476,7 +8476,7 @@
       "qualified_name": "curve::bezier2",
       "category": "Curves",
       "phase": "frame",
-      "help": "Quadratic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Quadratic Bézier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {
@@ -8518,7 +8518,7 @@
       "qualified_name": "curve::bezier3",
       "category": "Curves",
       "phase": "frame",
-      "help": "Cubic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Cubic Bézier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {

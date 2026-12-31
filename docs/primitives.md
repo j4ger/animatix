@@ -626,7 +626,7 @@ A standalone color-scale legend bar with gradient ramp, ticks, and optional titl
 - `target`: Actor reference — optional color-mapped plot actor to inherit `palette` and `color_domain` from
 - `palette`: Color scale / palette name or custom stop list
 - `color_domain`: Tuple `(min, max)` — scalar value range mapped across the bar
-- `orientation`: Enum — `vertical` (default), `horizontal`, `v`, or `h`
+- `orientation`: Enum — `vertical` (default) or `horizontal`
 - `title`: String — optional scale heading
 - `unit`: String — optional unit suffix appended to tick labels
 - `tick_count`: Number — number of tick labels along the bar (default `5`)
@@ -1101,7 +1101,7 @@ A leader line with an arrowhead and an optional text label. In manual mode `from
 - `stroke_width`: Number
 - `at`: Tuple `(x, y)`
 - `target`: Actor reference — targeted mode: resolve the tip onto this actor's bounds (an unknown name is a build-time `CalloutTargetNotFound` diagnostic). Actor arrays use source syntax, e.g. `target: bars[2]`
-- `place`: `top | bottom | left | right | auto` — which edge of the target the tip attaches to (default `right`; `auto` currently resolves to the right edge, and `above`/`below` are aliases for top/bottom)
+- `place`: `top | bottom | left | right | auto` — which edge of the target the tip attaches to (default `right`; `auto` currently resolves to the right edge)
 - `standoff`: Number — gap in scene pixels between the tip and the target edge (default 40)
 - `to_offset`: Tuple `(x, y)` — fine adjustment applied after placement (default `(0, 0)`)
 

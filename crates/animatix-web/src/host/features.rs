@@ -76,10 +76,10 @@ mod tests {
     #[test]
     fn image_and_svg_have_distinct_bits() {
         assert!(
-            required_features(&parse("a: Image, url: \"x.png\""))
+            required_features(&parse("a: Image, source: \"x.png\""))
                 .contains(FeatureMask::IMAGE_DECODE)
         );
-        assert!(required_features(&parse("a: Svg, url: \"x.svg\"")).contains(FeatureMask::SVG));
+        assert!(required_features(&parse("a: Svg, source: \"x.svg\"")).contains(FeatureMask::SVG));
     }
 
     #[test]

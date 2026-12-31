@@ -256,7 +256,7 @@ parameter and identity tables.
 | `label_at` | `Vec2` | `Vec2` | ✓ | ✓ | `Callout` |
 | `line_cap` | `Enum(butt, round, square)` | `Enum<butt, round, square>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
 | `line_join` | `Enum(miter, round, bevel)` | `Enum<miter, round, bevel>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
-| `place` | `Enum(auto, top, bottom, left, right, above, below)` | `Enum<auto, top, bottom, left, right, above, below>` | — | ✓ | `Callout` |
+| `place` | `Enum(auto, top, bottom, left, right)` | `Enum<auto, top, bottom, left, right, above, below>` | — | ✓ | `Callout` |
 | `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon`, `PlotCurve`, `ScatterPlot` |
 | `points` | `List<Vec3>` | `PointList` | ✓ | ✓ | `Tube` |
 | `shift` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `ScatterPlot`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Brace`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Boolean`, `Colorbar` |
@@ -330,7 +330,7 @@ other `color`.
 <!-- generated-property-table:split-text:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `split_by` | `Enum(char, word, line, words, lines)` | `Enum<char, word, line, words, lines>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
+| `split_by` | `Enum(char, word, line)` | `Enum<char, word, line, words, lines>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `split_stagger` | `Duration` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `split_offset_y` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `split_mask` | `Bool` | `Bool` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
@@ -518,7 +518,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `palette` | `Enum(viridis, plasma, magma, inferno, cividis, turbo, grayscale, coolwarm, rdbu, piyg, spectral, viridis_r, plasma_r, magma_r, inferno_r, cividis_r, turbo_r, grayscale_r, coolwarm_r, rdbu_r, piyg_r, spectral_r) \| List<Any>` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `ScatterPlot`, `Colorbar` |
 | `color_domain` | `Vec2 \| Enum(auto, symmetric)` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `ScatterPlot`, `Colorbar` |
 | `out_of_range` | `Enum(clamp, mask, omit)` | `Enum<clamp, mask, omit>` | — | ✓ | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `ScatterPlot` |
-| `orientation` | `Enum(vertical, horizontal, v, h)` | `Enum<vertical, horizontal, v, h>` | ✓ | ✓ | `Colorbar` |
+| `orientation` | `Enum(vertical, horizontal)` | `Enum<vertical, horizontal, v, h>` | ✓ | ✓ | `Colorbar` |
 | `unit` | `Str` | `String` | ✓ | ✓ | `Colorbar` |
 | `tick_count` | `Num` | `U32` | ✓ | ✓ | `Colorbar` |
 | `fill_to` | `Num \| Enum(none, axis, bottom, top)` | `BuildTimeOnly` | — | — | `PlotCurve` |
@@ -681,7 +681,7 @@ entirely by the property registry — adding a new `INJECTABLE` entry to
 `PROPERTY_REGISTRY` is sufficient to make it available in `always` blocks.
 
 Most properties are injected from the same storage field they write to at build
-time. For properties that differ (`at`, `width`, `height`, `radius_x`, `radius_y`),
+time. For properties that differ (`at`, `width`, `height`, `width`, `height`),
 the schema's `ReadSource` declares the frame-time read strategy:
 
 | Strategy | Schema entry | Read source |

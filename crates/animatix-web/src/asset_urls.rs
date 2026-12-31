@@ -177,7 +177,7 @@ row: Row {
     #[test]
     fn ignores_dynamic_and_non_asset_urls() {
         let source = r#"
-img: Image, url: dynamic_url
+img: Image, source: dynamic_url
 tile: Rect, source: "not-an-asset.png"
 svg: Svg, source: ""
 "#;

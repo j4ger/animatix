@@ -128,7 +128,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `label_at`: `Vec2` [AS] — Callout
 - `line_cap`: `Enum(butt, round, square)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path
 - `line_join`: `Enum(miter, round, bevel)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path
-- `place`: `Enum(auto, top, bottom, left, right, above, below)` [S] — Callout
+- `place`: `Enum(auto, top, bottom, left, right)` [S] — Callout
 - `points`: `List<Vec2>` [AS, !always] — Polygon, PlotCurve, ScatterPlot
 - `points`: `List<Vec3>` [AS, !always] — Tube
 - `shift`: `Vec2` [AS] — all 2D actors except Anchor
@@ -184,7 +184,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 ## Split Text
 
-- `split_by`: `Enum(char, word, line, words, lines)` [AS] — Text, Code, Math, Counter
+- `split_by`: `Enum(char, word, line)` [AS] — Text, Code, Math, Counter
 - `split_stagger`: `Duration` [AS] — Text, Code, Math, Counter
 - `split_offset_y`: `Num` [AS] — Text, Code, Math, Counter
 - `split_mask`: `Bool` [AS] — Text, Code, Math, Counter
@@ -231,7 +231,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 ## Media & Snapshot
 
-- `source`: `Actor(Actor)` [I] — Snapshot, Space3D, Code
+- `source`: `Actor(Actor)` [I] — Snapshot, Space3D
 - `source`: `Str` [S] — Image, Svg, Audio, Captions, Video, Mesh3D, Code
 - `volume`: `Num` [AS, !always] — Audio, Video
 - `transcript`: `Str` [S] — Audio, Captions
@@ -309,7 +309,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `palette`: `Enum(viridis, plasma, magma, inferno, cividis, turbo, grayscale, coolwarm, rdbu, piyg, spectral, viridis_r, plasma_r, magma_r, inferno_r, cividis_r, turbo_r, grayscale_r, coolwarm_r, rdbu_r, piyg_r, spectral_r) | List<Any>` [I] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot, Colorbar
 - `color_domain`: `Vec2 | Enum(auto, symmetric)` [I] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot, Colorbar
 - `out_of_range`: `Enum(clamp, mask, omit)` [S] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot
-- `orientation`: `Enum(vertical, horizontal, v, h)` [AS, !always] — Colorbar
+- `orientation`: `Enum(vertical, horizontal)` [AS, !always] — Colorbar
 - `unit`: `Str` [AS, !always] — Colorbar
 - `tick_count`: `Num` [AS, !always] — Colorbar
 - `fill_to`: `Num | Enum(none, axis, bottom, top)` [I] — PlotCurve

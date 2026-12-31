@@ -219,10 +219,7 @@ impl ModelPath {
     pub(super) fn owns(&self, name: &str) -> bool {
         self.endpoint(name).is_some()
             || (matches!(self, Self::Curve(_))
-                && matches!(
-                    name,
-                    "func" | "kind" | "domain" | "t_domain" | "tolerance" | "max_depth"
-                ))
+                && matches!(name, "func" | "kind" | "domain" | "tolerance" | "max_depth"))
             || (matches!(self, Self::Polyline(_)) && name == "points")
     }
     pub(super) fn assign(

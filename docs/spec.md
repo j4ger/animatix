@@ -976,7 +976,7 @@ circle: Ellipse, size: (100, 100)
 poly: Polygon, points: {(0,0), (100,0), (50,100)}
 path: Path, commands: {move_to(0, 0), line_to(100, 100), close()}
 arrow: Arrow, from: (0, 0), to: (120, 40), head_size: 18
-img: Image, url: "checker.png", at: (100, 100), size: (200, 150)
+img: Image, source: "checker.png", at: (100, 100), size: (200, 150)
 ```
 
 **Common generation properties:**

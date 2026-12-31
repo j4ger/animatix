@@ -187,10 +187,10 @@ pub(crate) fn stage_media_import(
             format!("{label}: Audio, source: \"{escaped_rel}\"")
         },
         "svg" => {
-            format!("{label}: Svg, url: \"{escaped_rel}\"")
+            format!("{label}: Svg, source: \"{escaped_rel}\"")
         },
         _ => {
-            format!("{label}: Image, url: \"{escaped_rel}\"")
+            format!("{label}: Image, source: \"{escaped_rel}\"")
         },
     };
     Ok(ImportedMediaDraft {

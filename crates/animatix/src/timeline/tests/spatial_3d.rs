@@ -250,7 +250,7 @@ fn spatial_tube_taper_pattern_phase_and_surface_plot_uvs() {
     let source = r#"
 #0s
 stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (25, 25, 10) {
-    orbit: Tube, func: (t) => (t * 2.0, 0.3 * sin(t * 3.0), 0), t_domain: (0, 1), radius: 0.2, taper: 0.9, surface_pattern: "trail", pattern_phase: 0.0, color: #ffaa44
+    orbit: Tube, func: (t) => (t * 2.0, 0.3 * sin(t * 3.0), 0), domain: (0, 1), radius: 0.2, taper: 0.9, surface_pattern: "trail", pattern_phase: 0.0, color: #ffaa44
     well: SurfacePlot, x_domain: (-2, 2), y_domain: (-2, 2), resolution: 8, surface_pattern: "grid", pattern_phase: 0.25, color: #4488ff, func: (x, y) => -0.2 * (x * x + y * y)
 }
 stage.orbit.pattern_phase = 2.0 [1s]

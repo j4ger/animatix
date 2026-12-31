@@ -73,7 +73,7 @@ mod tests {
         let source = r#"
 #0.1s
 for (x, y), i in {(1, 2), (3, 4)} {
-  icon[i]: Svg, url: format("point-{}-{}.svg", x, y)
+  icon[i]: Svg, source: format("point-{}-{}.svg", x, y)
   label[i]: Text, text: format("{} {}", x, y)
 }
 "#;
@@ -101,7 +101,7 @@ config { theme: "paper", appearance: dark }
 #0.1s
 row: Row {
   for color, i in {theme.color.accent, theme.color.ink} {
-    icon[i]: Svg, url: format("swatch-{}.svg", color)
+    icon[i]: Svg, source: format("swatch-{}.svg", color)
   }
 }
 "#;
@@ -214,7 +214,7 @@ subs: Captions, source: "voice__0"
 let urls = {"first.svg", "second.svg"}
 #0.1s
 for url, i in urls {
-  icon[i]: Svg, url: url
+  icon[i]: Svg, source: url
 }
 icon[0].url = "replacement.svg"
 "#;
@@ -250,7 +250,7 @@ let choose_math = false
 #0.1s
 if choose_math {
   math: Math, text: "\"中文\""
-  unused: Image, url: unresolved_url
+  unused: Image, source: unresolved_url
 } else {
   label: Text, text: "English"
 }
@@ -271,7 +271,7 @@ match choice {
     icon: Svg, source: "tuple.svg"
   }
   _ => {
-    pic: Image, url: unresolved_url
+    pic: Image, source: unresolved_url
   }
 }
 "#,
@@ -283,7 +283,7 @@ match choice {
     icon: Svg, source: "range.svg"
   }
   _ => {
-    pic: Image, url: unresolved_url
+    pic: Image, source: unresolved_url
   }
 }
 "#,
@@ -303,7 +303,7 @@ let urls = {"first.svg", "second.svg"}
 #0.1s
 row: Row {
   for url, i in urls {
-    icon[i]: Svg, url: url
+    icon[i]: Svg, source: url
     label[i]: Text, text: url
   }
 }

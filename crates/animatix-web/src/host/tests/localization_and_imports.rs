@@ -21,7 +21,7 @@ pic: Image, source: "./used.png", size: (10, 10)
 
 # Unused
 #0.1s
-bad: Image, url: unresolved_asset, size: (10, 10)
+bad: Image, source: unresolved_asset, size: (10, 10)
 "#;
     let modules = [
         (PathBuf::from("scene.amx"), module.to_owned()),
@@ -52,8 +52,12 @@ bad: Image, url: unresolved_asset, size: (10, 10)
 #[test]
 fn preparation_rejects_dynamic_asset_and_unknown_actor() {
     let url = Some("https://example.test/scenes/demo.amx");
-    let dynamic =
-        prepare_document("#0.1s\npic: Image, url: unknown_source, size: (10, 10)\n", &[], &[], url);
+    let dynamic = prepare_document(
+        "#0.1s\npic: Image, source: unknown_source, size: (10, 10)\n",
+        &[],
+        &[],
+        url,
+    );
     assert!(!dynamic.analysis.ok);
     assert!(
         dynamic.analysis.diagnostics.iter().any(|d| d.code == "dynamic-asset"),
