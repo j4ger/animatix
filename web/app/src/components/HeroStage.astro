@@ -23,6 +23,7 @@ const presets = featured.map((film, index) => {
     duration: film.duration,
     source: sceneUrl(film.id),
     href: pageUrl(language, `films/${film.id}/`),
+    playgroundHref: pageUrl(language, `playground/?scene=${film.id}`),
     poster: url(`content/posters/${media}.webp`),
     localized: Boolean(film.localized),
     label: film.heroLabel ?? film.title,
@@ -30,13 +31,14 @@ const presets = featured.map((film, index) => {
   };
 });
 const presetPayload = JSON.stringify(
-  presets.map(({num, id, title, duration, source, href, poster, localized}) => ({
+  presets.map(({num, id, title, duration, source, href, playgroundHref, poster, localized}) => ({
     num,
     id,
     title,
     duration,
     source,
     href,
+    playgroundHref,
     poster,
     localized,
   })),
@@ -77,6 +79,13 @@ const presetPayload = JSON.stringify(
         <a class="swiss-caption-link" data-hero-caption href={pageUrl(language, `films/${initialFilm.id}/`)}>
           <span data-hero-caption-text>{initialFilm.title}</span>
           <span aria-hidden="true">→</span>
+        </a>
+        <a
+          class="swiss-hero-foot-action"
+          data-hero-playground
+          href={pageUrl(language, `playground/?scene=${initialFilm.id}`)}
+        >
+          {choose(language, 'Edit', '编辑')} <span aria-hidden="true">↗</span>
         </a>
       </div>
     </div>
@@ -119,6 +128,7 @@ const presetPayload = JSON.stringify(
     duration: number;
     source: string;
     href: string;
+    playgroundHref: string;
     poster: string;
     localized: boolean;
   }
@@ -137,6 +147,7 @@ const presetPayload = JSON.stringify(
     const stageFrame = heroRoot.querySelector<HTMLElement>('[data-hero-stage-frame]');
     const captionLink = heroRoot.querySelector<HTMLAnchorElement>('[data-hero-caption]');
     const captionText = heroRoot.querySelector<HTMLElement>('[data-hero-caption-text]');
+    const playgroundLink = heroRoot.querySelector<HTMLAnchorElement>('[data-hero-playground]');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sourceCache = new Map<string, string>();
     let activeId = presets[0]?.id ?? '';
@@ -162,6 +173,7 @@ const presetPayload = JSON.stringify(
       });
       if (captionLink) captionLink.href = preset.href;
       if (captionText) captionText.textContent = preset.title;
+      if (playgroundLink && preset.playgroundHref) playgroundLink.href = preset.playgroundHref;
       const posterImg = stageFrame?.querySelector<HTMLImageElement>('.scene-poster img');
       if (posterImg && preset.poster) posterImg.src = preset.poster;
       const timelineInput = stageFrame?.querySelector<HTMLInputElement>('.timeline-input');

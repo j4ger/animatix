@@ -203,6 +203,26 @@ a.swiss-spec-id:hover {
   color: var(--accent);
 }
 
+.swiss-hero-foot-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.swiss-hero-foot-action:hover {
+  color: var(--accent);
+}
+
 /* Hero Right: 4-key Dieter Rams Strip + Stage Frame */
 .swiss-hero-right {
   display: flex;

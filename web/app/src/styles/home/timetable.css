@@ -17,6 +17,13 @@
   padding: clamp(20px, 2.5vw, 28px) 0 clamp(16px, 2vw, 22px);
 }
 
+.spreads-head-left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+
 .spreads-heading {
   margin: 0;
   font-family: var(--sans, inherit);
@@ -25,6 +32,13 @@
   line-height: 1.25;
   letter-spacing: -0.02em;
   color: var(--ink);
+}
+
+.scrub-hint-text {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
 }
 
 .spreads-all-link {
@@ -260,6 +274,31 @@
   font-size: 0.82rem;
   line-height: 1.5;
   color: var(--muted);
+}
+
+.swiss-preview-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex: none;
+}
+
+.swiss-preview-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.swiss-preview-play:hover {
+  color: var(--accent);
 }
 
 @media (hover: none) and (pointer: coarse), (max-width: 900px) {
