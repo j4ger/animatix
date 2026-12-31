@@ -18,7 +18,7 @@ const platforms = [
   },
 ];
 const webSdkSnippet = `<script\n  type="module"\n  src="https://amx.j4ger.dev/runtime/amx-player.js"\n></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
-const agentCmd = `animatix init my-video --agent claude\n# Existing repo: animatix skills install && animatix mcp --write --client claude`;
+const agentCmd = `animatix init my-video --agent claude\n# Existing repo:\n# animatix skills install\n# animatix mcp --write --client claude`;
 const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`;
 ---
 <section class="install-chapter" id="install" aria-labelledby="local-title" data-install>

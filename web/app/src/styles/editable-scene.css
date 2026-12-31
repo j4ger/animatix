@@ -120,6 +120,13 @@
 .sample-play i { display: block; width: 9px; height: 11px; background: currentColor; clip-path: polygon(0 0,100% 50%,0 100%); }
 .sample-play[data-playing] i { clip-path: none; background: linear-gradient(to right,currentColor 36%,transparent 36% 64%,currentColor 64%); }
 [data-scene-busy] .sample-play:disabled { cursor: wait; }
+[data-scene-reading] .source-editor,
+[data-scene-reading] .source-head {
+  opacity: 0.55;
+  pointer-events: none;
+  cursor: progress;
+  transition: opacity 120ms ease;
+}
 .sample-clock { font-family: var(--mono); font-size: .73rem; color: var(--muted); min-width: 6ch; font-variant-numeric: tabular-nums; }
 .sample-controls .inspect { padding-left: 12px; border-left: 1px solid var(--edge); font-weight: 600; white-space: nowrap; }
 .sample-controls .sample-error-badge {

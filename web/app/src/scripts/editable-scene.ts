@@ -477,6 +477,8 @@ function bindEditableScene(sample: HTMLElement) {
   function setReading(value: boolean) {
     if (value) diag.cancelDraftCheck();
     reading = value;
+    sample.toggleAttribute('data-scene-reading', value);
+    panel.setAttribute('aria-busy', String(value));
     updateControls();
     exporter.updateDownload();
     if (!reading && !player && workspace && problem && canCheckDraftWithoutPreview && !diag.currentCheckedDraft()) {
