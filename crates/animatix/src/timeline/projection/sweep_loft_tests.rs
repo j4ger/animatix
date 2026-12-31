@@ -173,3 +173,36 @@ sp: Space3D, size: (640, 480) {
     // Suppress unused import warnings in case kurbo Circle/Point used in future assertions.
     let _ = Circle::new(Point::ZERO, 1.0);
 }
+
+#[test]
+fn loft_cap_winding_matches_outward_normals() {
+    let square = vec![
+        [-10.0, -10.0, 0.0],
+        [10.0, -10.0, 0.0],
+        [10.0, 10.0, 0.0],
+        [-10.0, 10.0, 0.0],
+    ];
+    let top_square = vec![
+        [-10.0, -10.0, 40.0],
+        [10.0, -10.0, 40.0],
+        [10.0, 10.0, 40.0],
+        [-10.0, 10.0, 40.0],
+    ];
+    let mesh = crate::scene::geom_kernel::mesh_loft(&[square, top_square], 4, false, false, true);
+    assert!(!mesh.triangles.is_empty());
+    for tri in &mesh.triangles {
+        let p0 = mesh.vertices[tri[0]];
+        let p1 = mesh.vertices[tri[1]];
+        let p2 = mesh.vertices[tri[2]];
+        let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+        let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+        let gn = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        let vn = mesh.normals.as_ref().expect("normals")[tri[0]];
+        let dot = gn[0] * f64::from(vn[0]) + gn[1] * f64::from(vn[1]) + gn[2] * f64::from(vn[2]);
+        assert!(dot > 0.0, "inverted loft triangle winding: gn={gn:?}, vn={vn:?}, dot={dot}");
+    }
+}

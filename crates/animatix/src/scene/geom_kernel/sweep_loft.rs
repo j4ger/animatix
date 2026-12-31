@@ -134,7 +134,17 @@ fn compute_rmf_frames(pts: &[Vec3], closed: bool) -> Vec<Frame3> {
             r_l
         };
         let r_ortho = sub3(r_next_raw, scale3(t_next, dot3(r_next_raw, t_next)));
-        let r_next = normalize3_or_z(r_ortho);
+        let r_len = len3(r_ortho);
+        let r_next = if r_len > 1e-12 {
+            scale3(r_ortho, 1.0 / r_len)
+        } else {
+            let fallback = if dot3(t_next, [0.0, 0.0, 1.0]).abs() > 0.9 {
+                [0.0, 1.0, 0.0]
+            } else {
+                [0.0, 0.0, 1.0]
+            };
+            normalize3_or_z(cross3(fallback, t_next))
+        };
         let s_next = cross3(t_next, r_next);
         frames.push(Frame3 {
             tangent: t_next,
@@ -558,11 +568,7 @@ fn push_loft_cap(
         let i0 = map_idx(tri[0]);
         let i1 = map_idx(tri[1]);
         let i2 = map_idx(tri[2]);
-        if flip {
-            triangles.push([base + i0, base + i2, base + i1]);
-        } else {
-            triangles.push([base + i0, base + i1, base + i2]);
-        }
+        triangles.push([base + i0, base + i1, base + i2]);
     }
 }
 

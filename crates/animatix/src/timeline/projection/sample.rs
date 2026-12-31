@@ -313,8 +313,8 @@ impl ModelSample {
             ProjectionProp::Emissive(v) => self.material.emissive = v,
             ProjectionProp::PatternPhase(v) => self.material.pattern_phase = v,
             ProjectionProp::SurfacePattern(pat) => self.material.pattern = pat,
+            ProjectionProp::Taper(v) => self.taper = v,
             ProjectionProp::PatternSpeed(_)
-            | ProjectionProp::Taper(_)
             | ProjectionProp::Mount(_)
             | ProjectionProp::DoubleSided(_)
             | ProjectionProp::ClipViewport(_)

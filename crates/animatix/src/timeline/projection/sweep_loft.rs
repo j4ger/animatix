@@ -2,7 +2,7 @@
 //! `Sweep` and `Loft` procedural solids.
 
 use std::collections::HashMap;
-use std::hash::Hash;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use kurbo::BezPath;
@@ -185,7 +185,7 @@ impl LoftData {
                         && n.is_finite()
                         && n >= 1.0
                     {
-                        self.segments = track((n as f32).clamp(1.0, 128.0));
+                        self.segments = track((n as f32).clamp(1.0, 256.0));
                     }
                 },
                 "closed" => {
@@ -221,6 +221,9 @@ fn sample_spine_value(
         Value::List(items) => {
             if items.len() < 2 {
                 return Err("Sweep spine point list requires at least 2 points".into());
+            }
+            if items.len() > 4096 {
+                return Err("Sweep spine point list exceeds maximum of 4096 points".into());
             }
             let mut out = Vec::with_capacity(items.len());
             for item in items.iter() {
@@ -462,8 +465,19 @@ impl Timeline {
         let profile = self.collect_2d_profile_path(id, time_ms, scene_dimensions, overrides);
         let twist = f64::from(sample.twist);
         let taper = f64::from(sample.taper);
-        let mesh = mesh_sweep(&profile, &sw.spine, twist, taper, sw.closed, sw.caps);
-        Some(Arc::new(mesh))
+        let key = hash_sweep_key(&profile, &sw.spine, twist, taper, sw.closed, sw.caps);
+        if let Some(hit) = SWEEP_LOFT_CACHE.with(|c| c.borrow().get(&key).cloned()) {
+            return Some(hit);
+        }
+        let mesh = Arc::new(mesh_sweep(&profile, &sw.spine, twist, taper, sw.closed, sw.caps));
+        SWEEP_LOFT_CACHE.with(|c| {
+            let mut map = c.borrow_mut();
+            if map.len() >= 128 {
+                map.clear();
+            }
+            map.insert(key, Arc::clone(&mesh));
+        });
+        Some(mesh)
     }
 
     pub(super) fn loft_mesh_for(
@@ -487,20 +501,103 @@ impl Timeline {
             &mut sections,
         );
         let segs = sample.segments.round().max(1.0) as usize;
-        let mesh = mesh_loft(&sections, segs, ld.smooth, ld.closed, ld.caps);
-        Some(Arc::new(mesh))
+        let key = hash_loft_key(&sections, segs, ld.smooth, ld.closed, ld.caps);
+        if let Some(hit) = SWEEP_LOFT_CACHE.with(|c| c.borrow().get(&key).cloned()) {
+            return Some(hit);
+        }
+        let mesh = Arc::new(mesh_loft(&sections, segs, ld.smooth, ld.closed, ld.caps));
+        SWEEP_LOFT_CACHE.with(|c| {
+            let mut map = c.borrow_mut();
+            if map.len() >= 128 {
+                map.clear();
+            }
+            map.insert(key, Arc::clone(&mesh));
+        });
+        Some(mesh)
     }
 }
 
-#[allow(dead_code)]
-fn _hash_sweep_spine(spine: &[[f64; 3]], hasher: &mut std::collections::hash_map::DefaultHasher) {
-    spine.len().hash(hasher);
-    for p in spine {
-        for c in p {
-            canonical_bits(*c).hash(hasher);
+thread_local! {
+    static SWEEP_LOFT_CACHE: std::cell::RefCell<HashMap<u64, Arc<SpatialMesh>>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
+fn hash_bez_path(path: &kurbo::BezPath, h: &mut std::collections::hash_map::DefaultHasher) {
+    use kurbo::PathEl;
+    for el in path.elements() {
+        match *el {
+            PathEl::MoveTo(p) => {
+                0u8.hash(h);
+                canonical_bits(p.x).hash(h);
+                canonical_bits(p.y).hash(h);
+            },
+            PathEl::LineTo(p) => {
+                1u8.hash(h);
+                canonical_bits(p.x).hash(h);
+                canonical_bits(p.y).hash(h);
+            },
+            PathEl::QuadTo(p1, p2) => {
+                2u8.hash(h);
+                for v in [p1.x, p1.y, p2.x, p2.y] {
+                    canonical_bits(v).hash(h);
+                }
+            },
+            PathEl::CurveTo(p1, p2, p3) => {
+                3u8.hash(h);
+                for v in [p1.x, p1.y, p2.x, p2.y, p3.x, p3.y] {
+                    canonical_bits(v).hash(h);
+                }
+            },
+            PathEl::ClosePath => 4u8.hash(h),
         }
     }
 }
 
-#[allow(dead_code)]
-fn _unused_map_guard(_: &HashMap<u64, u64>) {}
+fn hash_sweep_key(
+    profile: &kurbo::BezPath,
+    spine: &[[f64; 3]],
+    twist: f64,
+    taper: f64,
+    closed: bool,
+    caps: bool,
+) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    0x5357_5031u32.hash(&mut h);
+    hash_bez_path(profile, &mut h);
+    spine.len().hash(&mut h);
+    for p in spine {
+        for c in p {
+            canonical_bits(*c).hash(&mut h);
+        }
+    }
+    canonical_bits(twist).hash(&mut h);
+    canonical_bits(taper).hash(&mut h);
+    closed.hash(&mut h);
+    caps.hash(&mut h);
+    h.finish()
+}
+
+fn hash_loft_key(
+    sections: &[Vec<[f64; 3]>],
+    segs: usize,
+    smooth: bool,
+    closed: bool,
+    caps: bool,
+) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    0x4C4F_4654u32.hash(&mut h);
+    sections.len().hash(&mut h);
+    for sec in sections {
+        sec.len().hash(&mut h);
+        for p in sec {
+            for c in p {
+                canonical_bits(*c).hash(&mut h);
+            }
+        }
+    }
+    segs.hash(&mut h);
+    smooth.hash(&mut h);
+    closed.hash(&mut h);
+    caps.hash(&mut h);
+    h.finish()
+}
