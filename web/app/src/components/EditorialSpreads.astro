@@ -312,8 +312,8 @@ const first = items[0];
             stopProgress();
           }
         }
-      }, {threshold: 0.15});
-      io.observe(root);
+      }, {threshold: 0.5});
+      io.observe(mediaBox);
 
       const scrubAtClientX = (clientX: number) => {
         if (!preview.player || !preview.duration || !Number.isFinite(preview.duration)) return;
