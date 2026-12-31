@@ -56,6 +56,8 @@ pub(crate) struct ActorFact {
     pub is_group_like: bool,
     pub category: ActorCategory,
     pub is_text: bool,
+    /// Plain `Text` actor (`TextKind::Text`, excludes `Math`/`Code`/`TextPath`).
+    pub is_plain_text: bool,
     /// Speech-synced captions container (`Captions`).
     pub is_captions: bool,
     /// Procedural particle emitter (`Emitter`).
@@ -677,6 +679,7 @@ fn collect_actors_from_timeline(
             is_group_like: caps.is_group_like(),
             category: caps.category,
             is_text: caps.text.is_some() || caps.text_paths,
+            is_plain_text: caps.text == Some(TextKind::Text),
             is_captions: caps.is_captions(),
             is_particle_emitter: caps.is_particle_emitter(),
             plain_text_strings,

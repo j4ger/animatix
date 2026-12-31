@@ -167,7 +167,10 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
             let visual = actor.is_some_and(|actor| actor.visual);
             let is_non_content = actor.is_some_and(|actor| actor.is_non_content);
             let is_background = actor.is_some_and(|actor| actor.is_background);
-            if !visual || is_non_content || is_background {
+            let is_empty_optional_text = actor.is_some_and(|actor| {
+                actor.is_plain_text && actor.plain_text_strings.is_empty() && actor.parent.is_some()
+            });
+            if !visual || is_non_content || is_background || is_empty_optional_text {
                 continue;
             }
             let entry = maxima

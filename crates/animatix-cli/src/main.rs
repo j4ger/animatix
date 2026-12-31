@@ -1,5 +1,5 @@
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use animatix_cli::commands;
@@ -248,7 +248,7 @@ fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
-        .with_ansi(!args.no_color && !is_mcp_stdio)
+        .with_ansi(!args.no_color && !is_mcp_stdio && std::io::stderr().is_terminal())
         .init();
 
     dispatch(args.command, mcp_writer, args.no_color);

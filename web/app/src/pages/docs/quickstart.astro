@@ -37,11 +37,11 @@ animatix render insertion-sort.amx --at 7.6 -o frame.png`}
         code={`animatix doctor --install
 animatix render insertion-sort.amx -o insertion-sort.mp4
 
-# Or export a self-contained HTML embed directory and preview over HTTP
+# Or export a portable HTML embed directory (loads the player SDK from CDN, or pass --sdk-url)
 animatix render insertion-sort.amx -o dist/index.html
 python3 -m http.server 8000 -d dist`}
         lang="bash"
-        label={language === 'en' ? 'Render MP4 video or self-contained HTML embed' : '渲染 MP4 视频或自包含 HTML 嵌入目录'}
+        label={language === 'en' ? 'Render MP4 video or portable HTML embed' : '渲染 MP4 视频或便携 HTML 嵌入目录'}
         {copyLabel}
         {copiedLabel}
       />
