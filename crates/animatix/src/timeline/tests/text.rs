@@ -582,7 +582,7 @@ fn text_cursor_follows_proportional_clusters_across_wrapped_lines() {
     let timeline = super::support::build_timeline(
         r#"
 #0s
-prompt: Text, text: "iWié Wide\nHi", text_cursor: true, text_anchor: "left",
+prompt: Text, text: "iWié Wide\nHi", text_cursor: true, anchor: "left",
   max_width: 100, font_size: 36, at: (60, 80)
 #100ms
 draw_in(target: prompt, by: char, duration: 1s, ease: linear)

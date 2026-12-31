@@ -8,8 +8,6 @@ pub enum Domain {
     Surface,
 }
 
-pub const PLANE_MOUNTS: [&str; 7] = ["front", "back", "left", "right", "top", "bottom", "camera"];
-
 pub const FACES: [&str; 6] = ["front", "back", "left", "right", "top", "bottom"];
 
 /// Spatial properties that must be fixed on declaration rather than mutated on later keyframes.

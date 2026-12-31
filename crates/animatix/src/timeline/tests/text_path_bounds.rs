@@ -83,15 +83,15 @@ fn anchored_text_paths_bounds_and_picking_follow_sampled_glyphs() {
     let timeline = build_timeline(
         r#"
 #0s
-left: Text, text: "LEFT ANCHOR", text_anchor: "left", at: (100, 100), font_size: 32
-right: Text, text: "RIGHT ANCHOR", text_anchor: "right", at: (900, 100), font_size: 32
-morph: Text, text: "BEFORE MORPH", text_anchor: "right", at: (900, 190), font_size: 32
-reactive: Text, text: "i", text_anchor: "left", at: (100, 280), font_size: 32
-revealed: Text, text: "A SHORT REPLACEMENT", text_anchor: "left", at: (100, 350), font_size: 32
+left: Text, text: "LEFT ANCHOR", anchor: "left", at: (100, 100), font_size: 32
+right: Text, text: "RIGHT ANCHOR", anchor: "right", at: (900, 100), font_size: 32
+morph: Text, text: "BEFORE MORPH", anchor: "right", at: (900, 190), font_size: 32
+reactive: Text, text: "i", anchor: "left", at: (100, 280), font_size: 32
+revealed: Text, text: "A SHORT REPLACEMENT", anchor: "left", at: (100, 350), font_size: 32
 always { reactive.text = if (t < 1.0) { "i" } else { "MMMMMMMM" } }
 column: Col, size: (300, auto), at: (360, 430), gap: 8 {
   wrapped: Text, text: "Anchored text wraps inside its column and keeps every glyph bound aligned.",
-    text_anchor: "left", font_size: 24, max_width: 260
+    anchor: "left", font_size: 24, max_width: 260
 }
 
 #1s
@@ -102,7 +102,7 @@ right.text = "A LONGER RIGHT-ANCHORED REPLACEMENT" [0s]
 reveal_in(target: revealed, duration: 800ms, by: word, offset_y: 14, ease: ease_out)
 
 #4s
-morph: Text, text: "AFTER MORPH WITH A DIFFERENT WIDTH", text_anchor: "right",
+morph: Text, text: "AFTER MORPH WITH A DIFFERENT WIDTH", anchor: "right",
   at: (900, 190), font_size: 32 [2s, ease: ease_in_out]
 "#,
     );
