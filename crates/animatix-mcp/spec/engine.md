@@ -40,6 +40,18 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
   | `ink` | Tapered brush + wash fill + subtle offset | `0` |
   | `chalk` | Chalk brush + rough hachure + live line boil | `6.0` |
 - **Bare-ident enums & GIF hygiene:** `appearance`, `ease`, and `render_style` require bare identifiers (`appearance: dark`, `ease: spring_snappy`, `render_style: blueprint`). Named spring aliases are `spring_snappy`, `spring_smooth`, `spring_gentle`, and `spring_bouncy`. `chalk` enables `boil_fps: 6.0`, which disables static-frame caching and inflates GIF size—override `boil_fps: 0` on static shapes or export MP4.
+- **Typed work-level `inputs` & CSV/JSON data-driven rendering:** declare parameterized inputs inside `config { inputs: { ... } }` using `name(type: ..., ...)` entries (`str`, `num`, `int`, `bool`, `color`, `enum`):
+  ```animatix
+  config {
+    canvas: (1280, 720),
+    inputs: {
+      title(type: str, default: "Quarterly Revenue"),
+      tier(type: enum, options: {"starter", "pro"}, default: "starter"),
+      bars(type: int, min: 1, max: 4, default: 3)
+    }
+  }
+  ```
+  Run `animatix render scene.amx --data data.csv -o "out/{id}.png" --at 1.5s` (add `--dry-run` to validate CSV/JSON rows first).
 - **Custom project fonts:** Bundle matching typefaces for stylized themes via `config { font_files: {"fonts/Brand.ttf"} }` (optionally `font_files_only: true`).
 - **Export presets (`--preset`):** built-in presets are `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, and `article-gif` (`960×540` @ 12 fps). When `--preset` has a different aspect orientation than the authored canvas and `--canvas` is not explicitly set, the CLI automatically syncs the logical canvas so responsive layouts reflow cleanly.
 - **Dynamic & looping scenes:** layout containers (`Row`, `Col`, `Grid`, `Stack`) reflow automatically per container when children animate size, text, `Counter` values, or `swap`/`reorder` order; set `seamless_loop: true` so the build checks that start/end frames match cleanly.

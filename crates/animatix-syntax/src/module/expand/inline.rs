@@ -50,7 +50,7 @@ fn expand_inline_component(
         ctx,
     );
     let instance_stmts = if span.is_some() || array_index.is_some() {
-        carry_instance_declaration(instance_stmts, array_index, span)
+        carry_instance_declaration(instance_stmts, label.starts_with("__anon_"), array_index, span)
     } else {
         instance_stmts
     };

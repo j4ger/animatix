@@ -245,6 +245,54 @@ fn anonymous_actors_in_loop_get_unique_entities() {
 }
 
 #[test]
+fn anonymous_actors_and_components_survive_module_expansion() {
+    let source = r#"import "std/fx"
+config { canvas: (1280, 720), theme: "studio", appearance: dark, duration: 2s }
+component Pill(label: Str) {
+  bg: Rect((140, 40)), corner_radius: 20
+  txt: Text(label), at: (0, 0)
+}
+_: Backdrop(dot_grid), opacity: 0.15
+#0s
+  _: Rect((400, 200)), at: (640, 360)
+  _: Text("HELLO"), at: (640, 360)
+  Circle(18), at: (200, 200)
+  Pill(label: "ONE"), at: (400, 120)
+  _: Pill(label: "TWO"), at: (800, 120)
+"#;
+    let mut graph = crate::module::ModuleGraph::new();
+    let mut program = graph
+        .load_program_with_source(std::path::Path::new("anon-module-expansion.amx"), Some(source))
+        .expect("load program");
+    assert!(
+        program.typecheck().iter().all(|d| !d.is_error()),
+        "unexpected typecheck diagnostics"
+    );
+    let expanded = program.expand_components().expect("expand components");
+
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "unexpected build diagnostics: {:?}",
+        report.diagnostics
+    );
+
+    let labels: Vec<&str> = report.output.world.views().map(|e| e.label()).collect();
+    assert!(labels.contains(&"__anon_0"), "missing __anon_0 in {labels:?}");
+    assert!(labels.contains(&"__anon_1"), "missing __anon_1 in {labels:?}");
+    assert!(labels.contains(&"__anon_2"), "missing __anon_2 in {labels:?}");
+    let prim_anon = labels.iter().filter(|l| l.starts_with("__anon_decl_")).count();
+    assert_eq!(prim_anon, 3, "expected 3 primitive anonymous actors in {labels:?}");
+    assert!(!labels.contains(&"_"), "colliding literal '_' survived in {labels:?}");
+}
+
+#[test]
 fn captions_word_backdrop_props_and_cue_word_timings_verified() {
     // 1. Verify exact word_timings, short-list tail distribution, and clamping.
     let (words, is_real) = build_cue_words("Write scenes fast", 0.0, 2.0, Some(&[0.0, 0.3, 1.2]));

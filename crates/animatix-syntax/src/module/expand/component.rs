@@ -70,13 +70,20 @@ pub(super) fn expand_statements_inner(
 /// The wrapper represents the caller's declaration, including its source and deferred index.
 pub(super) fn carry_instance_declaration(
     mut statements: Vec<Stmt>,
+    anonymous: bool,
     index: &Option<Expr>,
     source: Option<crate::ast::Span>,
 ) -> Vec<Stmt> {
     if let Some(Stmt::ActorDecl {
-        array_index, span, ..
+        is_anonymous,
+        array_index,
+        span,
+        ..
     }) = statements.first_mut()
     {
+        if anonymous {
+            *is_anonymous = true;
+        }
         *array_index = index.clone();
         *span = source;
     }
@@ -593,7 +600,7 @@ fn assemble_component_instance(
     }
     let group = Stmt::ActorDecl {
         is_pub: false,
-        is_anonymous: false,
+        is_anonymous: instance_label.starts_with("__anon_"),
         label: instance_label.to_string(),
         array_index: None,
         ty: "Group".to_string(),
