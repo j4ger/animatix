@@ -301,19 +301,33 @@ const first = items[0];
     });
 
     if (mount && mediaBox && preview) {
+      let userScrolled = window.scrollY > 0;
+      const maybeLoadActive = () => {
+        if (!inView || !userScrolled) return;
+        const active = rows.find(r => r.classList.contains('is-active')) ?? rows[0];
+        if (active) scheduleLoad(active, 0);
+      };
+      const onScroll = () => {
+        if (window.scrollY <= 0) return;
+        userScrolled = true;
+        window.removeEventListener('scroll', onScroll);
+        maybeLoadActive();
+      };
+      if (!userScrolled) {
+        window.addEventListener('scroll', onScroll, {passive: true});
+      }
       const io = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           inView = entry.isIntersecting;
           if (inView) {
-            const active = rows.find(r => r.classList.contains('is-active')) ?? rows[0];
-            if (active) scheduleLoad(active, 0);
+            maybeLoadActive();
           } else {
             preview.pause();
             stopProgress();
           }
         }
-      }, {threshold: 0.5});
-      io.observe(mediaBox);
+      }, {threshold: 0.15});
+      io.observe(root);
 
       const scrubAtClientX = (clientX: number) => {
         if (!preview.player || !preview.duration || !Number.isFinite(preview.duration)) return;
