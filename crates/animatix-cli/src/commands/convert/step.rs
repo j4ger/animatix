@@ -83,7 +83,17 @@ fn load_manifest_assembly(
     }
     let mut parts: Vec<ConvertedPart> = Vec::with_capacity(entries.len());
     for entry in entries {
-        let stl_path = manifest_dir.join(&entry.stl);
+        let stl_rel = Path::new(&entry.stl);
+        let mut comps = stl_rel.components();
+        let is_single_normal =
+            matches!((comps.next(), comps.next()), (Some(std::path::Component::Normal(_)), None));
+        if !is_single_normal {
+            return Err(format!(
+                "invalid STL filename '{}' in STEP backend manifest.json",
+                entry.stl
+            ));
+        }
+        let stl_path = manifest_dir.join(stl_rel);
         let stl_bytes = std::fs::read(&stl_path)
             .map_err(|err| format!("failed to read exported part '{}': {err}", entry.stl))?;
         let mut asm = read_stl_bytes(&stl_bytes, &entry.name)?;

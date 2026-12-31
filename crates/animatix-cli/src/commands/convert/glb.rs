@@ -67,17 +67,19 @@ pub fn write_glb(assembly: &ConvertedAssembly) -> Result<Vec<u8>, String> {
             ));
         }
 
-        // Write POSITION bytes.
+        // Convert CAD/STL +Z-up coordinates into glTF 2.0 +Y-up: (x, y, z) -> (x, z, -y).
+        let mut gltf_min = [f32::INFINITY; 3];
+        let mut gltf_max = [f32::NEG_INFINITY; 3];
         let mut pos_bytes = Vec::with_capacity(part.positions.len() * 12);
         for p in &part.positions {
-            for &c in p {
-                if !c.is_finite() {
-                    return Err(format!(
-                        "part '{}' contains non-finite vertex position",
-                        part.name
-                    ));
-                }
-                pos_bytes.extend_from_slice(&c.to_le_bytes());
+            if !p.iter().all(|c| c.is_finite()) {
+                return Err(format!("part '{}' contains non-finite vertex position", part.name));
+            }
+            let q = [p[0], p[2], -p[1]];
+            for axis in 0..3 {
+                gltf_min[axis] = gltf_min[axis].min(q[axis]);
+                gltf_max[axis] = gltf_max[axis].max(q[axis]);
+                pos_bytes.extend_from_slice(&q[axis].to_le_bytes());
             }
         }
         let (pos_offset, pos_len) = push_bytes(&mut bin, &pos_bytes);
@@ -95,17 +97,18 @@ pub fn write_glb(assembly: &ConvertedAssembly) -> Result<Vec<u8>, String> {
             "componentType": COMPONENT_TYPE_FLOAT,
             "count": part.positions.len(),
             "type": "VEC3",
-            "min": [part.bounds_min[0], part.bounds_min[1], part.bounds_min[2]],
-            "max": [part.bounds_max[0], part.bounds_max[1], part.bounds_max[2]],
+            "min": [gltf_min[0], gltf_min[1], gltf_min[2]],
+            "max": [gltf_max[0], gltf_max[1], gltf_max[2]],
         }));
 
-        // Write NORMAL bytes.
+        // Write NORMAL bytes in glTF +Y-up basis.
         let mut nrm_bytes = Vec::with_capacity(part.normals.len() * 12);
         for n in &part.normals {
-            for &c in n {
-                if !c.is_finite() {
-                    return Err(format!("part '{}' contains non-finite vertex normal", part.name));
-                }
+            if !n.iter().all(|c| c.is_finite()) {
+                return Err(format!("part '{}' contains non-finite vertex normal", part.name));
+            }
+            let q = [n[0], n[2], -n[1]];
+            for c in q {
                 nrm_bytes.extend_from_slice(&c.to_le_bytes());
             }
         }

@@ -9,7 +9,7 @@ pub mod stl;
 #[cfg(test)]
 mod tests;
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use clap::Args;
 use serde::Serialize;
@@ -140,26 +140,15 @@ pub struct ConvertReport {
     pub bytes_written: usize,
 }
 
-fn has_parent_traversal(path: &Path) -> bool {
-    // Reject explicit parent-directory traversal in relative output paths.
-    !path.is_absolute() && path.components().any(|c| matches!(c, Component::ParentDir))
-}
-
 fn default_output_glb(input: &Path) -> PathBuf {
     input.with_extension("glb")
 }
 
-fn resolve_amx_path(emit_amx: &Path, output_glb: &Path) -> Result<PathBuf, String> {
+fn resolve_amx_path(emit_amx: &Path, output_glb: &Path) -> PathBuf {
     if emit_amx.as_os_str().is_empty() {
-        Ok(output_glb.with_extension("amx"))
+        output_glb.with_extension("amx")
     } else {
-        if has_parent_traversal(emit_amx) {
-            return Err(format!(
-                "refusing relative path traversal in --emit-amx path '{}'",
-                emit_amx.display()
-            ));
-        }
-        Ok(emit_amx.to_path_buf())
+        emit_amx.to_path_buf()
     }
 }
 
@@ -205,21 +194,10 @@ pub fn convert_file(args: &ConvertArgs) -> Result<ConvertReport, String> {
     }
 
     let output_glb = match &args.output {
-        Some(out) => {
-            if has_parent_traversal(out) {
-                return Err(format!(
-                    "refusing relative path traversal in --output path '{}'",
-                    out.display()
-                ));
-            }
-            out.clone()
-        },
+        Some(out) => out.clone(),
         None => default_output_glb(&args.input),
     };
-    let amx_path = match &args.emit_amx {
-        Some(p) => Some(resolve_amx_path(p, &output_glb)?),
-        None => None,
-    };
+    let amx_path = args.emit_amx.as_deref().map(|p| resolve_amx_path(p, &output_glb));
 
     if !args.input.is_file() {
         return Err(format!("input file not found: '{}'", args.input.display()));
@@ -244,7 +222,19 @@ pub fn convert_file(args: &ConvertArgs) -> Result<ConvertReport, String> {
     let glb_bytes = glb::write_glb(&assembly)?;
     write_atomic_bytes(&output_glb, &glb_bytes)?;
 
+    if assembly.triangle_count() > 100_000 {
+        eprintln!(
+            "warning: converted mesh has {} triangles (Animatix Mesh3D limit is 100,000); consider increasing --tolerance",
+            assembly.triangle_count()
+        );
+    }
+
     let emitted_amx = if let Some(ref path) = amx_path {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent).map_err(|err| {
+                format!("failed to create directory '{}': {err}", parent.display())
+            })?;
+        }
         let scaffold = amx::emit_amx_scaffold(&assembly, &output_glb, path, args.unit_scale);
         write_atomic_bytes(path, scaffold.as_bytes())?;
         Some(path.display().to_string())

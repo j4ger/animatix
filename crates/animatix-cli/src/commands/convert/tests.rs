@@ -132,7 +132,10 @@ fn convert_binary_stl_to_glb_and_emit_valid_amx() {
 
     // Verify both GLB loading through animatix's Mesh3D loader and AMX compilation.
     let (parsed, parse_errors) = animatix_syntax::parser::parse_source(&amx_src);
-    assert!(parse_errors.is_empty(), "parse errors in emitted AMX: {parse_errors:?}\n{amx_src}");
+    assert!(
+        parse_errors.is_empty(),
+        "parse errors in emitted AMX: {parse_errors:?}\n{amx_src}"
+    );
     let parsed = parsed.expect("emitted AMX should parse");
     let mut asset_cache = animatix_render::video_assets::native_asset_cache();
     std::sync::Arc::make_mut(&mut asset_cache).set_base_dirs(Some(dir.path()), None);
@@ -169,7 +172,7 @@ fn convert_ascii_stl_works() {
 }
 
 #[test]
-fn rejects_invalid_extension_and_traversal() {
+fn rejects_invalid_extension_and_params() {
     let dir = tempfile::tempdir().unwrap();
     let bad = dir.path().join("model.obj");
     std::fs::write(&bad, b"v 0 0 0").unwrap();
@@ -189,15 +192,61 @@ fn rejects_invalid_extension_and_traversal() {
     std::fs::write(&stl, synthetic_ascii_stl_triangle()).unwrap();
     let err = convert_file(&ConvertArgs {
         input: stl,
-        output: Some(PathBuf::from("../escape.glb")),
-        tolerance: 0.1,
+        output: None,
+        tolerance: 0.0,
         unit_scale: 1.0,
         emit_amx: None,
         backend: BackendChoice::Auto,
         json: false,
     })
     .unwrap_err();
-    assert!(err.contains("path traversal"), "got: {err}");
+    assert!(err.contains("--tolerance"), "got: {err}");
+}
+
+#[test]
+fn emit_amx_into_nested_nonexistent_dir_uses_valid_relative_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let stl_path = dir.path().join("cube.stl");
+    std::fs::write(&stl_path, synthetic_unit_cube_binary_stl()).unwrap();
+
+    let glb_out = dir.path().join("assets").join("cube.glb");
+    let amx_out = dir.path().join("scenes").join("nested").join("cube.amx");
+    let report = convert_file(&ConvertArgs {
+        input: stl_path,
+        output: Some(glb_out.clone()),
+        tolerance: 0.1,
+        unit_scale: 100.0,
+        emit_amx: Some(amx_out.clone()),
+        backend: BackendChoice::Auto,
+        json: false,
+    })
+    .expect("conversion into nested new directories should succeed");
+    assert_eq!(report.triangle_count, 12);
+
+    let amx_src = std::fs::read_to_string(&amx_out).unwrap();
+    assert!(
+        amx_src.contains("source: \"../../assets/cube.glb\""),
+        "expected relative path to assets/cube.glb, got:\n{amx_src}"
+    );
+    assert!(
+        amx_src.contains("top_port: Anchor, at: (50, 50, 100)"),
+        "expected CAD +Z-up top_port at (50, 50, 100), got:\n{amx_src}"
+    );
+
+    let (parsed, parse_errors) = animatix_syntax::parser::parse_source(&amx_src);
+    assert!(parse_errors.is_empty(), "parse errors: {parse_errors:?}");
+    let parsed = parsed.unwrap();
+    let mut asset_cache = animatix_render::video_assets::native_asset_cache();
+    std::sync::Arc::make_mut(&mut asset_cache).set_base_dirs(amx_out.parent(), None);
+    let options = animatix::timeline::BuildOptions::default().with_asset_cache(asset_cache);
+    let build = animatix::composition::BuildTarget::build_with_options(
+        &parsed,
+        &std::collections::HashMap::new(),
+        Some(&amx_out),
+        options,
+    );
+    let errors: Vec<_> = build.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "emitted AMX had errors: {errors:?}\n{amx_src}");
 }
 
 #[test]
