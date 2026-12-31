@@ -430,7 +430,7 @@ that support assignment.
 applied to the clip's audio in preview and export. See [Video clips](video.md).
 Audio actors support timing modifiers (`duration`, delay) for clip placement on the global timeline. See [`spec.md`](spec.md) §9 "Audio".
 
-> **Note on `url` assignment:** `Image.url` and `Svg.url` assignments support
+> **Note on `source` assignment:** `Image.source` and `Svg.source` assignments support
 > timed keyframe animation. Image sources and SVG path sets snap at the midpoint
 > of a timed assignment rather than crossfading. SVG assignments also update the
 > measured actor size at the assignment keyframe.
@@ -701,11 +701,11 @@ Beyond animation and injection capabilities, `PropertyFlags` defines semantic me
 directly on each property binding:
 
 - `PropertyFlags::SPATIAL`: Marks properties that alter 2D/3D spatial placement, dimensions,
-  coordinate transformations, or 3D model geometry/shading (`at`, `position`, `size`, `width`,
+  coordinate transformations, or 3D model geometry/shading (`at`, `anchor`, `size`, `width`,
   `height`, `radius`, `top_radius`, `tube_radius`, `segments`, `depth`,
   `bevel`, `sweep`, `taper`, `from`, `to`, `rotate`, `scale`, `shift`, `offset`, `pivot`,
-  `transform`, `rotate`, `rotate`, `elevation`, `xyz`, `rotate`, `view`, `look_at`,
-  `light_dir`, `section_normal`, `section_offset`, `above`, `below`, `left_of`, `right_of`,
+  `transform`, `elevation`, `orient`, `view`, `look_at`,
+  `light_dir`, `section_normal`, `section_offset`,
   `points`, `commands`, `min_width`, `min_height`, `max_height`, `max_item_width`, `metallic`,
   `roughness`, `rim`, `emissive`, `surface_pattern`, `pattern_phase`).
 - `PropertyFlags::PRESENCE`: Marks properties controlling visibility or presence (`opacity`).
