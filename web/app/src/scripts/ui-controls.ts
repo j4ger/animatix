@@ -69,20 +69,49 @@ export function bindCopyButton(
     const text = getText();
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+    } catch {
+      try {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        area.style.pointerEvents = 'none';
+        document.body.append(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        if (!ok) throw new Error('execCommand copy failed');
+      } catch {
+        const errorText = button.dataset.copyErrorLabel ?? (document.documentElement.lang.startsWith('zh') ? '复制失败' : 'Copy failed');
+        button.textContent = errorText;
+        button.setAttribute('data-copy-error', '');
+        button.removeAttribute('data-copied');
+        announce(errorText);
+        if (resetTimer !== undefined) window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(() => {
+          button.textContent = defaultLabel;
+          button.removeAttribute('data-copied');
+          button.removeAttribute('data-copy-error');
+          resetTimer = undefined;
+        }, resetMs);
+        return;
+      }
+    }
+    {
       const copiedText = options?.copiedLabel ?? button.dataset.copiedLabel ?? 'Copied';
       button.textContent = copiedText;
       button.setAttribute('data-copied', '');
       button.removeAttribute('data-copy-error');
       announce(copiedText);
       options?.onCopied?.();
-    } catch {
-      const errorText = button.dataset.copyErrorLabel ?? (document.documentElement.lang.startsWith('zh') ? '复制失败' : 'Copy failed');
-      button.textContent = errorText;
-      button.setAttribute('data-copy-error', '');
-      button.removeAttribute('data-copied');
-      announce(errorText);
     }
+
     if (resetTimer !== undefined) window.clearTimeout(resetTimer);
     resetTimer = window.setTimeout(() => {
       button.textContent = defaultLabel;

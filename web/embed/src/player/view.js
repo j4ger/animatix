@@ -93,7 +93,10 @@ export const viewMethods = {
       retry.type = "button";
       retry.className = "retry-btn";
       retry.textContent = playerLabels(this.lang).retry;
-      retry.addEventListener("click", () => this._resetForReload());
+      retry.addEventListener("click", () => {
+        this._visible = true;
+        this._resetForReload();
+      });
       this._veil.appendChild(retry);
     }
     if (!this._veil.isConnected) this.shadowRoot.appendChild(this._veil);
@@ -194,7 +197,12 @@ export const viewMethods = {
     const urls = [];
     for (const value of raw.split(/\s+/).filter(Boolean)) {
       try {
-        const url = new URL(value, document.baseURI).href;
+        const parsed = new URL(value, document.baseURI);
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+          console.warn(`amx-player: unsupported font URL scheme '${parsed.protocol}' skipped`);
+          continue;
+        }
+        const url = parsed.href;
         if (!seen.has(url)) {
           seen.add(url);
           urls.push(url);

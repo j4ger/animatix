@@ -15,10 +15,11 @@ import { dispatchPlayerError, playerError } from "./errors.js";
 
 export const playbackMethods = {
   _triggerStepHud() {
+    const labels = playerLabels(this.lang);
     const stepIdx = this._pausePoints.findIndex((p) => Math.abs(p - this._time) < 0.02);
     const text = stepIdx >= 0
-      ? `Step ${stepIdx + 1} / ${this._pausePoints.length}`
-      : "Paused";
+      ? `${labels.hudStepLabel} ${stepIdx + 1} / ${this._pausePoints.length}`
+      : labels.hudPaused;
     this._triggerSkipHud(text, true);
   },
 

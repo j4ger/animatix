@@ -158,7 +158,7 @@ if (labRoot) {
 
     function posterUrlFor(id: string) {
       if (!posterImg) return;
-      posterImg.src = posterImg.src.replace(/\/micro-[a-z-]+\.webp(?:\?.*)?$/, `/${id}.webp`);
+      posterImg.src = posterImg.src.replace(/\/[^/?#]+\.webp(?:\?.*)?$/, `/${id}.webp`);
     }
 
     function selectScene(scene: LabSceneSpec) {

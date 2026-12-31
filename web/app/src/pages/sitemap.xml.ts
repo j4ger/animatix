@@ -10,6 +10,7 @@ const staticRoutes = [
   'playground/',
   'showcase/',
   'learn/',
+  'learn/techniques/',
   'comparisons/',
   'docs/',
   'docs/quickstart/',

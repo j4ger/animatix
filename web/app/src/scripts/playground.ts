@@ -521,7 +521,7 @@ function installPlayground(root: HTMLElement) {
       applyThemeSelection(theme, nextAppearance);
     });
   }
-  sample.addEventListener('scene-retry', () => void openSource(selector.value, true));
+  sample.addEventListener('scene-retry', () => void openSource(selector.value, !current));
   selector.addEventListener('change', async () => {
     const next = selector.value;
     if (next === current) return;

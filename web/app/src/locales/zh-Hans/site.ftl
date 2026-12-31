@@ -140,5 +140,5 @@ web-final-cta-docs = 阅读教程
 web-open-in-playground = 在在线编辑器中打开
 web-github-issues = 问题反馈
 web-license-mit = MIT 许可
-web-hero-preview-eyebrow = Public Preview · 公开预览
+web-hero-preview-eyebrow = 公开预览
 web-hero-preview-version = v0.1.0 · MIT

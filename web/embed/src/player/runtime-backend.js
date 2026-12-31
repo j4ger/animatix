@@ -4,10 +4,19 @@ import { playerError } from "./errors.js";
 
 export const WEBGPU_INIT_TIMEOUT_MS = 2_000;
 const WEBGPU_FALLBACK_STORAGE_KEY = "animatix.webgpu.fallback";
+const WEBGPU_FALLBACK_TTL_MS = 5 * 60 * 1000;
 
 function readWebgpuFallback() {
   try {
-    return globalThis.sessionStorage?.getItem(WEBGPU_FALLBACK_STORAGE_KEY) === "1";
+    const raw = globalThis.sessionStorage?.getItem(WEBGPU_FALLBACK_STORAGE_KEY);
+    if (!raw) return false;
+    if (raw === "1") return true;
+    const timestamp = Number(raw);
+    if (!Number.isFinite(timestamp) || Date.now() - timestamp > WEBGPU_FALLBACK_TTL_MS) {
+      globalThis.sessionStorage?.removeItem(WEBGPU_FALLBACK_STORAGE_KEY);
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -15,7 +24,7 @@ function readWebgpuFallback() {
 
 function writeWebgpuFallback() {
   try {
-    globalThis.sessionStorage?.setItem(WEBGPU_FALLBACK_STORAGE_KEY, "1");
+    globalThis.sessionStorage?.setItem(WEBGPU_FALLBACK_STORAGE_KEY, String(Date.now()));
   } catch {
     // Ignore storage access errors in restricted contexts.
   }

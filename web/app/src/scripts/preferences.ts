@@ -27,7 +27,7 @@ if (root) {
     for (const button of themes) button.setAttribute('aria-pressed', String(button.dataset.themeChoice === value));
   }
 
-  selectTheme(document.documentElement.dataset.theme ?? 'dark');
+  selectTheme(document.documentElement.dataset.theme ?? 'auto');
 
   root.addEventListener('click', event => {
     const target = (event.target as Element).closest<HTMLElement>('[data-theme-choice], [data-language]');

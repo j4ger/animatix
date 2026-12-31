@@ -32,6 +32,8 @@ export class AmxPlayerBase extends HTMLElement {
     "presentation",
     "data-fonts",
     "data-vars",
+    "data-fps",
+    "fps",
   ];
 
   constructor() {
@@ -85,6 +87,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._loadedBundle = null; // committed prepared source and resources
     this._operationGeneration = 0;
     this._operationController = null;
+    this._gestureController = null;
     this._destroyed = false;
     this._varsWaiters = [];
     this._runtimeInputs = {};
@@ -182,14 +185,19 @@ export class AmxPlayerBase extends HTMLElement {
       this._onDprChange = null;
     }
     clearTimeout(this._renderScaleRetry);
+    this._renderScaleRetry = null;
     clearTimeout(this._skeletonFadeTimer);
     this._skeletonFadeTimer = null;
     clearTimeout(this._varsTimer);
     this._varsTimer = null;
     clearTimeout(this._resizeDebounceTimer);
+    this._resizeDebounceTimer = null;
     clearTimeout(this._hudTimer);
+    this._hudTimer = null;
     clearTimeout(this._skipHudTimer);
+    this._skipHudTimer = null;
     clearTimeout(this._singleTapTimer);
+    this._singleTapTimer = null;
     this._backendUnregister?.();
     this._backendUnregister = null;
     instances.delete(this);
@@ -230,6 +238,9 @@ export class AmxPlayerBase extends HTMLElement {
     }
     if (name === "hold" && this._initialized && this._duration > 0) {
       this._configureCycle();
+    }
+    if ((name === "data-fps" || name === "fps") && this._initialized) {
+      this._desiredFps = this._fpsCap();
     }
     if (name === "quality" && this._initialized && this._state === "ready") {
       this._cancelOperation();
@@ -332,6 +343,8 @@ export class AmxPlayerBase extends HTMLElement {
     if (this._destroyed) return;
     this._destroyed = true;
     this._cancelOperation();
+    this._gestureController?.abort();
+    this._gestureController = null;
     this.disconnectedCallback();
     core.forgetInstance(this);
     this._backendUnregister?.();

@@ -39,6 +39,26 @@ const FONT_BYTES = new Map();
 const BACKENDS = new Set(["auto", "webgpu", "webgl2"]);
 const stageListeners = new Set();
 
+function resolveAllowedUrl(rawUrl, baseUrl, { allowBlob = false, sameOriginAs = null, label = "URL" } = {}) {
+  const parsed = new URL(rawUrl, baseUrl);
+  const isNodeTestEnv = typeof globalThis.location === "undefined";
+  const allowTestScheme = isNodeTestEnv && (parsed.protocol === "file:" || parsed.protocol === "data:");
+  const allowed = parsed.protocol === "https:"
+    || parsed.protocol === "http:"
+    || (allowBlob && parsed.protocol === "blob:")
+    || allowTestScheme;
+  if (!allowed) {
+    throw new TypeError(`${label} must use http: or https: (got ${parsed.protocol})`);
+  }
+  if (sameOriginAs && !allowTestScheme) {
+    const expected = new URL(sameOriginAs);
+    if (parsed.origin !== expected.origin) {
+      throw new Error(`${label} must stay on the same origin as the runtime manifest`);
+    }
+  }
+  return parsed.href;
+}
+
 function setRuntimeLoadStage(stage) {
   state.loadStage = stage;
   for (const listener of [...stageListeners]) {
@@ -85,7 +105,7 @@ export function configureRuntime(options = {}) {
   let url = state.manifestUrl;
   if (hasManifest) {
     if (typeof options.manifestUrl !== "string") throw new TypeError("manifestUrl must be a string");
-    url = new URL(options.manifestUrl, globalThis.document?.baseURI ?? import.meta.url).href;
+    url = resolveAllowedUrl(options.manifestUrl, globalThis.document?.baseURI ?? import.meta.url, { label: "manifestUrl" });
   }
   let backend = state.backendPreference;
   if (hasBackend) {
@@ -273,7 +293,7 @@ export async function loadRuntime() {
         manifestPromises.set(manifestUrl, manifestPromise);
       }
       const manifest = await manifestPromise;
-      const entry = new URL(manifest.entry, manifestUrl).href;
+      const entry = resolveAllowedUrl(manifest.entry, manifestUrl, { sameOriginAs: manifestUrl, label: "runtime entry" });
       setRuntimeLoadStage("entry-script");
       let module;
       try {
@@ -283,7 +303,7 @@ export async function loadRuntime() {
       if (!wasmDescriptor?.url) {
         throw playerError(new Error(`runtime manifest has no file '${manifest.wasm}'`), "version");
       }
-      const wasmUrl = new URL(wasmDescriptor.gzip_url ?? wasmDescriptor.url, manifestUrl).href;
+      const wasmUrl = resolveAllowedUrl(wasmDescriptor.gzip_url ?? wasmDescriptor.url, manifestUrl, { sameOriginAs: manifestUrl, label: "runtime wasm" });
       setRuntimeLoadStage("base-wasm-fetch");
       const wasmResponse = await checkedFetch(wasmUrl, "runtime wasm");
       setRuntimeLoadStage("base-wasm-compile");
@@ -462,7 +482,7 @@ export async function fetchPreparedAssets(runtime, assets, signal, videos = new 
       if (!asset?.id || typeof asset.url !== "string" || typeof asset.kind !== "string") {
         throw playerError(new Error("invalid prepared asset descriptor"), "resource");
       }
-      const url = new URL(asset.url, runtime.root).href;
+      const url = resolveAllowedUrl(asset.url, runtime.root, { allowBlob: true, label: `asset '${asset.id}'` });
       if (asset.kind === "video") {
         const video = await loadVideo(url, pendingVideoLoads.signal);
         if (pendingVideoLoads.signal.aborted) {
@@ -490,16 +510,24 @@ export async function fetchPreparedAssets(runtime, assets, signal, videos = new 
 }
 
 export async function fetchSource(url, signal) {
+  let resolved;
+  try {
+    resolved = resolveAllowedUrl(url, globalThis.document?.baseURI ?? import.meta.url, { allowBlob: true, label: "scene src" });
+  } catch (error) { throw playerError(error, "resource"); }
   let response;
-  try { response = await fetch(url, { signal }); } catch (error) { throw playerError(error, "resource"); }
-  if (!response.ok) throw playerError(new Error(`HTTP ${response.status}: ${url}`), "resource");
+  try { response = await fetch(resolved, { signal }); } catch (error) { throw playerError(error, "resource"); }
+  if (!response.ok) throw playerError(new Error(`HTTP ${response.status}: ${resolved}`), "resource");
   try { return await response.text(); } catch (error) { throw playerError(error, "resource"); }
 }
 
 export async function fetchModule(url, signal) {
+  let resolved;
+  try {
+    resolved = resolveAllowedUrl(url, globalThis.document?.baseURI ?? import.meta.url, { allowBlob: true, label: "module URL" });
+  } catch (error) { throw playerError(error, "resource"); }
   let response;
-  try { response = await fetch(url, { signal }); } catch (error) { throw playerError(error, "resource"); }
-  if (!response.ok) throw playerError(new Error(`HTTP ${response.status}: ${url}`), "resource");
+  try { response = await fetch(resolved, { signal }); } catch (error) { throw playerError(error, "resource"); }
+  if (!response.ok) throw playerError(new Error(`HTTP ${response.status}: ${resolved}`), "resource");
   try { return await response.text(); } catch (error) { throw playerError(error, "resource"); }
 }
 

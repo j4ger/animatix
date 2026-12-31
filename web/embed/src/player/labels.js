@@ -14,6 +14,20 @@ const controlLabels = {
   frameIssue: "web-player-frame-issue",
   loadFailed: "web-player-load-failed",
   recoveryFailed: "web-player-recovery-failed",
+  hudKeyframePrev: "web-player-hud-keyframe-prev",
+  hudKeyframeNext: "web-player-hud-keyframe-next",
+  hudBlackout: "web-player-hud-blackout",
+  hudResume: "web-player-hud-resume",
+  hudSkipBack: "web-player-hud-skip-back",
+  hudSkipForward: "web-player-hud-skip-forward",
+  hudEnd: "web-player-hud-end",
+  hudCopiedReport: "web-player-hud-copied-report",
+  hudStart: "web-player-hud-start",
+  hudStepNext: "web-player-hud-step-next",
+  hudRestart: "web-player-hud-restart",
+  hudEndStep: "web-player-hud-end-step",
+  hudStepLabel: "web-player-hud-step-label",
+  hudPaused: "web-player-hud-paused",
 };
 
 function labels(preferred) {
