@@ -56,39 +56,9 @@ Export a read-only HTML review to inspect follow anchors, group margins and easi
 
 ## Writing and reviewing narrated scenes
 
-Open `crates/animatix/tests/fixtures/amx/animation/41_speech_sync_captions.amx` to try a scene with a recorded voice. In Write, **Only script** shows editable standalone `///` paragraphs. Use **Add paragraph** to start a draft. Consecutive narration lines form one paragraph, and a blank line starts another. **Only code** hides the script and supports localized code edits. Switch to **Full source** for changes that span a hidden paragraph or use formatting, completion, and source diagnostics.
+Open `crates/animatix/tests/fixtures/amx/animation/41_speech_sync_captions.amx` to try a narrated scene. In Write, **Only script** edits standalone `///` paragraphs and binds words or paragraphs to timing targets in one undoable edit; **Voiceover…** records microphone audio (up to 10 minutes or 128 MiB PCM), aligns takes locally, and keeps earlier takes in **History**. In Review, select a paragraph to inspect its words, bindings, and voiceover status.
 
-Select a word or phrase in **Only script** and click **Bind phrase**, then choose **Start** or **End** and a timing target in the scene. **Bind paragraph** uses the full paragraph boundary. Timing targets include authored keyframes and direct actions that can receive independent timing while preserving their siblings. Each binding updates the source in one undoable edit. **Bound cues** links back to the source and to timing in Review.
-
-When you edit one paragraph, the editor carries whole-paragraph bindings and
-unambiguous phrase bindings into the new text. If the phrase disappeared or
-has multiple possible matches, use **Rebind timing…** by the affected cue, or
-open the **cues need timing…** menu when several cues need attention. The editor
-preserves the start or end choice and the timing offset. During the editing
-session, draft builds can use the last resolved cue time.
-
-Open **Voiceover…** beside a paragraph in Write, from the file menu, or from
-the selected paragraph's controls in Review. **Record**
-uses the default microphone. After **Stop**, the workbench keeps the audio,
-aligns it with local SenseVoice, and applies the result. The recording limit
-is ten minutes or 128 MiB of PCM audio, whichever comes first. **More** contains
-audio import, voice generation, and speech alignment settings.
-
-Expand **History** to audition recordings and see the script each was recorded
-against. **Use this take** is available for an aligned take that matches the
-current text. Applying a take updates the audio and transcript references in
-one source edit. Use the editor's normal Undo, Redo, and Save commands. If the
-target script or current narration changes during processing, the new take
-stays in history. [Set up and share a narrated scene](narration.md#record-and-generate-in-the-native-workbench)
-
-In Review, select a paragraph in the timeline or use the selector above the
-paragraph track to see its words. **Voiceover…** opens the existing take and
-alignment controls for that paragraph. Use **Bindings** to inspect its timing
-targets and **Go to script** to return to the text. The selector includes paragraphs awaiting
-alignment, and the selected paragraph still shows any voiceover issue. External
-changes to an attached audio file or transcript refresh the preview, including
-when the script has unsaved edits.
-
+For full provider, alignment, and sharing details, see [Narration](narration.md#record-and-generate-in-the-native-workbench).
 ## Inspecting an animation curve
 
 In Review, enable **Property tracks** with the sliders button in the Timeline
@@ -108,7 +78,7 @@ optional **Curves** tab.
 Inspector fields, canvas transforms, object insertion, scene reordering and
 keyframe property editing are not writing channels. Their old commands, controls,
 handlers and insertion palette have been retired. Source editor changes and their
-undo/redo remain available. Change the scene `theme` (built-in `studio`, `paper`, `chalk`, `blueprint`, or custom themes discovered from `animatix.toml` / `themes/*.toml`) and `appearance` (`dark`, `light`, `auto`) in the source `config` block or via the toolbar palette switcher, which patches the in-memory editor buffer through an undoable source edit without writing directly to disk. Workspace root discovery recognizes `animatix.toml` and hot-reloads theme files on change (projects scaffolded with `animatix init --template minimal|article|explainer|algorithm|architecture|code|derivation|metrics|mechanism-3d|shorts|square|narrated|launch` also resolve built-in `std/*` virtual modules directly).
+undo/redo remain available. Change the scene `theme` (built-in `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`, or custom themes from `animatix.toml` / `themes/*.toml`) and `appearance` (`dark`, `light`, `auto`) in `config` or via the toolbar switcher, which patches the editor buffer as an undoable edit. `animatix.toml` marks the workspace root and hot-reloads theme files; scaffolded projects resolve built-in `std/*` modules directly.
 The application theme is a separate preference.
 
 ## Settings
@@ -188,38 +158,13 @@ Inspector values are sampled tracks/defaults, not a full post-layout ECS dump.
 Expression-driven and layout-derived final values can differ. Direct source links
 are withheld for stale builds and ambiguous/generated/imported declarations.
 
-### Compact controls
-
-Workbench actions use the existing Phosphor icon family, with descriptive tooltips
-and readable accessibility names rather than glyph-only names. Playback, source
-marker navigation, review loops and panel controls remain separate groups. Selected
-view modes retain a visible active state; unavailable actions remain disabled.
-
-Filename, preview validity, timecode, scene names, track names and panel headings
-remain text because they describe the current document rather than an action.
-Project and Outline switch together to named, tooltipped icons as space
-tightens. Inspector summaries align compact
-labels and values in two columns, stacking them when space is tight. Preview
-ruler labels occupy a separate lane from the ticks; drag from either ruler to
-place a guide.
-
-Action descriptions and keyboard shortcuts belong in tooltips. Iconification does
-not expand editing permissions: timeline controls still change review state only.
-
-
 ### Live Studio MCP Bridge
 
-Animatix Studio includes a built-in local MCP Bridge (enabled by default and toggleable in Settings) so `animatix mcp` can collaborate directly with the active Studio window without leaving the source-first boundary:
+Animatix Studio includes a built-in local MCP Bridge (enabled by default and toggleable in Settings) so `animatix mcp` can inspect and patch the open editor buffer through the same undo and validation path:
 
 - **Transport & auth**: Binds to a user-private Unix domain socket (or loopback TCP on Windows with discovery records under `%LOCALAPPDATA%\Animatix\mcp`) authenticated by a per-session 256-bit OS-random Bearer token.
 - **Atomic compile-before-commit edits**: `apply_patch` and `replace_scene` validate edits off-thread before touching the live buffer, commit as a single `Ctrl+Z` Undo step (`SourcePatch`), preserve `///` narration anchors, auto-seek the playhead to the earliest changed keyframe, and show a transient Toast.
 - **Modal & persistence safety**: Incoming edits are rejected while any native file dialog, unsaved-changes prompt, or crash-recovery prompt is active. Disk persistence follows `save_policy` (`auto_if_clean` by default, `buffer_only`, or `save`).
 - **Live buffer inspection**: `check_scene`, `inspect_visual`, and the `animatix://studio/active-source` resource read the current in-memory buffer directly, including unsaved edits.
 
-### Remaining platform checks
-
-- Audible preview playback and audio/video synchronization with a working output device.
-- Windows and macOS runtime acceptance.
-- End-to-end screen-reader certification beyond automated click-event and disabled-action tests.
-
-For interface implementation guidance, see [GUI design language](gui_design_language.md).
+For interface implementation guidance and compact control rules, see [GUI design language](gui_design_language.md). Remaining platform acceptance checks live in [the roadmap](roadmap.md).

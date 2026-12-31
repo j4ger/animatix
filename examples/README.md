@@ -25,20 +25,4 @@ manifest ownership, and CI guardrails.
 - [`lib/`](lib/) — Shared importable scene components (`layout.amx` and `films/`).
 - [`assets/`](assets/mesh-assets/README.md) — Shared 3D mesh and texture assets (`avocado.glb`, `avocado.stl`, `valve-assembly.glb`, `contours.png`).
 
-## Themes, `std/*`, and starter templates
-
-```amx
-import "std/layout"
-
-config { theme: "studio", appearance: dark, canvas: (1280, 720) }
-```
-
-- **Themes & appearance**: built-in `studio`, `paper`, `chalk`, `blueprint`, `print-neutral` (or custom themes in `animatix.toml` / `themes/*.toml`, see [`learn/custom-theme/`](learn/custom-theme/)) with `dark`, `light`, or `auto` appearance and semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`).
-- **Built-in standard library (`std/*`)**: `std/layout`, `std/diagram`, `std/media`, and `std/fx`.
-- **Scaffolding**:
-
-```sh
-animatix init my-scene --template <minimal|article|explainer|code|narrated> \
-  --theme <studio|paper|chalk|blueprint|print-neutral|custom> --appearance <dark|light|auto>
-animatix eject std/<module>
-```
+Run `animatix init --help` for built-in starter templates, themes, and `std/*` modules.

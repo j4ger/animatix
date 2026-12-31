@@ -179,3 +179,17 @@ PERF_BASELINE_DIR=/tmp/animatix-perf \
 2. Save a clean baseline: `bash tools/quality/perf-bench.sh save quick`.
 3. Implement the change and run `bash tools/quality/perf-bench.sh compare quick` (plus `cargo xtask cpu-budget`, `cargo xtask gpu-budget`, and adjacent single-bench A/B or Layer-3/Layer-W driver if GPU/export/web is touched).
 4. Record measurements in the commit message / PR description and update `docs/roadmap.md` if backlog items close or triggers fire.
+
+## 6. Web Runtime Performance Policy & Container Discipline
+
+`web-runtime-perf.mjs` records paired cold/warm samples, relative ratios, absolute deltas, and 95% Student-t intervals in JSON, pinning engine raster scale and disabling adaptive quality to isolate renderer cost. A primary metric blocks only when the lower bound of both its relative (5% margin) and absolute intervals exceeds the limit; crossing both limits with uncertainty exits with status `2` (inconclusive). At least 3 valid pairs are required per metric.
+
+| Primary metric | Provisional absolute floor | Basis |
+| --- | ---: | --- |
+| Cold player-ready startup | 50 ms | ~3 × 60 Hz frame intervals |
+| Warm player-ready startup | 16.7 ms | ~1 × 60 Hz frame interval |
+| Queue-depth-one p95 completion | 0.167 ms | 1% of a 60 Hz frame interval |
+
+Override limits with `WPR_RELATIVE_MARGIN`, `WPR_COLD_READY_FLOOR_MS`, `WPR_WARM_READY_FLOOR_MS`, and `WPR_QUEUE_DEPTH_ONE_P95_FLOOR_MS`.
+
+**GPU-less dev-container discipline:** Under software raster (`SwiftShader` / `Lavapipe`), `gpu_drain` timings distort fragment-heavy `Blur`/`Bloom` scenes by ~20–72× and invert real-GPU bottleneck ordering. Use `web/tools/bench-wasm-exec.mjs` (`bench-wasm-simd.sh --exec`) for host V8 `wasm32+simd128` CPU A/Bs, and in headless container Chromium evaluate only `cpu_submit_ms`, startup/build timings, `wasm_memory_bytes`, and `FrameDedup` hit rates—never use SwiftShader `gpu_drain` / `batch_ms` for GPU performance ranking.

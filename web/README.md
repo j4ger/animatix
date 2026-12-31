@@ -1,8 +1,8 @@
 # Animatix Web
 
-The Astro site pairs a live 4-preset hero stage (opening on `camera-lens`, switching across `double-pendulum`, `three-shadows`, and `wagon-wheel`) with the interactive Code Lab (4 micro-scenes), the 5 selected scenes spread (`EditorialSpreads.astro`), Showcase, Learn, Playground, and the scroll-driven `/journey/` noise-cancellation explainer. English uses the root URLs and Simplified Chinese lives under `/zh/`; color theme follows the OS with light/dark overrides. See [Examples and source files](../examples/README.md#home-films).
+Static Astro site (`amx.j4ger.dev`, root `/` for English and `/zh/` for Simplified Chinese) and `<amx-player>` WebAssembly embed SDK. Routes: `/`, `/showcase/`, `/comparisons/`, `/learn/`, `/playground/`, `/journey/`, and `/docs/`.
 
-All live embeds—including homepage previews, Showcase hover previews, detail pages, lessons, and techniques—use `<amx-player>`, trying WebGPU first and falling back to WebGL2. Detail pages start paused behind a still poster until ready. **View source** opens an inline AMX editor with syntax highlighting (using the SDK's tokenizer/parser), keyframe timeline ticks, live debounced rebuilds, and **Reset** / **Download AMX** / project ZIP export.
+All live previews and editors use `<amx-player>` (WebGPU first, WebGL2 fallback) with inline AMX editing, diagnostics, keyframe ticks, and `.amx` / project ZIP export. See [Examples](../examples/README.md).
 
 ## Source map
 
@@ -24,16 +24,15 @@ See [scene contracts](content/scene-notes.md) for parameter and media evidence. 
 
 ### Live figure editors
 
-The Astro Playground and inline editors use the `<amx-player>` editing and parameter APIs:
+Playground and inline editors use `<amx-player>` editing APIs:
 
-- **`applySource(text)`** — async; prepares imports, assets, and required external fonts, replaces the document on success, resets the clock/landmarks, and returns build diagnostics. `player.buildDiagnostics` returns a detached copy of the current document's diagnostics. Failed builds reject with `.diagnostics` attached and retain the last working preview.
-- **Diagnostics & static analysis** — Playground and inline editors combine compiler diagnostics (using Studio's Fluent catalog where translated) with static analysis. Each range uses 1-based line/column with an exclusive end and optional `file` (for imports) and `scene` (for compositions). When an actor label moves parents, `previous_declaration` locates the earlier one. Playground can still check drafts and export ZIPs when no graphics backend starts.
-- **`setVars(obj)`** — async, 150 ms debounced build-time variable overrides (web equivalent of `--set NAME=VALUE`); merges into `player.vars`, preserves normalized playback position, and rejects with restored `player.vars` on failure. Calls during a debounce window share one rebuild promise. Applies to both single-scene documents and multi-scene compositions (each scene receives an isolated environment seeded from the shared prelude and overrides).
-- **`setInputs(obj)` / `clearInputs()`** — synchronous frame-time overrides for numeric variables declared in `config { runtime_inputs: {"phase", "gain"} }` without rebuilding the document or resetting playback. Replaces the full snapshot; invalid keys or non-finite values throw synchronously without mutating state. Single-scene documents only. Example: [give-it-a-beat](../examples/reference/give-it-a-beat.amx).
-- **`destroy()`** — explicitly releases player resources and rejects pending work with `error.kind === "cancel"`. Detaching or reparenting an element preserves its player; after `destroy()`, create a new element.
-- **Errors (`amxerror`)** — load and attribute-driven failures emit a bubbling `amxerror` event with `detail: { src, kind, message, error, diagnostics? }` where `kind` is `resource`, `capability`, `version`, or `build`. Superseded or destroyed operations reject with `error.kind === "cancel"` without emitting `amxerror`. Explicit `applySource()` / `setVars()` failures reject their returned promises directly.
-- **Frame diagnostics (`player.frameDiagnostics`, `amxframediagnostics`)** — `null` on a clean frame, otherwise `{ time, diagnostics }` (up to 8 entries per scene, `{ scene, diagnostic }`). The bubbling `amxframediagnostics` event fires when the issue set changes (and with an empty list on recovery).
-- **Project export (`player.sourceDependencies`)** — read-only `{ modules, assets }` snapshot for the installed document. Playground's **Download project (.zip)** packages the source, transitive imports, and local assets with `animatix-project.json` (limit: 256 files, 64 MiB; non-relocatable URLs fall back to source-only download).
+| API / Event | Behavior |
+|---|---|
+| `applySource(text)` | Async rebuild (imports, assets, external fonts); preserves last good preview on error; populates `player.buildDiagnostics`. |
+| `setVars(obj)` | Async 150 ms debounced build-time `let` overrides (`--set NAME=VALUE`); restores `player.vars` on failure. |
+| `setInputs(obj)` / `clearInputs()` | Synchronous frame-time overrides for single-scene `config { runtime_inputs }`. Example: [give-it-a-beat](../examples/reference/give-it-a-beat.amx). |
+| `amxerror` / `amxframediagnostics` | Bubbling error (`resource` / `capability` / `version` / `build`) and per-frame diagnostic events. |
+| `player.sourceDependencies` / `destroy()` | Read-only `{ modules, assets }` for project ZIP export (max 256 files / 64 MiB); `destroy()` releases GPU resources explicitly. |
 
 ## Run it
 
@@ -81,28 +80,13 @@ nix develop .#web-ci --command tools/ci/ci.sh gate web-build web-smoke web-site-
 nix develop .#web-ci --command tools/ci/ci.sh gate site-smoke
 ```
 
-- **Depth & subpath**: set `SMOKE_DEPTH=deep` to cover all 15 demonstration pages (5 Showcase works, 6 lessons, 4 techniques) alongside navigation, preset, fallback, and editor recovery journeys. PRs touching the renderer, graphics bridge, embed player, SDK packaging, shaders, or fixtures escalate to `deep` automatically; maintainers can also trigger the manual **Web Regression** workflow. Set `SITE_BASE` (e.g. `/animatix/`) to match assembly when testing subpath builds.
-- **Failure evidence & retries**: `target/web-smoke/<suite>/attempt-<n>/` retains logs, timing, and screenshots on both success and failure. Only exit status **75** (recognized browser startup adapter unavailability during preflight, before any journey) gets one clean restart; JS, resource, shader, paint, and post-navigation timeout errors fail immediately.
-- **Linux compositor preflight**: `web-smoke`, `site-smoke`, and `web-transactions` launch Chromium under an isolated `xvfb-run -a` display (ANGLE/SwiftShader + Vulkan/SwiftShader) and verify a 64×64 cyan WebGPU clear via CDP compositor screenshot (`preflight.png`) before importing the SDK. Blank preflight pixels fail as an environment error without relaxing scene assertions.
-- **Toolchain troubleshooting**: for `can't find crate for 'std'`, verify `ls "$(rustc --print sysroot)/lib/rustlib/"` includes `wasm32-unknown-unknown`. `wasm-bindgen-cli` must match the pin in `crates/animatix-web/Cargo.toml`; outside Nix, run `tools/ci/ci.sh setup wasm-bindgen` (`web/tools/build/wasm-tools.sh` reads the pin).
-- **Wasm compression**: release builds use the `wasm-release` profile (fat LTO, 1 codegen unit, `panic = "abort"`, `+simd128`) and pinned `zopfli` 1.0.3 for `animatix_web_bg.<build_id>.wasm.gz` (fonts and JS use their own packaging paths).
-- **Manual hardware gates** (outside PR matrix, require `WPR_GPU=1` and reject software adapters): `tools/ci/ci.sh gate text-visual-parity` and `tools/ci/ci.sh gate web-performance` (requires an idle host).
-
-### Web performance policy
-
-`web-runtime-perf.mjs` records paired cold/warm samples, relative ratios, absolute deltas, and 95% Student-t intervals in JSON, pinning engine raster scale and disabling adaptive quality to isolate renderer cost. A primary metric blocks only when the lower bound of both its relative (5% margin) and absolute intervals exceeds the limit; crossing both limits with uncertainty exits with status `2` (inconclusive). At least 3 valid pairs are required per metric.
-
-| Primary metric | Provisional absolute floor | Basis |
-| --- | ---: | --- |
-| Cold player-ready startup | 50 ms | ~3 × 60 Hz frame intervals |
-| Warm player-ready startup | 16.7 ms | ~1 × 60 Hz frame interval |
-| Queue-depth-one p95 completion | 0.167 ms | 1% of a 60 Hz frame interval |
-
-Override limits with `WPR_RELATIVE_MARGIN`, `WPR_COLD_READY_FLOOR_MS`, `WPR_WARM_READY_FLOOR_MS`, and `WPR_QUEUE_DEPTH_ONE_P95_FLOOR_MS`. CPU timings, batch throughput, JS heap, browser memory, and `wasm_memory_capacity_bytes` are diagnostic-only; integrity, raster dimensions, draw counts, nonempty output, and NVIDIA device verification remain hard checks.
+- **Depth & subpath**: set `SMOKE_DEPTH=deep` for full demonstration coverage (PRs touching renderer/embed/shaders escalate automatically); keep `SITE_BASE` identical between assembly and smoke testing.
+- **Diagnostics & preflight**: artifacts land in `target/web-smoke/<suite>/attempt-<n>/`; Linux smoke runs Chromium under `xvfb-run -a` with a WebGPU clear preflight check.
+- **Toolchain & hardware gates**: `wasm-bindgen-cli` matches `crates/animatix-web/Cargo.toml` (`tools/ci/ci.sh setup wasm-bindgen` outside Nix); hardware-only gates (`text-visual-parity`, `web-performance`) require `WPR_GPU=1`. See [Performance evaluation](../docs/performance_evaluation.md) for the web performance policy.
 
 ### Hosting and publication
 
-The public site ([amx.j4ger.dev](https://amx.j4ger.dev/)) deploys via Cloudflare Pages using the journal-backed publisher (GitHub Pages is disabled with no fallback workflow). Main CI signs the tested SDK artifact, and Pages verifies it before building Astro. See [Pages operations](../docs/cloudflare-pages.md) for branch ownership, configuration, and recovery. Keep `SITE_BASE` identical between assembly and smoke testing for subpath deployments.
+The public site ([amx.j4ger.dev](https://amx.j4ger.dev/)) deploys via Cloudflare Pages with a signed SDK artifact from main CI.
 
 ## Embedding scenes in any page (`<amx-player>`)
 
@@ -110,12 +94,9 @@ For copy-and-run examples covering basic embeds, `#cue:name` navigation (`amxcue
 
 ### Attributes & runtime behavior
 
-- **Loading & playback**: embeds lazy-load within 200 px of the viewport via a single page-wide arrival queue (140 ms scroll settle, 900 ms cap) and share one SDK runtime / WebGPU device (WebGL2 uses one context per canvas). Without `autoplay` (or under `prefers-reduced-motion` / `saveData`), the player shows the scene's finished frame with a play button; offscreen instances pause automatically. Looping plays `duration + hold` (default `hold="0.7"`, dissolve wrap over ~0.28 s; `hold="0"` disables rest). Frame deduplication skips redraws when time, size, and revision are unchanged.
-- **Core attributes**: `src` (required), `autoplay`, `loop`, `controls` (below-canvas play/pause, keyframe/cue landmark scrubber, time, speed 1×/1.5×/2×/0.5×), `hold`, `title`, `aspect` (`16:9`/`4:3`/`1:1`/`9:16`), `quality` (`"draft"` default / `"preview"` / `"production"` — controls build-time curve sampling fidelity), `data-vars` (JSON object of build-time `let` overrides), `data-fonts` (extra TTF/OTF URLs), `data-fps` (per-element cadence cap, 12–60), `eager`, `no-veil`, `debug-frame`.
-- **Page-driven mode**: `sealed` removes built-in play/canvas gestures for host-driven `play()` / `pause()` / `seek()`; `fit="cover"` crops to fill the element box (default `contain`); wait for bubbling `amxready` before reading `duration`, `time`, or `timelineMarkers`.
-- **Adaptive quality & page budgets**: per-element raster tracks device pixels up to 1.5× / 2 MP; page-wide raster caps playing embeds at `MAX_PAGE_RASTER_PIXELS` (4,000,000, overridable via `window.__amxPageRasterPixels`); `window.__amxMaxPlaying = N` parks excess embeds nearest-first. Sustained missed-vsync pressure steps down a page-wide cadence ladder (`60, 50, 40, 30, 24, 20` fps) before lowering raster scale.
-- **Debug HUD**: enable `debug-frame` per element, `d` on a focused control strip, or `?amxdebug` on the URL for frame/render-scale readouts (`Shift+←/→` steps one frame, `c` copies) and a 5 Hz page-level stats overlay (`player.frame`, `player.totalFrames`, `player.pressure`, `player.debugReport()`).
-- **Custom manifest**: call `configureRuntime({ manifestUrl })` before any player loads (defaults to sibling `runtime-manifest.json`).
+- **Core attributes**: `src` (required), `autoplay`, `loop`, `controls`, `hold` (default `0.7`), `title`, `aspect`, `quality` (`draft` / `preview` / `production`), `data-vars`, `data-fonts`, `data-fps` (12–60), `eager`, `no-veil`, `debug-frame`.
+- **Playback & budgets**: embeds lazy-load near the viewport, share one SDK runtime / WebGPU device, pause offscreen, respect `prefers-reduced-motion` / `saveData`, and step down cadence (`60..20` fps) under sustained frame drops (`window.__amxPageRasterPixels`, `window.__amxMaxPlaying`).
+- **Host-driven & debug**: `sealed` removes built-in gestures (`play()`/`pause()`/`seek()`); `fit="cover"` crops to fill; `amxready` signals metadata readiness; `?amxdebug` or `d` toggles the debug HUD (`Shift+←/→` frame step, `c` copy report); `configureRuntime({ manifestUrl })` sets a custom manifest before load.
 
 ### Scene authoring & hosting requirements
 
@@ -172,12 +153,9 @@ configureRuntime({ manifestUrl: "https://cdn.example/animatix/runtime-manifest.j
 
 ## Diagnostics & probes
 
-- `web/dev/perf-probe.html` — frame-cost harness (`?scene=&players=&frames=&scales=&reps=&base=`), defaults to `web/tools/fixtures/web-runtime-perf/basic.amx`, publishes `window.__perf`, drains GPU via `debug_gpu_drain`. See `docs/performance_evaluation.md` §3.5.
-- `web/dev/multi-probe.html` — four embeds publishing `window.__probe_state` (`?readback=1` for GPU-buffer readback).
-- `web/dev/svg-probe/` — `Svg`/`Image` media probes (`index.html`, `variants.html`) with `__probe_state` readback.
-- **Wasm debug API**: `m.build_id()`, `debug_fill(r, g, b)`, `debug_readback(t, cb)`, `debug_readback_rgba(t, cb)`, `debug_svg_stats(t_ms)`, `debug_bench_frames(n, dt)`, `debug_bench_warmup(n)`, `debug_gpu_drain()`, `debug_render_frame_uncached(t)`, `debug_dedup_stats()`, `set_render_scale(s)` / `render_scale()` / `raster_width()` / `raster_height()`, `uses_spatial_raster()`, `set_spatial_quality(q)` (0.25–1.0).
-
-> Pin frames with `debug_readback(t)` rather than looping screenshots, and always compute a backdrop-only baseline before calling an average "empty".
+- `web/dev/perf-probe.html` — frame-cost harness (`window.__perf`), see `docs/performance_evaluation.md`.
+- `web/dev/multi-probe.html` & `web/dev/svg-probe/` — multi-embed and SVG/Image media probes (`window.__probe_state`).
+- Low-level Wasm debug exports (`debug_readback`, `debug_gpu_drain`, `set_render_scale`, etc.) are defined in `crates/animatix-web/src/lib.rs`.
 
 ## Testing
 

@@ -31,7 +31,7 @@ closed work lives in git history — do not re-add it here.
 ## Governance & Architecture Follow-Ups
 
 ### Structure gate (active)
-Governed by [`ecs.md`](ecs.md#7-structure-gate): `gate_structure` in `tools/ci/ci.sh` runs `tools/quality/structure.sh` (failing on a production file >1500 lines, tests >2000, a production function >250 lines, tests >300, or any stale row in `tools/quality/function-size-allowlist.tsv`, currently at 0 rows), `tools/quality/analyzer-guardrails.py`, and zero-exception `tools/quality/ecs-guardrails.py` (5 invariants blocking raw effect/actor/transition/property-list drift).
+Enforced by `gate_structure` in `tools/ci/ci.sh` — see [`ecs.md`](ecs.md#7-structure-gate) for file/function size caps and ECS guardrails.
 
 ### Extension follow-ups (primitive abstraction gaps)
 Current dispatch paths and accepted boundaries live in [`architecture.md`](architecture.md). Only pursue these gaps when driven by a concrete extension, feature, or profile — not for purity:
@@ -65,10 +65,6 @@ Method and baselines live in [`performance_evaluation.md`](performance_evaluatio
 | Hardware WebGPU backdrop & mixed-capability smoke | Measure backdrop filter timing ([smoke fixture](../web/dev/vello-gpu-backdrop.amx)) and mount mixed plain/`Text`/`Math`/`Code`/`Image`/`Svg`/raster players on one page under hardware WebGPU. | Open |
 | Fixed per-embed frame cost & non-disjoint filter chains | Remaining per-embed fixed overhead and non-disjoint filter chains beyond `FilterAtlas` ROI coalescing; needs hardware re-measurement on Intel UHD 770 on a current multi-scope effects fixture. | Not scheduled |
 
-### GPU-less Dev-Container Performance Estimation (Evaluate in Container)
-In dev containers without hardware GPUs, direct software-raster (`SwiftShader` / `Lavapipe`) `gpu_drain` timings distort fragment-heavy `Blur`/`Bloom` scenes by ~20–72× and invert real-GPU bottleneck ordering:
-- **Container browser SwiftShader discipline**: Use `web/tools/bench-wasm-exec.mjs` (`bench-wasm-simd.sh --exec`) for host V8 `wasm32+simd128` CPU build/eval A/Bs, and when running headless Chromium + SwiftShader in containers, evaluate only `cpu_submit_ms`, startup/build timings, `wasm_memory_bytes`, and `FrameDedup` hit rates — never use SwiftShader `gpu_drain` / `batch_ms` for GPU performance ranking.
-
 ## Release validation still requiring live evidence
 
 The release process requires an explicitly chosen version and tag with finalized release notes at `docs/releases/<version>.md` (see [Prepare a versioned release](contributing.md#prepare-a-versioned-release)).
@@ -76,10 +72,8 @@ The release process requires an explicitly chosen version and tag with finalized
 - Validate the next authorized versioned release end to end (tag identity, release notes, artifacts, publication) and verify downloaded native binaries on target platforms (including Linux portability outside Nix).
 - Compare published site and SDK manifests with release source identity; verify Vello GPU packages and Web SDK on remaining target platforms while keeping previous immutable builds for rollback.
 
-## Engine Performance Backlog
+## Engine Performance Backlog (Trigger-Gated)
 
-- **Text shaping & layout (trigger-gated):** Measure cache misses, dynamic wrapping, grouped `Math` compilation, and precomputed line clips for stable kinetic text if a real scene regresses past existing fast-layout paths.
-- **GPU procedural curves & chart strips (trigger-gated):** Benchmark GPU curve evaluation vs CPU sampling (`crates/animatix/src/timeline/plot/` & `crates/animatix-render/src/instanced_line.rs`, currently unreferenced in production) on dense animated fixtures before integrating or pruning.
-- **GPU `Heatmap` scalar-field evaluation (low-priority renderer fast path, non-general):** CPU `FastScalarField` evaluation (`crates/animatix/src/timeline/build/plot/fields.rs`) is row-parallelized and remains the canonical deterministic evaluator; do **not** expose general-purpose GPU expression evaluation or GPU→CPU readbacks in the ECS timeline layer. Only if interactive 60fps high-resolution (`>= 256×256`) live preview becomes a bottleneck, lower pure `HirModule` 2D scalar fields (`crates/animatix/src/timeline/compiler/hir.rs`) to a renderer-internal WGSL fast path with a GPU colormap LUT texture and seamless CPU fallback.
-- **In-frame parallel root-subtree evaluation (trigger-gated):** Deferred until evaluate-only CPU cost approaches a few milliseconds (current `tools/quality/cpu-budget.json` ceilings sit at 0.17–1.45 ms); requires `World: Sync` and per-thread scratch caches.
-- **Timeline storage & `frame_env` tail items (trigger-gated):** Cold track extras (`GeometryExtras`/`StyleExtras`) and direct `(EntityId, PropertyId)` fast-path reads are already in place; only split `GeometryTracks`/`StyleTracks` into sparse components if they exceed 30% of live heap bytes, move `shape_memos` off `World` if profiling shows material per-entity overhead, or slot-lower remaining dynamic `Value` reads if `build_frame_env` dominates a real scene.
+- **Text & curve evaluation**: Measure dynamic wrapping, grouped `Math` compilation, and GPU curve/heatmap fast paths only if real scenes regress past current CPU/layout paths (keep CPU `FastScalarField` deterministic with CPU fallback on unsupported backends).
+- **In-frame parallel subtree evaluation**: Deferred until evaluate-only CPU cost approaches a few milliseconds (current `cpu-budget.json` ceilings sit at 0.17–1.45 ms).
+- **Timeline storage & `frame_env`**: Only split `GeometryTracks`/`StyleTracks` or slot-lower remaining dynamic `Value` reads if profiling shows them dominating heap or frame time.

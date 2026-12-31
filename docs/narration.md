@@ -10,19 +10,14 @@ In Write, choose **Only script**, then open **Voiceover…** for a paragraph. Pr
 
 Global TTS provider and speech alignment settings live in the `[narration]` section of `animatix.toml` (auto-discovered via `--config <PATH>` > upward walk from the input file directory > `<OS config dir>/animatix/animatix.toml`). Secrets are referenced via `env:VAR_NAME` and are never written into `.amx` or `.amxn` project files.
 
-Supported TTS providers:
-
-- **Edge TTS** (default): Built-in WebSocket client with native word timestamps.
-- **OpenAI-compatible HTTP**: Any `/v1/audio/speech` server (OpenAI, DashScope, local `kokoro-fastapi`, local `Qwen3-TTS` / `CosyVoice` HTTP servers).
-- **ElevenLabs**: `/v1/text-to-speech/{voice_id}/with-timestamps` with native word timestamps.
-- **Local ONNX**: Offline ONNX TTS (when built with `--features local-onnx`).
-- **Custom Command**: Any external executable implementing the stdin JSON protocol.
-
-Supported speech aligners (used for microphone recordings, imported audio without a sidecar `.speech.json`, and TTS providers that do not emit native word timestamps):
-
-- **Whisper API**: OpenAI-compatible `/v1/audio/transcriptions` (`timestamp_granularities[]=word`).
-- **Local ONNX**: Offline SenseVoice / Paraformer ONNX aligner (when built with `--features local-onnx`).
-- **Custom Command**: External command aligner receiving stdin JSON.
+| Role | Provider / Aligner | Native word timestamps | Notes |
+|---|---|---|---|
+| TTS | **Edge TTS** (default) | Yes | Built-in WebSocket client |
+| TTS | **OpenAI-compatible HTTP** | No (pair with aligner) | Any `/v1/audio/speech` server (OpenAI, DashScope, local `kokoro-fastapi`, `Qwen3-TTS`, `CosyVoice`) |
+| TTS | **ElevenLabs** | Yes | `/v1/text-to-speech/{voice_id}/with-timestamps` |
+| TTS / Aligner | **Local ONNX** | Yes (aligner) | Offline TTS and SenseVoice/Paraformer aligner (`--features local-onnx`) |
+| Aligner | **Whisper API** | Yes | OpenAI-compatible `/v1/audio/transcriptions` (`timestamp_granularities[]=word`) |
+| TTS / Aligner | **Custom Command** | Custom | External executable reading stdin JSON |
 
 When the selected TTS provider does not emit native word timestamps and no aligner is configured, the Voiceover panel shows an alignment status indicator pointing to **Voice & alignment settings…**. For imported audio, the workbench can also read an existing word-timed sidecar such as `clip.speech.json` beside `clip.wav`.
 
@@ -126,7 +121,7 @@ To synthesize a fresh take after an edit, omit `--from-audition` and `--candidat
 
 ## Configure HTTP providers and local servers
 
-You can configure OpenAI, DashScope, ElevenLabs, or local OpenAI-compatible TTS/ASR servers (such as `kokoro-fastapi`, `Qwen3-TTS`, or `CosyVoice` HTTP servers) either in `animatix.toml` (`[narration]`) or via CLI flags:
+Configure HTTP TTS/ASR providers in `animatix.toml` (`[narration]`) or via CLI flags:
 
 ```toml
 # ~/.config/animatix/animatix.toml (override directory with ANIMATIX_CONFIG_DIR)

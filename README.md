@@ -97,33 +97,29 @@ animatix audit scene.amx --format brief
 cargo run --bin animatix-gui -- examples/showcase/camera-lens.amx
 ```
 
-## What it does
+## Highlights & current limits (`v0.1.0`)
 
-- **2D and 3D in one file**: Combine vector shapes, typography, math formulas, plots, and `Space3D` solid geometry / curves / height fields with shared depth and styling.
-- **One source, three outputs**: Export high-bitrate MP4 for video, delta-compressed GIFs + resting PNG posters for blogs, or `<amx-player>` bundles for interactive web articles.
-- **Bipolar & custom themes**: Switch between built-in themes (`studio`, `paper`, `chalk`, `blueprint`) or define project/global custom themes in `animatix.toml` / `themes/*.toml`, and toggle `dark`/`light` polarity with `--theme` and `--appearance`.
-- **Native GPU + WebAssembly**: The same Rust engine powers the desktop workbench, headless CLI renderer, and browser player.
+- **2D + 3D in one file**: Vector shapes, typography, AsciiMath formulas, plots, and `Space3D` solid geometry / curves / height fields with shared styling.
+- **Built-in & custom themes**: Switch between `studio`, `paper`, `chalk`, `blueprint`, and `print-neutral` (or custom `animatix.toml` / `themes/*.toml` themes) with `dark`, `light`, or `auto` appearance.
+- **One Rust engine**: The same renderer powers the desktop workbench, headless CLI, and WebAssembly `<amx-player>` embed.
+- **Public preview limits**: Web embeds do not play audio or export video (use native CLI/Studio for FFmpeg export), WOFF2 fonts are unsupported in WebAssembly, macOS builds are ad-hoc signed, and `Space3D` is a local model-space renderer rather than a general 3D engine.
 
 ## AI agent skills & MCP
 
-Animatix ships three official Agent Skills ([`.agents/skills/`](.agents/skills/)) compiled directly into the `animatix` binary alongside a built-in stdio MCP server (`animatix mcp`) — zero Node.js runtime required:
+`animatix` bundles three Agent Skills ([`.agents/skills/`](.agents/skills/) — `animatix-explainer`, `animatix-scene`, `animatix-component`) and a stdio MCP server (`animatix mcp`) directly inside the CLI binary.
 
-- **`animatix-explainer`** — Plan an illustrated technical article or pair animations with an existing post.
-- **`animatix-scene`** — Author, revise, and visually audit a single `.amx` scene (`check` → `audit` → render).
-- **`animatix-component`** — Build reusable, importable `.amx` components with public controls.
-
-Install into any standalone project (or globally across your machine) and connect Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, or Codex:
+Install the skills and register the MCP server:
 
 ```sh
-# Built-in zero-Node installer (writes .agents/skills + .claude/skills with SHA-256 edit protection)
+# Writes .agents/skills + .claude/skills (skips locally edited files via SHA-256)
 animatix skills install
 animatix mcp --write --client claude   # or: cursor | vscode | windsurf | gemini | codex
 
-# Or install via the open Agent Skills ecosystem / Claude Code plugin marketplace
+# Or via the open Agent Skills ecosystem
 npx skills add j4ger/animatix
 ```
 
-See the [AI Agents & MCP guide](https://amx.j4ger.dev/docs/mcp/) for Live Studio Bridge vs. Headless workflows, or query and search the 8 binary-embedded DSL references directly via `animatix spec [query...]` (`animatix spec Backdrop`, `animatix spec std/fx`, `animatix spec --list`).
+See the [AI Agents & MCP guide](https://amx.j4ger.dev/docs/mcp/) for Live Studio Bridge vs. Headless workflows.
 
 Example prompt in any compatible agent:
 
