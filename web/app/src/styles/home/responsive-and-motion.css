@@ -188,19 +188,8 @@
 }
 
 /* ==========================================================================
-   OPTICAL INSTRUMENT MOTION — CODELAB LINE PULSE & REDUCED MOTION
+   REDUCED MOTION & TOUCH TARGETS
    ========================================================================== */
-@keyframes lab-line-pulse {
-  0% {
-    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
-    box-shadow: inset 2px 0 0 var(--accent);
-  }
-  100% {
-    background-color: transparent;
-    box-shadow: inset 2px 0 0 transparent;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .swiss-stage-frame.is-shutter {
     animation: none;
@@ -218,7 +207,6 @@
   .swiss-cmd-mode,
   .swiss-cmd-copy,
   .swiss-index-nav a,
-  .lab-tab,
   .delivery-pill,
   .swiss-index-row,
   .swiss-scrub-fill,

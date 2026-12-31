@@ -59,6 +59,7 @@ Export a read-only HTML review to inspect follow anchors, group margins and easi
 Open `crates/animatix/tests/fixtures/amx/animation/41_speech_sync_captions.amx` to try a narrated scene. In Write, **Only script** edits standalone `///` paragraphs and binds words or paragraphs to timing targets in one undoable edit; **Voiceover…** records microphone audio (up to 10 minutes or 128 MiB PCM), aligns takes locally, and keeps earlier takes in **History**. In Review, select a paragraph to inspect its words, bindings, and voiceover status.
 
 For full provider, alignment, and sharing details, see [Narration](narration.md#record-and-generate-in-the-native-workbench).
+
 ## Inspecting an animation curve
 
 In Review, enable **Property tracks** with the sliders button in the Timeline

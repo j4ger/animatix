@@ -141,46 +141,20 @@ const first = items[0];
     const mediaBox = root.querySelector<HTMLAnchorElement>('[data-stage-link]');
     const titleEl = root.querySelector<HTMLElement>('[data-stage-title]');
     const descEl = root.querySelector<HTMLElement>('[data-stage-desc]');
-    const tagEl = root.querySelector<HTMLElement>('[data-stage-tag]');
-    const scrubEl = root.querySelector<HTMLElement>('[data-stage-scrub]');
     const ctaEl = root.querySelector<HTMLAnchorElement>('[data-stage-cta]');
     const ctaLabel = root.querySelector<HTMLElement>('[data-stage-cta-label]');
     const scrubFill = root.querySelector<HTMLElement>('[data-scrub-fill]');
     const moduleUrl = mount?.dataset.module;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const touchMedia = window.matchMedia('(hover: none) and (pointer: coarse), (max-width: 900px)');
-    const scrubHintText = scrubEl?.dataset.scrubHint ?? '';
 
     const preview = moduleUrl ? createPreviewPlayer(moduleUrl) : null;
     let inView = false;
     let scrubbing = false;
-    let activeDuration = rows[0]?.dataset.duration ?? '';
     let activePointerId: number | null = null;
     let didTouchScrub = false;
     let switchToken = 0;
     let switchTimer: number | undefined;
     let rafId: number | undefined;
-
-    const formatSec = (seconds: number) => `${seconds.toFixed(1).padStart(4, '0')}s`;
-
-    const renderIdleScrub = (dur: string) => {
-      if (!scrubEl) return;
-      scrubEl.classList.remove('is-scrubbing');
-      const hintSpan = scrubEl.querySelector<HTMLElement>('.scrub-hint-text');
-      const durSpan = scrubEl.querySelector<HTMLElement>('.scrub-dur');
-      if (hintSpan && durSpan) {
-        hintSpan.hidden = touchMedia.matches || !scrubHintText;
-        durSpan.textContent = dur;
-      } else if (touchMedia.matches || !scrubHintText) {
-        scrubEl.textContent = dur;
-      } else {
-        scrubEl.textContent = dur ? `${scrubHintText} · ${dur}` : scrubHintText;
-      }
-    };
-
-    touchMedia.addEventListener?.('change', () => {
-      if (!scrubbing) renderIdleScrub(activeDuration);
-    });
 
     const stopProgress = () => {
       if (rafId !== undefined) {
@@ -260,7 +234,6 @@ const first = items[0];
 
     const activate = (row: HTMLButtonElement) => {
       const targetSrc = row.dataset.source ?? '';
-      activeDuration = row.dataset.duration ?? '';
       rows.forEach(r => {
         const isActive = r === row;
         r.classList.toggle('is-active', isActive);
@@ -269,8 +242,6 @@ const first = items[0];
       });
       if (titleEl) titleEl.textContent = row.dataset.title ?? '';
       if (descEl) descEl.textContent = row.dataset.desc ?? '';
-      if (tagEl) tagEl.textContent = row.dataset.tag ?? '';
-      if (!scrubbing) renderIdleScrub(activeDuration);
       if (ctaEl && row.dataset.href) ctaEl.href = row.dataset.href;
       if (mediaBox && row.dataset.href) {
         mediaBox.href = row.dataset.href;
@@ -341,17 +312,12 @@ const first = items[0];
         preview.pause();
         preview.seek(targetTime);
         if (scrubFill) scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
-        if (scrubEl) {
-          scrubEl.classList.add('is-scrubbing');
-          scrubEl.textContent = `${formatSec(targetTime)} / ${preview.duration.toFixed(1)}s`;
-        }
       };
 
       const endScrub = () => {
         activePointerId = null;
         if (!scrubbing) return;
         scrubbing = false;
-        renderIdleScrub(activeDuration);
         syncPlayback();
       };
 

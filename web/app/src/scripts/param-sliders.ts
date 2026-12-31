@@ -17,7 +17,7 @@ interface TopLevelScalar {
   comment: string;
 }
 
-const TOP_LEVEL_SCALAR_RE = /^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\s*(?:\/\/(.*))?$/;
+const TOP_LEVEL_SCALAR_RE = /^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\s*(?:\/\/([^\r]*))?\r?$/;
 const RANGE_HINT_RE = /(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?:\s+step\s+(\d+(?:\.\d+)?))?/;
 
 function formatNumber(value: number): string {
@@ -101,7 +101,7 @@ export function replaceTopLevelScalar(source: string, name: string, value: numbe
   const lines = source.split('\n');
   const state = {depth: 0, inBlockComment: false};
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`^(let\\s+${escaped}\\s*=\\s*)(-?\\d+(?:\\.\\d+)?)(\\s*(?:\\/\\/.*)?)$`);
+  const pattern = new RegExp(`^(let\\s+${escaped}\\s*=\\s*)(-?\\d+(?:\\.\\d+)?)(\\s*(?:\\/\\/[^\\r]*)?\\r?)$`);
 
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx];
@@ -283,6 +283,8 @@ export function initPlaygroundSliders(
 
   function renderForScene(sceneId: string) {
     clearPending();
+    lastPulseName = null;
+    lastPulseAt = 0;
     const scalars = scanTopLevelScalars(editor!.value);
     const scalarMap = new Map(scalars.map(item => [item.name, item.value]));
     const curated = curatedByScene.get(sceneId)?.filter(ctrl => scalarMap.has(ctrl.name));
@@ -342,6 +344,13 @@ export function initPlaygroundSliders(
     if (!lastPulseName || Date.now() - lastPulseAt > 1200) return;
     const name = lastPulseName;
     requestAnimationFrame(() => pulseControlLine(name));
+  });
+
+  sample.addEventListener('scene-reset', () => {
+    clearPending();
+    lastPulseName = null;
+    lastPulseAt = 0;
+    syncValuesFromSource();
   });
 
   editor.addEventListener('input', syncValuesFromSource);
