@@ -153,6 +153,8 @@ enum Commands {
     Mcp(commands::mcp::McpArgs),
     /// Install, check, or list embedded AI Agent Skills (`animatix-explainer`, `animatix-scene`, `animatix-component`)
     Skills(commands::skills::SkillsArgs),
+    /// Convert CAD meshes (.stl, .step, .stp) to .glb with optional .amx scaffold
+    Convert(commands::convert::ConvertArgs),
     /// Query embedded DSL specification topics (`syntax-card`, `actors`, `properties`, etc.)
     Spec(commands::spec::SpecArgs),
 }
@@ -447,6 +449,7 @@ fn dispatch(command: Commands, mcp_writer: Option<Box<dyn Write + Send>>, no_col
             exit_on_error(commands::mcp::run(args, cli_version(), writer));
         },
         Commands::Skills(args) => exit_on_error(commands::skills::run(args, cli_version())),
+        Commands::Convert(args) => exit_on_error(commands::convert::run(args)),
         Commands::Spec(args) => exit_on_error(commands::spec::run(args, no_color)),
     }
 }

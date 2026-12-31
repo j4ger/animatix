@@ -156,3 +156,16 @@ Web 播放、Studio 预览以及原生图片和视频导出共用同一条 WGPU 
 | 模型中的 `project(x,y,z)` | 把绘图面或组放在 `at:(x,y,z)`，画布标注跟随命名 actor 的 `.origin` 或 `.center` |
 | 整套模型的升降 | 给模型 Group 的 `xyz` 做关键帧 |
 | 角度不同的嵌套 pitch | 将两个 Space3D 放在外层二维布局里，各设自己的 view |
+
+## 导入 CAD 模型：`animatix convert`
+
+核心引擎与 WASM 不包含任何 B-Rep/STEP 依赖；在 CLI 侧使用 `animatix convert` 将 `.stl`（原生零外部依赖，支持二进制与 ASCII STL）或 `.step`/`.stp`（可插拔 `StepConverter` 后端：自动探测 `freecadcmd` 或 `python3` + `OCP` / `cadquery-ocp`）转换为自包含的 GLB 2.0，并可同步生成引用该 `.glb` 的标准 `.amx` 脚手架：
+
+```bash
+animatix convert bracket.stl -o assets/bracket.glb --emit-amx
+animatix convert valve.step --tolerance 0.05 --unit-scale 100 --emit-amx scene.amx
+animatix convert housing.stp --backend ocp --json
+```
+
+常用参数：`--tolerance <f64>`（STEP 线性偏差，默认 `0.1` mm）、`--unit-scale <f64>`（写入 `--emit-amx` 的 `Mesh3D unit_scale`，默认 `1.0`）、`--backend auto|freecad|ocp`、`--emit-amx [<path.amx>]`、`--json`。
+
