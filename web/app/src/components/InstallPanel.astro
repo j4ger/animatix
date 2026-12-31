@@ -18,7 +18,7 @@ const platforms = [
   },
 ];
 const webSdkSnippet = `<script\n  type="module"\n  src="https://amx.j4ger.dev/runtime/amx-player.js"\n></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
-const agentCmd = `animatix init my-video --skills --with-mcp --agent claude\n# Existing repo: animatix skills install && animatix mcp --write --client claude`;
+const agentCmd = `animatix init my-video --agent claude\n# Existing repo: animatix skills install && animatix mcp --write --client claude`;
 const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`;
 ---
 <section class="install-chapter" id="install" aria-labelledby="local-title" data-install>
@@ -103,8 +103,9 @@ const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`
 <script src="../scripts/install-panel.ts"></script>
 <script>
   import {bindCopyButton} from '../scripts/ui-controls';
-  const btn = document.querySelector<HTMLButtonElement>('[data-copy-web]');
-  const code = document.querySelector<HTMLElement>('[data-web-code]');
+  const root = document.querySelector<HTMLElement>('[data-install]');
+  const btn = root?.querySelector<HTMLButtonElement>('[data-copy-web]');
+  const code = root?.querySelector<HTMLElement>('[data-web-code]');
   if (btn && code) {
     bindCopyButton(btn, () => code.textContent ?? '');
   }

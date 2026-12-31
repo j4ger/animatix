@@ -1,3 +1,4 @@
+import { playerLabels } from "./labels.js";
 import * as core from "./core.js";
 const { FRAME_RATE, ICONS, instances, ensureLoop, unparkInstance } = core;
 import { AmxPlayerBase, composePrototype } from "./base.js";
@@ -37,20 +38,24 @@ export const inputMethods = {
   },
 
   _setupGestures() {
+    this._gestureController?.abort();
+    const controller = new AbortController();
+    this._gestureController = controller;
+    const { signal } = controller;
     this._canvas.tabIndex = 0;
     this._pointerDown = false;
     this._canvas.addEventListener("pointermove", (e) => {
       if (!this._player?.dispatch_pointer_event) return;
       this._forwardPointer("pointermove", e, this._pointerDown);
-    });
+    }, { signal });
     this._canvas.addEventListener("pointerup", (e) => {
       this._pointerDown = false;
       this._forwardPointer("pointerup", e, false);
-    });
+    }, { signal });
     this._canvas.addEventListener("pointerleave", (e) => {
       this._pointerDown = false;
       this._forwardPointer("pointer_leave", e, false);
-    });
+    }, { signal });
     this._canvas.addEventListener("pointerdown", (e) => {
       this._pointerDown = true;
       if (this._forwardPointer("click", e, true)) {
@@ -89,11 +94,11 @@ export const inputMethods = {
         } else if (relX < 0.35) {
           const prev = this._nextLandmark(-1);
           this.seek(prev);
-          this._triggerSkipHud("« Keyframe", false);
+          this._triggerSkipHud(playerLabels(this.lang).hudKeyframePrev, false);
         } else if (relX > 0.65) {
           const next = this._nextLandmark(1);
           this.seek(next);
-          this._triggerSkipHud("Keyframe »", true);
+          this._triggerSkipHud(playerLabels(this.lang).hudKeyframeNext, true);
         } else {
           this.togglePlay(true);
         }
@@ -110,9 +115,9 @@ export const inputMethods = {
         }, 280);
       }
       e.preventDefault();
-    });
+    }, { signal });
 
-    this._canvas.addEventListener("keydown", (e) => this._handleKeyDown(e));
+    this._canvas.addEventListener("keydown", (e) => this._handleKeyDown(e), { signal });
   },
 
   _handleKeyDown(e) {
@@ -150,7 +155,8 @@ export const inputMethods = {
         e.stopPropagation();
         this._blackout = !this._blackout;
         this._stage.classList.toggle("blackout", this._blackout);
-        this._triggerSkipHud(this._blackout ? "Blackout" : "Resume", true);
+        const labels = playerLabels(this.lang);
+        this._triggerSkipHud(this._blackout ? labels.hudBlackout : labels.hudResume, true);
         return;
       }
       if (e.key === "f" || e.key === "F") {
@@ -176,7 +182,7 @@ export const inputMethods = {
       } else {
         const prev = this._nextLandmark(-1);
         this.seek(prev);
-        this._triggerSkipHud("« Keyframe", false);
+        this._triggerSkipHud(playerLabels(this.lang).hudKeyframePrev, false);
       }
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
@@ -186,7 +192,7 @@ export const inputMethods = {
       } else {
         const next = this._nextLandmark(1);
         this.seek(next);
-        this._triggerSkipHud("Keyframe »", true);
+        this._triggerSkipHud(playerLabels(this.lang).hudKeyframeNext, true);
       }
     } else if (e.key === "," || e.key === "<") {
       e.preventDefault();
@@ -200,12 +206,12 @@ export const inputMethods = {
       e.preventDefault();
       e.stopPropagation();
       this.seek(Math.max(this._time - 1, 0));
-      this._triggerSkipHud("« 1s", false);
+      this._triggerSkipHud(playerLabels(this.lang).hudSkipBack, false);
     } else if (e.key === "l" || e.key === "L") {
       e.preventDefault();
       e.stopPropagation();
       this.seek(Math.min(this._time + 1, this._duration));
-      this._triggerSkipHud("1s »", true);
+      this._triggerSkipHud(playerLabels(this.lang).hudSkipForward, true);
     } else if (e.key === "Home" || e.key === "0") {
       e.preventDefault();
       e.stopPropagation();
@@ -215,7 +221,7 @@ export const inputMethods = {
       e.preventDefault();
       e.stopPropagation();
       this.seek(this._duration);
-      this._triggerSkipHud("End", true);
+      this._triggerSkipHud(playerLabels(this.lang).hudEnd, true);
     } else if (e.key === "d" || e.key === "D") {
       e.preventDefault();
       e.stopPropagation();
@@ -227,7 +233,7 @@ export const inputMethods = {
       const line = this.debugReport();
       navigator.clipboard?.writeText(line).catch(() => {});
       console.log(line);
-      this._triggerSkipHud("Copied report", true);
+      this._triggerSkipHud(playerLabels(this.lang).hudCopiedReport, true);
     }
   },
 
@@ -316,11 +322,12 @@ export const inputMethods = {
       this._pausedAtStep = true;
       this.pause();
       if (action === "pause") this._triggerStepHud();
-      else this._triggerSkipHud("« Start", false);
+      else this._triggerSkipHud(playerLabels(this.lang).hudStart, false);
     } else {
+      const labels = playerLabels(this.lang);
       this._pausedAtStep = false;
       this.play();
-      this._triggerSkipHud({step: "Step »", restart: "Restart", end: "End »"}[action], true);
+      this._triggerSkipHud({step: labels.hudStepNext, restart: labels.hudRestart, end: labels.hudEndStep}[action], true);
     }
   },
 };

@@ -103,7 +103,7 @@ enum Commands {
         /// Markdown script with `# SceneName` headings and optional `[marker]` anchors to scaffold (generates `chapters/*.json` + offline stub `chapters/*.speech.json` so `check`/`audit` work before TTS).
         #[arg(long, value_name = "SCRIPT_MD", conflicts_with = "template")]
         from: Option<PathBuf>,
-        /// Theme name (built-in: `studio`, `paper`, `chalk`, `blueprint`; or a custom theme) to write into `config { ... }`.
+        /// Theme name (built-in: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`; or a custom theme) to write into `config { ... }`.
         #[arg(long, value_name = "NAME")]
         theme: Option<String>,
         /// Appearance mode to write into `config { ... }`.

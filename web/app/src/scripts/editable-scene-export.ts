@@ -130,7 +130,7 @@ export function createSceneExportController(els: SceneExportElements, ctx: Scene
     if (!els.download) return;
     if (downloadUrl) {
       const staleUrl = downloadUrl;
-      window.setTimeout(() => URL.revokeObjectURL(staleUrl), 30_000);
+      window.setTimeout(() => URL.revokeObjectURL(staleUrl), 2_000);
     }
     downloadUrl = undefined;
     const source = ctx.getSource();
@@ -227,7 +227,7 @@ export function createSceneExportController(els: SceneExportElements, ctx: Scene
       ctx.setSavedCopy(source);
       projectMessage = {path, source, message: ctx.t('web-client-export-downloaded', {filename: name})};
     } catch (error) {
-      if (controller.signal.aborted || owner !== ctx.getPlayer()) return;
+      if (controller.signal.aborted || owner !== ctx.getPlayer() || ctx.getSource() !== source) return;
       const message = error instanceof ProjectDownloadError
         ? error.reason === 'size' ? ctx.t('web-client-export-too-large')
           : ctx.t(error.reason === 'asset' ? 'web-client-export-unavailable' : 'web-client-export-nonportable', {file: error.file})
