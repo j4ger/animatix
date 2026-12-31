@@ -82,6 +82,12 @@ pub fn write_bytes_atomic(dest: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|err| format!("failed flushing '{}': {err}", resolved_dest.display()))?;
     if let Some(perms) = existing_perms {
         let _ = tmp.as_file().set_permissions(perms);
+    } else {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = tmp.as_file().set_permissions(fs::Permissions::from_mode(0o644));
+        }
     }
     tmp.persist(&resolved_dest)
         .map_err(|err| format!("failed persisting '{}': {err}", resolved_dest.display()))?;

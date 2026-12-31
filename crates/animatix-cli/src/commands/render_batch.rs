@@ -659,8 +659,9 @@ fn recompute_counts(manifest: &mut BatchManifest) {
 }
 
 fn write_manifest_atomic(manifest_path: &Path, manifest: &BatchManifest) -> Result<(), String> {
-    let payload = serde_json::to_vec_pretty(manifest)
+    let mut payload = serde_json::to_vec_pretty(manifest)
         .map_err(|e| format!("failed to serialize batch manifest: {e}"))?;
+    payload.push(b'\n');
     crate::fs_atomic::write_bytes_atomic(manifest_path, &payload)
 }
 

@@ -278,6 +278,8 @@ pub fn run(args: SkillsArgs, cli_version: &str) -> Result<(), String> {
             }
             if all_ok {
                 Ok(())
+            } else if matches!(format, OutputFormat::Json) {
+                std::process::exit(1);
             } else {
                 Err("one or more Agent Skills are missing, outdated, or locally modified".into())
             }

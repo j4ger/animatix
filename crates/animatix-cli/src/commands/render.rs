@@ -193,8 +193,9 @@ pub fn dispatch(args: RenderArgs) {
                 | RenderFormat::Frames
         )
     {
+        let fmt_name = format!("{format:?}").to_ascii_lowercase();
         error!(
-            "Error: --transparent is not supported for format '{format:?}'. Supported formats: webm, mov, png, webp, gif, frames"
+            "Error: --transparent is not supported for format '{fmt_name}'. Supported formats: webm, mov, png, webp, gif, frames"
         );
         std::process::exit(2);
     }
