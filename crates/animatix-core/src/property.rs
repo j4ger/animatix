@@ -405,6 +405,8 @@ const SHADED_3D_ACTORS: &[&str] = &[
     "Torus",
     "Extrude",
     "Lathe",
+    "Sweep",
+    "Loft",
     "Boolean",
 ];
 
@@ -624,7 +626,7 @@ declare_property_descriptors! {
     // Reserved for future perspective projection; keep its stable row/PropertyId.
     "perspective" => (Applicable::Never, F32) @ "geometry",
     "z_index" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "style"; F::ASSIGNABLE_AI.union(F::COMMON),
-    "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
+    "domain" => (Applicable::Actors(&["PlotCurve", "Tube", "Sweep"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "shared_id" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String) @ "scene"; F::ASSIGNABLE.union(F::COMMON),
     // Display mode for captions ("block", "karaoke", "pop", "roll").
     "caption_mode" => (Applicable::Actors(&["Captions"]), String, Enum(CAPTION_MODE_VALUES)) @ "captions-and-cues"; F::ASSIGNABLE_AI,
@@ -716,7 +718,7 @@ declare_property_descriptors! {
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube", "Torus", "Light"]), F32) @ "geometry"; F::SPATIAL_AI,
     "top_radius" => (Applicable::Actors(&["Cylinder"]), F32) @ "geometry"; F::SPATIAL_AI,
     "tube_radius" => (Applicable::Actors(&["Torus"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "segments" => (Applicable::Actors(&["Torus", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "segments" => (Applicable::Actors(&["Torus", "Lathe", "Sweep", "Loft"]), F32) @ "geometry"; F::SPATIAL_AI,
     "depth" => (Applicable::Actors(&["Extrude"]), F32) @ "geometry"; F::SPATIAL_AI,
     "bevel" => (Applicable::Actors(&["Extrude", "Box3D"]), F32) @ "geometry"; F::SPATIAL_AI,
     "sweep" => (Applicable::Actors(&["Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
@@ -728,7 +730,7 @@ declare_property_descriptors! {
     "surface_pattern" => (Applicable::Actors(SHADED_3D_ACTORS), String, Enum(&["none", "brushed", "grain", "grid", "marble", "trail", "dashed", "pulse", "star", "magma", "wet_asphalt", "tile", "ripple"])) @ "3d-material"; F::SPATIAL_AI,
     "pattern_phase" => (Applicable::Actors(SHADED_3D_ACTORS), F32) @ "3d-material"; F::SPATIAL_AI,
     "pattern_speed" => (Applicable::Actors(SHADED_3D_ACTORS), F32) @ "3d-material"; F::SPATIAL_AI,
-    "taper" => (Applicable::Actors(&["Tube"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "taper" => (Applicable::Actors(&["Tube", "Sweep"]), F32) @ "geometry"; F::SPATIAL_AI,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "3d-lighting"; F::SPATIAL_AI,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool) @ "geometry"; F::INJECTABLE,
     // Dashed color used only for model-stroke spans hidden by opaque solids.
@@ -833,6 +835,16 @@ declare_property_descriptors! {
     "field_mode" => (Applicable::Actors(&["Emitter"]), String, Enum(&["velocity", "force"])) @ "particles",
     // Multiplier applied to sampled VectorField vectors (negative values reverse flow).
     "field_strength" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
+    // 3D spine curve for Sweep: callable `fn(t) -> (x, y, z)` or list of `(x, y, z)` points.
+    "spine" => (Applicable::Actors(&["Sweep"]), Generic) @ "geometry"; F::INJECTABLE,
+    // Progressive rotation (in radians) applied along a Sweep spine from start to end.
+    "twist" => (Applicable::Actors(&["Sweep"]), F32) @ "geometry"; F::SPATIAL_AI,
+    // Whether a Sweep spine or Loft section sequence loops back to its start.
+    "closed" => (Applicable::Actors(&["Sweep", "Loft"]), Bool) @ "geometry"; F::INJECTABLE,
+    // Whether open Sweep or Loft ends are sealed with triangulated caps.
+    "caps" => (Applicable::Actors(&["Sweep", "Loft"]), Bool) @ "geometry"; F::INJECTABLE,
+    // Longitudinal interpolation mode across Loft sections (`linear` or `smooth`).
+    "interpolation" => (Applicable::Actors(&["Loft"]), String, Enum(&["linear", "smooth"])) @ "geometry"; F::INJECTABLE,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

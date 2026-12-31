@@ -305,6 +305,11 @@ const PINNED_PROPERTY_ORDER: &[&str] = &[
     "field",
     "field_mode",
     "field_strength",
+    "spine",
+    "twist",
+    "closed",
+    "caps",
+    "interpolation",
 ];
 
 #[test]

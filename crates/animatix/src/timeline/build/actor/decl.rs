@@ -178,7 +178,13 @@ impl Timeline {
         };
         let spatial = self.spatial_declaration(label, ty, &sized, time_ms, diagnostics);
         self.env.spatial_domain = domain.children(ty);
-        let props = crate::timeline::projection::ordinary_props(ty, &sized, spatial.is_some());
+        let is_loft_child = parent_label
+            .and_then(|p| self.world.get_id(p))
+            .is_some_and(|id| self.world.actor_type(id) == "Loft");
+        let mut props = crate::timeline::projection::ordinary_props(ty, &sized, spatial.is_some());
+        if is_loft_child {
+            props.to_mut().retain(|p| p.name != "at");
+        }
         let dimensions = spatial.as_ref().and_then(|g| g.face_dimensions(time_ms as u64));
         let slots = crate::timeline::projection::face_slots(
             ty,
@@ -202,6 +208,7 @@ impl Timeline {
             diagnostics,
             decl_span,
         );
+        self.record_loft_section_pose(parent_label, label, &sized, time_ms as u64);
         if let Some(clip_label) = slot_clip_label
             && let Some(mask_id) = self.world.get_id(label)
         {

@@ -41,7 +41,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { theme: "studio", canvas: (1280, 720), ease: in_out }` unless the user asks otherwise (`canvas_size`, `duration`, `scene.background_color`, and `ease_in_out` remain supported legacy forms; when `duration` is omitted, timeline duration derives from the latest action + optional `tail`).
 - Declare actors with `label: Type(pos...), prop: value` or `label: Type, prop: value`; animate later with keyframes (`#1s`, `#+1s`, `#>` / `#>0.5s` / `#>-0.2s` relative to previous block end) and assignments (`label.prop = value [800ms, out]` or `label = value [800ms]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `ScatterPlot`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Light`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Brace`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `ScatterPlot`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Sweep`, `Loft`, `Boolean`, `Light`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Brace`, `Counter`, `Captions`, `Cue`.
 - `Circle(r)` is a built-in shorthand alias for `Ellipse` (`radius: r`), and `Cone(r, h)` is a built-in shorthand alias for `Cylinder` (`top_radius: 0`). Avoid common hallucinations: `Triangle` (use `Polygon`) and `Chart`/`Diagram` (use `Graph`/`PlotCurve`).
 - For a fixed custom color use hex literals `#ff2d55` or `#ff2d5580` (with alpha; `hex_color("...")` remains supported). Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations use parentheses with positional or named arguments and accept optional trailing `[dur, ease]` modifiers: `fade_in(title) [1s, out]` or `title.fade_in() [1s, out]` (legacy `fade_in(target: title, duration: 1s, ease: ease_out)` remains supported).
@@ -964,7 +964,7 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 - **Media & capture:** `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`
 - **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Colorbar`
 - **Containers & scopes:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`
-- **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`
+- **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Sweep`, `Loft`, `Boolean`
 - **Annotations & captions:** `Callout`, `Legend`, `Connector`, `Captions` (`Cue` children)
 
 See [`docs/primitives.md`](primitives.md) and [`docs/properties.md`](properties.md) for the full primitive and property catalogs.
@@ -1272,6 +1272,8 @@ including `Text` with the same `at` syntax used on the canvas.
 | Torus | A closed 3D torus in the local XY plane with major `radius`, cross-section `tube_radius`, and tessellation `segments` (default 48). |
 | Extrude | Extrudes 2D profile children (`Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or 2D `Boolean`) symmetrically along local Z with `depth` and optional `bevel` (default 0). |
 | Lathe | Revolves a 2D `(r, z)` profile child around the local Z axis over `sweep` in `(0, 360]` (default 360) with `segments` (default 48); partial sweeps generate planar caps. |
+| Sweep | Sweeps a closed 2D profile child along a 3D `spine` (`fn(t) -> (x, y, z)` or point list `{(x, y, z), ...}`) using rotation-minimizing frames, with `domain` (default `(0, 1)`), `segments` (default 32), `twist` (radians, default 0), `taper` (default 1.0), `closed` (default false), and `caps` (default true). |
+| Loft | Smoothly lofts a watertight 3D solid across two or more ordered 2D profile children at distinct 3D poses (`at`, `rotate`, `scale`), with `segments` (default 16), `interpolation: linear \| smooth` (default `smooth`), `closed` (default false), and `caps` (default true). |
 | Boolean | Domain-adaptive constructive geometry container with `op: union \| subtract \| intersect`; runs 3D manifold CSG across child solids inside `Space3D` or a model `Group`. |
 
 ```animatix
@@ -1304,7 +1306,7 @@ layout uses a square of side `2 * radius` before clipping to the disc.
 Radius keyframes resize percentage-based artwork. A frame-time `always`
 radius override changes geometry and clipping, but not cap layout.
 
-Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, and Boolean support `color` and `shade: matte` (default) or `flat`.
+Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, and Boolean support `color` and `shade: matte` (default) or `flat`.
 `Space3D` accepts a container-level `lighting` preset enum (`default | studio_pbr | cyber_rim | matte_draft | none`, bare identifier; aliases `studio`, `cyber`, `matte`, `dark` also accepted) that supplies a fallback `light_dir` and inheritable child `metallic`, `roughness`, and `rim` defaults; explicit `light_dir` on the space or material overrides on a child always win. `lighting: none` disables base directional, ambient, fill, rim, and directional shadows for darkroom scenes lit solely by `Light` actors and `emissive` materials.
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Directional shadows on `Space3D` are enabled by default (`shadows: true | false`, default `true`, automatically skipped under `lighting: none`), with light-space bias `shadow_bias` (default `0.0015`, clamped to `[0.0, 0.05]`) to prevent shadow acne or peter-panning.

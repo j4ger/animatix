@@ -86,7 +86,14 @@ impl ProjectedGeometry {
             ProjectionProp::Segments(s) => match &mut self.data {
                 KindData::Torus(t) => write(&mut t.segments, s, start, end, e),
                 KindData::Lathe(l) => write(&mut l.segments, s, start, end, e),
+                KindData::Sweep(sw) => write(&mut sw.segments, s, start, end, e),
+                KindData::Loft(lf) => write(&mut lf.segments, s, start, end, e),
                 _ => {},
+            },
+            ProjectionProp::Twist(rad) => {
+                if let KindData::Sweep(sw) = &mut self.data {
+                    write(&mut sw.twist, rad, start, end, e);
+                }
             },
             ProjectionProp::Depth(d) => {
                 if let KindData::Extrude(ex) = &mut self.data {
@@ -258,8 +265,12 @@ impl ProjectedGeometry {
                 write(&mut mat.pattern_speed, v, start, end, e);
             },
             ProjectionProp::Taper(v) => {
-                let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
-                write(&mut mat.taper, v, start, end, e);
+                if let KindData::Sweep(sw) = &mut self.data {
+                    write(&mut sw.taper, v, start, end, e);
+                } else {
+                    let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                    write(&mut mat.taper, v, start, end, e);
+                }
             },
             ProjectionProp::SurfacePattern(pat) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));

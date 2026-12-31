@@ -37,11 +37,16 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `radius`: `Num` [AS] — Ellipse, Light, Sphere, Cylinder, Tube, Torus
 - `top_radius`: `Num` [AS] — Cylinder
 - `tube_radius`: `Num` [AS] — Torus
-- `segments`: `Num` [AS] — Torus, Lathe
+- `segments`: `Num` [AS] — Torus, Lathe, Sweep, Loft
 - `depth`: `Num` [AS] — Extrude
 - `bevel`: `Num` [AS] — Box3D, Extrude
 - `sweep`: `Num` [AS] — Lathe
-- `taper`: `Num` [AS] — Tube
+- `taper`: `Num` [AS] — Tube, Sweep
+- `spine`: `Any` [I] — Sweep
+- `twist`: `Num` [AS] — Sweep
+- `closed`: `Bool` [I] — Sweep, Loft
+- `caps`: `Bool` [I] — Sweep, Loft
+- `interpolation`: `Enum(linear, smooth)` [I] — Loft
 - `double_sided`: `Bool` [I] — Plane
 - `section_normal`: `Vec3` [AS] — Group, Space3D
 - `section_offset`: `Num` [AS] — Group, Space3D

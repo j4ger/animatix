@@ -941,6 +941,38 @@
       "advanced": false
     },
     {
+      "type_name": "Sweep",
+      "display_name": "Sweep",
+      "category": "container",
+      "category_label": "Containers",
+      "doc": "Sweeps a 2D closed child profile along a 3D spine curve using rotation-minimizing frames.",
+      "default_stub": "segments: 32",
+      "positional_keys": [],
+      "value_prop": null,
+      "placement": [
+        "Model"
+      ],
+      "children": "Default \u2192 Surface",
+      "own_properties": [],
+      "advanced": false
+    },
+    {
+      "type_name": "Loft",
+      "display_name": "Loft",
+      "category": "container",
+      "category_label": "Containers",
+      "doc": "Smoothly lofts a watertight 3D solid across two or more ordered 2D profile children placed at 3D poses.",
+      "default_stub": "segments: 16",
+      "positional_keys": [],
+      "value_prop": null,
+      "placement": [
+        "Model"
+      ],
+      "children": "Default \u2192 Surface",
+      "own_properties": [],
+      "advanced": false
+    },
+    {
       "type_name": "Boolean",
       "display_name": "Boolean",
       "category": "container",
@@ -9752,7 +9784,9 @@
           "assignable": true,
           "actors": [
             "Torus",
-            "Lathe"
+            "Lathe",
+            "Sweep",
+            "Loft"
           ]
         },
         {
@@ -9793,7 +9827,8 @@
           "animated": true,
           "assignable": true,
           "actors": [
-            "Tube"
+            "Tube",
+            "Sweep"
           ]
         },
         {
@@ -10396,6 +10431,58 @@
             "Lathe",
             "Boolean",
             "Colorbar"
+          ]
+        },
+        {
+          "name": "spine",
+          "authored_type": "Any",
+          "runtime_kind": "Generic",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Sweep"
+          ]
+        },
+        {
+          "name": "twist",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Sweep"
+          ]
+        },
+        {
+          "name": "closed",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Sweep",
+            "Loft"
+          ]
+        },
+        {
+          "name": "caps",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Sweep",
+            "Loft"
+          ]
+        },
+        {
+          "name": "interpolation",
+          "authored_type": "Enum(linear, smooth)",
+          "runtime_kind": "String",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Loft"
           ]
         }
       ]

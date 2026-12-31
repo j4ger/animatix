@@ -23,6 +23,9 @@ mod procedural;
 mod queries;
 pub use queries::{SpatialActorBox, SpatialRenderPathInfo};
 mod render;
+mod sweep_loft;
+#[cfg(test)]
+mod sweep_loft_tests;
 pub(super) use render::SpatialRasterCache;
 mod sample;
 use sample::{ModelSample, ModelTrack};
@@ -54,6 +57,8 @@ enum Kind {
     Torus,
     Extrude,
     Lathe,
+    Sweep,
+    Loft,
     Boolean,
     Light,
 }
@@ -74,7 +79,15 @@ impl Kind {
     const fn supports_anchor_z(self) -> bool {
         matches!(
             self,
-            Self::Box | Self::Cylinder | Self::Sphere | Self::Torus | Self::Extrude | Self::Mesh
+            Self::Box
+                | Self::Cylinder
+                | Self::Sphere
+                | Self::Torus
+                | Self::Extrude
+                | Self::Lathe
+                | Self::Sweep
+                | Self::Loft
+                | Self::Mesh
         )
     }
 
@@ -90,6 +103,8 @@ impl Kind {
                 | Self::Torus
                 | Self::Extrude
                 | Self::Lathe
+                | Self::Sweep
+                | Self::Loft
                 | Self::Boolean
         )
     }
@@ -844,6 +859,10 @@ impl ProjectedGeometry {
             (KindData::Extrude(e), "bevel") => Some(ModelTrack::Scalar(&e.bevel)),
             (KindData::Lathe(l), "segments") => Some(ModelTrack::Scalar(&l.segments)),
             (KindData::Lathe(l), "sweep") => Some(ModelTrack::Scalar(&l.sweep)),
+            (KindData::Sweep(s), "segments") => Some(ModelTrack::Scalar(&s.segments)),
+            (KindData::Sweep(s), "twist") => Some(ModelTrack::Scalar(&s.twist)),
+            (KindData::Sweep(s), "taper") => Some(ModelTrack::Scalar(&s.taper)),
+            (KindData::Loft(l), "segments") => Some(ModelTrack::Scalar(&l.segments)),
             (KindData::Light(l), "radius") => Some(ModelTrack::Scalar(&l.radius)),
             (KindData::Light(l), "spot_dir") => Some(ModelTrack::Vec3(&l.tracks.direction)),
             (KindData::Light(l), "cone") => Some(ModelTrack::Scalar(&l.tracks.cone)),
@@ -852,6 +871,34 @@ impl ProjectedGeometry {
             (KindData::Line(p) | KindData::Arrow(p) | KindData::Curve(p), "from" | "to") => {
                 p.as_deref()?.endpoint(n).map(ModelTrack::Vec3)
             },
+            _ => None,
+        }
+    }
+
+    fn sweep_data(&self) -> Option<&sweep_loft::SweepData> {
+        match &self.data {
+            KindData::Sweep(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn sweep_data_mut(&mut self) -> Option<&mut sweep_loft::SweepData> {
+        match &mut self.data {
+            KindData::Sweep(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn loft_data(&self) -> Option<&sweep_loft::LoftData> {
+        match &self.data {
+            KindData::Loft(l) => Some(l),
+            _ => None,
+        }
+    }
+
+    fn loft_data_mut(&mut self) -> Option<&mut sweep_loft::LoftData> {
+        match &mut self.data {
+            KindData::Loft(l) => Some(l),
             _ => None,
         }
     }

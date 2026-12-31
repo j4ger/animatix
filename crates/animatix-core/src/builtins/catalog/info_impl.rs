@@ -639,6 +639,34 @@ pub static LATHE: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("Revolves a 2D child profile around the Z axis into a 3D solid.")
 .with_stub("sweep: 360deg")
 .with_spatial(SpatialRole::Lathe);
+pub static SWEEP: PrimitiveInfo = PrimitiveInfo::new(
+    "Sweep",
+    "Sweep",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc(
+    "Sweeps a 2D closed child profile along a 3D spine curve using rotation-minimizing frames.",
+)
+.with_stub("segments: 32")
+.with_spatial(SpatialRole::Sweep);
+pub static LOFT: PrimitiveInfo = PrimitiveInfo::new(
+    "Loft",
+    "Loft",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc("Smoothly lofts a watertight 3D solid across two or more ordered 2D profile children placed at 3D poses.")
+.with_stub("segments: 16")
+.with_spatial(SpatialRole::Loft);
 pub static BOOLEAN: PrimitiveInfo = PrimitiveInfo::new(
     "Boolean",
     "Boolean",
@@ -851,6 +879,8 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &TORUS,
     &EXTRUDE,
     &LATHE,
+    &SWEEP,
+    &LOFT,
     &BOOLEAN,
     &COLORBAR,
 ];

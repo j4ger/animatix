@@ -146,6 +146,21 @@ fn value_error(
         {
             Some("segments must be finite and at least 3")
         },
+        (SpatialRole::Sweep | SpatialRole::Loft, "segments", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n < 1.) =>
+        {
+            Some("segments must be finite and at least 1")
+        },
+        (SpatialRole::Sweep, "taper", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) < 0.) =>
+        {
+            Some("Sweep taper must be finite and non-negative")
+        },
+        (SpatialRole::Sweep, "twist", v)
+            if angle_rad(v).is_some_and(|n| !(n as f32).is_finite()) =>
+        {
+            Some("Sweep twist must be a finite angle")
+        },
         (SpatialRole::Extrude, "depth", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
         {

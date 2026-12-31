@@ -15,6 +15,7 @@ pub mod csg;
 pub mod math;
 pub mod poly2d;
 pub mod primitives;
+pub mod sweep_loft;
 
 /// Boolean set operation supported in both 2D (`BezPath`) and 3D (`SpatialMesh`) CSG.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,6 +41,7 @@ pub use poly2d::{
 pub use primitives::{
     mesh_beveled_box, mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe, mesh_sphere, mesh_torus,
 };
+pub use sweep_loft::{mesh_loft, mesh_sweep};
 
 #[cfg(test)]
 mod tests {
