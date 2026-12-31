@@ -116,7 +116,7 @@ fn positional_arity_and_duplicate_binding_checks() {
 
     // Duplicate positional + named binding (including canonicalized aliases).
     for source in [
-        "img: Image(\"a.png\"), url: \"b.png\"",
+        "img: Image(\"a.png\"), source: \"b.png\"",
         "img: Image(\"a.png\", src: \"b.png\")",
         "r: Rect((100, 40)), size: (10, 10)",
         "r: Rect((100, 40), extent: (10, 10))",

@@ -45,7 +45,7 @@ fn text_backdrop_follows_new_wrapped_glyphs_and_can_be_switched_off() {
 config { canvas_size: (400, 220), duration: 4 }
 #0s
   label: Text, at: (200, 100), text: "Short", font_size: 24,
-    text_max_width: 180, backdrop: true, backdrop_padding: (12, 8)
+    max_width: 180, backdrop: true, backdrop_padding: (12, 8)
 #1s
   label.text = "A longer caption that needs to wrap on the stage."
 #2s
@@ -215,7 +215,7 @@ fn explicit_text_max_width_not_overridden_by_col_width() {
     let source = r#"
 panel:
   Col, size: (200, 300), anchor: scene.center {
-    label: Text, text: "中文测试", text_max_width: 10000, font_size: 24
+    label: Text, text: "中文测试", max_width: 10000, font_size: 24
   }
 "#;
     let timeline = build_output(source);
@@ -590,7 +590,7 @@ cards: Grid, size: ({width}, auto), cols: 2, gap: 18, padding: 12, at: (600, 420
     first_body: Col, size: fill, gap: 4 {{
       chinese: Text, text: "嵌套网格中的文字应当根据最终单元格宽度换行，并把真实高度反馈给上层容器。", font_size: 18, transform: (1, 0.15, 0.25, 1, 4, -3)
       formula: Math, text: "x^2 + frac(a, b)", font_size: 18
-      explicit: Text, text: "Keep the authored width", font_size: 18, text_max_width: 64
+      explicit: Text, text: "Keep the authored width", font_size: 18, max_width: 64
       empty: Text, text: "", font_size: 18
     }}
   }}

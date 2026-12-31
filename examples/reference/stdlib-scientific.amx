@@ -32,7 +32,7 @@ let bounce_deg = rad(angle_between(incoming, bounced))
 
   // Left column: Plot & legend
   plot_frame: Rect((564, 386)), at: (322, 300), corner_radius: 14, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
-  plane: NumberPlane, x_domain: (-4, 4), y_domain: (-0.4, 1.2), x_range: (-4, 4, 1), y_range: (-0.4, 1.2, 0.4), size: (524, 300), at: (322, 276), stroke: theme.color.line_subtle
+  plane: NumberPlane, x_domain: (-4, 4), y_domain: (-0.4, 1.2), x_domain: (-4, 4, 1), y_domain: (-0.4, 1.2, 0.4), size: (524, 300), at: (322, 276), stroke: theme.color.line_subtle
   graph: Graph, at: (322, 276), size: (524, 300), padding: 0, grid: false, ticks: false, tick_labels: none, x_domain: (-4, 4), y_domain: (-0.4, 1.2) {
     pdf_curve: PlotCurve, kind: cartesian, func: (x) => stats::normal_pdf(x, 0, 0.85) * 2.0, stroke: theme.color.accent, stroke_width: 3
     gauss_curve: PlotCurve, kind: cartesian, func: (x) => curve::gaussian(x, 0, 1.1), stroke: theme.color.accent_2, stroke_width: 2.5

@@ -41,7 +41,7 @@ let ratio = 0.54
     }
     @footer {
       takeaway: Text("Animate path_offset to slide text along open paths or closed orbits."),
-        role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
+        role: roles::body, max_width: safe_width(), color: theme.color.ink_secondary
     }
   }
 

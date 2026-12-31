@@ -341,7 +341,7 @@ async function offlinePlaygroundJourney(cdp, record) {
   await cdp.evaluate(`(() => {
     const editor = document.querySelector('[data-testid="source-textarea"]');
     editor.value = 'import "../lib/layout.amx"\\n' + __originalOfflineSource +
-      '\\n  qa_poster: Image, url: "../posters/first-move.png", at: (260, 200), size: (100, 100)\\n';
+      '\\n  qa_poster: Image, source: "../posters/first-move.png", at: (260, 200), size: (100, 100)\\n';
     editor.dispatchEvent(new Event('input', {bubbles: true}));
   })()`);
   await until('corrected draft with imported module and image can export', () => cdp.evaluate(`

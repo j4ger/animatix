@@ -8,7 +8,7 @@ fn rewrite_media_statement_position_expressions() {
         "logo",
         "Svg",
         vec![
-            Property::new("url", Expr::Str("examples/vector.svg".to_string())),
+            Property::new("source", Expr::Str("examples/vector.svg".to_string())),
             Property::new("at", Expr::Ident("badge".to_string())),
             Property::new("anchor", Expr::Path(vec!["scene".to_string(), "top".to_string()])),
             Property::new(

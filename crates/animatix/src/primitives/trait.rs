@@ -92,7 +92,7 @@ fn samples_text_geometry(
                 "line_height",
                 "letter_spacing",
                 "word_spacing",
-                "text_max_width",
+                "max_width",
                 "text_align",
                 "overflow",
                 "language",
@@ -165,7 +165,7 @@ pub(crate) fn text_frame_values(
         if let Some(Value::Num(n)) = ov.get("word_spacing") {
             word_spacing = *n as f32;
         }
-        if let Some(Value::Num(n)) = ov.get("text_max_width") {
+        if let Some(Value::Num(n)) = ov.get("max_width") {
             max_width = *n as f32;
         }
         if let Some(Value::Str(s)) = ov.get("text_align") {
@@ -547,12 +547,6 @@ pub(crate) fn resolve_half_size(
     }
     if let Some(Value::Num(r)) = overrides.get_by_id(hot.radius, "radius") {
         half = [*r as f32, *r as f32];
-    }
-    if let Some(Value::Num(r)) = overrides.get_by_id(hot.radius_x, "radius_x") {
-        half[0] = *r as f32;
-    }
-    if let Some(Value::Num(r)) = overrides.get_by_id(hot.radius_y, "radius_y") {
-        half[1] = *r as f32;
     }
     if let Some(Value::Num(w)) = overrides.get_by_id(hot.width, "width") {
         half[0] = *w as f32 / 2.0;

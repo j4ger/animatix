@@ -188,8 +188,8 @@ v6_stream_line: Arrow, from: (875, 532), to: (560, 586), head_size: 10, stroke: 
   out_card: Stack, at: (530, 620), size: (780, 64), opacity: 0 {
   out_bg: Rect, size: (780, 64), corner_radius: 14, color: theme.color.surface, stroke: theme.color.accent, stroke_width: 1.8
   out_col: Col, gap: 4, align: center {
-  out_t1: Text, text: "Output z = 0.64·V(animal) + 0.18·V(street) + 0.10·V(it) + …", font_size: 18, font_weight: 600, color: theme.color.ink, text_max_width: 700
-  out_t2: Text, text: "Coreference resolved: “it” now carries the features of “animal”", font_size: 16, color: theme.color.accent, text_max_width: 700
+  out_t1: Text, text: "Output z = 0.64·V(animal) + 0.18·V(street) + 0.10·V(it) + …", font_size: 18, font_weight: 600, color: theme.color.ink, max_width: 700
+  out_t2: Text, text: "Coreference resolved: “it” now carries the features of “animal”", font_size: 16, color: theme.color.accent, max_width: 700
       }
     }
   fade_in(target: out_card, duration: 0.42s, ease: expo_out)

@@ -423,7 +423,7 @@ impl Timeline {
         for prop in props {
             let prop_subject = format!("{}.{}", label, prop.name);
             match prop.name.as_str() {
-                "url" => {
+                "source" => {
                     url = evaluate_expr_with_lookup_diagnostic(
                         &prop.value,
                         &eval_env,
@@ -493,7 +493,7 @@ impl Timeline {
         // universal properties like rotation and opacity work on media actors.
         for prop in props {
             let already_handled = match prop.name.as_str() {
-                "url" | "size" => true,
+                "source" | "size" => true,
                 "node" if is_svg => true,
                 "scale" if is_svg => true, // Pre-parse scale, not transform scale
                 "at" | "anchor" | "offset" | "above" | "below" | "left_of" | "right_of" => true,

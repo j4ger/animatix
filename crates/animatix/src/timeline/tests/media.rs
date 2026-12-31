@@ -35,10 +35,10 @@ fn timed_svg_url_assignment_keyframes_paths_and_size() {
     let source = format!(
         r#"
 #0s
-icon: Svg {{ url: "{}" }}
+icon: Svg {{ source: "{}" }}
 
 #1s
-icon.url = "{}" [1s]
+icon.source = "{}" [1s]
 "#,
         svg_a.display(),
         svg_b.display(),
@@ -92,13 +92,13 @@ fn repeated_svg_url_assignments_are_visible_to_property_introspection() {
     let source = format!(
         r#"
 #0s
-icon: Svg {{ url: "{}" }}
+icon: Svg {{ source: "{}" }}
 
 #0.5s
-icon.url = "{}"
+icon.source = "{}"
 
 #1s
-icon.url = "{}" [500ms]
+icon.source = "{}" [500ms]
 "#,
         svg_a.display(),
         svg_b.display(),
@@ -124,10 +124,10 @@ fn invalid_svg_url_assignment_reports_media_load_failure() {
     let source = format!(
         r#"
 #0s
-icon: Svg {{ url: "{}" }}
+icon: Svg {{ source: "{}" }}
 
 #1s
-icon.url = "/nonexistent/animatix-missing.svg"
+icon.source = "/nonexistent/animatix-missing.svg"
 "#,
         svg_a.display(),
     );
@@ -158,8 +158,8 @@ fn asset_usage_tracks_svg_image_and_audio_actors() {
     let source = format!(
         r#"
 #0s
-icon: Svg, url: "{}"
-photo: Image, url: "{}"
+icon: Svg, source: "{}"
+photo: Image, source: "{}"
 music: Audio, source: "{}"
 "#,
         svg.display(),
@@ -203,7 +203,7 @@ fn svg_stroke_progress_parses_cleanly_and_trims_stroke_geometry() {
     let source = format!(
         r#"
 #0s
-icon: Svg {{ url: "{}", stroke_progress: 0.0 }}
+icon: Svg {{ source: "{}", stroke_progress: 0.0 }}
 
 #0s
 icon.stroke_progress = 1.0 [1s, ease: linear]
@@ -278,7 +278,7 @@ fn svg_draw_in_trims_stroke_and_reveals_fill_at_end() {
     let source = format!(
         r#"
 #0s
-icon: Svg, url: "{}"
+icon: Svg, source: "{}"
 draw_in(icon) [1s, ease: linear]
 "#,
         svg_path.display(),

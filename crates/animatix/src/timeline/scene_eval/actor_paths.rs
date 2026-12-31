@@ -71,14 +71,14 @@ impl Timeline {
             } else {
                 None
             };
-            let frame_domain = node_overrides
-                .and_then(|values| values.get("domain").or_else(|| values.get("t_domain")))
-                .and_then(|value| match value {
+            let frame_domain = node_overrides.and_then(|values| values.get("domain")).and_then(
+                |value| match value {
                     Value::Vec2(domain) if domain[0].is_finite() && domain[1].is_finite() => {
                         Some(*domain)
                     },
                     _ => None,
-                });
+                },
+            );
             let baked_parametric = self.env.has_baked_signals()
                 && procedural_plot.plot_type
                     == crate::timeline::plot::ProceduralPlotKind::Curve(

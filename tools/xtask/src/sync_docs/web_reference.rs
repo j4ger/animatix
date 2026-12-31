@@ -331,7 +331,6 @@ fn property_group_label(id: &str) -> String {
         "counter" => "Counter".to_owned(),
         "math-highlights" => "Math Highlights".to_owned(),
         "text-metrics-internal" => "Text Metrics (Internal)".to_owned(),
-        "retired-descriptors" => "Retired Descriptors".to_owned(),
         "media" => "Media & Snapshot".to_owned(),
         "particles" => "Particles".to_owned(),
         "plotting" => "Plotting & Graphs".to_owned(),

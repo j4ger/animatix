@@ -267,7 +267,7 @@ fn observes_lexical_link_retargeting_including_a_dangling_target() {
 
 const VISUAL_ENTRY: &str = r#"config { duration: 5 }
 #0s
-  box: Svg, url: "visual.svg""#;
+  box: Svg, source: "visual.svg""#;
 
 fn write_svg(path: &Path, color: &str) {
     let temp = path.with_extension("new");

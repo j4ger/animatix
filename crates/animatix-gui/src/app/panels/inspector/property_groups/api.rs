@@ -20,7 +20,7 @@ pub(super) fn read_inspector_property_value(
             "y_domain" => {
                 return PropertyValue::Vec2([plot.p_y_domain[0] as f32, plot.p_y_domain[1] as f32]);
             },
-            "t_domain" => {
+            "domain" => {
                 return PropertyValue::Vec2([plot.t_domain[0] as f32, plot.t_domain[1] as f32]);
             },
             _ => {},
@@ -121,16 +121,9 @@ pub(super) fn legend_participation_entry(mode: animatix::timeline::LegendMode) -
 pub(super) fn convert_for_display(value: PropertyValue, name: &str) -> PropertyValue {
     match name {
         // Radius properties are stored as the x or y component of `size`.
-        "radius" | "radius_x" => {
+        "radius" => {
             if let PropertyValue::Vec2(v) = value {
                 PropertyValue::F32(v[0])
-            } else {
-                value
-            }
-        },
-        "radius_y" => {
-            if let PropertyValue::Vec2(v) = value {
-                PropertyValue::F32(v[1])
             } else {
                 value
             }

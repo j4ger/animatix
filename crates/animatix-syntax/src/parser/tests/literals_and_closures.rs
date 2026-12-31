@@ -132,7 +132,7 @@ fn closure_let_chain_parses_after_a_keyframe() {
     let source = r#"
 config { theme: "studio", canvas_size: (480, 270) }
 
-label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
+label: Text, text: "init", font_size: 18, anchor: scene.center, max_width: 440
 
 #0.2s
 fade_in(target: label, duration: 100ms)

@@ -195,7 +195,7 @@ fn rebuild_uses_expanded_program_pipeline_for_imported_components() {
 pub component MetricCard(title: Str = "Default") {
 frame: Rect, size: (240, 120), color: blue
 title_text: Text { text: title, at: (0, -20) }
-badge: Ellipse, radius_x: 12, radius_y: 12, color: gold
+badge: Ellipse, size: (24, 24), color: gold
 badge.color = red
 }
 "#,

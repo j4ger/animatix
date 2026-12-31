@@ -94,20 +94,23 @@ pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind
     }
     let caps = animatix_core::builtins::caps_for_type(actor_ty)?;
     match property {
-        "url" | "src" => match caps.media {
+        "src" => match caps.media {
             Some(MediaKind::Image) => Some(Image),
             Some(MediaKind::Svg) => Some(Svg),
             _ => None,
         },
-        "source" => match (caps.media, caps.spatial) {
-            (Some(MediaKind::Video), _) => Some(Video),
-            (Some(MediaKind::Audio), _) => Some(Audio),
-            (_, SpatialRole::Mesh) => Some(Model),
+        "source" => match (caps.media, caps.spatial, caps.text) {
+            (Some(MediaKind::Image), _, _) => Some(Image),
+            (Some(MediaKind::Svg), _, _) => Some(Svg),
+            (Some(MediaKind::Video), _, _) => Some(Video),
+            (Some(MediaKind::Audio), _, _) => Some(Audio),
+            (_, SpatialRole::Mesh, _) => Some(Model),
+            (_, _, Some(TextKind::Code)) => Some(SourceText),
             _ => None,
         },
         "texture" if caps.spatial == SpatialRole::Mesh => Some(Image),
         "transcript" if caps.transcript => Some(Transcript),
-        "text_file" | "diff_file" if caps.text == Some(TextKind::Code) => Some(SourceText),
+        "diff_file" if caps.text == Some(TextKind::Code) => Some(SourceText),
         _ => None,
     }
 }
@@ -275,7 +278,7 @@ impl AstFolder for Origin {
                 property,
                 value,
                 ..
-            } if matches!(property.as_str(), "url" | "src" | "transcript")
+            } if matches!(property.as_str(), "source" | "src" | "transcript")
                 || self.is_direct_url_assignment(target, property) =>
             {
                 *value = self.path(std::mem::replace(value, Expr::Unit));

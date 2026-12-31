@@ -53,7 +53,7 @@ fn draw_in_reveals_shaped_words_and_wrapped_lines_as_whole_groups() {
         r#"
 #0s
 words: Text, text: "a     bb ccc", font_size: 36
-wrapped: Text, text: "Alpha Bravo Charlie", font_size: 36, text_max_width: 120
+wrapped: Text, text: "Alpha Bravo Charlie", font_size: 36, max_width: 120
 #1s
 draw_in(target: words, by: word, duration: 900ms)
 draw_in(target: wrapped, by: line, duration: 900ms)
@@ -196,9 +196,9 @@ fn text_fit_counts_empty_lines_and_uses_unclipped_ink() {
 heading: Text, text: r"A wide title
 
 continued", font_size: 48, fit_min_size: 12,
-  fit_max_height: 90, text_max_width: 240, fit_max_lines: 3
+  fit_max_height: 90, max_width: 240, fit_max_lines: 3
 token: Text, text: "WWWWWWWWWWWWWW", font_size: 30, fit_min_size: 24,
-  text_max_width: 30, overflow: "clip"
+  max_width: 30, overflow: "clip"
 "#,
     );
     assert!(diagnostics.iter().all(|diag| !diag.is_error()), "{diagnostics:?}");
@@ -339,7 +339,7 @@ config { duration: 4 }
 plain: Text, text: "MMMMM", font_size: 30, at: (300, 80), backdrop: true
 rich: Math, text: "color(red, MMMMM)", font_size: 30, at: (300, 150)
 source: Code, text: "let x = 42;", language: "rust", at: (300, 200)
-clipped: Text, text: "MMMMMMMMMMMM", color: red, font_size: 30, text_max_width: 100, overflow: "clip", at: (300, 250)
+clipped: Text, text: "MMMMMMMMMMMM", color: red, font_size: 30, max_width: 100, overflow: "clip", at: (300, 250)
 equation: $$ x^2 + 3 $$
 always {
     rich.font_size = 70

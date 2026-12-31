@@ -466,8 +466,9 @@ fn test_actor_decl_modifiers_and_paths() {
         panic!("expected ActorDecl");
     }
 
-    let stmt =
-        parse_single_stmt("icon: Svg { url: \"vector.svg\", anchor: scene.top, offset: (0, 24) }");
+    let stmt = parse_single_stmt(
+        "icon: Svg { source: \"vector.svg\", anchor: scene.top, offset: (0, 24) }",
+    );
     if let Stmt::ActorDecl { ty, props, .. } = stmt {
         assert_eq!(ty, "Svg");
         assert_eq!(props.len(), 3);

@@ -141,7 +141,7 @@ fn rebuild_preserves_playhead_when_unrelated_actor_is_added() {
         .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), true);
 
     document_store.replace_text(
-        "#0s\nbox: Rect, size: (100, 100)\ncircle: Ellipse, radius_x: 20, radius_y: 20\n#2s\nbox.color = red\n"
+        "#0s\nbox: Rect, size: (100, 100)\ncircle: Ellipse, size: (40, 40)\n#2s\nbox.color = red\n"
             .to_string(),
     );
 

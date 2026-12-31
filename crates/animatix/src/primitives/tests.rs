@@ -29,34 +29,6 @@ fn size_override_is_authored_in_full_extents() {
 }
 
 #[test]
-fn radius_overrides_replace_one_axis_of_the_size_override() {
-    // `radius_x`/`radius_y` are half-size components, so they apply on top
-    // of a `size` box without the halving, and each touches only its axis.
-    let mut overrides = std::collections::HashMap::new();
-    overrides.insert("size".to_string(), Value::Vec2([100.0, 100.0]));
-    overrides.insert("radius_x".to_string(), Value::Num(20.0));
-    assert_eq!(
-        resolve_half_size(
-            [70.0, 70.0],
-            Some(crate::timeline::modifiers::NodeOverrides::from_map(&overrides))
-        ),
-        [20.0, 50.0]
-    );
-
-    // Without a `size` override the keyframed half-size survives on the
-    // axis no radius touched.
-    let mut only_y = std::collections::HashMap::new();
-    only_y.insert("radius_y".to_string(), Value::Num(25.0));
-    assert_eq!(
-        resolve_half_size(
-            [50.0, 50.0],
-            Some(crate::timeline::modifiers::NodeOverrides::from_map(&only_y))
-        ),
-        [50.0, 25.0]
-    );
-}
-
-#[test]
 fn half_size_falls_back_to_the_track_without_usable_overrides() {
     // No overrides at all, and a wrongly-typed `size`, both keep the
     // keyframed value rather than collapsing the shape to zero.

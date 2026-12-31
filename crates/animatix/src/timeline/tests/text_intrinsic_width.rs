@@ -99,9 +99,9 @@ fn intrinsic_col_keeps_authored_text_wrap_width() {
         r#"
 #0s
 column: Col, size: auto {{
-  formula: Math, text: "{FORMULA}", font_size: 28, text_max_width: 80
+  formula: Math, text: "{FORMULA}", font_size: 28, max_width: 80
 }}
-control: Math, text: "{FORMULA}", font_size: 28, text_max_width: 80, at: (900, 360)
+control: Math, text: "{FORMULA}", font_size: 28, max_width: 80, at: (900, 360)
 "#
     ));
     let formula = sampled_text_size(&timeline, "formula");

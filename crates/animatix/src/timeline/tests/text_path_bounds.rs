@@ -91,7 +91,7 @@ revealed: Text, text: "A SHORT REPLACEMENT", text_anchor: "left", at: (100, 350)
 always { reactive.text = if (t < 1.0) { "i" } else { "MMMMMMMM" } }
 column: Col, size: (300, auto), at: (360, 430), gap: 8 {
   wrapped: Text, text: "Anchored text wraps inside its column and keeps every glyph bound aligned.",
-    text_anchor: "left", font_size: 24, text_max_width: 260
+    text_anchor: "left", font_size: 24, max_width: 260
 }
 
 #1s

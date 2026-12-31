@@ -41,8 +41,8 @@ pub enum ColorbarOrientation {
 impl ColorbarOrientation {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "vertical" | "v" => Some(Self::Vertical),
-            "horizontal" | "h" => Some(Self::Horizontal),
+            "vertical" => Some(Self::Vertical),
+            "horizontal" => Some(Self::Horizontal),
             _ => None,
         }
     }

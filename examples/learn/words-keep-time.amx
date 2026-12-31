@@ -17,7 +17,7 @@ let clear_face = with_alpha(notice_face, 0)
 component NoticeField(label: Str, detail: Str) {
   field: Col, size: (field_width, auto), gap: theme.gap * 0.45, align: start {
     name: Text(label), role: eyebrow
-    copy: Text(detail), role: body, text_max_width: field_width
+    copy: Text(detail), role: body, max_width: field_width
   }
 }
 
@@ -30,7 +30,7 @@ component NoticeField(label: Str, detail: Str) {
     backdrop: true, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
     backdrop_stroke: theme.color.ink, backdrop_stroke_width: unit() {
     copy: Text("{impact} on {window}. {available} stay available."),
-      role: body, text_max_width: 428, line_height: 1.35
+      role: body, max_width: 428, line_height: 1.35
   }
   notice: Col, size: panel_size, anchor: center, offset: (column_offset, 0),
     padding: inset, align: start, gap: theme.gap,

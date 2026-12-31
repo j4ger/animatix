@@ -359,8 +359,6 @@ pub(crate) struct HotPropertyIds {
     pub(crate) size: Option<PropertyId>,
     pub(crate) extent: Option<PropertyId>,
     pub(crate) radius: Option<PropertyId>,
-    pub(crate) radius_x: Option<PropertyId>,
-    pub(crate) radius_y: Option<PropertyId>,
     pub(crate) transform: Option<PropertyId>,
     pub(crate) elevation: Option<PropertyId>,
     pub(crate) color: Option<PropertyId>,
@@ -422,8 +420,6 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let size = resolve_property_id("size");
         let extent = resolve_property_id("extent");
         let radius = resolve_property_id("radius");
-        let radius_x = resolve_property_id("radius_x");
-        let radius_y = resolve_property_id("radius_y");
         let transform = resolve_property_id("transform");
         let elevation = resolve_property_id("elevation");
         let color = resolve_property_id("color");
@@ -457,8 +453,6 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             size,
             extent,
             radius,
-            radius_x,
-            radius_y,
             transform,
             elevation,
             color,
@@ -478,9 +472,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             corner_radius,
             commands,
             z_index,
-            half_size_mask: mask_for_ids(&[
-                size, extent, radius, radius_x, radius_y, width, height,
-            ]),
+            half_size_mask: mask_for_ids(&[size, extent, radius, width, height]),
             shape_style_mask: mask_for_ids(&[
                 color,
                 stroke,
@@ -492,7 +484,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             ]),
             transform_mask: mask_for_ids(&[
                 at, position, shift, pivot, rotation, scale, scale_x, scale_y, opacity, size,
-                extent, radius, radius_x, radius_y, width, height, transform, elevation,
+                extent, radius, width, height, transform, elevation,
             ]),
             stylize_mask: mask_for_ids(&[
                 resolve_property_id("render_style"),

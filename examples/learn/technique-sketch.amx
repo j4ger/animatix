@@ -64,7 +64,7 @@ let card_gap = 34
     }
     @footer {
       takeaway: Text("Set render_style on a single shape, a Group, or scene config — then tune brush, fill, or boil_fps."),
-        role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
+        role: roles::body, max_width: safe_width(), color: theme.color.ink_secondary
     }
   }
 

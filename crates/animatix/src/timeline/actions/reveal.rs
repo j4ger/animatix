@@ -255,10 +255,8 @@ pub(super) fn set_text_reveal(
     if start < end {
         text.char_progress.ensure(1.0).add_keyframe(start, initial, Easing::Linear);
     }
-    let whole_groups = matches!(
-        text.split_by.get(start, String::new()).as_str(),
-        "word" | "words" | "line" | "lines"
-    ) && text.split_stagger.get(start, 0.0) <= 0.0
+    let whole_groups = matches!(text.split_by.get(start, String::new()).as_str(), "word" | "line")
+        && text.split_stagger.get(start, 0.0) <= 0.0
         && text.split_offset_y.get(start, 0.0) == 0.0
         && !text.split_mask.get(start, false);
     let easing = if !timing.ease_authored && (wipe || whole_groups) {

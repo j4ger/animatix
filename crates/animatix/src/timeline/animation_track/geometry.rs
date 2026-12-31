@@ -664,9 +664,9 @@ impl std::str::FromStr for ConnectorRouting {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "elbow" => Ok(Self::Elbow),
-            "l-bend" | "l_bend" | "lbend" => Ok(Self::LBend),
+            "l-bend" | "lbend" => Ok(Self::LBend),
             "straight" => Ok(Self::Straight),
-            "curved" | "bezier" => Ok(Self::Curved),
+            "curved" => Ok(Self::Curved),
             _ => Err(()),
         }
     }

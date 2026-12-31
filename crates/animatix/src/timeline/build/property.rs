@@ -116,7 +116,6 @@ impl PlotPropBag {
                 | "x_domain"
                 | "y_domain"
                 | "domain"
-                | "t_domain"
                 | "func"
                 | "tolerance"
                 | "max_depth"
@@ -152,12 +151,18 @@ impl PlotPropBag {
         let mut evaluate = || {
             evaluate_expr_with_lookup_diagnostic(&prop.value, eval_env, diagnostics, &prop_subject)
         };
-        let mut set_domain = |domain: &mut [f64; 2]| match evaluate() {
+        let mut set_domain = |domain: &mut [f64; 2], allow_step: bool| match evaluate() {
             Some(Value::Vec2(bounds)) => *domain = bounds,
+            Some(Value::Vec3([min, max, _step])) if allow_step => *domain = [min, max],
             Some(value) => tracing::warn!(
-                "{}: '{}' expects a (min, max) tuple, got {:?}",
+                "{}: '{}' expects a (min, max){} tuple, got {:?}",
                 prop_subject,
                 prop.name,
+                if allow_step {
+                    " or (min, max, step)"
+                } else {
+                    ""
+                },
                 value
             ),
             None => {}, // Evaluation already reported the error.
@@ -197,9 +202,9 @@ impl PlotPropBag {
                 self.initial_size = [r, r];
                 self.numeric_size_axes = [true, true];
             },
-            "x_domain" => set_domain(&mut self.x_domain),
-            "y_domain" => set_domain(&mut self.y_domain),
-            "domain" | "t_domain" => set_domain(&mut self.t_domain),
+            "x_domain" => set_domain(&mut self.x_domain, true),
+            "y_domain" => set_domain(&mut self.y_domain, true),
+            "domain" => set_domain(&mut self.t_domain, false),
             "func" => match evaluate() {
                 Some(Value::Closure(args, body, captures)) => {
                     self.func = Some((args, body, captures))

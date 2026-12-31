@@ -41,7 +41,7 @@ stage: Space3D, at: (480, 295), size: (920, 470),
   rim_light: Light, xyz: (165, 95, 78),
     color: violet_rim, radius: 280, intensity: 2.4
 
-  spot_rig: Group3D, xyz: (0, 0, 0), rotate_deg: (0, 0, -28) {
+  spot_rig: Group, xyz: (0, 0, 0), rotate_deg: (0, 0, -28) {
     spot_lamp: Light, xyz: (108, -96, 155),
       color: cyan_spot, radius: 440, intensity: 4.8,
       spot_dir: (-0.48, 0.44, -0.76), cone_deg: 42, penumbra: 0.50

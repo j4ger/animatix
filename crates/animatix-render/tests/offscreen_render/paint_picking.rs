@@ -19,7 +19,7 @@ config {{ theme: "studio", canvas_size: (200, 140) }}
 underlay: Rect, at: (100, 70), size: (200, 140), color: hex_color("0010ee")
 ring: Rect, size: (44, 44), at: (34, 34), color: red, fill_opacity: 0, stroke: red, stroke_width: 4
 needle: Line, at: (104, 34), from: (-22, -22), to: (22, 22), stroke: red, stroke_width: 2
-photo: Image, at: (166, 34), size: (44, 44), url: "{}"
+photo: Image, at: (166, 34), size: (44, 44), source: "{}"
 horizontal: Line, at: (144, 102), from: (-22, 0), to: (22, 0), stroke: red, stroke_width: 4
 vertical: Line, at: (184, 102), from: (0, -18), to: (0, 18), stroke: red, stroke_width: 4
 zero_fill: Rect, size: (44, 44), at: (34, 102), color: red, fill_opacity: 0

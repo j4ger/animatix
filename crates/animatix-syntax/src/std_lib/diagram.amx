@@ -23,10 +23,10 @@ pub component Node(
     shadow: (0, 2 * u(), 6 * u(), 0), shadow_color: theme.color.scrim, legend: false
   title: Text, text: label, role: roles::body, color: ink, text_align: center,
     at: (0, if sublabel == "" { 0 } else { -13 * u() }),
-    text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 16 * u(), fit_max_lines: if sublabel == "" { 2 } else { 1 }
+    max_width: max(1, width - 2 * theme.inset), fit_min_size: 16 * u(), fit_max_lines: if sublabel == "" { 2 } else { 1 }
   subtitle: Text, text: sublabel, role: roles::note, color: theme.color.ink_secondary, text_align: center,
     at: (0, 17 * u()),
-    text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 13 * u(), fit_max_lines: 1,
+    max_width: max(1, width - 2 * theme.inset), fit_min_size: 13 * u(), fit_max_lines: 1,
     opacity: if sublabel == "" { 0 } else { 1 }
 }
 
@@ -83,10 +83,10 @@ pub component CalloutCard(
     backdrop_stroke: border, backdrop_stroke_width: u(),
     shadow: (0, 3 * u(), 10 * u(), 0), shadow_color: theme.color.scrim {
     heading: Text, text: title, role: roles::eyebrow, color: tint, text_align: left,
-      text_max_width: max(1, width - 2 * theme.inset),
+      max_width: max(1, width - 2 * theme.inset),
       opacity: if title == "" { 0 } else { 1 }
     copy: Text, text: body, role: roles::body, font_size: 19 * u(), color: theme.color.ink, text_align: left,
-      text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 15 * u(), fit_max_lines: 4
+      max_width: max(1, width - 2 * theme.inset), fit_min_size: 15 * u(), fit_max_lines: 4
   }
 }
 

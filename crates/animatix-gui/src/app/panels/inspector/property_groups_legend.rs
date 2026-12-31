@@ -21,7 +21,7 @@ pub(super) fn legend_style_entries(
         entry("label_color", PropertyKind::Text(label_color)),
         entry("swatch_size", PropertyKind::Float(legend.swatch_size)),
         entry("gap", PropertyKind::Float(legend.gap)),
-        entry("text_max_width", PropertyKind::Float(legend.text_max_width)),
+        entry("max_width", PropertyKind::Float(legend.text_max_width)),
     ]
 }
 

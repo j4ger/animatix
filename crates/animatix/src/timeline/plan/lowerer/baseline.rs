@@ -738,8 +738,7 @@ fn collect_target_fields(
     // `size` writes both the authored geometry size and the layout size.
     // Anchoring each storage field independently preserves an existing size
     // override or layout result without converting through source dimensions.
-    if field == ActorField::Size && matches!(property, "size" | "radius" | "radius_x" | "radius_y")
-    {
+    if field == ActorField::Size && matches!(property, "size" | "radius") {
         add_pending_field(
             entity,
             ActorField::LayoutSize,

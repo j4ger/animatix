@@ -51,11 +51,11 @@ fn value_error(
             {
                 return Some("A model PlotCurve uses kind:\"parametric\"");
             },
-            (SpatialRole::Curve, "t_domain") if property_range_error(v) => {
-                return Some("t_domain must have two increasing finite values");
+            (SpatialRole::Curve, "domain") if property_range_error(v) => {
+                return Some("domain must have two increasing finite values");
             },
-            (SpatialRole::Tube, "t_domain") if property_range_error(v) => {
-                return Some("t_domain must have two increasing finite values");
+            (SpatialRole::Tube, "domain") if property_range_error(v) => {
+                return Some("domain must have two increasing finite values");
             },
             (SpatialRole::Curve, "tolerance")
                 if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) =>
@@ -147,11 +147,6 @@ fn value_error(
         {
             Some("bevel must be finite and non-negative")
         },
-        (SpatialRole::Group3D, "scale", v)
-            if number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) <= 0.) =>
-        {
-            Some("Group3D scale must be finite and positive")
-        },
         (SpatialRole::Group, "scale", v)
             if domain == Some(Domain::Model)
                 && number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) <= 0.) =>
@@ -174,21 +169,16 @@ fn value_error(
         {
             Some("light_dir requires a nonzero three-dimensional vector")
         },
-        (
-            SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D,
-            "section_normal",
-            Expr::Tuple(values),
-        ) if values.len() != 3
-            || values.iter().all(|value| number(value) == Some(0.))
-            || values.iter().filter_map(number).any(|value| !value.is_finite()) =>
+        (SpatialRole::Space | SpatialRole::Group, "section_normal", Expr::Tuple(values))
+            if values.len() != 3
+                || values.iter().all(|value| number(value) == Some(0.))
+                || values.iter().filter_map(number).any(|value| !value.is_finite()) =>
         {
             Some("section_normal requires a finite nonzero Vec3 in local model coordinates")
         },
-        (
-            SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D,
-            "section_offset",
-            value,
-        ) if number(value).is_some_and(|n| !(n as f32).is_finite()) => {
+        (SpatialRole::Space | SpatialRole::Group, "section_offset", value)
+            if number(value).is_some_and(|n| !(n as f32).is_finite()) =>
+        {
             Some("section_offset requires a finite model distance")
         },
         (SpatialRole::Space, "view", Expr::Call(f, args))
@@ -443,7 +433,7 @@ impl<'s> Placement<'s> {
         {
             target.has_section = true;
         }
-        if matches!(info_role, SpatialRole::Group | SpatialRole::Group3D | SpatialRole::Space)
+        if matches!(info_role, SpatialRole::Group | SpatialRole::Space)
             && matches!(property, "section_offset" | "section_cap_color" | "section_hatch")
             && !info.has_section
             && !matches!(support, Support::Denied(Restriction::Spatial(_)))
@@ -693,7 +683,7 @@ impl<'s> Placement<'s> {
         let has_section = previous.is_some_and(|info| info.has_section)
             || props.iter().any(|p| p.name == "section_normal");
         if !has_section
-            && matches!(role, SpatialRole::Space | SpatialRole::Group | SpatialRole::Group3D)
+            && matches!(role, SpatialRole::Space | SpatialRole::Group)
             && let Some(p) = props.iter().find(|p| {
                 matches!(p.name.as_str(), "section_offset" | "section_cap_color" | "section_hatch")
             })

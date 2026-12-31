@@ -589,7 +589,7 @@ mod tests {
             None,
             &[
                 Property::new("func", Expr::Closure(vec!["u".into()], Box::new(body))),
-                Property::new("t_domain", Expr::Tuple(vec![Expr::Num(0.), Expr::Num(1.)])),
+                Property::new("domain", Expr::Tuple(vec![Expr::Num(0.), Expr::Num(1.)])),
             ],
             &Environment::new(),
             0,

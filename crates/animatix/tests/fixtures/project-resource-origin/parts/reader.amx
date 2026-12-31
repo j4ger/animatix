@@ -1,5 +1,5 @@
 pub component Reader(file: Str = "./snippet.rs") {
-  code: Code, text_file: file, diff_file: "./old.rs", language: "rust"
+  code: Code, source: file, diff_file: "./old.rs", language: "rust"
 }
 
 pub component Forwarded(file: Str) {

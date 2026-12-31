@@ -529,6 +529,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("max_item_width", V::F32, MaxItemWidth, val!(f32 f32::INFINITY)),
     tagged!("max_lines", u32 2),
     b!("max_value", V::F32, NoStorage, val!(f32 0.0)),
+    b!("max_width", V::F32, TextMaxWidth, val!(f32 240.0)),
     b!("metallic", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("min_height", V::F32, MinHeight, val!(f32 0.0)),
     b!("min_width", V::F32, MinWidth, val!(f32 0.0)),
@@ -557,7 +558,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("orient", bool false),
     b!(
         "orientation",
-        V::Enum(&["vertical", "horizontal", "v", "h"]),
+        V::Enum(&["vertical", "horizontal"]),
         Tagged,
         val!(enum "vertical")
     ),
@@ -615,7 +616,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("pivot", V::Vec2, Pivot, val!(vec2 0.0, 0.0)),
     b!(
         "place",
-        V::Enum(&["auto", "top", "bottom", "left", "right", "above", "below"]),
+        V::Enum(&["auto", "top", "bottom", "left", "right"]),
         Tagged("callout_place"),
         val!(enum "right")
     ),
@@ -634,28 +635,6 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("prewarm", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     tagged!("progress", f32 0.0),
     b!("radius", V::F32, NoStorage, val!(f32 1.), ReadSource::None_),
-    b!(
-        "radius_x",
-        V::F32,
-        Size,
-        val!(f32 50.0),
-        ReadSource::Component {
-            field: ActorField::Size,
-            index: 0,
-            scale: 1.0
-        }
-    ),
-    b!(
-        "radius_y",
-        V::F32,
-        Size,
-        val!(f32 50.0),
-        ReadSource::Component {
-            field: ActorField::Size,
-            index: 1,
-            scale: 1.0
-        }
-    ),
     b!("rate", V::F32, NoStorage, val!(f32 0.0), ReadSource::EmitterRate),
     b!(
         "render_style",
@@ -679,12 +658,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("rotate_y", f32 0.0),
     b!("rotation", V::F32, Rotation, val!(f32 0.0)),
     b!("roughness", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
-    b!(
-        "routing",
-        V::Enum(&["elbow", "l_bend", "straight", "curved", "bezier"]),
-        Tagged,
-        val!(enum "elbow")
-    ),
+    b!("routing", V::Enum(&["straight", "elbow", "curved"]), Tagged, val!(enum "elbow")),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
     tagged!("scale_x", f32 1.0),
     tagged!("scale_y", f32 1.0),
@@ -756,12 +730,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("span_opacity", f32 1.0),
     tagged!("span_progress", f32 1.0),
     b!("speed", V::F32, NoStorage, val!(f32 75.0), ReadSource::None_),
-    b!(
-        "split_by",
-        V::Enum(&["char", "word", "line", "words", "lines"]),
-        Tagged,
-        val!(enum "char")
-    ),
+    b!("split_by", V::Enum(&["char", "word", "line"]), Tagged, val!(enum "char")),
     tagged!("split_mask", bool false),
     tagged!("split_offset_y", f32 0.0),
     tagged!("split_stagger", f32 0.0),
@@ -813,12 +782,6 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
     b!("sweep_deg", V::F32, NoStorage, val!(f32 360.0), ReadSource::None_),
-    b!(
-        "t_domain",
-        V::Vec2,
-        PlotDomainGroup,
-        val!(vec2 0.0, std::f64::consts::TAU as f32)
-    ),
     tagged!("tab_width", u32 4),
     b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),
@@ -836,8 +799,6 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "center")
     ),
     tagged!("text_cursor", bool false),
-    tagged!("text_file", str ""),
-    b!("text_max_width", V::F32, TextMaxWidth, val!(f32 240.0)),
     tagged!("text_path", str ""),
     b!("text_spans", V::BuildTimeOnly, NoStorage, val!(str "")),
     tagged!("tick_count", u32 5),
@@ -859,7 +820,6 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("tube_radius", V::F32, NoStorage, val!(f32 18.0), ReadSource::None_),
     tagged!("unfocused_opacity", f32 0.25),
     tagged!("unit", str ""),
-    b!("url", V::String, ImageData, val!(str "")),
     tagged!("value", f32 0.0),
     b!(
         "vertical_align",
@@ -898,14 +858,22 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("word_backdrop_transition", f32 0.0),
     b!("word_spacing", V::F32, WordSpacing, val!(f32 0.0)),
     b!("word_timings", V::F32List, Tagged, val!(f32_list)),
-    b!("x_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
-    b!("x_range", V::Vec3, PlotDomainGroup, val!(vec3 - 10.0, 10.0, 1.0)),
+    b!(
+        "x_domain",
+        V::Union(&[V::Vec2, V::Vec3]),
+        PlotDomainGroup,
+        val!(vec2 - 10.0, 10.0)
+    ),
     b!("x_scale", V::Enum(&["linear", "log"]), NoStorage, val!(enum "linear")),
     b!("x_tick_labels", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("x_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("xyz", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
-    b!("y_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
-    b!("y_range", V::Vec3, PlotDomainGroup, val!(vec3 - 10.0, 10.0, 1.0)),
+    b!(
+        "y_domain",
+        V::Union(&[V::Vec2, V::Vec3]),
+        PlotDomainGroup,
+        val!(vec2 - 10.0, 10.0)
+    ),
     b!("y_scale", V::Enum(&["linear", "log"]), NoStorage, val!(enum "linear")),
     b!("y_tick_labels", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("y_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),

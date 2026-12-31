@@ -166,7 +166,7 @@ Evaluation produces a renderer-neutral `Scene`. `FrameGpu` rasterizes sparse str
 bg: Filter {
   soft: Blur, radius: 40
   warm: ColorGrade, contrast: 1.15, saturate: 0.9
-  img: Image, url: "photo.jpg", size: fill
+  img: Image, source: "photo.jpg", size: fill
 }
 #1.5s
 bg.soft.radius = 24 [1.5s, ease: ease_out]

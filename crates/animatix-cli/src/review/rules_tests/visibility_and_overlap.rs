@@ -223,7 +223,7 @@ fn text_overflow_rule_uses_max_width_and_overflow_mode() {
     for expected in [
         "text box",
         "200.0x20.0px",
-        "text_max_width",
+        "max_width",
         "font_size",
         "container",
     ] {
@@ -231,7 +231,7 @@ fn text_overflow_rule_uses_max_width_and_overflow_mode() {
     }
     assert_eq!(issue.evidence["text_box_width_px"], 200.0);
     assert_eq!(issue.evidence["text_box_height_px"], 20.0);
-    assert_eq!(issue.evidence["text_max_width"], 100.0);
+    assert_eq!(issue.evidence["max_width"], 100.0);
     assert_eq!(issue.evidence["overflow_px"], 100.0);
     assert!(issue.suggestion.contains("font_size"));
 }

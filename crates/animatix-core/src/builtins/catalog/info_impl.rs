@@ -319,18 +319,18 @@ pub static IMAGE: PrimitiveInfo =
         .media_kind(MediaKind::Image)
         .requires(FeatureMask::IMAGE_DECODE)
         .with_doc("Raster image element.")
-        .with_stub("url: \"image.png\"")
-        .with_positional_keys(&["url"])
-        .with_value_prop("url");
+        .with_stub("source: \"image.png\"")
+        .with_positional_keys(&["source"])
+        .with_value_prop("source");
 pub static SVG: PrimitiveInfo =
     PrimitiveInfo::new("Svg", "SVG", icon_glyphs::VECTOR_THREE, ActorCategory::Media, SVG_CAPS)
         .media_kind(MediaKind::Svg)
         .requires(FeatureMask::SVG)
         .advanced()
         .with_doc("SVG image element.")
-        .with_stub("url: \"graphic.svg\"")
-        .with_positional_keys(&["url"])
-        .with_value_prop("url");
+        .with_stub("source: \"graphic.svg\"")
+        .with_positional_keys(&["source"])
+        .with_value_prop("source");
 pub static AUDIO: PrimitiveInfo = PrimitiveInfo::new(
     "Audio",
     "Audio",
@@ -377,7 +377,7 @@ pub static PLOT_CURVE: PrimitiveInfo = PrimitiveInfo::new(
 .stroke_primary()
 .with_doc("Plot curve with configurable sampling kind.")
 .with_stub("func: (x) => sin(x)")
-.with_positional_keys(&["func", "t_domain"])
+.with_positional_keys(&["func", "domain"])
 .with_spatial(SpatialRole::Curve)
 .with_own_properties(&["kind", "tolerance"]);
 pub static VECTOR_FIELD: PrimitiveInfo = PrimitiveInfo::new(
@@ -425,7 +425,7 @@ pub static NUMBER_PLANE: PrimitiveInfo = PrimitiveInfo::new(
 .plot_kind(PlotKind::NumberPlane)
 .stroked()
 .with_doc("Cartesian coordinate plane with grid lines and axes.")
-.with_stub("x_range: (-5, 5), y_range: (-5, 5)");
+.with_stub("x_domain: (-5, 5), y_domain: (-5, 5)");
 pub static BAR_CHART: PrimitiveInfo = PrimitiveInfo::new(
     "BarChart",
     "Bar Chart",
@@ -502,16 +502,6 @@ pub static SPACE3D: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A model space with an orthographic or perspective view on the 2D canvas.")
 .with_spatial(SpatialRole::Space);
-pub static GROUP3D: PrimitiveInfo = PrimitiveInfo::new(
-    "Group3D",
-    "Group3D",
-    icon_glyphs::FOLDER,
-    ActorCategory::Container,
-    GROUP_CAPS,
-)
-.with_doc("A 3D local coordinate hierarchy container with uniform scale inside Space3D.")
-.with_spatial(SpatialRole::Group3D)
-.with_direct_decl_eval();
 const LIGHT_CAPS: crate::caps::PrimitiveCapabilities = crate::caps::PrimitiveCapabilities {
     has_visual_content: true,
     is_container: false,
@@ -583,8 +573,8 @@ pub static TUBE: PrimitiveInfo = PrimitiveInfo::new(
     caps!(has_visual_content),
 )
 .with_doc("A circular solid swept along a parametric model-space curve in Space3D.")
-.with_stub("func: (u) => (cos(u) * 16, sin(u) * 16, u * 2), t_domain: (0, 12.56), radius: 2")
-.with_positional_keys(&["func", "t_domain"])
+.with_stub("func: (u) => (cos(u) * 16, sin(u) * 16, u * 2), domain: (0, 12.56), radius: 2")
+.with_positional_keys(&["func", "domain"])
 .with_spatial(SpatialRole::Tube);
 pub static SURFACE_PLOT: PrimitiveInfo = PrimitiveInfo::new(
     "SurfacePlot",
@@ -849,7 +839,6 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &EMITTER,
     &SNAPSHOT,
     &SPACE3D,
-    &GROUP3D,
     &LIGHT,
     &PLANE,
     &BOX3D,

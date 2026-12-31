@@ -21,8 +21,8 @@ ellipse: Ellipse, size: (80, 80), color: theme.color.accent
 polygon: Polygon, points: {(0, -40), (40, 0), (0, 40), (-40, 0)}, color: theme.color.ok
 path: Path, commands: {move_to(-30, 20), line_to(0, -30), line_to(30, 20), close()}, color: theme.color.warn
 line: Line, from: (-40, 0), to: (40, 0), stroke: theme.color.danger, stroke_width: 4
-image: Image, url: "../assets/checker.png", size: (80, 80)
-mark: Svg, url: "../assets/animatix-mark.svg", size: (80, 80)
+image: Image, source: "../assets/checker.png", size: (80, 80)
+mark: Svg, source: "../assets/animatix-mark.svg", size: (80, 80)
 arrow: Arrow, from: (-40, 20), to: (40, -20), stroke: theme.color.accent, stroke_width: 4, head_size: 16
 }
 

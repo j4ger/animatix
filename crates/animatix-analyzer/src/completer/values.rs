@@ -115,7 +115,7 @@ pub(super) fn value_for_property(
                     ("(x, y) => z", "(x, y) => ${1:x * y}"),
                     ("(u, v) => (x, y, z)", "(u, v) => (${1:u}, ${2:v}, ${3:0})"),
                 ],
-                (SpatialRole::Curve | SpatialRole::Tube, "t_domain")
+                (SpatialRole::Curve | SpatialRole::Tube, "domain")
                 | (SpatialRole::HeightField, "x_domain" | "y_domain") => {
                     &[("(min, max)", "(${1:0}, ${2:1})")]
                 },

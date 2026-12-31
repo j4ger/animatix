@@ -328,7 +328,7 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "line_height" => Some("Line height multiplier (default 1.2)"),
         "letter_spacing" => Some("Letter spacing in points (default 0)"),
         "word_spacing" => Some("Word spacing in points (default 0)"),
-        "text_max_width" => Some("Max width for text wrapping (0 = no wrap)"),
+        "max_width" => Some("Max width for text wrapping (0 = no wrap)"),
         "text_align" => Some("Text alignment (left, center, right, justify)"),
         "text_anchor" => Some(
             "Text anchor placement relative to 'at': 'left' ('start'), 'center', 'right' ('end') (default 'center')",
@@ -342,11 +342,12 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "radius" => Some("Radius for circles/rounded shapes"),
         "start" => Some("Start point as (x, y)"),
         "end" => Some("End point as (x, y)"),
-        "url" | "src" => Some("URL for image/svg"),
+
         "text" => Some("Button text"),
-        "x_range" => Some("X axis range"),
-        "y_range" => Some("Y axis range"),
+
         "func" => Some("Function to plot"),
+        "src" => Some("Alias for source (local file path or HTTP(S) URL)"),
+        "source" => Some("Local file path, HTTP(S) URL, or scene source reference"),
         _ => None,
     }
 }

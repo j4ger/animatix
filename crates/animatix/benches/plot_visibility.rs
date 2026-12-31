@@ -11,7 +11,7 @@ fn curves(kind: &str, function: &str, center_x: usize) -> Timeline {
     );
     for i in 0..64 {
         scene.push_str(&format!(
-            " c{i}: PlotCurve, kind: \"{kind}\", func: (u) => {function}, t_domain: (-4, 4)\n"
+            " c{i}: PlotCurve, kind: \"{kind}\", func: (u) => {function}, domain: (-4, 4)\n"
         ));
     }
     scene.push_str("}\n");

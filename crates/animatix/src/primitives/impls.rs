@@ -60,7 +60,7 @@ pub(crate) fn media_default_props(
                 Expr::Num(scene.height as f64 / 2.0),
             ]),
         ),
-        Property::new("url", Expr::Str(String::new())),
+        Property::new("source", Expr::Str(String::new())),
         Property::new("size", Expr::Tuple(vec![Expr::Num(240.0), Expr::Num(160.0)])),
     ]
 }

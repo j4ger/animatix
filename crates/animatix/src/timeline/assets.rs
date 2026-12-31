@@ -833,7 +833,7 @@ mod tests {
     fn rebuild_with_existing_cache_preserves_usage() {
         let temp_dir = temp_dir("asset-cache-rebuild");
         let path = write_test_svg(&temp_dir, "rebuild.svg", 10);
-        let source = format!("#0s\nicon: Svg {{ url: \"{}\" }}\n", path.display());
+        let source = format!("#0s\nicon: Svg {{ source: \"{}\" }}\n", path.display());
         let (ast, parse_errors) = animatix_syntax::parser::parse_source(&source);
         assert!(parse_errors.is_empty(), "Parse errors: {parse_errors:?}");
         let ast = ast.expect("parsed AST");

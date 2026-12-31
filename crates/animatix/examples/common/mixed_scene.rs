@@ -157,10 +157,10 @@ fn push_rare(src: &mut String, i: usize, slot: usize) {
             "rare{i}: Counter, value: {i}, suffix: \" fps\", font_size: 36, color: theme.color.ink, at: ({x:.0}, {y:.0})\n"
         )),
         4 => src.push_str(&format!(
-            "rare{i}: NumberPlane, x_domain: (-6, 6), y_domain: (-6, 6), x_range: (-6, 6, 2), y_range: (-6, 6, 2), size: (220, 220), at: ({x:.0}, {y:.0}), stroke: #334155\n"
+            "rare{i}: NumberPlane, x_domain: (-6, 6, 2), y_domain: (-6, 6, 2), size: (220, 220), at: ({x:.0}, {y:.0}), stroke: #334155\n"
         )),
         _ => src.push_str(&format!(
-            "rare{i}: Legend, at: ({x:.0}, {y:.0}), title: \"Series {i}\", swatch_size: 16, gap: 8, text_max_width: 240\n"
+            "rare{i}: Legend, at: ({x:.0}, {y:.0}), title: \"Series {i}\", swatch_size: 16, gap: 8, max_width: 240\n"
         )),
     }
 }

@@ -56,7 +56,7 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - **Themes**: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`.\n\
          - **Narration safety**: `///` lines drive voice takes and `#narration@__narration_v2_*` anchors. Never delete or edit `///` prose unless explicitly asked.\n\n\
          ## 3. Common Actors & Shorthands\n\
-         - `Text(\"...\")` — `at`, `font_size`, `color`, `text_anchor: left | center | right`, `text_max_width`\n\
+         - `Text(\"...\")` — `at`, `font_size`, `color`, `text_anchor: left | center | right`, `max_width`\n\
          - `Rect((w, h))` — `at`, `color`, `stroke`, `stroke_width`, `corner_radius`\n\
          - `Circle(r)` / `Ellipse((rx, ry))` — `at`, `color`, `stroke`, `stroke_width`\n\
          - `Line((x1, y1), (x2, y2))` or `Line, from: (x1, y1), to: (x2, y2), stroke, stroke_width`\n\

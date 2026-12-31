@@ -706,7 +706,7 @@ fn collect_path_references<'a>(parts: impl Iterator<Item = &'a str>, scan: &mut 
             "z" => {
                 entry.insert("xyz".to_string());
             },
-            "radius" | "radius_x" | "radius_y" => {
+            "radius" => {
                 entry.insert("size".to_string());
             },
             "r" | "g" | "b" | "a" => {

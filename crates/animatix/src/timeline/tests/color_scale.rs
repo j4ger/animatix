@@ -476,13 +476,13 @@ let curve_a = (u) => (220 * sin(2.1 * u), 180 * cos(3.0 * u))
 let curve_b = (u) => (220 * sin(2.1 * u + 0.05), 180 * cos(3.0 * u + 0.05))
 #0s
   g: Graph, at: (960, 540), size: (760, 520), x_domain: (-260, 260), y_domain: (-220, 220) {
-    trail_a_glow: PlotCurve, kind: parametric, func: curve_a, t_domain: (0, 6), resolution: 240,
+    trail_a_glow: PlotCurve, kind: parametric, func: curve_a, domain: (0, 6), resolution: 240,
       stroke: #38bdf844, stroke_width: 6.0, reveal: 0.0
-    trail_a_core: PlotCurve, kind: parametric, func: curve_a, t_domain: (0, 6), resolution: 240,
+    trail_a_core: PlotCurve, kind: parametric, func: curve_a, domain: (0, 6), resolution: 240,
       stroke: #38bdf8, stroke_width: 2.0, reveal: 0.0
-    trail_b_glow: PlotCurve, kind: parametric, func: curve_b, t_domain: (0, 6), resolution: 240,
+    trail_b_glow: PlotCurve, kind: parametric, func: curve_b, domain: (0, 6), resolution: 240,
       stroke: #fbbf2444, stroke_width: 6.0, reveal: 0.0
-    trail_b_core: PlotCurve, kind: parametric, func: curve_b, t_domain: (0, 6), resolution: 240,
+    trail_b_core: PlotCurve, kind: parametric, func: curve_b, domain: (0, 6), resolution: 240,
       stroke: #fbbf24, stroke_width: 2.0, reveal: 0.0
   }
   always {

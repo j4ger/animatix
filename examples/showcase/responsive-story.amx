@@ -37,7 +37,7 @@ let stage_h = primary_height(ratio)
                 chapter_tag: Text("FRAME + SAFE MARGINS"), role: roles::eyebrow, color: muted
               }
               hero_copy: Text("One layout description adapts across 16:9 widescreen and 9:16 portrait canvases."),
-                role: roles::body, color: ink, text_max_width: left_w - 72
+                role: roles::body, color: ink, max_width: left_w - 72
 
               // Animated mini viewport frame morphing 16:9 widescreen <-> 9:16 portrait
               vp_stage: Group, size: (340, 124) {
@@ -78,7 +78,7 @@ let stage_h = primary_height(ratio)
     active_color: terra,
     inactive_color: muted,
     font_size: 22,
-    text_max_width: 980,
+    max_width: 980,
     caption_enter: 0.25s,
     caption_exit: 0.25s,
     backdrop: true,

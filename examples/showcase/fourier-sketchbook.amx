@@ -140,7 +140,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
     }
     @footer {
       foot_note: Text("Start with the fundamental circle (n = 1) — a pure sine wave."),
-        role: roles::body, color: theme.color.ink_secondary, text_max_width: safe_width(), opacity: 0.0
+        role: roles::body, color: theme.color.ink_secondary, max_width: safe_width(), opacity: 0.0
     }
   }
 

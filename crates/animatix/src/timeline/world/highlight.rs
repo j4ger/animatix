@@ -177,7 +177,7 @@ box.scale_x = 2.0 [1s]
         let src = r#"
 #0s
 r: Rect, size: (120, 60), color: #38bdf8, stroke: #ffffff, stroke_width: 2, scale_x: 1.2, scale_y: 0.8, stroke_start: 0.1, stroke_end: 0.9, opacity: 1
-ring: Ellipse, radius_x: 60, radius_y: 60, start_angle: 0.0, end_angle: 4.5, inner_radius: 30, color: #a78bfa, opacity: 1
+ring: Ellipse, size: (120, 120), start_angle: 0.0, end_angle: 4.5, inner_radius: 30, color: #a78bfa, opacity: 1
 b: Brace((100, 200), (320, 200)), direction: down, sharpness: 0.7, standoff: 18, label: "span", stroke: #ffffff, stroke_width: 2, stroke_start: 0.05, stroke_end: 0.95, opacity: 1
 
 g: Graph, size: (400, 260), x_domain: (-3, 3), y_domain: (-2, 2), opacity: 1 {

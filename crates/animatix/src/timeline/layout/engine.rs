@@ -561,9 +561,9 @@ impl LayoutEngine {
     }
 
     fn resolve_size_override(
-        child_id: crate::timeline::EntityId,
-        time_ms: u64,
-        world: &crate::timeline::World,
+        _child_id: crate::timeline::EntityId,
+        _time_ms: u64,
+        _world: &crate::timeline::World,
         ov: crate::timeline::modifiers::NodeOverrides<'_>,
     ) -> Option<[f32; 2]> {
         use crate::timeline::Value;
@@ -583,23 +583,6 @@ impl LayoutEngine {
         {
             let half = (*r as f32).abs();
             size_ov = Some([half, half]);
-        }
-        let has_rx = matches!(ov.get("radius_x"), Some(Value::Num(v)) if v.is_finite());
-        let has_ry = matches!(ov.get("radius_y"), Some(Value::Num(v)) if v.is_finite());
-        if has_rx || has_ry {
-            let mut base = size_ov
-                .unwrap_or_else(|| world.geometry(child_id).layout_size.get(time_ms, [0.0, 0.0]));
-            if let Some(Value::Num(rx)) = ov.get("radius_x")
-                && rx.is_finite()
-            {
-                base[0] = (*rx as f32).abs();
-            }
-            if let Some(Value::Num(ry)) = ov.get("radius_y")
-                && ry.is_finite()
-            {
-                base[1] = (*ry as f32).abs();
-            }
-            size_ov = Some(base);
         }
         size_ov
     }
@@ -700,7 +683,7 @@ impl LayoutEngine {
             || ov.contains_key("line_height")
             || ov.contains_key("letter_spacing")
             || ov.contains_key("word_spacing")
-            || ov.contains_key("text_max_width")
+            || ov.contains_key("max_width")
             || ov.contains_key("text_align")
             || ov.contains_key("overflow")
             || ov.contains_key("language");
@@ -751,7 +734,7 @@ impl LayoutEngine {
             Some(Value::Num(n)) if n.is_finite() => *n as f32,
             _ => text.word_spacing.get(time_ms, 0.0),
         };
-        let max_width = match ov.get("text_max_width") {
+        let max_width = match ov.get("max_width") {
             Some(Value::Num(n)) if n.is_finite() => *n as f32,
             _ => text.text_max_width.get(time_ms, 0.0),
         };

@@ -250,7 +250,7 @@ fn spatial_tube_taper_pattern_phase_and_surface_plot_uvs() {
     let source = r#"
 #0s
 stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (25, 25, 10) {
-    orbit: Tube, func: (t) => (t * 2.0, 0.3 * sin(t * 3.0), 0), t_domain: (0, 1), radius: 0.2, taper: 0.9, surface_pattern: "trail", pattern_phase: 0.0, color: #ffaa44
+    orbit: Tube, func: (t) => (t * 2.0, 0.3 * sin(t * 3.0), 0), domain: (0, 1), radius: 0.2, taper: 0.9, surface_pattern: "trail", pattern_phase: 0.0, color: #ffaa44
     well: SurfacePlot, x_domain: (-2, 2), y_domain: (-2, 2), resolution: 8, surface_pattern: "grid", pattern_phase: 0.25, color: #4488ff, func: (x, y) => -0.2 * (x * x + y * y)
 }
 stage.orbit.pattern_phase = 2.0 [1s]
@@ -565,13 +565,13 @@ fn declarative_lights_inherit_group3d_and_support_omni_and_spot_modes() {
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso,
             look_at: (10, 0, 0) {
             floor: Box3D, size: (120, 120, 8), color: #888888
-            rig: Group3D, xyz: (20, 0, 10), rotate_deg: (0, 0, 90), scale: 2.0 {
+            rig: Group, xyz: (20, 0, 10), rotate_deg: (0, 0, 90), scale: 2.0 {
                 head: Light, xyz: (5, 0, 0), radius: 50, intensity: 1.5,
                     spot_dir: (1, 0, 0), cone_deg: 30, penumbra: 0.5, color: #00ffff
                 bulb: Light, xyz: (0, 10, 0), radius: 40, intensity: 0.6, color: #ff00ff
             }
             fill: Light, xyz: (30, 0, 0), color: #ffaa00, radius: 100, intensity: 0.8
-            hidden_rig: Group3D, xyz: (0, 0, 0), opacity: 0.0 {
+            hidden_rig: Group, xyz: (0, 0, 0), opacity: 0.0 {
                 off: Light, xyz: (0, 0, 5), radius: 80, intensity: 2.0, color: #ffffff
             }
         }
@@ -664,12 +664,12 @@ fn space3d_fog_properties_reach_spatial_layer() {
 }
 
 #[test]
-fn group3d_hierarchy_transforms_and_rejects_2d_canvas() {
+fn group_hierarchy_transforms_inside_space3d() {
     let valid = r#"
         config { duration: 1s }
         #0s
         stage: Space3D, at: (200, 150), size: (400, 300), view: iso {
-            rig: Group3D, xyz: (10, 0, 0), rotate_deg: (0, 0, 90), scale: 2.0 {
+            rig: Group, xyz: (10, 0, 0), rotate_deg: (0, 0, 90), scale: 2.0 {
                 part: Box3D, xyz: (5, 0, 0), size: (10, 10, 10), color: #ff5555
             }
         }
@@ -681,7 +681,7 @@ fn group3d_hierarchy_transforms_and_rejects_2d_canvas() {
         .output
         .spatial_actor_box("stage.rig.part", 0)
         .or_else(|| report.output.spatial_actor_box("part", 0))
-        .expect("Group3D child actor box");
+        .expect("Group child actor box");
     let center = [
         (b.model_min[0] + b.model_max[0]) * 0.5,
         (b.model_min[1] + b.model_max[1]) * 0.5,
@@ -689,20 +689,6 @@ fn group3d_hierarchy_transforms_and_rejects_2d_canvas() {
     ];
     assert!((center[0] - 10.0).abs() < 1e-2, "center={center:?}");
     assert!((center[1] - 10.0).abs() < 1e-2, "center={center:?}");
-
-    let invalid = r#"
-        config { duration: 1s }
-        #0s
-        bad: Group3D, xyz: (0, 0, 0) {
-            box: Rect(20, 20)
-        }
-    "#;
-    let bad_report = build(invalid);
-    assert!(
-        bad_report.diagnostics.iter().any(|d| d.is_error()),
-        "Group3D on 2D canvas must emit an error diagnostic: {:?}",
-        bad_report.diagnostics
-    );
 }
 
 #[test]

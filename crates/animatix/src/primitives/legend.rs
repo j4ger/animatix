@@ -168,7 +168,7 @@ pub fn build_extra_legend(
                     gap = parsed.max(0.0);
                 }
             },
-            "text_max_width" => {
+            "max_width" => {
                 if let Some(parsed) = parse_f32(&prop.value) {
                     text_max_width = parsed.max(0.0);
                 }
@@ -224,7 +224,7 @@ pub fn build_extra_legend(
                 ("legend_swatch_size", crate::timeline::property_registry::ValueType::F32)
             },
             "gap" => ("legend_gap", crate::timeline::property_registry::ValueType::F32),
-            "text_max_width" => {
+            "max_width" => {
                 ("legend_text_max_width", crate::timeline::property_registry::ValueType::F32)
             },
             "label_color" => {

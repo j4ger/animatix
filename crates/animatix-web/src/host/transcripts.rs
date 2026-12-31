@@ -73,7 +73,7 @@ mod tests {
         let source = r#"
 #0.1s
 for (x, y), i in {(1, 2), (3, 4)} {
-  icon[i]: Svg, url: format("point-{}-{}.svg", x, y)
+  icon[i]: Svg, source: format("point-{}-{}.svg", x, y)
   label[i]: Text, text: format("{} {}", x, y)
 }
 "#;
@@ -101,7 +101,7 @@ config { theme: "paper", appearance: dark }
 #0.1s
 row: Row {
   for color, i in {theme.color.accent, theme.color.ink} {
-    icon[i]: Svg, url: format("swatch-{}.svg", color)
+    icon[i]: Svg, source: format("swatch-{}.svg", color)
   }
 }
 "#;
@@ -142,7 +142,7 @@ row: Row {
         let source = r#"
 config { font_files: {"overlay.ttf"} }
 #0s
-code: Code, text_file: "snippet.rs", diff_file: "next.rs", line_numbers: true
+code: Code, source: "snippet.rs", diff_file: "next.rs", line_numbers: true
 formula: Math, text: "y = @x{x}^2"
 "#;
         let url = "https://host.test/project/main.amx";
@@ -214,7 +214,7 @@ subs: Captions, source: "voice__0"
 let urls = {"first.svg", "second.svg"}
 #0.1s
 for url, i in urls {
-  icon[i]: Svg, url: url
+  icon[i]: Svg, source: url
 }
 icon[0].url = "replacement.svg"
 "#;
@@ -250,7 +250,7 @@ let choose_math = false
 #0.1s
 if choose_math {
   math: Math, text: "\"中文\""
-  unused: Image, url: unresolved_url
+  unused: Image, source: unresolved_url
 } else {
   label: Text, text: "English"
 }
@@ -268,10 +268,10 @@ let choice = (1, 2)
 #0.1s
 match choice {
   (1, 2) => {
-    icon: Svg, url: "tuple.svg"
+    icon: Svg, source: "tuple.svg"
   }
   _ => {
-    pic: Image, url: unresolved_url
+    pic: Image, source: unresolved_url
   }
 }
 "#,
@@ -280,10 +280,10 @@ let choice = 2
 #0.1s
 match choice {
   1..=3 => {
-    icon: Svg, url: "range.svg"
+    icon: Svg, source: "range.svg"
   }
   _ => {
-    pic: Image, url: unresolved_url
+    pic: Image, source: unresolved_url
   }
 }
 "#,
@@ -303,7 +303,7 @@ let urls = {"first.svg", "second.svg"}
 #0.1s
 row: Row {
   for url, i in urls {
-    icon[i]: Svg, url: url
+    icon[i]: Svg, source: url
     label[i]: Text, text: url
   }
 }

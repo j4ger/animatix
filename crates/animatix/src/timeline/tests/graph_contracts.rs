@@ -71,10 +71,8 @@ disabled: AxisGraph, draw: false
 #[test]
 fn number_plane_grid_is_independent_of_graph_grid_and_ticks_flags() {
     let source = r#"
-plain: NumberPlane, size: (200, 160), x_domain: (-5, 5), y_domain: (-4, 4),
-  x_range: (-5, 5, 1), y_range: (-4, 4, 1)
-explicit: NumberPlane, size: (200, 160), x_domain: (-5, 5), y_domain: (-4, 4),
-  x_range: (-5, 5, 1), y_range: (-4, 4, 1), grid: false, ticks: false
+plain: NumberPlane, size: (200, 160), x_domain: (-5, 5, 1), y_domain: (-4, 4, 1)
+explicit: NumberPlane, size: (200, 160), x_domain: (-5, 5, 1), y_domain: (-4, 4, 1), grid: false, ticks: false
 "#;
     let report = build(source);
     let plain = baked_paths(&report.output, "plain");
@@ -88,7 +86,7 @@ explicit: NumberPlane, size: (200, 160), x_domain: (-5, 5), y_domain: (-4, 4),
     assert_eq!(
         encode(&plain),
         encode(&explicit),
-        "NumberPlane draws from x_range/y_range and does not consume Graph-only flags"
+        "NumberPlane draws from x_domain/y_domain and does not consume Graph-only flags"
     );
 }
 

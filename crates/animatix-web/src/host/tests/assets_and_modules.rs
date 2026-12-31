@@ -63,7 +63,7 @@ fn preseeded_asset_cache_satisfies_build_time_loads() {
     let source = r#"
 config { theme: "studio", canvas_size: (640, 360) }
 #0.1s
-pic: Image, url: "dot.png", size: (400, 240), at: (320, 180)
+pic: Image, source: "dot.png", size: (400, 240), at: (320, 180)
 fade_in(target: pic, duration: 300ms)
 "#;
     let built = super::super::build_document_with_assets(
@@ -97,7 +97,7 @@ fn preseeded_svg_source_satisfies_build_time_parse() {
     let source = r#"
 config { theme: "studio", canvas_size: (640, 360) }
 #0.1s
-pic: Svg, url: "mark.svg", size: (300, 300), at: (320, 180)
+pic: Svg, source: "mark.svg", size: (300, 300), at: (320, 180)
 fade_in(target: pic, duration: 300ms)
 "#;
     let built = super::super::build_document_with_assets(

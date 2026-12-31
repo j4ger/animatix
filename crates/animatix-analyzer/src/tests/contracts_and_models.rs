@@ -159,7 +159,7 @@ fn lint_config_fingerprint_is_order_independent() {
 }
 
 #[test]
-fn spatial_diagnostics_use_instantiated_component_and_slot_domains() {
+fn spatial_diagnostics_use_instantiated_component_and_slodomains() {
     let defs = r#"
 component Badge() { badge: Group { ink: Text, text:"07" } }
 component Assembly() { root: Group { deck: Plane { @slot } } }
@@ -321,7 +321,7 @@ let edge = canvas.from
         .replace("axis: Arrow, from:(0,0,0), to:(1,1,1)", "axis: Arrow")
         .replace(
             "path: PlotCurve, func:(u) => (u, u, u)",
-            "path: PlotCurve, kind:\"explicit\", t_domain:(3,2), tolerance:0, max_depth:7",
+            "path: PlotCurve, kind:\"explicit\", domain:(3,2), tolerance:0, max_depth:7",
         )
         .replace("x_domain:(-2, 2)", "x_domain:(2,-2)")
         .replace("resolution:65", "resolution:66")
@@ -330,7 +330,7 @@ let edge = canvas.from
     let values = messages_for_code(&Analyzer::new(&invalid_values), "invalid-property-value");
     for word in [
         "parametric",
-        "t_domain",
+        "domain",
         "tolerance",
         "max_depth",
         "domains",

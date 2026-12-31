@@ -41,7 +41,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { theme: "studio", canvas: (1280, 720), ease: in_out }` unless the user asks otherwise (`canvas_size`, `duration`, `scene.background_color`, and `ease_in_out` remain supported legacy forms; when `duration` is omitted, timeline duration derives from the latest action + optional `tail`).
 - Declare actors with `label: Type(pos...), prop: value` or `label: Type, prop: value`; animate later with keyframes (`#1s`, `#+1s`, `#>` / `#>0.5s` / `#>-0.2s` relative to previous block end) and assignments (`label.prop = value [800ms, out]` or `label = value [800ms]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `ScatterPlot`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Group3D`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Light`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Brace`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `ScatterPlot`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Light`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Brace`, `Counter`, `Captions`, `Cue`.
 - `Circle(r)` is a built-in shorthand alias for `Ellipse` (`radius: r`), and `Cone(r, h)` is a built-in shorthand alias for `Cylinder` (`top_radius: 0`). Avoid common hallucinations: `Triangle` (use `Polygon`) and `Chart`/`Diagram` (use `Graph`/`PlotCurve`).
 - For a fixed custom color use hex literals `#ff2d55` or `#ff2d5580` (with alpha; `hex_color("...")` remains supported). Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations use parentheses with positional or named arguments and accept optional trailing `[dur, ease]` modifiers: `fade_in(title) [1s, out]` or `title.fade_in() [1s, out]` (legacy `fade_in(target: title, duration: 1s, ease: ease_out)` remains supported).
@@ -51,7 +51,7 @@ Use these rules when generating `.amx` files:
 - Round-trip a value with `box[3].scale = 1.12 [0.4s, out, yoyo]` or add a peak plateau with `[0.5s, out, hold: 0.1s, yoyo]`. `dur` is the full round-trip total; only continuously interpolatable properties and variable tracks accept it. `hold:` requires `yoyo` and must be shorter than `dur`.
 - Broadcast over actor arrays: `sorted[*].opacity = 1 [0.4s]` and `box[0..=3].opacity = 0.25 [0.35s]`. Write the inclusive `..=` (never `0:4` or `0..4`); broadcast is keyframe-only.
 - Replace alpha without rebuilding a color: `with_alpha(color, 0)` or `with_alpha(c, 0.4)`, not `rgba(c[0], c[1], c[2], 0)`.
-- Percentage sizes: `Rect((16%, 9%))` and `Circle(5%)`. In keyframe `size`/`radius` assignments a bare percentage resolves against the canvas (`radius` uses `min(w, h)`, `radius_x` uses `w`, `radius_y` uses `h`); only `always` bodies treat `%` as a numeric fraction.
+- Percentage sizes: `Rect((16%, 9%))` and `Circle(5%)`. In keyframe `size`/`radius` assignments a bare percentage resolves against the canvas (`radius` uses `min(w, h)`); only `always` bodies treat `%` as a numeric fraction.
 - Double-quoted strings interpolate `{expr}` and `{expr:spec}` directly (`{{` / `}}` escape braces), supporting Python-style specifiers `[[fill]align][sign][0][width][,][.precision][f|d|%|e|E|x|X]` (e.g. `{t:.2f}`, `{n:02d}`, `{dx:+.1f}`, `{p:.0%}`, `{v:,d}`, `{b:02X}`) as well as Rust shorthands `{t:.2}` / `{n:02}`; `format(...)` remains supported. Logical dimensions `w`, `h`, and `center`, plus scene-root `%` coordinates `(50%, 85%)`, are built in.
 - Use `sequence { ... }` to order plan statements and `stagger [150ms] { ... }` to offset them. A `#{ ... }` expression builds a local plan; actor declarations inside it belong to each plan mount.
 - List literals use braces `{a, b, c}` (not `[a, b, c]`, which triggers a `{...}` fix-it diagnostic). Identifiers use `snake_case`; hyphens remain available inside strings such as display text and paths. Parameter types use `name: Type`, and defaults use `name: Type = value`.
@@ -930,7 +930,7 @@ row: Row, size: auto, gap: 10 {
   width. Its measured glyph bounds are not fed back as a wrapping constraint.
   A fixed or parent-resolved `fill`/percentage width, or an authored
   `max_item_width` cap, constrains child text after horizontal padding.
-  An explicit child `text_max_width` remains authoritative.
+  An explicit child `max_width` remains authoritative.
 - **Grid:** derives intrinsic column widths and row heights from the largest
   measured child in each track. With a resolved width and `fill`/percentage
   children, columns share the width after padding and gaps; relative child
@@ -951,9 +951,9 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 - These are animatable (ASSIGNABLE).
 
 **Important notes:**
-- At the scene root, percentages resolve against the logical canvas (`Rect((16%, 9%))`, `Circle(5%)`; a single `radius` percentage uses `min(w, h)`, `radius_x` uses `w`, and `radius_y` uses `h`). Container children use the parent dimension or Grid cell described above.
+- At the scene root, percentages resolve against the logical canvas (`Rect((16%, 9%))`, `Circle(5%)`; a single `radius` percentage uses `min(w, h)`). Container children use the parent dimension or Grid cell described above.
 - A relative child needs a definite parent axis. A missing basis can produce a layout fallback diagnostic.
-- In a keyframe `size`/`radius` assignment, a bare percentage literal resolves against the canvas: `box.size = (16%, 9%)` uses the canvas width and height, `box.radius = 5%` uses `min(w, h)`, `radius_x` uses `w`, and `radius_y` uses `h`. Composite expressions keep ordinary fraction semantics, so `box.size = (scene_width * 50%, 40)` is half the canvas width in scene units. Only a frame-time `always` body treats `%` as a numeric fraction and emits a diagnostic for a bare percentage size.
+- In a keyframe `size`/`radius` assignment, a bare percentage literal resolves against the canvas: `box.size = (16%, 9%)` uses the canvas width and height, `box.radius = 5%` uses `min(w, h)`. Composite expressions keep ordinary fraction semantics, so `box.size = (scene_width * 50%, 40)` is half the canvas width in scene units. Only a frame-time `always` body treats `%` as a numeric fraction and emits a diagnostic for a bare percentage size.
 
 ---
 
@@ -976,7 +976,7 @@ circle: Ellipse, size: (100, 100)
 poly: Polygon, points: {(0,0), (100,0), (50,100)}
 path: Path, commands: {move_to(0, 0), line_to(100, 100), close()}
 arrow: Arrow, from: (0, 0), to: (120, 40), head_size: 18
-img: Image, url: "checker.png", at: (100, 100), size: (200, 150)
+img: Image, source: "checker.png", at: (100, 100), size: (200, 150)
 ```
 
 **Common generation properties:**
@@ -994,7 +994,7 @@ img: Image, url: "checker.png", at: (100, 100), size: (200, 150)
 | `Legend` | `at` |
 | `Polygon` | `points: {(x, y), ...}` |
 | `Path` | `commands: {move_to(...), line_to(...), curve_to(...), close()}` |
-| `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `text_max_width`, `text_align`, `text_anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `text_max_width` proportionally scales the formula down to fit) |
+| `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `max_width`, `text_align`, `text_anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `max_width` proportionally scales the formula down to fit) |
 | `Image` / `Svg` | `url` |
 | `Filter` | `bounds` (processed region); declares effect children (`Blur`, `ColorGrade`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, …) whose parameters animate as `scope.stage.param` |
 | `Graph` / plots | `x_domain`, `y_domain`, `func`, `kind`, `resolution`, `density`, `levels` |
@@ -1043,7 +1043,7 @@ an explicitly hidden or removed actor is not drawn. `solo` is an authored proper
 > `anchor: scene.top_left, offset: (80, 48)` is centred on x = 80, so half of it
 > hangs off-screen. Set `text_anchor: left` (or `right`) to put the block's
 > left/right edge on that point. `text_align` only aligns lines *inside* a
-> wrapped box (`text_max_width`); it does not move a single line.
+> wrapped box (`max_width`); it does not move a single line.
 >
 > **Grid `cols`:** a `Grid` without an explicit `cols` lays its children out
 > in a **single column**. Always set `cols` for multi-column walls (e.g.
@@ -1135,25 +1135,25 @@ Text primitives support wrapping and overflow control for multi-line layout:
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `text_max_width` | Num | `0` | Maximum width in pixels for text wrapping. `0` = no wrapping (single line). |
+| `max_width` | Num | `0` | Maximum width in pixels for text wrapping. `0` = no wrapping (single line). |
 | `text_align` | Enum | `left` | Horizontal alignment within the text box. `left`, `center`, `right`, or `justify`. |
 | `overflow` | Enum | `visible` | `visible` wraps at word breaks and permits oversize ink. `clip` wraps and clips overhanging ink. `ellipsis` shortens each overlong authored line and adds `…`. |
 
 ```animatix
 // Wrapped text with center alignment
 desc: Text, text: "Long paragraph that wraps at 300px",
-  text_max_width: 300, text_align: center, line_height: 1.5
+  max_width: 300, text_align: center, line_height: 1.5
 
 // Single-line text with ellipsis overflow
 trunc: Text, text: "Very long title that gets truncated",
-  text_max_width: 200, overflow: ellipsis
+  max_width: 200, overflow: ellipsis
 ```
 
-**Automatic container-to-child width propagation:** When a `Text`/`Math`/`Code` actor is placed as a direct child of a `Col` or `Grid` container (i.e., a container that constrains its children along the cross axis), the child's `text_max_width` is automatically set to the container's content-box width if no explicit `text_max_width` is specified. On `Text` and `Code`, this wraps lines at the container's width without manual configuration; on `Math`, it scales the formula proportionally to fit when wider than the container:
+**Automatic container-to-child width propagation:** When a `Text`/`Math`/`Code` actor is placed as a direct child of a `Col` or `Grid` container (i.e., a container that constrains its children along the cross axis), the child's `max_width` is automatically set to the container's content-box width if no explicit `max_width` is specified. On `Text` and `Code`, this wraps lines at the container's width without manual configuration; on `Math`, it scales the formula proportionally to fit when wider than the container:
 
 ```animatix
 col: Col, gap: 8, padding: 16 {
-  // text_max_width auto-set to col's content width
+  // max_width auto-set to col's content width
   title: Text, text: "Wrapped title inside a column", font_size: 24
   body: Text, text: "Body text that wraps naturally at the column's width"
 }
@@ -1164,7 +1164,7 @@ col: Col, gap: 8, padding: 16 {
 Nested layout resolves widths from the parent down, then publishes intrinsic
 heights from the leaves up. This is a bounded declaration-time pass, rather
 than an iterative parent/child size solver. Fixed axes and explicit
-`text_max_width` remain authoritative. A nesting depth beyond 64 emits a
+`max_width` remain authoritative. A nesting depth beyond 64 emits a
 `layout-size-fallback` warning and retains earlier descendant measurements.
 Unbreakable content that exceeds the propagated width also emits this warning;
 it keeps the authored overflow policy and font size.
@@ -1265,8 +1265,8 @@ including `Text` with the same `at` syntax used on the canvas.
 | Sphere | `radius` is positive. `xyz` places the center. The curved surface participates in depth tests against other geometry. |
 | Cylinder | `radius` and full `height` are positive and animatable. The cylinder is centered at `xyz` along local +Z. Rotate it with `rotate_deg`. Its side and two caps participate in depth tests. Fill `@top` or `@bottom` with artwork clipped to the disc. |
 | Line and Arrow | Use local Vec3 endpoints `from:(x,y,z)` and `to:(x,y,z)`. Stroke width and arrowhead size are drawn in the projected plane. |
-| PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:parametric`. The default `t_domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
-| Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `t_domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
+| PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:parametric`. The default `domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
+| Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
 | SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
 | Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `xyz` and `rotate_deg` keyframes; `texture` replaces that node's UV-mapped base-color image. |
 | Torus | A closed 3D torus in the local XY plane with major `radius`, cross-section `tube_radius`, and tessellation `segments` (default 48). |
@@ -1309,7 +1309,7 @@ Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, and B
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Directional shadows on `Space3D` are enabled by default (`shadows: true | false`, default `true`, automatically skipped under `lighting: none`), with light-space bias `shadow_bias` (default `0.0015`, clamped to `[0.0, 0.05]`) to prevent shadow acne or peter-panning.
 Solids with `shade: flat` cast shadows without receiving them.
-`Space3D` supports up to 4 active unshadowed local lights via declarative `Light` child nodes (`xyz`, `color`, `radius`, `intensity`; omnidirectional by default, or a directional spotlight when `cone_deg > 0` with `spot_dir` and `penumbra` defaulting to `0.3`), inheriting parent `Group3D` transforms and `opacity`; all properties are animatable via keyframes and `always`. Derived `Space3D` viewports (`source:`) inherit active host-world `Light` nodes by default—even when scoped to a child subtree—while any light listed in `hide:` (within the `source` subtree) is suppressed for that viewport.
+`Space3D` supports up to 4 active unshadowed local lights via declarative `Light` child nodes (`xyz`, `color`, `radius`, `intensity`; omnidirectional by default, or a directional spotlight when `cone_deg > 0` with `spot_dir` and `penumbra` defaulting to `0.3`), inheriting parent `Group` transforms and `opacity`; all properties are animatable via keyframes and `always`. Derived `Space3D` viewports (`source:`) inherit active host-world `Light` nodes by default—even when scoped to a child subtree—while any light listed in `hide:` (within the `source` subtree) is suppressed for that viewport.
 `Space3D` also supports atmospheric depth fog via `fog_color` (`Color`), `fog_density` (`Num`, exponential-squared mode), and `fog_near` / `fog_far` (`Num`, linear distance mode), with `emissive` punch-through so glowing beacons remain readable through haze.
 Translucent smooth dielectrics (`opacity < 0.99`, `roughness < 0.35`, `metallic < 0.1`) receive a lightweight Schlick Fresnel grazing-angle opacity boost.
 Metallic environment reflections follow the active `lighting` preset sky/ground tint, and analytic `Sphere` and `Cylinder` primitives share the same PBR, local-light, fog, and `emissive` shading model as meshed solids.
@@ -1549,7 +1549,7 @@ automatically choose a contrasting color based on the sampled scene background.
 ```animatix
 legend: Legend, at: (100, 100), title: "Series",
         font_size: 14, swatch_size: 16, gap: 8,
-        text_max_width: 240
+        max_width: 240
 ```
 
 **Legend properties:**
@@ -1562,7 +1562,7 @@ legend: Legend, at: (100, 100), title: "Series",
 | `label_color` | Color / `auto` | `auto` | Label color; `auto` selects contrast against the scene background |
 | `swatch_size` | Num | `16` | Color swatch size in scene units |
 | `gap` | Num | `8` | Vertical gap between rows and title/entries |
-| `text_max_width` | Num | `240` | Maximum label width before wrapping; `0` disables wrapping |
+| `max_width` | Num | `240` | Maximum label width before wrapping; `0` disables wrapping |
 
 **Legend entries** are auto-generated after the scene is built. The scan includes color-bearing leaf
 actors such as shapes, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, and `BarChart`; structural
@@ -1607,7 +1607,7 @@ graph: Graph, at: (960, 540), size: (500, 500), x_domain: (-10, 10), y_domain: (
 bg: Filter, anchor: scene.center {
   soft: Blur, radius: 40
   warm: ColorGrade, contrast: 1.15, saturate: 0.9
-  img: Image, url: "photo.jpg", size: fill
+  img: Image, source: "photo.jpg", size: fill
 }
 
 #1.5s
@@ -2927,7 +2927,7 @@ logical canvas dimensions to expressions at build and frame time.
 
 ### Text fitting and paint ranges
 
-Set `text_max_width`, `fit_max_height`, or `fit_max_lines` on a `Text`
+Set `max_width`, `fit_max_height`, or `fit_max_lines` on a `Text`
 declaration and use `fit_min_size` to allow the declaration's font size to
 shrink. Fitting checks untruncated line advances, line metrics, and ink. Zero
 height and line count leave those dimensions unconstrained. If the minimum
@@ -2938,7 +2938,7 @@ to fit its own endpoint.
 ```animatix
 #0s
 heading: Text, text: "A heading that fits", font_size: 52,
-  fit_min_size: 24, text_max_width: 320, fit_max_height: 110, fit_max_lines: 2
+  fit_min_size: 24, max_width: 320, fit_max_height: 110, fit_max_lines: 2
 body: Text, text: "Show the result", text_cursor: true,
   text_spans: {{"result", 9, 15, rgba(0.2, 0.8, 1, 1), 1, true}},
   selected_span: "result", span_progress: 0
@@ -2958,14 +2958,14 @@ and optional `span_color`. Span paint uses solid fills. A visible
 ```animatix
 config { font_files: {"fonts/Brand.ttf", "fonts/Brand-Bold.ttf"} }
 #0s
-example: Code, text_file: "snippets/current.rs", language: "rust",
+example: Code, source: "snippets/current.rs", language: "rust",
   tab_width: 2, line_numbers: true, first_line: 10, focus_lines: (12, 14)
-changes: Code, text_file: "snippets/current.rs", diff_file: "snippets/previous.rs"
+changes: Code, source: "snippets/current.rs", diff_file: "snippets/previous.rs"
 #1s
   example.focus_lines = (15, 16)
 ```
 
-Paths resolve from the entry `.amx` file. `text_file` is a UTF-8 alternative to
+Paths resolve from the entry `.amx` file. `source` is a UTF-8 alternative to
 inline source on `Code`. `Code` uses logical source rows for `focus_lines` even
 when a row wraps, counts blank rows, and dims the remaining rows with
 `unfocused_opacity` (default 0.25). A range of `(0, 0)` clears focus.
@@ -3086,7 +3086,7 @@ let point = (u) => (u, sin(u))
 #0s
   graph: Graph, at: (240, 120), size: (420, 180),
     x_domain: (0, trace_end), y_domain: (-1.2, 1.2), padding: 0 {
-    trace: PlotCurve, kind: parametric, t_domain: (0, trace_end),
+    trace: PlotCurve, kind: parametric, domain: (0, trace_end),
       func: (u) => point(min(u, elapsed)), stroke: hex_color("57C7D4"), stroke_width: 3
   }
   tip: Ellipse, size: (10, 10), color: yellow
@@ -4089,7 +4089,7 @@ author-facing semantics that are now part of the language.
 | Wave | Semantics | Authoring surface |
 |------|-----------|-------------------|
 | 1 — Channels & high-ROI | Text gradient fills; feathered wipes and push transitions; spatial/radial stagger; camera parallax | `fill_gradient`, `gradient_extend`, `gradient_space` on text-like actors; `play ... [wipe_* \| push_*, duration]`; `stagger [each: 40ms, from: center \| top_left \| (x, y), metric: euclidean \| manhattan]`; `parallax: F32` |
-| 2 — Topology & typography | Post-layout orthogonal connectors; split-text reveals; pre-baked rolling counters; standard card/boundary components | `Connector` (`routing: elbow \| l_bend \| straight`); `reveal_in(target: ..., by: char \| word \| line, stagger: ...)`; `Counter`; layout components |
+| 2 — Topology & typography | Post-layout orthogonal connectors; split-text reveals; pre-baked rolling counters; standard card/boundary components | `Connector` (`routing: straight \| elbow \| curved`); `reveal_in(target: ..., by: char \| word \| line, stagger: ...)`; `Counter`; layout components |
 | 3 — Materials & 2.5D | Native analytic Gaussian shadows; 2.5D perspective tilt; closed-loop idle micro-motion | `shadow` (`(offset_x, offset_y, blur, spread)`), `shadow_color`; `rotate_x`, `rotate_y`, `perspective`; `idle: float \| breath` |
 | 4 — Camera & continuity | Camera framing; shared-element FLIP overlay; spring handoff with initial velocity; interactive step pauses | `camera.focus = actor [padding: N]`; `shared_id: "key"` selects elements for a FLIP overlay; `spring_v0(damping, frequency, v0)`; `#step N` |
 

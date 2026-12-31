@@ -297,15 +297,15 @@ fn composition_document() -> (tempfile::TempDir, DocumentSession) {
 config { duration: 3 }
 #0s
 title_rect: Rect, size: (20, 20)
-intro_mark: Svg, url: "mark.svg"
+intro_mark: Svg, source: "mark.svg"
 play Diagram [fade, 300ms]
 
 # Diagram
 config { duration: 4 }
 #0s
 graph_rect: Rect, size: (40, 40)
-diagram_mark: Svg, url: "mark.svg"
-unique_mark: Svg, url: "second.svg"
+diagram_mark: Svg, source: "mark.svg"
+unique_mark: Svg, source: "second.svg"
 "#,
     )
     .unwrap();

@@ -222,7 +222,7 @@ fn cutting_the_occluder_exposes_a_sibling_tube_in_render_and_pick_on_reverse_see
     part: Group, section_offset:-20, section_normal:(1,0,0) {
       ball: Sphere, radius:14, color:hex_color("ee3300"), shade:"flat"
     }
-    pipe: Tube, func:(u)=>(u,0,-20), t_domain:(-22,22), radius:3,
+    pipe: Tube, func:(u)=>(u,0,-20), domain:(-22,22), radius:3,
       color:hex_color("0022ee"), shade:"flat"
   }
 #1s

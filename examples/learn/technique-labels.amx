@@ -14,7 +14,7 @@ let leader_start = point_size / 2 + 12
   page: Frame, eyebrow: "ANCHORING", title: "A label that belongs to its subject." {
     @footer {
       takeaway: Text("One position. Three related elements."), role: roles::body,
-        text_max_width: content_width(), text_align: center
+        max_width: content_width(), text_align: center
     }
   }
   track: Line(start, end), stroke: theme.color.ink_muted, stroke_width: 2
@@ -24,7 +24,7 @@ let leader_start = point_size / 2 + 12
     point: Circle(point_size / 2), at: (0, 0), color: theme.color.accent
     leader: Line((0, -leader_start), (0, -95)), stroke: theme.color.accent, stroke_width: 2
     label: Text("subject"), at: (0, -130), role: roles::body, text_align: center,
-      text_max_width: 250 - 2 * theme.inset, backdrop: true,
+      max_width: 250 - 2 * theme.inset, backdrop: true,
       backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
       backdrop_padding: (theme.inset, theme.inset * 0.5)
   }

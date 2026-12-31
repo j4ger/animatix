@@ -27,10 +27,8 @@ pub fn value_prop_for_type(ty: &str) -> Option<&'static str> {
 
 /// Canonical built-in property aliases as `(canonical_actor_type, alias_prop, canonical_prop)`.
 pub const PROPERTY_ALIASES: &[(&str, &str, &str)] = &[
-    ("Image", "src", "url"),
-    ("Image", "source", "url"),
-    ("Svg", "src", "url"),
-    ("Svg", "source", "url"),
+    ("Image", "src", "source"),
+    ("Svg", "src", "source"),
     ("Rect", "extent", "size"),
     ("Ellipse", "extent", "size"),
 ];
@@ -42,7 +40,7 @@ pub fn is_property_alias(prop_name: &str) -> bool {
 
 /// Normalize built-in property aliases for an actor type.
 ///
-/// - `Image` / `Svg`: `"src"` -> `"url"`
+/// - `Image` / `Svg`: `"src"` -> `"source"`
 /// - `Rect` / `Ellipse` / `Circle`: `"extent"` -> `"size"`
 pub fn canonical_property_alias<'a>(actor_ty: &str, prop_name: &'a str) -> &'a str {
     let canonical_actor = canonical_actor_type(actor_ty);

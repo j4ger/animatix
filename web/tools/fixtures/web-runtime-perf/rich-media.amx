@@ -7,7 +7,7 @@ eq: Math, text: "@lhs{E} @eq_sign{=} @mass{m} @c2{c^2}", font_size: 48, color: h
 
 caption: Code, code: "fn render(frame: f32) -> Pixel", language: "rust", font_size: 22, anchor: scene.center, offset: (0, 10), opacity: 1
 
-image: Image, url: "../../../assets/og.png", size: (350, 197), anchor: scene.center, offset: (0, 175), opacity: 1
+image: Image, source: "../../../assets/og.png", size: (350, 197), anchor: scene.center, offset: (0, 175), opacity: 1
 
 #0s
   shift(target: image, by: (230, 0), duration: 2s, ease: ease_in_out)

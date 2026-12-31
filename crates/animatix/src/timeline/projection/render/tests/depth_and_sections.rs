@@ -59,7 +59,7 @@ fn plot_and_line_share_interpolated_depth_and_picking_with_solids() {
 stage: Space3D, at:(32,32), view:"top" {
     base: Box3D, size:(36,24,6), color:hex_color("ed1605"), shade:"flat"
     diagonal: Line, from:(-25,0,-14), to:(25,0,14), color:hex_color("204aff"), stroke_width:3
-    curve: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u) => (40*u-20, -8, 22*u-11),
+    curve: PlotCurve, kind:"parametric", domain:(0,1), func:(u) => (40*u-20, -8, 22*u-11),
         color:hex_color("13f24a"), stroke_width:3
 }
 #1s
@@ -85,7 +85,7 @@ fn model_curve_reveal_measures_model_length_and_composites_one_actor() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top" {
-    curve: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u) => (40*u-20, 0, 100*u*u),
+    curve: PlotCurve, kind:"parametric", domain:(0,1), func:(u) => (40*u-20, 0, 100*u*u),
         color:hex_color("13f24a"), stroke_width:4, stroke_progress:0.5, opacity:0.5
 }
 "#,

@@ -456,7 +456,7 @@ fn render_main_amx(
         out.push_str("    @main {\n");
         out.push_str("      // TODO: replace or pair with visual/diagram actor(s) in @main\n");
         out.push_str(&format!(
-            "      note_{}: Text(\"{}\"), role: roles::body, text_max_width: safe_width() * 0.85\n",
+            "      note_{}: Text(\"{}\"), role: roles::body, max_width: safe_width() * 0.85\n",
             scene.slug,
             escape_amx_string(
                 scene.sentences.first().map(|s| s.text.as_str()).unwrap_or(&scene.name)
@@ -465,7 +465,7 @@ fn render_main_amx(
         out.push_str("    }\n");
         out.push_str("    @footer {\n");
         out.push_str(&format!(
-            "      subs_{}: Captions, source: \"voice\", text_max_width: safe_width(), max_lines: 2\n",
+            "      subs_{}: Captions, source: \"voice\", max_width: safe_width(), max_lines: 2\n",
             scene.slug
         ));
         out.push_str("    }\n");

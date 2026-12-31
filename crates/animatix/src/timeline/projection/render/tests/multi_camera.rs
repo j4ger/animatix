@@ -50,10 +50,10 @@ fn derived_space_supports_subtree_source_and_hide() {
     let tl = timeline(
         r#"#0s
         world: Space3D, at:(32, 32), size:(64, 64), view:"top" {
-            rig: Group3D {
+            rig: Group {
                 occluder: Box3D, size:(44, 44, 8), xyz:(0, 0, 26), color:hex_color("00cc22"), shade:"flat"
             }
-            subject: Group3D {
+            subject: Group {
                 block: Box3D, size:(36, 36, 12), xyz:(0, 0, -4), color:hex_color("ef1100"), shade:"flat"
                 hidden_ball: Sphere, radius:14, xyz:(0, 0, 14), color:hex_color("1122ff"), shade:"flat"
             }
@@ -155,8 +155,8 @@ fn derived_space_rejects_invalid_configurations() {
     let errs = build_errors(
         r#"#0s
         a: Space3D, at:(32, 32), size:(64, 64) {
-            g1: Group3D { b1: Box3D, size:(10, 10, 10) }
-            g2: Group3D { b2: Box3D, size:(10, 10, 10) }
+            g1: Group { b1: Box3D, size:(10, 10, 10) }
+            g2: Group { b2: Box3D, size:(10, 10, 10) }
         }
         cam: Space3D, source: a.g1, hide: {a.g2.b2}, at:(32, 32), size:(64, 64)
         "#,
@@ -234,7 +234,7 @@ fn derived_space_inherits_host_point_lights_and_respects_hide() {
         r#"#0s
         world: Space3D, at:(32, 32), size:(64, 64), view:"top", lighting: none {
             lamp: Light, xyz:(0, 0, 28), color:hex_color("ff2200"), radius:80, intensity:4.0
-            subject: Group3D {
+            subject: Group {
                 block: Box3D, size:(36, 36, 12), xyz:(0, 0, 0), color:hex_color("ffffff")
             }
         }

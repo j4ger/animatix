@@ -79,8 +79,8 @@ fn resolve_radius_assignment_expr<'a>(
 ) -> std::borrow::Cow<'a, Expr> {
     let canvas = assignment_canvas_dimensions(env);
     let basis = match property {
-        "radius_x" | "width" => canvas.width as f32,
-        "radius_y" | "height" => canvas.height as f32,
+        "width" => canvas.width as f32,
+        "height" => canvas.height as f32,
         _ => canvas.width.min(canvas.height) as f32,
     };
     absolute_percent_literal(value, basis)
@@ -181,38 +181,6 @@ pub(super) fn handle_size_assignment(
                 };
                 s = [r, r];
             }
-            s
-        },
-        "radius_x" => {
-            let mut s = geometry.size.last(default_size);
-            let resolved = resolve_radius_assignment_expr(property, value, env);
-            s[0] =
-                evaluate_expr_with_lookup_diagnostic(resolved.as_ref(), env, diagnostics, subject)
-                    .map(|v| {
-                        if op.is_compound() {
-                            compound_scalar_target(op, base_size[0], &v, subject, diagnostics)
-                                .unwrap_or(base_size[0])
-                        } else {
-                            v.as_num() as f32
-                        }
-                    })
-                    .unwrap_or(s[0]);
-            s
-        },
-        "radius_y" => {
-            let mut s = geometry.size.last(default_size);
-            let resolved = resolve_radius_assignment_expr(property, value, env);
-            s[1] =
-                evaluate_expr_with_lookup_diagnostic(resolved.as_ref(), env, diagnostics, subject)
-                    .map(|v| {
-                        if op.is_compound() {
-                            compound_scalar_target(op, base_size[1], &v, subject, diagnostics)
-                                .unwrap_or(base_size[1])
-                        } else {
-                            v.as_num() as f32
-                        }
-                    })
-                    .unwrap_or(s[1]);
             s
         },
         "width" => {

@@ -65,7 +65,7 @@ let map_point = (u) => map_center + (map_radius * cos(angle(u)), -map_radius * s
 
     // The opaque post crosses the curve's sightline during the orbit.
     post: Box3D, xyz:(0,0,floor_z + 91), size:(66,66,182), color:#466880
-    path: PlotCurve, kind:parametric, func:helix, t_domain:(0,1),
+    path: PlotCurve, kind:parametric, func:helix, domain:(0,1),
       stroke:copper, stroke_width:4.2, stroke_progress:0, tolerance:0.18
     tip: Sphere, xyz:helix(0), radius:5.8, color:bright, shade:flat
   }

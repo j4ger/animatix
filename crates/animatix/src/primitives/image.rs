@@ -28,7 +28,7 @@ impl Primitive for ImagePrimitive {
         diagnostics: &mut Vec<Diagnostic>,
         subject: &str,
     ) -> bool {
-        if property != "url" {
+        if property != "source" {
             return false;
         }
         let target_url = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)

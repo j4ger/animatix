@@ -465,7 +465,7 @@ fn polar_mode_transition() {
         config { theme: "studio" }
 
         g: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (400, 400), at: (640, 360) {
-          curve: PlotCurve, kind: "polar", func: (t) => 1.0, t_domain: (0, tau), stroke_width: 2
+          curve: PlotCurve, kind: "polar", func: (t) => 1.0, domain: (0, tau), stroke_width: 2
         }
 
         #2s
@@ -484,7 +484,7 @@ fn parametric_mode_transition() {
 
         g: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "parametric", func: (t) => (cos(t), sin(t)),
-                 t_domain: (0, tau), stroke_width: 2
+                 domain: (0, tau), stroke_width: 2
         }
 
         #2s
@@ -598,7 +598,7 @@ fn keyframed_variable_capture_resamples_plot_at_each_frame() {
 
         #0s
         let freq = 1
-        curve: PlotCurve, kind: "cartesian", t_domain: (-1, 1),
+        curve: PlotCurve, kind: "cartesian", domain: (-1, 1),
           func: (x) => freq * x, stroke_width: 3
 
         #1s
@@ -650,7 +650,7 @@ fn runtime_input_matching_slow_plot_argument_keeps_lexical_argument_value() {
 
         #0s
         let gain = 1
-        curve: PlotCurve, kind: "cartesian", t_domain: (-1, 1),
+        curve: PlotCurve, kind: "cartesian", domain: (-1, 1),
           func: (x) => double(x) + gain, stroke_width: 3
     "#;
     let report = build(source);

@@ -273,8 +273,8 @@ pub fn apply_split_text_animation(
     let reverse = last_option(&text.split_reverse, time_ms).copied().unwrap_or(false);
     let unit = |glyph: &TextPath| {
         let index = match group.as_str() {
-            "line" | "lines" => u32::from(glyph.line_idx),
-            "word" | "words" => u32::from(glyph.word_idx),
+            "line" => u32::from(glyph.line_idx),
+            "word" => u32::from(glyph.word_idx),
             _ => glyph.source_range.map_or(u32::from(glyph.char_idx), |range| range[0]),
         };
         if reverse { u32::MAX - index } else { index }

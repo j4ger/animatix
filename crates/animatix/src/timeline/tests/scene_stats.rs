@@ -276,7 +276,7 @@ config { duration: 2, canvas_size: (1000, 1000) }
 
 group: Group, at: (100, 100)
 row: Row, at: (200, 200)
-sound: Audio, url: "test.mp3"
+sound: Audio, source: "test.mp3"
 hero: Ellipse, size: (100, 100), at: (600, 600), opacity: 1.0
 
 always {

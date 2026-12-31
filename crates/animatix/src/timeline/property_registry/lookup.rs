@@ -492,7 +492,7 @@ mod tests {
             "line_height",
             "letter_spacing",
             "word_spacing",
-            "text_max_width",
+            "max_width",
             "text_align",
             "text_anchor",
             "overflow",
@@ -514,8 +514,6 @@ mod tests {
             "scale",
             "opacity",
             "size",
-            "radius_x",
-            "radius_y",
             "transform",
             "corner_radius",
             "backdrop",
@@ -554,26 +552,7 @@ mod tests {
     /// Retired descriptors (`typst_modules`, `equation_transition`, `fragment_order`,
     /// `fragment_color`, `equation_source`, `max_width`, and legacy `point_light_{1,2}_*`)
     /// are `Applicable::Never` and kept for `PropertyId` stability.
-    const UNBOUND_DESCRIPTORS: &[&str] = &[
-        "equation_source",
-        "equation_transition",
-        "fragment_color",
-        "fragment_order",
-        "max_width",
-        "node",
-        "point_light_1_color",
-        "point_light_1_intensity",
-        "point_light_1_pos",
-        "point_light_1_radius",
-        "point_light_2_color",
-        "point_light_2_intensity",
-        "point_light_2_pos",
-        "point_light_2_radius",
-        "relative_to",
-        "texture",
-        "typst_modules",
-        "unit_scale",
-    ];
+    const UNBOUND_DESCRIPTORS: &[&str] = &["node", "relative_to", "texture", "unit_scale"];
 
     #[test]
     fn unbound_descriptors_are_pinned() {
@@ -688,8 +667,6 @@ mod tests {
             "size",
             "width",
             "height",
-            "radius_x",
-            "radius_y",
             "from",
             "to",
             "shift",
@@ -748,8 +725,6 @@ mod tests {
     fn affects_vector_paths_classification() {
         let path_affecting = [
             "size",
-            "radius_x",
-            "radius_y",
             "from",
             "to",
             "points",
@@ -780,7 +755,7 @@ mod tests {
             ("legend_title", "title"),
             ("legend_font_size", "font_size"),
             ("legend_gap", "gap"),
-            ("legend_text_max_width", "text_max_width"),
+            ("legend_text_max_width", "max_width"),
             ("legend_swatch_size", "swatch_size"),
             ("legend_label_color", "label_color"),
         ] {

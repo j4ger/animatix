@@ -67,9 +67,9 @@ fn svg_node_two_level_pivot_extraction_and_assembly() {
     let source = r##"
 config { canvas_size: (400, 300), duration: 2s }
 #0s
-arm: Svg, url: "assembly.svg", node: "right", at: (0, 0)
+arm: Svg, source: "assembly.svg", node: "right", at: (0, 0)
 #1s
-arm: Svg, url: "assembly.svg", node: "right"
+arm: Svg, source: "assembly.svg", node: "right"
 "##;
     let tl = build_with_cache(source, cache);
     let dims = SceneDimensions {

@@ -250,7 +250,7 @@ config { canvas: (1280, 720), bg: #0c1220, duration: 10.0, ease: in_out }
 component SolidRig() {
   core: Box3D, size: (90, 90, 90), color: #38bdf8, shade: matte
   collar: Cylinder, xyz: (0, 0, 48), radius: 34, height: 24, color: #fbbf24, shade: matte
-  ring: Tube, func: (u) => (58 * cos(tau * u), 58 * sin(tau * u), 0), t_domain: (0, 1), radius: 2.5, color: #f8fafc, shade: flat
+  ring: Tube, func: (u) => (58 * cos(tau * u), 58 * sin(tau * u), 0), domain: (0, 1), radius: 2.5, color: #f8fafc, shade: flat
 }
 #0s
   stage: Space3D, at: (640, 360), scale: 1.4, view: ortho(-35, 25) {
@@ -374,7 +374,7 @@ stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-
       g3: Group, section_normal:(0,-1,0), section_offset:-12 {
         g4: Group, section_normal:(1,1,0), section_offset:-14 {
           seg: Line, from:(-24,0,0), to:(24,0,0), stroke:white, stroke_width:2
-          arc: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u)=>(32*u-16, 12*(2*u-1)*(2*u-1)-6, 0), stroke:#44ddff, stroke_width:2
+          arc: PlotCurve, kind:"parametric", domain:(0,1), func:(u)=>(32*u-16, 12*(2*u-1)*(2*u-1)-6, 0), stroke:#44ddff, stroke_width:2
           vec: Arrow, from:(-18,-6,0), to:(18,6,0), stroke:#ffaa44, stroke_width:2
           clipped_out: Line, from:(-30,0,0), to:(-20,0,0), stroke:#ff00ff, stroke_width:2
         }

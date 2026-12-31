@@ -308,7 +308,7 @@ caption: Text, text: label, at: (100, 100)
 
 #[test]
 fn preparation_discovers_imports_and_resolves_relative_assets() {
-    let source = "import \"./component.amx\" as part\n#0.1s\npic: Image, url: \"./shared.png\", size: (10, 10)\n";
+    let source = "import \"./component.amx\" as part\n#0.1s\npic: Image, source: \"./shared.png\", size: (10, 10)\n";
     let url = Some("https://example.test/scenes/demo.amx");
     let missing = prepare_document(source, &[], &[], url);
     assert!(!missing.analysis.ok);
@@ -363,7 +363,7 @@ play demo::Intro
 "#;
     let module = r#"
 pub component Card(title: Str) {
-  image: Image, url: "./card.png", size: (10, 10)
+  image: Image, source: "./card.png", size: (10, 10)
   heading: Text, text: title, font_family: "Open Sans"
 }
 
@@ -517,7 +517,7 @@ caption: Text, text: "No imported scene is played"
     let module = r#"
 # Unused
 #0.1s
-pic: Image, url: unresolved_asset, size: (10, 10)
+pic: Image, source: unresolved_asset, size: (10, 10)
 "#;
     let prepared = prepare_document(
         source,
@@ -627,7 +627,7 @@ config {
 }
 # Intro
 #0s
-hero: Image, url: banner, size: (40, 40)
+hero: Image, source: banner, size: (40, 40)
 lbl: Text, text: title
 for i in range(0, bars) {
   cell[i]: Text, text: format("C{}", i)

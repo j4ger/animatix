@@ -59,13 +59,13 @@ component RoofSolid {
   ridge: Line((0, -rad, rad), (0, rad, rad)), stroke: rim_hi, stroke_width: 2.3
   rim_pos: PlotCurve, kind: parametric,
     func: (a) => (rad * cos(a), rad * sin(a), rad - 2 * rad * cos(a)),
-    t_domain: (-pi / 2, pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
+    domain: (-pi / 2, pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
   rim_neg: PlotCurve, kind: parametric,
     func: (a) => (rad * cos(a), rad * sin(a), rad + 2 * rad * cos(a)),
-    t_domain: (pi / 2, 3 * pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
+    domain: (pi / 2, 3 * pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
   base_ring: PlotCurve, kind: parametric,
     func: (a) => (rad * cos(a), rad * sin(a), -rad),
-    t_domain: (0, tau), stroke: #4d1e13, stroke_width: 1.2, tolerance: 0.3
+    domain: (0, tau), stroke: #4d1e13, stroke_width: 1.2, tolerance: 0.3
 }
 
 #0s

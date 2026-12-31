@@ -389,7 +389,7 @@ impl Timeline {
         // The target was resolved above, so its track must exist; never create
         // one with no primitive identity. Child labels are collected before the
         // mutable borrow because the Graph size path rewrites child tracks.
-        let is_size_property = matches!(property, "size" | "radius_x" | "radius_y")
+        let is_size_property = property == "size"
             || (!caps.stroke_primary
                 && matches!(property, "width" | "height")
                 && caps.spatial != animatix_core::spatial::SpatialRole::Cylinder)
