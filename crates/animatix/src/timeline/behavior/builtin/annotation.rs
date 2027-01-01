@@ -128,27 +128,21 @@ pub fn evaluate_callout(
             .map(|track| track.evaluate(ctx.time_ms))
     });
 
-    if has_label && let Some(text_ctx) = text_ctx {
+    let has_label_slot = geometry.extras().is_some_and(|e| e.has_label_slot);
+    if has_label
+        && !has_label_slot
+        && let Some(text_ctx) = text_ctx
+    {
         let (paths, _) =
             evaluate_text_paths_with_content(ctx, text_ctx, TextKind::Text, 24.0, label_override)?;
-
-        let (offset_x, offset_y) = if let Some(label_at) = explicit_label_at {
-            ((to[0] + label_at[0]) as f64, (to[1] + label_at[1]) as f64)
-        } else if geom.is_targeted {
-            let dir = place_direction(geom.place);
-            let text_half = paths
-                .iter()
-                .map(|tp| tp.bounds)
-                .reduce(|a, b| a.union(b))
-                .map(|rect| [(rect.width() * 0.5) as f32, (rect.height() * 0.5) as f32])
-                .unwrap_or([0.0, 12.0]);
-            (
-                (from[0] + dir[0] * (text_half[0] + 10.0)) as f64,
-                (from[1] + dir[1] * (text_half[1] + 10.0)) as f64,
-            )
-        } else {
-            ((to[0]) as f64, (to[1] + 50.0) as f64)
-        };
+        let text_half = paths
+            .iter()
+            .map(|tp| tp.bounds)
+            .reduce(|a, b| a.union(b))
+            .map(|rect| [(rect.width() * 0.5) as f32, (rect.height() * 0.5) as f32])
+            .unwrap_or([0.0, 12.0]);
+        let [offset_x, offset_y] =
+            resolve_callout_label_anchor(explicit_label_at, &geom, from, to, text_half);
 
         let translated_paths: Vec<crate::renderer::types::TextPath> = paths
             .iter()
@@ -171,6 +165,39 @@ pub fn evaluate_callout(
     }
 
     Ok(Some(commands))
+}
+
+/// Compute the local anchor point `[x, y]` for a `Callout` label (string or `@label` slot).
+pub(crate) fn resolve_callout_label_anchor(
+    explicit_label_at: Option<[f32; 2]>,
+    geom: &crate::timeline::callout_geometry::CalloutGeometry,
+    from: [f32; 2],
+    to: [f32; 2],
+    text_half: [f32; 2],
+) -> [f64; 2] {
+    if let Some(label_at) = explicit_label_at {
+        [(to[0] + label_at[0]) as f64, (to[1] + label_at[1]) as f64]
+    } else if geom.is_targeted {
+        let dir = place_direction(geom.place);
+        [
+            (from[0] + dir[0] * (text_half[0] + 10.0)) as f64,
+            (from[1] + dir[1] * (text_half[1] + 10.0)) as f64,
+        ]
+    } else {
+        [(to[0]) as f64, (to[1] + 50.0) as f64]
+    }
+}
+
+/// Compute the local anchor point `[x, y]` for a `Brace` label (string or `@label` slot).
+pub(crate) fn resolve_brace_label_anchor(
+    tip: [f32; 2],
+    normal: [f32; 2],
+    standoff: f32,
+) -> [f64; 2] {
+    [
+        (tip[0] + normal[0] * standoff) as f64,
+        (tip[1] + normal[1] * standoff) as f64,
+    ]
 }
 
 // ── Connector evaluation ─────────────────────────────────────────────────────
@@ -407,11 +434,14 @@ pub fn evaluate_brace(
         |label| !label.is_empty(),
     );
 
-    if has_label && let Some(text_ctx) = text_ctx {
+    let has_label_slot = ctx.geometry.extras().is_some_and(|e| e.has_label_slot);
+    if has_label
+        && !has_label_slot
+        && let Some(text_ctx) = text_ctx
+    {
         let (paths, _) =
             evaluate_text_paths_with_content(ctx, text_ctx, TextKind::Text, 20.0, label_override)?;
-        let offset_x = (tip[0] + normal[0] * standoff) as f64;
-        let offset_y = (tip[1] + normal[1] * standoff) as f64;
+        let [offset_x, offset_y] = resolve_brace_label_anchor(tip, normal, standoff);
         let translated_paths: Vec<crate::renderer::types::TextPath> = paths
             .iter()
             .map(|tp| {

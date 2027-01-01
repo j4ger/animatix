@@ -75,9 +75,13 @@ impl SpatialRole {
     pub const fn face_slots(self) -> &'static [&'static str] {
         match self {
             Self::Box => &FACES,
-            Self::Cylinder => &["top", "bottom"],
+            Self::Cylinder | Self::Extrude => &["top", "bottom"],
             _ => &[],
         }
+    }
+    /// Whether this actor accepts ordinary default children alongside named face slots.
+    pub const fn allows_default_children_with_face_slots(self) -> bool {
+        matches!(self, Self::Extrude)
     }
     /// Whether this actor is only a positional marker and cannot own children.
     pub const fn no_children(self) -> bool {

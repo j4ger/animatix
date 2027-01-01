@@ -276,6 +276,9 @@ impl Timeline {
             if !self.world.exists(child_id)
                 || time_ms < self.world.first_seen(child_id)
                 || !self.world.meta(child_id).visible
+                || self.world.provenance(child_id).is_some_and(|p| {
+                    p.synthesized == Some(crate::timeline::world::SynthesizedOrigin::ExtrudedFace)
+                })
             {
                 continue;
             }

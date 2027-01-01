@@ -59,6 +59,7 @@ pub enum SlotName {
     Default,
     Face(&'static str),
     Clip,
+    Label,
 }
 
 impl Slot {
@@ -81,7 +82,7 @@ impl Slot {
         }
         match (self.owner, self.name) {
             (Some(_), Some(SlotName::Face(_))) => Some(Domain::Surface),
-            (_, Some(SlotName::Clip)) => self.domain,
+            (_, Some(SlotName::Clip | SlotName::Label)) => self.domain,
             (_, Some(SlotName::Default)) => {
                 self.owner.and_then(SpatialRole::child_domain).or(self.domain)
             },
@@ -126,11 +127,13 @@ impl Slot {
         match (self.owner, self.name) {
             (_, None) => false,
             (_, Some(SlotName::Clip)) => self.child_processing == Some(ChildProcessingKind::Mask),
+            (_, Some(SlotName::Label)) => true,
             (Some(role), Some(SlotName::Face(face))) => role.face_slots().contains(&face),
             (None, Some(SlotName::Face(_))) => false,
             (Some(role), Some(SlotName::Default)) => {
                 !role.no_children()
-                    && role.face_slots().is_empty()
+                    && (role.face_slots().is_empty()
+                        || role.allows_default_children_with_face_slots())
                     && !(self.domain == Some(Domain::Model) && role.leaf_in_model())
             },
             (None, Some(SlotName::Default)) => true,

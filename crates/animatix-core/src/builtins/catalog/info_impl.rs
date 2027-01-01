@@ -46,6 +46,7 @@ impl PrimitiveInfo {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         }
     }
 
@@ -79,6 +80,7 @@ impl PrimitiveInfo {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         }
     }
 
@@ -109,6 +111,7 @@ impl PrimitiveInfo {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         }
     }
 
@@ -157,6 +160,12 @@ impl PrimitiveInfo {
     /// Declare actor-exclusive properties owned directly by this primitive card.
     pub const fn with_own_properties(mut self, props: &'static [&'static str]) -> Self {
         self.own_properties = props;
+        self
+    }
+
+    /// Declare named non-face content slots accepted by this primitive (e.g. `@clip`, `@label`).
+    pub const fn with_named_content_slots(mut self, slots: &'static [&'static str]) -> Self {
+        self.named_content_slots = slots;
         self
     }
 
@@ -692,7 +701,8 @@ pub static MASK: PrimitiveInfo = PrimitiveInfo::new(
 .advanced()
 .with_child_processing(ChildProcessingKind::Mask)
 .with_doc("Masking container that clips or mattes children via hard/feathered geometry, alpha, or luminance.")
-.with_own_properties(&["clip", "invert", "keep_clip", "feather", "mask_mode"]);
+.with_own_properties(&["clip", "invert", "keep_clip", "feather", "mask_mode"])
+.with_named_content_slots(&["clip"]);
 pub static FILTER: PrimitiveInfo = PrimitiveInfo::new(
     "Filter",
     "Filter",
@@ -731,7 +741,8 @@ pub static CALLOUT: PrimitiveInfo = PrimitiveInfo::new(
 .stroke_primary()
 .callout()
 .with_doc("Targeted leader line and annotation callout.")
-.with_stub("to: (100, 100)");
+.with_stub("to: (100, 100)")
+.with_named_content_slots(&["label"]);
 pub static COLORBAR: PrimitiveInfo = PrimitiveInfo::new(
     "Colorbar",
     "Colorbar",
@@ -812,7 +823,8 @@ pub static BRACE: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("Symmetric curly brace annotation between two points with an optional label.")
 .with_stub("from: (0, 0), to: (120, 0)")
 .with_positional_keys(&["from", "to"])
-.with_own_properties(&["direction"]);
+.with_own_properties(&["direction"])
+.with_named_content_slots(&["label"]);
 
 /// The built-in primitive catalog.
 ///

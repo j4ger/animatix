@@ -25,6 +25,11 @@ pub fn value_prop_for_type(ty: &str) -> Option<&'static str> {
     catalog_lookup(ty).and_then(|info| info.value_prop)
 }
 
+/// Named non-face content slots accepted by a built-in actor type or alias (e.g. `clip`, `label`).
+pub fn named_content_slots_for_type(ty: &str) -> &'static [&'static str] {
+    catalog_lookup(ty).map_or(&[], PrimitiveInfo::named_content_slots)
+}
+
 /// Canonical built-in property aliases as `(canonical_actor_type, alias_prop, canonical_prop)`.
 pub const PROPERTY_ALIASES: &[(&str, &str, &str)] = &[
     ("Image", "src", "source"),

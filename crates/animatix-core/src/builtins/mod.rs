@@ -28,7 +28,7 @@ pub mod value_members;
 pub use catalog::{
     ACTOR_ALIASES, ActorAliasInfo, CATALOG, PROPERTY_ALIASES, PrimitiveInfo, actor_alias_lookup,
     canonical_actor_type, canonical_property_alias, caps_for_type, caps_from_info, catalog_lookup,
-    is_property_alias, positional_keys_for_type, value_prop_for_type,
+    is_property_alias, named_content_slots_for_type, positional_keys_for_type, value_prop_for_type,
 };
 pub use effects::{
     ATMOSPHERE, BLOOM, BLUR, CHROMA_KEY, CHROMATIC_ABERRATION, COLOR_GRADE, DROP_SHADOW, DUOTONE,

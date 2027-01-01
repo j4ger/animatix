@@ -262,6 +262,7 @@ mod tests {
             connector_arrow: _,
             volume: _,
             mask_clip: _,
+            has_label_slot: _,
         } = crate::timeline::animation_track::GeometryExtras::default();
         assert_lanes!(
             GeometryTracks::default(),

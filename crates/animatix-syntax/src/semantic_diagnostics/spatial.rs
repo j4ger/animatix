@@ -763,8 +763,7 @@ impl<'s> Placement<'s> {
             self.path.push(label.into());
         }
         self.domain = role.child_domain().or_else(|| known.then_some(domain).flatten());
-        let has_clip_prop = props.iter().any(|p| p.name == "clip");
-        self.visit_declaration_children(ty, role, domain, known, has_clip_prop, children);
+        self.visit_declaration_children(ty, role, domain, known, props, children);
         if label.is_some() {
             self.path.pop();
         }
@@ -777,14 +776,14 @@ impl<'s> Placement<'s> {
         role: SpatialRole,
         domain: Option<Domain>,
         known_builtin: bool,
-        has_clip_prop: bool,
+        props: &[Property],
         children: &[InlineItem],
     ) {
         let mut seen = HashSet::new();
         let face_slots = role.face_slots();
-        let is_mask = animatix_core::builtins::caps_for_type(ty).is_some_and(|caps| {
-            caps.child_processing == animatix_core::caps::ChildProcessingKind::Mask
-        });
+        let content_slots = animatix_core::builtins::named_content_slots_for_type(ty);
+        let has_clip_prop = props.iter().any(|p| p.name == "clip");
+        let has_label_prop = props.iter().any(|p| p.name == "label");
         for child in children {
             if role.no_children() {
                 self.report(ty, &format!("{ty} cannot contain children"), None);
@@ -795,36 +794,68 @@ impl<'s> Placement<'s> {
                 break;
             }
             if !face_slots.is_empty() {
-                if let InlineItem::SlotFill { slot, items } = child
-                    && face_slots.contains(&slot.as_str())
-                    && seen.insert(slot)
-                {
-                    self.domain = Some(Domain::Surface);
-                    for item in items {
-                        self.visit_inline_item(item);
+                if let InlineItem::SlotFill { slot, items } = child {
+                    if face_slots.contains(&slot.as_str()) && seen.insert(slot) {
+                        let prev = self.domain;
+                        self.domain = Some(Domain::Surface);
+                        for item in items {
+                            self.visit_inline_item(item);
+                        }
+                        self.domain = prev;
+                    } else {
+                        let message = if matches!(
+                            role,
+                            SpatialRole::Cylinder | SpatialRole::Extrude
+                        ) {
+                            format!(
+                                "{ty} expects @top and @bottom cap slots only, at most once each"
+                            )
+                        } else {
+                            format!("{ty} expects each named face slot at most once")
+                        };
+                        self.report(ty, &message, None);
                     }
+                } else if role.allows_default_children_with_face_slots() {
+                    self.visit_inline_item(child);
                 } else {
                     let message = if role == SpatialRole::Cylinder {
-                        "Cylinder expects @top and @bottom cap slots only, at most once each"
+                        format!("{ty} expects @top and @bottom cap slots only, at most once each")
                     } else {
-                        "Box3D expects each named face slot at most once"
+                        format!("{ty} expects each named face slot at most once")
                     };
-                    self.report(ty, message, None);
+                    self.report(ty, &message, None);
                 }
-            } else if is_mask {
+            } else if !content_slots.is_empty() {
                 if let InlineItem::SlotFill { slot, items } = child {
-                    if slot != "clip" {
+                    if !content_slots.contains(&slot.as_str()) {
+                        let expected = content_slots
+                            .iter()
+                            .map(|s| format!("@{s}"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
                         self.report(
                             ty,
-                            &format!("Mask only supports the @clip slot, got '@{slot}'"),
+                            &format!("{ty} only supports slot(s) {expected}, got '@{slot}'"),
                             None,
                         );
                     } else if !seen.insert(slot) {
-                        self.report(ty, "Mask expects at most one @clip slot", None);
-                    } else if has_clip_prop {
+                        self.report(ty, &format!("{ty} expects at most one @{slot} slot"), None);
+                    } else if slot == "clip" && has_clip_prop {
                         self.report(
                             ty,
-                            "Mask cannot combine `clip:` property with an `@clip` slot",
+                            &format!("{ty} cannot combine `clip:` property with an `@clip` slot"),
+                            None,
+                        );
+                    } else if slot == "label" && has_label_prop {
+                        self.report(
+                            ty,
+                            &format!("{ty} cannot combine `label:` property with an `@label` slot"),
+                            None,
+                        );
+                    } else if slot == "label" && items.is_empty() {
+                        self.report(
+                            ty,
+                            &format!("{ty} @label slot must contain at least one child"),
                             None,
                         );
                     } else {
