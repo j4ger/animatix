@@ -5,6 +5,7 @@ import {insertionId, insertionSteps} from '../lib/insertion-steps';
 import {takeEditorTransfer, transferEditor} from '../lib/editor-transfer';
 import {clientUi} from '../lib/client-ui';
 import {editableScene} from './editable-scene';
+import {replaceEditorValue} from './editable-scene-dom';
 import {initPlaygroundSliders, type SliderControlSpec} from './param-sliders';
 
 const VALID_THEMES = new Set(['studio', 'paper', 'chalk', 'blueprint', 'print-neutral']);
@@ -460,9 +461,9 @@ function installPlayground(root: HTMLElement) {
       syncThemeControls();
       return;
     }
-    editor.value = updated;
+    const dispatched = replaceEditorValue(editor, updated);
     syncThemeControls();
-    editor.dispatchEvent(new Event('input', {bubbles: true}));
+    if (!dispatched) editor.dispatchEvent(new Event('input', {bubbles: true}));
   }
 
   async function openSource(id: string, initial = false) {
@@ -581,6 +582,17 @@ function installPlayground(root: HTMLElement) {
   window.addEventListener('pageshow', event => { if (event.persisted) leaving = false; });
   transferEditor('playground', () => scene.snapshot() ?? transferred, () => { leaving = true; });
 
-  const requested = canonicalSceneId(new URLSearchParams(location.search).get('scene') ?? '');
-  void openSource(choices.has(requested) ? requested : defaultId, true);
+  const rawRequested = (new URLSearchParams(location.search).get('scene') ?? '').trim();
+  const requested = canonicalSceneId(rawRequested);
+  const missingRequested = Boolean(rawRequested) && !choices.has(requested);
+  void openSource(choices.has(requested) ? requested : defaultId, true).then(() => {
+    if (!missingRequested) return;
+    const status = document.getElementById('editor-status');
+    if (status) {
+      const zh = document.documentElement.lang.toLowerCase().startsWith('zh');
+      status.textContent = zh
+        ? `未找到场景“${rawRequested}”，已加载默认示例。`
+        : `Scene "${rawRequested}" was not found; loaded the default starter instead.`;
+    }
+  });
 }

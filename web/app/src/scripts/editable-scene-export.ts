@@ -80,8 +80,17 @@ export function createSceneExportController(els: SceneExportElements, ctx: Scene
   let downloadUrl: string | undefined;
   let projectExport: {controller: AbortController; source: string; path: string} | undefined;
   let projectMessage: {source: string; path: string; message: string} | undefined;
+  let disabledReason: string | undefined;
+
+  els.projectDownloadWrap?.addEventListener('click', () => {
+    if (!els.projectDownload?.disabled || !disabledReason) return;
+    projectMessage = {path: ctx.getPath(), source: ctx.getSource(), message: disabledReason};
+    updateExportNotice([]);
+  });
 
   function syncProjectDownloadTip(reason?: string) {
+    disabledReason = reason;
+    if (els.exportNote) els.exportNote.textContent = reason ?? '';
     if (!els.projectDownloadWrap) return;
     if (reason) {
       els.projectDownloadWrap.title = reason;
@@ -95,7 +104,6 @@ export function createSceneExportController(els: SceneExportElements, ctx: Scene
   function updateExportNotice(files: string[]) {
     if (!els.exportPanel || !els.exportNote || !els.exportFiles || !els.exportStatus || !els.download) return;
     const canDownload = els.download.hasAttribute('href');
-    els.exportNote.textContent = '';
     const notice = resolveExportNoticeState({
       canDownload,
       fileCount: files.length,

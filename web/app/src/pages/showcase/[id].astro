@@ -34,16 +34,15 @@ const patternControl = work.controls === 'start_pattern';
     </header>
     <div class="example-workspace">
       <EditableScene id={work.id} title={work.title} {source} download playgroundHref={pageUrl(language, `playground/?scene=${work.id}`)}>
-        {work.controls && <div slot="presets" class="scene-presets">
-          <label>{patternControl ? t('web-start-with') : t('web-initial-phase')}
-            <select data-scene-preset disabled name={work.controls} aria-describedby={patternControl ? 'start-pattern-hint' : undefined}>
+        {patternControl && <div slot="presets" class="scene-presets">
+          <label>{t('web-start-with')}
+            <select data-scene-preset disabled name={work.controls} aria-describedby="start-pattern-hint">
               <option value="" hidden disabled>{t('web-custom')}</option>
-              {patternControl
-                ? <><option value="0" selected>0 · {t('web-ripple')}</option><option value="1">1 · {t('web-cascade')}</option></>
-                : <><option value="0" selected>0° · {t('web-in-phase')}</option><option value="90">90° · {t('web-quarter-cycle')}</option><option value="180">180° · {t('web-half-cycle')}</option></>}
+              <option value="0" selected>0 · {t('web-ripple')}</option>
+              <option value="1">1 · {t('web-cascade')}</option>
             </select>
           </label>
-          {patternControl && <p id="start-pattern-hint" class="preset-hint">{t('web-sets-the-value-of')} <code>start_pattern</code> {t('web-at-the-top-of-the-source')}</p>}
+          <p id="start-pattern-hint" class="preset-hint">{t('web-sets-the-value-of')} <code>start_pattern</code> {t('web-at-the-top-of-the-source')}</p>
           <p class="source-status" role="status"></p>
         </div>}
       </EditableScene>

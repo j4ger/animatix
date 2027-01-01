@@ -37,10 +37,6 @@ const preset = id === 'watch-escapement' ? {
   name: 'temperature', time: 10.0, title: copy('Sampling temperature', '采样温度'),
   prompt: copy('Compare T = 0.2 (sharp) vs. T = 1.4 (creative) on the live softmax distribution.', '切换 T = 0.2（锐利）与 T = 1.4（发散），观察实时 Softmax 概率分布变化。'),
   items: ['0.2', '1', '1.4'], defaultValue: '1', unit: '',
-} : id === 'quiet-carriage' ? {
-  name: 'speaker_level', time: 8, title: copy('Speaker strength', '耳机的反向声波'),
-  prompt: copy('Try half strength. Watch what remains in the sum at the ear.', '把反向声波减半，看看耳朵位置还剩多少波动。'),
-  items: ['0.5', '1'], defaultValue: '1', unit: '×',
 } : undefined;
 ---
 <EditableScene {id} {title} {width} {height} {duration} autoplay={hero} bare={hero} project={!hero}
