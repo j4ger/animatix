@@ -65,8 +65,8 @@ animatix render insertion-sort.amx -o insertion-sort.mp4`}
         : <>一行式命令行安装脚本默认仅安装轻量的 <code>animatix</code> 与 <code>animatix-lsp</code>。如需使用桌面可视化工作台 <strong>Animatix Studio</strong>，请从 <a href={github + '/releases'}>GitHub 发布页</a>单独下载对应系统的桌面安装包：</>}</p>
       <ul>
         <li>{language === 'en'
-          ? <><strong>macOS (<code>.dmg</code>):</strong> Drag <code>Animatix Studio.app</code> to Applications. For unsigned nightly builds, clear Gatekeeper quarantine once via <code>xattr -cr "/Applications/Animatix Studio.app"</code>.</>
-          : <><strong>macOS（<code>.dmg</code>）：</strong>将 <code>Animatix Studio.app</code> 拖入应用程序目录；若运行未签名的 nightly 构建遇到 Gatekeeper 拦截，执行一次 <code>xattr -cr "/Applications/Animatix Studio.app"</code> 即可放行。</>}</li>
+          ? <><strong>macOS (<code>.dmg</code>):</strong> Drag <code>Animatix Studio.app</code> to Applications. For unsigned nightly builds, clear Gatekeeper quarantine once via <code>xattr -dr com.apple.quarantine "/Applications/Animatix Studio.app"</code>.</>
+          : <><strong>macOS（<code>.dmg</code>）：</strong>将 <code>Animatix Studio.app</code> 拖入应用程序目录；若运行未签名的 nightly 构建遇到 Gatekeeper 拦截，执行一次 <code>xattr -dr com.apple.quarantine "/Applications/Animatix Studio.app"</code> 即可放行。</>}</li>
         <li>{language === 'en'
           ? <><strong>Windows (portable single-file <code>.exe</code>):</strong> Run <code>Animatix-Studio-*.exe</code> directly (on SmartScreen, choose <em>More info → Run anyway</em>).</>
           : <><strong>Windows（单文件便携版 <code>.exe</code>）：</strong>直接双击运行 <code>Animatix-Studio-*.exe</code>（若弹出 SmartScreen 提示，点击<em>更多信息 → 仍要运行</em>）。</>}</li>

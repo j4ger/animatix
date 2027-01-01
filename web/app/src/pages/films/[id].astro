@@ -23,6 +23,5 @@ const film = homeFilms(language).find(f => f.id === Astro.props.id)!;
     <a class="text-link" href={pageUrl(language,'showcase/')}>← {choose(language,'Examples','精选示例')}</a>
     <h1>{film.title}</h1>
     <FilmScene {film}/>
-    {film.id === 'quiet-carriage' && <a class="text-link" href={pageUrl(language,'journey/')}>{choose(language,'Follow the signal step by step','逐步查看声压变化')} →</a>}
   </article>
 </Page>

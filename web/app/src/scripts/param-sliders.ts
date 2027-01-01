@@ -17,7 +17,7 @@ interface TopLevelScalar {
   comment: string;
 }
 
-const TOP_LEVEL_SCALAR_RE = /^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\s*(?:\/\/([^\r]*))?\r?$/;
+const TOP_LEVEL_SCALAR_RE = /^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)(?:deg|rad|px|%|ms|s)?\s*(?:\/\/([^\r]*))?\r?$/;
 const RANGE_HINT_RE = /(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?:\s+step\s+(\d+(?:\.\d+)?))?/;
 
 function formatNumber(value: number): string {
@@ -101,7 +101,7 @@ export function replaceTopLevelScalar(source: string, name: string, value: numbe
   const lines = source.split('\n');
   const state = {depth: 0, inBlockComment: false};
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`^(let\\s+${escaped}\\s*=\\s*)(-?\\d+(?:\\.\\d+)?)(\\s*(?:\\/\\/[^\\r]*)?\\r?)$`);
+  const pattern = new RegExp(`^(let\\s+${escaped}\\s*=\\s*)(-?\\d+(?:\\.\\d+)?)((?:deg|rad|px|%|ms|s)?\\s*(?:\\/\\/[^\\r]*)?\\r?)$`);
 
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx];

@@ -202,6 +202,89 @@ export interface EditableSceneEventHandlers {
   onSourceDownload: () => void;
 }
 
+export function replaceEditorValue(editor: HTMLTextAreaElement, nextValue: string): boolean {
+  if (editor.value === nextValue) return false;
+  const wasFocused = document.activeElement === editor;
+  const prevStart = editor.selectionStart ?? 0;
+  const prevEnd = editor.selectionEnd ?? 0;
+  const prevScrollTop = editor.scrollTop;
+  if (typeof document.execCommand === 'function') {
+    try {
+      if (!wasFocused) editor.focus({preventScroll: true});
+      editor.select();
+      if (document.execCommand('insertText', false, nextValue)) {
+        const max = nextValue.length;
+        editor.setSelectionRange(Math.min(prevStart, max), Math.min(prevEnd, max));
+        editor.scrollTop = prevScrollTop;
+        if (!wasFocused) editor.blur();
+        return true;
+      }
+    } catch {
+      // Fall back to direct value assignment below.
+    }
+    if (!wasFocused && document.activeElement === editor) editor.blur();
+  }
+  editor.value = nextValue;
+  return false;
+}
+
+function handleEditorTabKey(event: KeyboardEvent, editor: HTMLTextAreaElement) {
+  if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey || editor.readOnly) return;
+  event.preventDefault();
+  const value = editor.value;
+  const start = editor.selectionStart ?? 0;
+  const end = editor.selectionEnd ?? 0;
+  const indent = '  ';
+
+  const insertAtSelection = (replacement: string, nextStart: number, nextEnd: number) => {
+    let dispatched = false;
+    if (typeof document.execCommand === 'function') {
+      try {
+        dispatched = document.execCommand('insertText', false, replacement);
+      } catch {
+        dispatched = false;
+      }
+    }
+    if (!dispatched) {
+      editor.setRangeText(replacement, editor.selectionStart ?? start, editor.selectionEnd ?? end, 'end');
+      editor.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    editor.setSelectionRange(nextStart, nextEnd);
+  };
+
+  if (!event.shiftKey && start === end) {
+    insertAtSelection(indent, start + indent.length, start + indent.length);
+    return;
+  }
+
+  const lineStart = value.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+  const effectiveEnd = end > start && value[end - 1] === '\n' ? end - 1 : end;
+  const nextNewline = value.indexOf('\n', effectiveEnd);
+  const blockEnd = nextNewline === -1 ? value.length : nextNewline;
+  const block = value.slice(lineStart, blockEnd);
+  const lines = block.split('\n');
+
+  let firstLineDelta = 0;
+  let totalDelta = 0;
+  const updatedLines = lines.map((line, idx) => {
+    if (event.shiftKey) {
+      const removed = line.startsWith(indent) ? indent.length : (line.startsWith(' ') || line.startsWith('\t') ? 1 : 0);
+      if (idx === 0) firstLineDelta = -removed;
+      totalDelta -= removed;
+      return line.slice(removed);
+    }
+    if (idx === 0) firstLineDelta = indent.length;
+    totalDelta += indent.length;
+    return indent + line;
+  });
+
+  if (totalDelta === 0) return;
+  editor.setSelectionRange(lineStart, blockEnd);
+  const nextStart = Math.max(lineStart, start + firstLineDelta);
+  const nextEnd = Math.max(nextStart, end + totalDelta);
+  insertAtSelection(updatedLines.join('\n'), nextStart, nextEnd);
+}
+
 export function bindEditableSceneEvents(h: EditableSceneEventHandlers) {
   const {dom, sample, media} = h;
   dom.editor.addEventListener('focus', h.onFocusEditor, {once: true});
@@ -213,6 +296,7 @@ export function bindEditableSceneEvents(h: EditableSceneEventHandlers) {
   dom.slider.addEventListener('change', h.onRevealCurrentCell);
   dom.replayEdit?.addEventListener('click', h.onReplayEdit);
   dom.reset.addEventListener('click', () => { void h.onReset(); });
+  dom.editor.addEventListener('keydown', event => handleEditorTabKey(event, dom.editor));
   dom.editor.addEventListener('input', event => {
     h.onEditorInput(Boolean((event as InputEvent).isComposing));
   });

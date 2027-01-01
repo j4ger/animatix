@@ -153,6 +153,12 @@ const sections = comparisonGroups().map(group => ({
       card.addEventListener('pointercancel', () => stopPreview(card));
       card.addEventListener('blur', () => stopPreview(card));
     }
+
+    window.addEventListener('pagehide', () => stopPreview());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopPreview();
+    });
+    window.addEventListener('scroll', () => stopPreview(), {passive: true});
   }
 </script>
 

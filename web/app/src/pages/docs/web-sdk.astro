@@ -67,10 +67,12 @@ amx-player {
   --amx-player-step-mark: #34d399;
 }
 
-/* 2. Required Content-Security-Policy directives for Wasm compilation & scene fetches:
+/* 2. Required Content-Security-Policy directives for Wasm compilation, workers, fonts & scene fetches:
    Content-Security-Policy:
      script-src 'self' 'wasm-unsafe-eval' https://amx.j4ger.dev;
-     connect-src 'self' https://amx.j4ger.dev;
+     connect-src 'self' blob: https://amx.j4ger.dev;
+     worker-src 'self' blob:;
+     font-src 'self' data: https://amx.j4ger.dev;
 */`;
 ---
 <Page {title} {description}>

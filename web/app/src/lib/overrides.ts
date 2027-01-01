@@ -27,9 +27,13 @@ function defaultPattern(name: string) {
   return new RegExp('^let ' + name + ' = ([^\\r\\n]+)', 'm');
 }
 
+const SCALAR_WITH_UNIT_RE = /^(-?\d+(?:\.\d+)?)(deg|rad|px|%|ms|s)?$/;
+
 export function numericDefault(source: string, name: string) {
   const value = defaultPattern(name).exec(source)?.[1].split('//')[0].trim();
-  return value ? Number(value) : NaN;
+  if (!value) return NaN;
+  const match = SCALAR_WITH_UNIT_RE.exec(value);
+  return match ? Number(match[1]) : Number(value);
 }
 
 /** Change a declared numeric default in the canonical, editable AMX. */
@@ -37,7 +41,14 @@ export function withOverride(source: string, name: string, value: number): strin
   if (!parameterNames.includes(name) || !Number.isFinite(value)) throw Error('Unsupported scene preset');
   const pattern = defaultPattern(name);
   if (!pattern.test(source)) throw Error(`Source has no ${name} default`);
-  return source.replace(pattern, `let ${name} = ${value}`);
+  return source.replace(pattern, (_full, raw: string) => {
+    const commentIndex = raw.indexOf('//');
+    const codePart = commentIndex === -1 ? raw : raw.slice(0, commentIndex);
+    const trimmed = codePart.trim();
+    const unit = SCALAR_WITH_UNIT_RE.exec(trimmed)?.[2] ?? '';
+    const trailing = commentIndex === -1 ? '' : raw.slice(codePart.trimEnd().length);
+    return `let ${name} = ${value}${unit}${trailing}`;
+  });
 }
 
 export function overridesFor(id: string, query: URLSearchParams): [string, number][] {

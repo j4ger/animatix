@@ -17,6 +17,7 @@ import {
 import {
   bindEditableSceneEvents,
   queryEditableSceneDom,
+  replaceEditorValue,
   restartClassAnimation,
   revealCellInEditor,
   selectEditorLineDom,
@@ -545,12 +546,22 @@ function bindEditableScene(sample: HTMLElement) {
     editor.scrollTop = draft.scroll;
   }
 
+  let programmaticEdit = false;
+  function setEditorSourcePreservingUndo(source: string) {
+    programmaticEdit = true;
+    try {
+      replaceEditorValue(editor, source);
+    } finally {
+      programmaticEdit = false;
+    }
+  }
+
   function changeParameter(name: string, value: number, replayFrom = 0) {
     const source = withOverride(editor.value, name, value);
     cancelQueuedBuild();
     diag.clear();
     if (presetStatus) presetStatus.textContent = '';
-    editor.value = source;
+    setEditorSourcePreservingUndo(source);
     renderSource();
     replaySource = {source, time: replayFrom};
     buildPending = true;
@@ -562,7 +573,7 @@ function bindEditableScene(sample: HTMLElement) {
     cancelQueuedBuild();
     diag.clear();
     if (presetStatus) presetStatus.textContent = '';
-    editor.value = source;
+    setEditorSourcePreservingUndo(source);
     renderSource();
     updateControls();
     buildPending = true;
@@ -606,6 +617,7 @@ function bindEditableScene(sample: HTMLElement) {
       void buildDraft();
     },
     onEditorInput: isComposing => {
+      if (programmaticEdit) return;
       diag.clear();
       if (!isComposing) queueBuild();
       renderSource();

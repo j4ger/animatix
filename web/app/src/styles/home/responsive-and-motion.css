@@ -1,6 +1,17 @@
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
+@media (min-width: 1081px) and (max-width: 1280px) {
+  .swiss-key {
+    gap: 5px;
+    padding: 9px 10px;
+    font-size: 0.72rem;
+  }
+  .swiss-key-right {
+    font-size: 0.7rem;
+  }
+}
+
 @media (max-width: 1080px) {
   .swiss-hero-grid {
     grid-template-columns: minmax(0, 1fr);

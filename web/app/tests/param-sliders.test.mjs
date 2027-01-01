@@ -32,6 +32,18 @@ test('replaceTopLevelScalar preserves LF/CRLF line endings and comments', () => 
   assert.equal(replaceTopLevelScalar(crlf, 'missing', 1), null);
 });
 
+test('scanTopLevelScalars and replaceTopLevelScalar support unit suffixes such as deg', () => {
+  const source = 'let cut = 0.5\nlet pitch = 24deg // 10..45 step 1\n';
+  assert.deepEqual(scanTopLevelScalars(source), [
+    {name: 'cut', value: 0.5, line: 1, comment: ''},
+    {name: 'pitch', value: 24, line: 2, comment: ' 10..45 step 1'},
+  ]);
+  assert.equal(
+    replaceTopLevelScalar(source, 'pitch', 32),
+    'let cut = 0.5\nlet pitch = 32deg // 10..45 step 1\n',
+  );
+});
+
 test('initPlaygroundSliders resyncs thumbs on scene-reset and clears pulse on scene switch', () => {
   function makeEmitter() {
     const listeners = new Map();

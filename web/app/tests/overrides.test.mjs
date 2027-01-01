@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {canonicalSceneId, withOverride, overridesFor} from '../src/lib/overrides.ts';
+import {canonicalSceneId, numericDefault, withOverride, overridesFor} from '../src/lib/overrides.ts';
 
 const RIPPLE_FIXTURE = 'config { canvas: (960, 600) }\nlet start_pattern = 0\n#0s\n  dot: Circle(10)\n';
 const SHUTTER_FIXTURE = 'config { canvas: (1280, 720) }\nlet readout_ms = 20\n#0s\n  dot: Circle(10)\n';
@@ -70,4 +70,7 @@ test('flagship and micro-scene presets rewrite scalar defaults cleanly', () => {
     overridesFor('micro-physics', new URLSearchParams('damping=0.75&restitution=0.90')),
     [['damping', 0.75], ['restitution', 0.9]],
   );
+  const sectionFixture = 'let cut = 0.5\nlet pitch = 24deg // angle\n';
+  assert.equal(numericDefault(sectionFixture, 'pitch'), 24);
+  assert.equal(withOverride(sectionFixture, 'pitch', 30), 'let cut = 0.5\nlet pitch = 30deg // angle\n');
 });
