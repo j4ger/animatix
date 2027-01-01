@@ -11,6 +11,7 @@ const stubExports = {
   '../lib/editor-transfer': 'export const takeEditorTransfer = () => undefined; export const transferEditor = () => {};',
   '../lib/client-ui': 'export const clientUi = () => k => k;',
   './editable-scene': 'export const editableScene = () => ({});',
+  './editable-scene-dom': 'export const replaceEditorValue = () => false;',
   './param-sliders': 'export const initPlaygroundSliders = () => ({ sync: () => {}, loadScene: () => {} });',
 };
 
