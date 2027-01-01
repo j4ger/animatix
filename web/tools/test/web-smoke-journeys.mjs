@@ -202,14 +202,14 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   if (contract.action === 'rain-preset') {
     await cdp.evaluate(`(() => {
       const select = document.querySelector('[data-scene-preset]');
-      select.value = '2';
+      select.value = '35';
       select.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
-    await until('rain speed is edited and the comparison replays', async () => {
+    await until('readout preset is edited and the comparison replays', async () => {
       await checkErrors();
       return cdp.evaluate(`!document.querySelector('[data-scene-preset]').disabled &&
-        document.querySelector('[data-testid="source-textarea"]').value.includes('let run_speed = 2') &&
-        document.querySelector('amx-player').time >= 14 &&
+        document.querySelector('[data-testid="source-textarea"]').value.includes('let readout_ms = 35') &&
+        document.querySelector('amx-player').time >= 10 &&
         document.querySelector('[data-testid="scene-play"]').hasAttribute('data-playing')`);
     });
     await cdp.evaluate(`document.querySelector('[data-testid="source-toggle"]').click()`);
