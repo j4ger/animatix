@@ -32,8 +32,8 @@ const diskScenes = manifest.entries
 const catalogIds = catalogSpecimens.map(specimen => specimen.id).sort();
 const expectedAllIds = [...diskScenes, ...catalogIds].sort();
 
-test('playgroundSceneGroups covers all 53 public AMX scenes plus 16 visual catalog specimens in EN and ZH', () => {
-  assert.equal(diskScenes.length, 53);
+test('playgroundSceneGroups covers all 46 public AMX scenes plus 16 visual catalog specimens in EN and ZH', () => {
+  assert.equal(diskScenes.length, 46);
   assert.equal(catalogIds.length, 16);
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');

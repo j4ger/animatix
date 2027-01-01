@@ -1,6 +1,6 @@
 # Engine essentials
 
-Match the installed engine spec and validate unfamiliar syntax with a small runnable sample first.
+Match the installed engine spec and test unfamiliar syntax with a small runnable sample first.
 
 ## Config keys
 
@@ -53,7 +53,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
   ```
   Run `animatix render scene.amx --data data.csv -o "out/{id}.png" --at 1.5s` (add `--dry-run` to validate CSV/JSON rows first).
 - **Custom project fonts:** Bundle matching typefaces for stylized themes via `config { font_files: {"fonts/Brand.ttf"} }` (optionally `font_files_only: true`).
-- **Export presets (`--preset`):** built-in presets are `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, and `article-gif` (`960×540` @ 12 fps). When `--preset` has a different aspect orientation than the authored canvas and `--canvas` is not explicitly set, the CLI automatically syncs the logical canvas so responsive layouts reflow cleanly.
+- **Export presets (`--preset`):** built-in presets are `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, and `article-gif` (`960×540` @ 12 fps). When `--preset` changes aspect orientation without `--canvas`, the CLI syncs the logical canvas so responsive layouts reflow.
 - **Dynamic & looping scenes:** layout containers (`Row`, `Col`, `Grid`, `Stack`) reflow automatically per container when children animate size, text, `Counter` values, or `swap`/`reorder` order; set `seamless_loop: true` so the build checks that start/end frames match cleanly.
 - Total duration auto-derives from the latest animation + `tail`; explicit `duration: 5` overrides when holding a static or `always` scene.
 
@@ -67,7 +67,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 - **Declaration order sets z-order (paint order):** delayed-entrance elements that must appear *above* an opaque `#0s` background card or plate must **not** be declared before `#0s` (they would paint behind the card and remain occluded after `fade_in`). Declare them **inside `#0s` after the card** with explicit `opacity: 0`, then reveal them later with `fade_in`.
 - An entrance (`fade_in`, `wipe_in`, `draw_in`, `reveal_in`) or an explicit `opacity` reveals a hidden actor; an actor declared inside a keyframe is visible immediately.
 - An explicit `opacity: 0` is a seed that an entrance lifts to `1.0`; any other authored opacity is where the actor settles.
-- **Flat namespace in layout containers:** `Group`, `Row`, `Col`, `Grid`, `Stack`, and `Filter` share the scene-level flat namespace. Reusing the same child label (e.g. `bg` or `frame`) across two groups or filters triggers `build:duplicate-label` and re-parents the earlier child. Use unique labels (`card1_bg`, `card2_bg`) or encapsulate repeated blocks in a `component` (local scope).
+- **Flat namespace in layout containers:** `Group`, `Row`, `Col`, `Grid`, `Stack`, and `Filter` share the scene-level flat namespace. Reusing a child label (`bg`, `frame`) across groups/filters triggers `build:duplicate-label` and re-parents the earlier child; use unique names or a `component` (local scope).
 
 ## Tracks, shorthands, `evolve` & broadcasts
 - **Variable tracks & compound assignments:** declare `let phase = 0`, then under `#0.5s` write `phase += pi [6s, in_out]` or `dot.at += (80, 0) [0.6s]`. Never use `+=`/`-=`/`*=` inside `always` — write a pure expression of `t`.
@@ -111,7 +111,7 @@ on click(card) {
 }
 ```
 - **Supported `on` events:** `click`, `pointer_enter`, `pointer_leave`.
-- **Dual-clock (`t` vs `τ`):** `pose` transitions run on the independent interaction clock `τ` even while timeline `t` is paused, blending smoothly across mid-transition retargets with zero snap and 0-`rAF` idle settlement in `<amx-player>`.
+- **Dual-clock (`t` vs `τ`):** `pose` transitions run on interaction clock `τ` even when `t` is paused, blending retargets smoothly with 0-`rAF` idle settlement in `<amx-player>`.
 - **Pointer input:** `pointer.x`, `pointer.y`, and `pointer.down` are available in expressions when no user actor is named `pointer`.
 
 ## Readouts & external imagery
@@ -119,4 +119,3 @@ on click(card) {
 - For small delivery views, inspect the downsized render and simplify labels before shrinking font sizes.
 - Use local, relative imagery only when it materially helps; keep occlusion, causal state, and live readouts editable and inspect actual contrast/compositing.
 - **CAD conversion (`animatix convert`):** convert `.stl` (native binary/ASCII, zero external tools) or `.step`/`.stp` (via `freecadcmd` or `python3` + `cadquery-ocp`) to self-contained GLB 2.0: `animatix convert part.stl -o assets/part.glb --tolerance 0.1 --unit-scale 1.0 --emit-amx [scene.amx] --backend auto|freecad|ocp [--json]`. Core/WASM stay zero-B-Rep.
-

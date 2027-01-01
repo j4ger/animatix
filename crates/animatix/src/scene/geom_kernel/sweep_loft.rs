@@ -626,15 +626,21 @@ pub fn mesh_loft(
         };
         for step in 0..steps {
             let t = step as f64 / segs as f64;
-            let mut ring = Vec::with_capacity(m);
-            for j in 0..m {
-                let p = if smooth && k >= 2 {
-                    catmull_rom3(aligned[i0][j], aligned[i1][j], aligned[i2][j], aligned[i3][j], t)
-                } else {
-                    lerp3(aligned[i1][j], aligned[i2][j], t)
-                };
-                ring.push(p);
-            }
+            let ring: Vec<Vec3> = if smooth && k >= 2 {
+                aligned[i0]
+                    .iter()
+                    .zip(&aligned[i1])
+                    .zip(&aligned[i2])
+                    .zip(&aligned[i3])
+                    .map(|(((a, b), c), d)| catmull_rom3(*a, *b, *c, *d, t))
+                    .collect()
+            } else {
+                aligned[i1]
+                    .iter()
+                    .zip(&aligned[i2])
+                    .map(|(b, c)| lerp3(*b, *c, t))
+                    .collect()
+            };
             rings.push(ring);
         }
     }

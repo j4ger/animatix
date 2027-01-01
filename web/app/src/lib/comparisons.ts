@@ -342,7 +342,7 @@ class MovingCameraOnGraph(MovingCameraScene):
       },
     ],
     tryEdit: {
-      code: 'view: perspective(130, 50, 20 * unit)',
+      code: 'view: perspective(130deg, 50deg, 20 * unit)',
       en: 'Adjust the camera azimuth or elevation to inspect translucent face sorting from a steeper angle.',
       zh: '调整相机方位角或俯仰角，从不同视角观察半透明面的深度排序表现。',
     },
