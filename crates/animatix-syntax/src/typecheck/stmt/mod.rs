@@ -14,6 +14,7 @@ use crate::typing::{self, Type as TypedType};
 use super::TypeEnv;
 
 pub(super) use return_infer::infer_function_result;
+use return_infer::ordinary_fn_statement_violation;
 
 impl<'a> TypeEnv<'a> {
     pub(super) fn check_stmt(&mut self, stmt: &Stmt, diagnostics: &mut Vec<Diagnostic>) {
@@ -43,18 +44,16 @@ impl<'a> TypeEnv<'a> {
                 children,
                 span,
                 ..
-            } => {
-                self.check_actor_decl(
-                    label,
-                    array_index.is_some(),
-                    ty,
-                    positional_args,
-                    props,
-                    children,
-                    *span,
-                    diagnostics,
-                );
-            },
+            } => self.check_actor_decl(
+                label,
+                array_index.is_some(),
+                ty,
+                positional_args,
+                props,
+                children,
+                *span,
+                diagnostics,
+            ),
             Stmt::LetDecl {
                 name, value, span, ..
             } => self.check_let_decl(name, value, *span, diagnostics),
@@ -663,34 +662,5 @@ impl<'a> TypeEnv<'a> {
             self.check_expr_calls(&modifier.value, diagnostics);
         }
         self.check_stmt_body(body, diagnostics);
-    }
-}
-
-fn ordinary_fn_statement_violation(
-    stmt: &Stmt,
-) -> Option<(&'static str, Option<crate::ast::Span>)> {
-    match stmt {
-        Stmt::ActorDecl { span, .. } => Some(("Actor declaration", *span)),
-        Stmt::Keyframe { span, .. } => Some(("Keyframe", *span)),
-        Stmt::RelativeKeyframe { span, .. } => Some(("Relative keyframe", *span)),
-        Stmt::RelativeEndKeyframe { span, .. } => Some(("Relative-end keyframe", *span)),
-        Stmt::Assignment { span, .. } => Some(("Property assignment", *span)),
-        Stmt::ReactiveBinding { span, .. } => Some(("Reactive binding", *span)),
-        Stmt::PublicProp { span, .. } => Some(("Public property export", *span)),
-        Stmt::Sequence { span, .. } => Some(("Sequence block", *span)),
-        Stmt::Stagger { span, .. } => Some(("Stagger block", *span)),
-        Stmt::Always { span, .. } => Some(("Always block", *span)),
-        Stmt::Evolve { span, .. } => Some(("Evolve block", *span)),
-        Stmt::Integrate { span, .. } => Some(("Integrator block", *span)),
-        Stmt::StateDecl { span, .. } => Some(("State declaration", *span)),
-        Stmt::ForLoop {
-            modifiers, span, ..
-        } if modifiers.iter().any(|modifier| modifier.name.as_deref() == Some("step")) => {
-            Some(("Timed for loop", *span))
-        },
-        Stmt::Scene { span, .. } => Some(("Scene declaration", *span)),
-        Stmt::Config { span, .. } => Some(("Config block", *span)),
-        Stmt::Step { span, .. } => Some(("Step marker", *span)),
-        _ => None,
     }
 }

@@ -291,7 +291,7 @@ impl<'a> Actor<'a> {
             Move | Shift | Rotate | Scale | Shake | Pulse | Bounce | SettleIn | PopIn | GrowIn
             | ShrinkOut => match self.domain {
                 Some(Domain::Model) => Support::Denied(Restriction::Spatial(
-                    "2D motion and transform effects cannot change model-space pose; use xyz or rotate.",
+                    "2D motion and transform effects cannot change model-space pose; use at or rotate.",
                 )),
                 Some(_) => Support::Allowed,
                 None => Support::Unknown,

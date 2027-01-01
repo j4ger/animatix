@@ -13,6 +13,7 @@ Start from the **built-in standard library (`std/*`)** — zero external files o
 - `std/diagram`
 - `std/media`
 - `std/fx`
+- `std/mech`
 <!-- END GENERATED: std-modules -->
 
 Import any module directly (`import "std/layout"`). To customize a module locally, run `animatix eject std/<module>` (e.g. `animatix eject std/diagram -o shared/diagram.amx`). All built-in components use bare enum roles (`roles::eyebrow`, `roles::title`, `roles::body`, `roles::note`, `roles::metric`, `roles::formula`) and the 16 `theme.color.*` tokens.

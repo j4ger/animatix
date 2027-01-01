@@ -107,10 +107,8 @@ pub struct World {
     pub(crate) pending_roots: Vec<String>,
     /// O(1) membership index paired with `pending_roots`.
     pub(crate) pending_roots_set: std::collections::HashSet<String>,
-    /// One mutation epoch for every shape memo in this world: `Timeline::
-    /// invalidate_frame_cache` bumps it once instead of walking every entity.
-    /// Memos key on it and ride with `World` on clone. Not a component store,
-    /// so it stays out of `for_each_store!`.
+    /// Mutation epoch for shape memos, bumped once on cache invalidation.
+    /// Rides with `World` on clone and stays out of `for_each_store!`.
     pub(crate) shape_epoch: ShapeEpoch,
 }
 

@@ -178,9 +178,10 @@ impl Timeline {
         };
         let spatial = self.spatial_declaration(label, ty, &sized, time_ms, diagnostics);
         self.env.spatial_domain = domain.children(ty);
-        let is_loft_child = parent_label
-            .and_then(|p| self.world.get_id(p))
-            .is_some_and(|id| self.world.actor_type(id) == "Loft");
+        let is_loft_child = parent_label.and_then(|p| self.world.get_id(p)).is_some_and(|id| {
+            animatix_core::spatial::role_for_type(self.world.actor_type(id))
+                == animatix_core::spatial::SpatialRole::Loft
+        });
         let mut props = crate::timeline::projection::ordinary_props(ty, &sized, spatial.is_some());
         if is_loft_child {
             props.to_mut().retain(|p| p.name != "at");

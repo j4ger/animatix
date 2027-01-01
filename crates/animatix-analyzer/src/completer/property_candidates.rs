@@ -90,9 +90,6 @@ fn build_builtin_property_item(
     member_form: bool,
 ) -> CompletionItem {
     let mut detail = format!("Property of {ty}");
-    if domain.is_none() && prop == "xyz" {
-        detail.push_str(" · model coordinates");
-    }
     if member_form
         && let Some(spatial_ty) =
             domain.and_then(|d| animatix_syntax::typing::spatial_property_type(d, ty, prop))

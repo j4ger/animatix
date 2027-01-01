@@ -143,3 +143,32 @@ fn infer_scoped_body(body: &[Stmt], env: &mut typing::TypeEnv) -> FunctionFlow {
     env.pop_scope();
     flow
 }
+
+pub(super) fn ordinary_fn_statement_violation(
+    stmt: &Stmt,
+) -> Option<(&'static str, Option<crate::ast::Span>)> {
+    match stmt {
+        Stmt::ActorDecl { span, .. } => Some(("Actor declaration", *span)),
+        Stmt::Keyframe { span, .. } => Some(("Keyframe", *span)),
+        Stmt::RelativeKeyframe { span, .. } => Some(("Relative keyframe", *span)),
+        Stmt::RelativeEndKeyframe { span, .. } => Some(("Relative-end keyframe", *span)),
+        Stmt::Assignment { span, .. } => Some(("Property assignment", *span)),
+        Stmt::ReactiveBinding { span, .. } => Some(("Reactive binding", *span)),
+        Stmt::PublicProp { span, .. } => Some(("Public property export", *span)),
+        Stmt::Sequence { span, .. } => Some(("Sequence block", *span)),
+        Stmt::Stagger { span, .. } => Some(("Stagger block", *span)),
+        Stmt::Always { span, .. } => Some(("Always block", *span)),
+        Stmt::Evolve { span, .. } => Some(("Evolve block", *span)),
+        Stmt::Integrate { span, .. } => Some(("Integrator block", *span)),
+        Stmt::StateDecl { span, .. } => Some(("State declaration", *span)),
+        Stmt::ForLoop {
+            modifiers, span, ..
+        } if modifiers.iter().any(|modifier| modifier.name.as_deref() == Some("step")) => {
+            Some(("Timed for loop", *span))
+        },
+        Stmt::Scene { span, .. } => Some(("Scene declaration", *span)),
+        Stmt::Config { span, .. } => Some(("Config block", *span)),
+        Stmt::Step { span, .. } => Some(("Step marker", *span)),
+        _ => None,
+    }
+}

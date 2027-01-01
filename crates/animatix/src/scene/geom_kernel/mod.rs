@@ -96,14 +96,10 @@ mod tests {
                 quant(mesh.vertices[i2]),
             ];
             for e in 0..3 {
-                let a = qs[e];
-                let b = qs[(e + 1) % 3];
+                let (a, b) = (qs[e], qs[(e + 1) % 3]);
                 assert_ne!(a, b, "{label}: degenerate zero-length edge in triangle");
-                if a < b {
-                    *edge_balance.entry((a, b)).or_insert(0) += 1;
-                } else {
-                    *edge_balance.entry((b, a)).or_insert(0) -= 1;
-                }
+                let (key, delta) = if a < b { ((a, b), 1) } else { ((b, a), -1) };
+                *edge_balance.entry(key).or_insert(0) += delta;
             }
         }
         let open_edges: usize = edge_balance.values().filter(|&&c| c != 0).count();
