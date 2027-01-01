@@ -290,10 +290,9 @@ let bad = face(drum, "front")
     );
     let bad_cyl_rep = Timeline::build_with_diagnostics(&bad_cyl, &Default::default());
     assert!(
-        bad_cyl_rep
-            .diagnostics
-            .iter()
-            .any(|d| d.message.contains("unknown face 'front' for this solid; valid faces: top, bottom")),
+        bad_cyl_rep.diagnostics.iter().any(|d| d
+            .message
+            .contains("unknown face 'front' for this solid; valid faces: top, bottom")),
         "expected Cylinder face diagnostic, got: {:?}",
         bad_cyl_rep.diagnostics
     );
