@@ -266,7 +266,8 @@ impl<'s> Placement<'s> {
             || tokens.iter().any(|t| {
                 matches!(&t.kind, crate::token::TokenKind::Ident(n)
                     if matches!(n.as_str(), "rotate" | "offset" | "orient")
-                        || SPATIAL_TYPES.contains(n.as_str()))
+                        || SPATIAL_TYPES.contains(n.as_str())
+                        || !animatix_core::builtins::named_content_slots_for_type(n.as_str()).is_empty())
             });
         if !spatial
             && !tokens.is_empty()

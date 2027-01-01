@@ -808,6 +808,9 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `PlotCurve` | Canvas, Model, Surface | No child slots in Model |
 | `ScatterPlot` | Canvas, Model, Surface | No child slots in Model |
 | `Group` | Canvas, Model, Surface | Default → inherits placement |
+| `Mask` | Canvas, Surface | Default, `@clip` |
+| `Callout` | Canvas, Surface | `@label` |
+| `Brace` | Canvas, Surface | `@label` |
 | `Space3D` | Canvas | Default → Model |
 | `Light` | Model | No child slots |
 | `Plane` | Model | Default → Surface |
@@ -819,7 +822,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Anchor` | Canvas, Model, Surface | No child slots |
 | `Mesh3D` | Model | Default → Model |
 | `Torus` | Model | No child slots in Model |
-| `Extrude` | Model | Default → Surface |
+| `Extrude` | Model | Default, `@top`, `@bottom` → Surface |
 | `Lathe` | Model | Default → Surface |
 | `Sweep` | Model | Default → Surface |
 | `Loft` | Model | Default → Surface |
@@ -934,7 +937,7 @@ Supports standard 3D shading, material properties, and section planes.
 ### Extrude
 
 Extrudes 2D profile children (such as `Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or a 2D `Boolean`) symmetrically along local Z in `Space3D`.
-Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, default `0`). Holes and multi-contour profiles are preserved as watertight manifolds.
+Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, default `0`). Holes and multi-contour profiles are preserved as watertight manifolds. Alongside default 2D profile children, `Extrude` accepts `@top` and `@bottom` face slots (`Surface` coordinates) for mounting cap artwork or labels.
 
 ### Lathe
 
@@ -1090,8 +1093,7 @@ m: Mask, size: (120, 90), at: (400, 300), clip: window {
 ```
 
 Each instance resolves its own clip child, including in reusable components and plans.
-A reference outside the Mask is a build error. Existing scenes can omit `clip`
-and name the child `clip_shape`. The selected child is used only for clipping. Its own transform applies to the clip
+A reference outside the Mask is a build error. You can also place the clip geometry in a `@clip { ... }` slot, or omit `clip` and name the child `clip_shape`. The selected child is used only for clipping. Its own transform applies to the clip
 region, so `at`, `anchor`, `offset`, `rotate`, and `scale` on it move and scale the
 clip. Any primitive that produces vector geometry can be a clip shape — the built-in
 shapes (`Rect`, `Ellipse`, `Polygon`, `Path`, `Line`, `Arrow`, `Svg`) and extension
@@ -1128,7 +1130,7 @@ A leader line with an arrowhead and an optional text label. In manual mode `from
 - `standoff`: Number — gap in scene pixels between the tip and the target edge (default 40)
 - `to_offset`: Tuple `(x, y)` — fine adjustment applied after placement (default `(0, 0)`)
 
-Target resolution composes the target's full ancestor transform chain, so a callout attaches correctly to a nested, scaled, or rotated actor. Label text compiles at 24 pt by default.
+Target resolution composes the target's full ancestor transform chain, so a callout attaches correctly to a nested, scaled, or rotated actor. Label text compiles at 24 pt by default. Both `Callout` and `Brace` also accept a `@label { ... }` slot for rich label actors (`Text`, `Math`, `Group`, etc.).
 
 **Example:**
 ```animatix

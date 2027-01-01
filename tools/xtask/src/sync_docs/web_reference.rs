@@ -7,7 +7,7 @@ use animatix_core::caps::ActorCategory;
 use animatix_core::effect::{EffectParamKind, EffectParamUnit, EffectParamValue};
 use serde::Serialize;
 
-use super::properties::{ResolvedPropertyGroup, actor_placement_domains, spatial_children_summary};
+use super::properties::{ResolvedPropertyGroup, actor_children_summary, actor_placement_domains};
 
 #[derive(Serialize)]
 pub struct ApiReferenceExport {
@@ -128,7 +128,7 @@ pub fn build_export(groups: &[ResolvedPropertyGroup]) -> ApiReferenceExport {
                     .collect(),
                 value_prop: primitive.value_prop.map(str::to_owned),
                 placement: actor_placement_domains(ty),
-                children: spatial_children_summary(primitive.spatial, false),
+                children: actor_children_summary(ty, primitive.spatial, false),
                 own_properties: primitive.own_properties.iter().map(|s| (*s).to_owned()).collect(),
                 advanced: primitive.advanced,
             }

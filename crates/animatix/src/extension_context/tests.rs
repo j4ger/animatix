@@ -509,6 +509,7 @@ fn extension_property_survives_carry_bag_serde() {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         },
     )
     .expect("register Gauge");

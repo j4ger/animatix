@@ -527,7 +527,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "Default, @clip",
       "own_properties": [
         "clip",
         "invert",
@@ -601,7 +601,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "@label",
       "own_properties": [],
       "advanced": false
     },
@@ -661,7 +661,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "—",
+      "children": "@label",
       "own_properties": [
         "direction"
       ],
@@ -920,7 +920,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default → Surface",
+      "children": "Default, @top, @bottom → Surface",
       "own_properties": [],
       "advanced": false
     },

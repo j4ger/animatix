@@ -4,6 +4,7 @@
 - Start from the built-in standard library (`import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`, `"std/mech"`) whenever it removes work. Use `roles::*` bare enums and `theme.color.*` tokens, and never hand a template control of causal geometry.
 - Use `at: target.port` (with optional `anchor` and `offset`) for adjacent sibling labels, or bind endpoints to actor/named `Anchor` ports (`child.right`) in parent/scene space; verify connections during motion, not only at rest.
 - Components with `pub default` (and primitives with a primary `value_prop`, e.g. `Text`, `Counter`, `Image`) accept direct assignment (`caption = "Next"`, `tiles[0] = "9"`).
+- Prefer named content slots where supported: `Mask` accepts `@clip { ... }` alongside default masked children, and `Callout` / `Brace` accept `@label { ... }` for rich label actors.
 
 ## Standard-library character budgets (`std/layout` + `std/diagram` + `std/media`)
 Applies to scenes using `Frame` (`std/layout`), `CalloutCard` / `Node` (`std/diagram`), and `SubtitleBar` (`std/media`). Sizes scale proportionally with `unit() = min(w, h) / 720` (table below shows `1280×720` budgets; scale char widths proportionally for `960×540`). If text wraps unexpectedly or `animatix audit` reports `text.overflow`, **cut words** — never shrink fonts below `fit_min_size` or hand-nudge `max_width`.
