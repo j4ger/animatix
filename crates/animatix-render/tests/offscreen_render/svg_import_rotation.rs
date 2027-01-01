@@ -30,7 +30,7 @@ fn editable_svg_rotation_matches_handwritten_amx() {
     let expected = build_checked(
         r#"config { canvas_size: (320, 220) }
         #0s
-        rig: Group, at: (160, 100), rotation: pi / 2 {
+        rig: Group, at: (160, 100), rotate: pi / 2 {
             mark: Rect, size: (8, 6), at: (20, 0), color: (1, 0, 0, 1)
         }"#,
     );

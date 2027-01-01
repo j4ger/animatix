@@ -94,7 +94,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       toggle.click();
       hero.querySelector('[data-experiment-token]').click();
       const editor = hero.querySelector('[data-testid="source-textarea"]');
-      if (hero.querySelector('[data-testid="source-panel"]').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '8') {
+      if (hero.querySelector('[data-testid="source-panel"]').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '0.5') {
         throw Error('Hero experiment did not select the editable value');
       }
       toggle.click();
