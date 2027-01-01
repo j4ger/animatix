@@ -105,6 +105,18 @@ pub(crate) fn collect_curves(
         } else {
             world.property_value_type(id, schema)
         };
+        let value_type = match value_type {
+            ValueType::Union(_) => match world.read_property_value_or_default(id, schema, times[0])
+            {
+                PropertyValue::F32(_) => ValueType::F32,
+                PropertyValue::Vec2(_) => ValueType::Vec2,
+                PropertyValue::Vec3(_) => ValueType::Vec3,
+                PropertyValue::Vec4(_) => ValueType::Vec4,
+                PropertyValue::Color(_) => ValueType::Color,
+                _ => continue,
+            },
+            other => other,
+        };
         let suffixes: &[&str] = match value_type {
             ValueType::F32 => &[""],
             ValueType::Vec2 => &["X", "Y"],
@@ -478,22 +490,19 @@ mod tests {
     fn curve_samples_use_compiled_track_values_without_moving_the_time_axis() {
         let source = r#"
 #0s
-r: Rect, rotation: 0, at: (100, 100)
-r.rotation = 1.047197551 [1s, ease: spring(2, 9)]
+r: Rect, rotate: 0, at: (100, 100)
+r.rotate = 1.047197551 [1s, ease: spring(2, 9)]
 r.at = (200, 300) [1s, ease: spring(2, 9)]
 
 #1.25s
-r.rotation = 2.094395102 [1s, ease: linear]
+r.rotate = 2.094395102 [1s, ease: linear]
 "#;
         let (ast, errors) = animatix_syntax::parser::parse_source(source);
         assert!(errors.is_empty(), "{errors:?}");
         let timeline = Timeline::build(&ast.unwrap());
         let id = timeline.get_entity_id("r").unwrap();
         let curves = collect_curves(&timeline, "r", id, Theme::default());
-        for (label, expected) in [
-            ("rotation", std::f32::consts::FRAC_PI_3),
-            ("position.Y", 300.0),
-        ] {
+        for (label, expected) in [("rotate", std::f32::consts::FRAC_PI_3), ("at.Y", 300.0)] {
             let channel = curves.iter().find(|c| c.label == label).unwrap();
             let trace = channel.trace(&timeline);
             assert_eq!(trace.samples.iter().find(|(t, _)| *t == 0.35), Some(&(0.35, expected)));
@@ -509,16 +518,16 @@ r.rotation = 2.094395102 [1s, ease: linear]
         let source = r#"
 #0s
 space: Space3D, at: (320, 180) {
-    ball: Sphere, xyz: (0, 0, 0), radius: 20
+    ball: Sphere, at: (0, 0, 0), radius: 20
 }
-ball.xyz = (0, 0, 60) [1s, ease: spring(2, 9)]
+ball.at = (0, 0, 60) [1s, ease: spring(2, 9)]
 "#;
         let (ast, errors) = animatix_syntax::parser::parse_source(source);
         assert!(errors.is_empty(), "{errors:?}");
         let timeline = Timeline::build(&ast.unwrap());
         let id = timeline.get_entity_id("ball").unwrap();
         let curves = collect_curves(&timeline, "ball", id, Theme::default());
-        let z = curves.iter().find(|channel| channel.label == "xyz.Z").unwrap();
+        let z = curves.iter().find(|channel| channel.label == "at.Z").unwrap();
         let trace = z.trace(&timeline);
         let crest = trace.samples.iter().find(|(t, _)| *t == 0.35).unwrap().1;
         assert!((crest - 89.79).abs() < 0.01, "crest={crest}");
