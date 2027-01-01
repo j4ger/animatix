@@ -3655,13 +3655,13 @@ and visual audit can still inspect a frame with recoverable modifier errors.
 
 ```bash
 # Export full timeline + auto hold (sibling out.gif when -o is omitted with --preset article-gif)
-animatix render examples/showcase/make-room.amx -o out.gif
+animatix render examples/showcase/bezier-casteljau.amx -o out.gif
 
 # Export with a 2-second trailing hold
-animatix render examples/showcase/make-room.amx -o out.gif --hold 2.0
+animatix render examples/showcase/bezier-casteljau.amx -o out.gif --hold 2.0
 
 # Export explicit 3-second slice (hold is ignored when --duration is set)
-animatix render examples/showcase/make-room.amx -o out.gif --duration 3.0
+animatix render examples/showcase/bezier-casteljau.amx -o out.gif --duration 3.0
 ```
 
 **Build-time overrides (`--set`, `--vars-file`, `--inputs`) and `animatix render --data`.**
@@ -3699,10 +3699,10 @@ source + effective-parameter + render-config fingerprint skip), graceful
 
 ```bash
 # Export to WebM with VP9
-animatix render examples/showcase/quiet-carriage.amx -o out.webm --codec vp9
+animatix render examples/learn/quiet-carriage.amx -o out.webm --codec vp9
 
 # Auto-detect WebM from output extension (auto-selects VP9)
-animatix render examples/showcase/quiet-carriage.amx -o out.webm
+animatix render examples/learn/quiet-carriage.amx -o out.webm
 
 # WebM with custom resolution and framerate
 animatix render crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 960 --height 540 --fps 24 -o out.webm
@@ -3710,7 +3710,7 @@ animatix render crates/animatix-web/tests/fixtures/amx/composition/14_multiscene
 
 ```bash
 # Low-FPS quick preview
-animatix render examples/showcase/quiet-carriage.amx -o out.gif --fps 10
+animatix render examples/learn/quiet-carriage.amx -o out.gif --fps 10
 ```
 
 **Transparent / alpha export (`--transparent`):** Preserves the scene's uncomposited alpha channel (clearing the canvas and any aspect-ratio padding to transparent instead of the theme background) across single scenes and multi-scene transitions. Supported targets are `.webm` (VP9 `yuva420p`), `.mov` (Apple ProRes 4444 `prores_ks` `yuva444p10le`, auto-selected when `--codec auto` is paired with `--transparent`), `.png`, `.webp`, `.gif` (1-bit transparent index with `DisposalMethod::Background`, plus transparent non-JPEG `--poster` frames), and `--format frames` (`png` or `webp`). Passing `--transparent` with opaque-only formats (`.mp4`, `.jpg`) or H.264 codecs exits with status code `2`.

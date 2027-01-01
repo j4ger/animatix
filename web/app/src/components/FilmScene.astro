@@ -15,24 +15,28 @@ const copy = (en: string, zh: string) => choose(language, en, zh);
 const {t} = ui(language);
 const {id, title, width, height, duration} = film;
 const media = film.localized && language === 'zh' ? `${id}-zh-Hans` : id;
-const experiment = id === 'camera-lens' ? {
-  token: 'let target_fstop = 8', time: 21.8, from: '8', to: '2.8',
-  prompt: copy('Try stopping down only to f/2.8 and watch the background bokeh stay soft.', '试着把目标光圈改成 2.8，看看背景虚化与景深如何变化。'),
-} : id === 'wagon-wheel' ? {
-  token: 'sample.band.opacity = 1', time: 14, from: '1', to: '0',
-  prompt: copy('Hide the tread strip. Can you still tell which way the spokes seem to move?', '把胎纹带藏起来，还看得出辐条像在往哪边转吗？'),
-} : id === 'three-shadows' ? {
-  token: 'stage.view = hero_view', time: 15.5, from: 'hero_view', to: 'overhead',
-  prompt: copy('End with an overhead view to compare the solid with its circular floor shadow.', '把最后一镜改成俯视，直接对照地面上的圆形投影。'),
+const experiment = id === 'watch-escapement' ? {
+  token: 'let freq = 0.5', time: 10.0, from: '0.5', to: '1',
+  prompt: copy('Double the balance-wheel beat frequency and watch the escape wheel step twice as fast.', '把摆轮节拍频率翻倍，观察擒纵轮步进与脉冲的联动加速。'),
+} : id === 'rolling-shutter' ? {
+  token: 'let readout_ms = 20', time: 11.5, from: '20', to: '35',
+  prompt: copy('Increase sensor readout time to 35 ms and watch the propeller curve even more sharply.', '把传感器读出时间提高到 35 ms，观察螺旋桨弯折程度进一步加剧。'),
+} : id === 'pin-tumbler-lock' ? {
+  token: 'let unlock_angle = 72', time: 15.0, from: '72', to: '90',
+  prompt: copy('Rotate the plug a full 90 degrees once every pin clears the shear line.', '把锁芯转角改为 90 度，观察弹子对齐剪切线后的完整旋转。'),
 } : undefined;
-const preset = id === 'camera-lens' ? {
-  name: 'target_fstop', time: 18.6, title: copy('Target aperture', '目标光圈'),
-  prompt: copy('Compare f/2.8 vs f/8 to see how stopping down narrows the 3D light cone and deepens focus.', '切换 f/2.8 到 f/8，对比 3D 光锥收窄与取景器景深变化。'),
-  items: ['2.8', '5.6', '8'], defaultValue: '8', unit: '',
-} : id === 'rain-umbrella' ? {
-  name: 'run_speed', time: 14, title: copy('Final speed', '最后一段的步速'),
-  prompt: copy('At 2 m/s, the walker keeps pace with the rain. Where does it appear to fall from?', '试试 2 m/s。人与雨的横向速度一样，雨看起来从哪儿落下？'),
-  items: ['1', '2', '4'], defaultValue: '4', unit: ' m/s',
+const preset = id === 'watch-escapement' ? {
+  name: 'freq', time: 8.0, title: copy('Beat frequency', '摆轮节拍'),
+  prompt: copy('Compare slow inspection vs. crisp mechanical tick rates on the 3D escapement.', '切换慢速观察与高速节拍，对比三维擒纵机构的步进节奏。'),
+  items: ['0.25', '0.5', '1'], defaultValue: '0.5', unit: ' Hz',
+} : id === 'rolling-shutter' ? {
+  name: 'readout_ms', time: 10.0, title: copy('Readout time', '读出耗时'),
+  prompt: copy('Compare 0 ms (global shutter) against 20 ms and 35 ms rolling scanout.', '对比 0 ms（全局快门）与 20 ms、35 ms 卷帘扫描产生的形变差异。'),
+  items: ['0', '10', '20', '35'], defaultValue: '20', unit: ' ms',
+} : id === 'self-attention' ? {
+  name: 'temperature', time: 10.0, title: copy('Sampling temperature', '采样温度'),
+  prompt: copy('Compare T = 0.2 (sharp) vs. T = 1.4 (creative) on the live softmax distribution.', '切换 T = 0.2（锐利）与 T = 1.4（发散），观察实时 Softmax 概率分布变化。'),
+  items: ['0.2', '1', '1.4'], defaultValue: '1', unit: '',
 } : id === 'quiet-carriage' ? {
   name: 'speaker_level', time: 8, title: copy('Speaker strength', '耳机的反向声波'),
   prompt: copy('Try half strength. Watch what remains in the sum at the ear.', '把反向声波减半，看看耳朵位置还剩多少波动。'),

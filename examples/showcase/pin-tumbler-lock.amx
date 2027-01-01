@@ -1,0 +1,266 @@
+// Pin-Tumbler Lock (Director's Cut): 3D CAD Extrude key, Lathe conical pins & live cam-follower physics.
+import "std/layout"
+
+config {
+  theme: "studio",
+  appearance: dark,
+  canvas: (1280, 720),
+  duration: 20s,
+  ease: in_out
+}
+
+// Top-level numeric parameters (exposed as Playground sliders / presets)
+let pin_spacing = 54
+let shear_z = 26
+let plug_radius = 44
+let driver_len = 28
+let spring_turns = 5
+let unlock_angle = 72
+
+let obsidian = #12100e
+let housing_bronze = #4a4238
+let housing_cut = #26221c
+let brass = #c79846
+let key_brass = #efc05c
+let brass_groove = #a67a2e
+let wrong_key_tint = #8d7659
+let wrong_groove = #66533c
+let driver_blue = #4a90d9
+let key_gold = #f4c542
+let shear_emerald = #22c55e
+let jam_red = #ef4444
+let spring_steel = #cdd4dd
+let ink = theme.color.ink
+
+let u = unit()
+let plug_center_z = shear_z - plug_radius
+let spring_base_h = 38
+let rest_z = -18
+let pk = 15
+
+// 5 pin stacks: key-pin lengths, right-key valleys (44 - k_i), wrong-key valleys, X positions
+let k_len = {36, 44, 30, 48, 38}
+let r_val = {8, 0, 14, -4, 6}
+let w_val = {8, 10, 14, -14, 6}
+let px = {-2 * pin_spacing, -pin_spacing, 0, pin_spacing, 2 * pin_spacing}
+
+fn s_curve(t: Num, t0: Num, t1: Num) -> Num {
+  let p = clamp((t - t0) / (t1 - t0), 0, 1)
+  return (p * p) * (3 - 2 * p)
+}
+
+fn seg_lerp(x: Num, a: Num, b: Num, za: Num, zb: Num) -> Num {
+  return za + ((x - a) / (b - a)) * (zb - za)
+}
+
+// Continuous sawtooth bitting height profile matching the Extrude Polygon 1:1
+fn key_profile_z(x: Num, v1: Num, v2: Num, v3: Num, v4: Num, v5: Num) -> Num {
+  return if x >= 152 { rest_z }
+  else if x >= 132 { seg_lerp(x, 132, 152, pk, rest_z) }
+  else if x >= 114 { seg_lerp(x, 114, 132, v5, pk) }
+  else if x >= 102 { v5 }
+  else if x >= 81 { seg_lerp(x, 81, 102, pk, v5) }
+  else if x >= 60 { seg_lerp(x, 60, 81, v4, pk) }
+  else if x >= 48 { v4 }
+  else if x >= 27 { seg_lerp(x, 27, 48, pk, v4) }
+  else if x >= 6 { seg_lerp(x, 6, 27, v3, pk) }
+  else if x >= -6 { v3 }
+  else if x >= -27 { seg_lerp(x, -27, -6, pk, v3) }
+  else if x >= -48 { seg_lerp(x, -48, -27, v2, pk) }
+  else if x >= -60 { v2 }
+  else if x >= -81 { seg_lerp(x, -81, -60, pk, v2) }
+  else if x >= -102 { seg_lerp(x, -102, -81, v1, pk) }
+  else if x >= -114 { v1 }
+  else if x >= -135 { seg_lerp(x, -135, -114, pk, v1) }
+  else { pk }
+}
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: obsidian, legend: false, camera_follow: false
+  header: Col, at: (216 * u, 52 * u), align: start, gap: 4 * u, camera_follow: false {
+    eyebrow: Text("PIN-TUMBLER LOCK"), font_size: 16 * u, font_weight: 700, letter_spacing: 2, color: brass
+    title: Text("Five pins. One shear line."), font_size: 28 * u, font_weight: 700, color: ink
+  }
+  // Shear-line leader + tolerance tag
+  shear_callout: Group, at: (w - 44 * u, 326 * u), camera_follow: false {
+    shear_leader: Line((-196 * u, 0), (-154 * u, 0)), stroke: with_alpha(shear_emerald, 0.72), stroke_width: 1.5 * u
+    shear_tag: Text("SHEAR · ±0.1 mm"), at: (0, 0), anchor: right, font_size: 16 * u, font_weight: 700, letter_spacing: 1, color: shear_emerald
+  }
+  // Establishing part callouts (visible during opening orbit, fade before wrong key enters)
+  part_guide: Group, at: (w - 44 * u, 210 * u), opacity: 0, camera_follow: false {
+    g_spring: Text("01 · SPRING"), at: (0, -34 * u), anchor: right, font_size: 16 * u, font_weight: 700, color: spring_steel
+    g_driver: Text("02 · DRIVER PIN"), at: (0, 0), anchor: right, font_size: 16 * u, font_weight: 700, color: driver_blue
+    g_keypin: Text("03 · KEY PIN"), at: (0, 34 * u), anchor: right, font_size: 16 * u, font_weight: 700, color: key_gold
+  }
+  status_hud: Group, at: (w * 0.5, h - 54 * u), camera_follow: false {
+    status_pill: Rect((340 * u, 40 * u)), at: (0, 0), corner_radius: 20 * u, color: with_alpha(#1f1c18, 0.94), stroke: housing_bronze, stroke_width: 1.6
+    status_text: Text("LOCKED"), at: (0, 0), font_size: 16 * u, font_weight: 700, letter_spacing: 2, color: driver_blue
+  }
+
+  // Main 3D Lock Cutaway Assembly
+  lock_stage: Space3D, at: (w * 0.5, h * 0.52), view: ortho(8deg, 8deg), lighting: studio_pbr, scale: 1.42 {
+    key_light: Light, at: (160, 260, 280), intensity: 1.85
+    housing: Boolean, op: subtract, at: (0, 0, 20), color: housing_bronze, metallic: 0.58, roughness: 0.36 {
+      outer_block: Box3D, size: (336, 98, 194), bevel: 4
+      front_cutaway: Box3D, size: (308, 72, 160), at: (0, 32, 0), color: housing_cut
+      plug_bore: Cylinder, at: (0, 0, -38), rotate: (0, 90deg, 0), radius: plug_radius + 2, height: 356, color: housing_cut
+    }
+    shear_bar: Box3D, at: (0, 20, shear_z), size: (306, 8, 3.5), color: with_alpha(shear_emerald, 0.55), metallic: 0.1, roughness: 0.2
+    jam_ring_2: Torus, at: (px[1], 0, shear_z), radius: 14, tube_radius: 2.2, segments: 24, color: jam_red, opacity: 0
+    jam_ring_4: Torus, at: (px[3], 0, shear_z), radius: 14, tube_radius: 2.2, segments: 24, color: jam_red, opacity: 0
+
+    // 5 helical springs + 5 driver pins via loop
+    for i in range(0, 5) {
+      let top0 = (plug_center_z + rest_z) + k_len[i]
+      spring[i]: Group, at: (px[i], 0, top0 + driver_len) {
+        coil[i]: Sweep, anchor: bottom, spine: (t) => (cos((t * spring_turns) * 6.283185) * 8.5, sin((t * spring_turns) * 6.283185) * 8.5, t * spring_base_h),
+          domain: (0, 1), segments: 44, caps: true, color: spring_steel, metallic: 0.88, roughness: 0.22 {
+          w_sec[i]: Circle, radius: 1.8
+        }
+      }
+      driver[i]: Cylinder, at: (px[i], 0, top0 + driver_len * 0.5), radius: 10.5, height: driver_len,
+        color: driver_blue, metallic: 0.72, roughness: 0.26
+    }
+
+    // Rotating Brass Plug Assembly
+    plug_group: Group, at: (0, 0, plug_center_z) {
+      plug_shell: Boolean, op: subtract, at: (0, 0, 0), color: brass, metallic: 0.82, roughness: 0.24 {
+        plug_body: Cylinder, rotate: (0, 90deg, 0), radius: plug_radius, height: 300
+        plug_cut: Box3D, at: (0, 26, 12), size: (310, 48, 72), color: #9c722f
+      }
+      for i in range(0, 5) {
+        let kl = k_len[i]
+        key_pin[i]: Lathe, sweep: 360deg, segments: 24, at: (px[i], 0, rest_z), color: key_gold, metallic: 0.84, roughness: 0.2 {
+          kp[i]: Path, commands: {move_to(0, 0), line_to(4.2, 0), line_to(10.5, 6.5), line_to(10.5, kl), line_to(0, kl)}
+        }
+      }
+      // Wrong Key & Right Key (single-piece beveled CAD Extrudes)
+      wrong_key: Group, at: (-360, 0, 0), opacity: 0 {
+        wk_body: Extrude, depth: 8, bevel: 1.4, rotate: (90deg, 0, 0), color: wrong_key_tint, metallic: 0.74, roughness: 0.32 {
+          wk_profile: Boolean, op: subtract {
+            wk_outline: Polygon, points: {
+              (-236, -18), (-220, -32), (-166, -32), (-154, -20), (-154, -26), (144, -26), (152, -18),
+              (132, pk), (114, w_val[4]), (102, w_val[4]), (81, pk), (60, w_val[3]), (48, w_val[3]), (27, pk),
+              (6, w_val[2]), (-6, w_val[2]), (-27, pk), (-48, w_val[1]), (-60, w_val[1]), (-81, pk),
+              (-102, w_val[0]), (-114, w_val[0]), (-135, pk), (-148, pk), (-148, 22), (-166, 32), (-220, 32), (-236, 18)
+            }
+            wk_hole: Circle, radius: 11, at: (-208, 0)
+          }
+        }
+        wk_groove: Box3D, at: (-12, 4.1, -18), size: (270, 1.2, 4.5), color: wrong_groove, metallic: 0.65, roughness: 0.42
+      }
+      right_key: Group, at: (-360, 0, 0), opacity: 0 {
+        rk_body: Extrude, depth: 8, bevel: 1.4, rotate: (90deg, 0, 0), color: key_brass, metallic: 0.88, roughness: 0.18 {
+          rk_profile: Boolean, op: subtract {
+            rk_outline: Polygon, points: {
+              (-236, -18), (-220, -32), (-166, -32), (-154, -20), (-154, -26), (144, -26), (152, -18),
+              (132, pk), (114, r_val[4]), (102, r_val[4]), (81, pk), (60, r_val[3]), (48, r_val[3]), (27, pk),
+              (6, r_val[2]), (-6, r_val[2]), (-27, pk), (-48, r_val[1]), (-60, r_val[1]), (-81, pk),
+              (-102, r_val[0]), (-114, r_val[0]), (-135, pk), (-148, pk), (-148, 22), (-166, 32), (-220, 32), (-236, 18)
+            }
+            rk_hole: Circle, radius: 11, at: (-208, 0)
+          }
+        }
+        rk_groove: Box3D, at: (-12, 4.1, -18), size: (270, 1.2, 4.5), color: brass_groove, metallic: 0.78, roughness: 0.3
+      }
+    }
+  }
+
+// Beat 1: Architectural orbit + establishing part guide
+#0.2s
+  lock_stage.view = ortho(16deg, 11deg) [2.9s, ease: ease_in_out]
+  part_guide.opacity = 1 [0.55s, delay: 0.3s, ease: ease_out]
+
+// Beat 2A: Wrong key slides in (3.2s -> 5.1s)
+#3.2s
+  part_guide.opacity = 0 [0.3s, ease: ease_out]
+  wrong_key.opacity = 1 [0.25s, ease: ease_out]
+  status_text.text = "WRONG KEY"
+  status_text.color = key_gold [0.2s, ease: ease_out]
+
+// Beat 2B: Dolly in onto Pin 2 jamming UP
+#5.2s
+  camera.zoom = 1.38 [0.8s, ease: ease_in_out]
+  camera.at = (68 * u, 16 * u) [0.8s, ease: ease_in_out]
+  jam_ring_2.opacity = 1 [0.3s, ease: ease_out]
+  key_pin__1.color = jam_red [0.3s, ease: ease_out]
+  status_pill.stroke = jam_red [0.25s, ease: ease_out]
+  status_text.text = "PIN 2 · KEY PIN JAMS"
+  status_text.color = jam_red [0.2s, ease: ease_out]
+
+// Beat 2C: Glide across to Pin 4 (driver pin dropped DOWN)
+#7.2s
+  camera.at = (-68 * u, 8 * u) [0.75s, ease: ease_in_out]
+  jam_ring_4.opacity = 1 [0.3s, delay: 0.2s, ease: ease_out]
+  driver__3.color = jam_red [0.3s, delay: 0.2s, ease: ease_out]
+  status_text.text = "PIN 4 · DRIVER PIN JAMS"
+
+// Beat 2D: Pull back for blocked plug twitch
+#8.7s
+  camera.zoom = 1 [0.6s, ease: ease_in_out]
+  camera.at = (0, 0) [0.6s, ease: ease_in_out]
+  plug_group.rotate = (5deg, 0, 0) [0.22s, ease: ease_out]
+
+#9s
+  plug_group.rotate = (0deg, 0, 0) [0.26s, ease: spring(10, 10)]
+
+// Beat 3: Withdraw wrong key; insert correct brass key
+#9.5s
+  jam_ring_2.opacity = 0 [0.25s, ease: ease_out]
+  jam_ring_4.opacity = 0 [0.25s, ease: ease_out]
+  key_pin__1.color = key_gold [0.25s, ease: ease_out]
+  driver__3.color = driver_blue [0.25s, ease: ease_out]
+  status_pill.stroke = housing_bronze [0.25s, ease: ease_out]
+
+#10.4s
+  wrong_key.opacity = 0 [0.3s, ease: ease_in]
+
+#10.9s
+  right_key.opacity = 1 [0.25s, ease: ease_out]
+  status_text.text = "KEY ALIGNING"
+  status_text.color = brass [0.2s, ease: ease_out]
+
+// Beat 4: All 5 pins click dead-on emerald shear line -> hero orbit + unlock
+#13.1s
+  shear_bar.color = shear_emerald [0.35s, ease: ease_out]
+  status_pill.stroke = shear_emerald [0.3s, ease: ease_out]
+  status_text.text = "UNLOCKED"
+  status_text.color = shear_emerald [0.25s, ease: ease_out]
+
+#14.2s
+  lock_stage.view = ortho(28deg, 18deg) [1.2s, ease: ease_in_out]
+  plug_group.rotate = (unlock_angle * 1deg, 0, 0) [1.35s, ease: ease_in_out]
+
+// Beat 5: Rotate back to 0deg first, then lock status snaps cleanly at #18.45s
+#17.5s
+  lock_stage.view = ortho(8deg, 8deg) [1.6s, ease: ease_in_out]
+  plug_group.rotate = (0deg, 0, 0) [0.95s, ease: ease_in_out]
+
+#18.45s
+  shear_bar.color = with_alpha(shear_emerald, 0.55) [0.25s, ease: ease_out]
+  status_pill.stroke = housing_bronze [0.18s, ease: ease_out]
+  status_text.text = "LOCKED"
+  status_text.color = driver_blue [0.18s, ease: ease_out]
+
+#19.4s
+  right_key.opacity = 0 [0.35s, ease: ease_in]
+  always {
+    let wk_x = -360 + (s_curve(t, 3.2, 5.1) - s_curve(t, 9.5, 10.6)) * 360
+    let rk_x = -360 + (s_curve(t, 10.9, 12.9) - s_curve(t, 18.5, 19.6)) * 360
+    wrong_key.at = (wk_x, 0, 0)
+    right_key.at = (rk_x, 0, 0)
+    let use_right = if t >= 10.8 { 1 } else { 0 }
+    for i in range(0, 5) {
+      let b = if use_right > 0.5 {
+        key_profile_z(px[i] - rk_x, r_val[0], r_val[1], r_val[2], r_val[3], r_val[4])
+      } else {
+        key_profile_z(px[i] - wk_x, w_val[0], w_val[1], w_val[2], w_val[3], w_val[4])
+      }
+      let top = (plug_center_z + b) + k_len[i]
+      key_pin[i].at = (px[i], 0, b)
+      driver[i].at = (px[i], 0, top + driver_len * 0.5)
+      spring[i].at = (px[i], 0, top + driver_len)
+    }
+  }
+
+#20s

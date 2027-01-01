@@ -17,26 +17,26 @@
 </p>
 
 <p align="center">
-  <a href="https://amx.j4ger.dev/showcase/camera-lens/">
-    <img src="docs/assets/readme-hero-camera-lens.gif" width="760" alt="50mm f/1.4 camera lens optical ray-tracing and live bokeh simulation rendered by Animatix">
+  <a href="https://amx.j4ger.dev/films/watch-escapement/">
+    <img src="web/content/posters/watch-escapement.webp" width="760" alt="3D Swiss lever watch escapement macro rendered by Animatix">
   </a>
   <br>
-  <sub>50mm f/1.4 optical ray-tracing &amp; sensor bokeh — authored in <a href="examples/showcase/camera-lens.amx"><code>camera-lens.amx</code></a> · <a href="https://amx.j4ger.dev/showcase/camera-lens/">Open live in browser →</a></sub>
+  <sub>Swiss lever watch escapement in 3D PBR macro — authored in <a href="examples/showcase/watch-escapement.amx"><code>watch-escapement.amx</code></a> · <a href="https://amx.j4ger.dev/films/watch-escapement/">Open live in browser →</a></sub>
 </p>
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <a href="examples/showcase/sideways-circle.amx"><img src="web/content/posters/sideways-circle.webp" alt="3D Euler helix with live 2D waveform and harmonic spectrum"></a><br>
-      <sub><strong>3D + 2D Hybrid</strong> · <code>Space3D</code> + plots</sub>
+      <a href="examples/showcase/pin-tumbler-lock.amx"><img src="web/content/posters/pin-tumbler-lock.webp" alt="3D CAD pin-tumbler lock cutaway"></a><br>
+      <sub><strong>3D CAD Cutaway</strong> · <code>Extrude</code> + <code>Lathe</code></sub>
     </td>
     <td align="center" width="33%">
-      <a href="examples/showcase/move-the-basis.amx"><img src="web/content/posters/move-the-basis.png" alt="2D linear algebra shear transformation"></a><br>
-      <sub><strong>2D Math &amp; Diagrams</strong> · dark studio</sub>
+      <a href="examples/showcase/phased-array.amx"><img src="web/content/posters/phased-array.webp" alt="RF phased-array beamforming industrial blueprint"></a><br>
+      <sub><strong>Industrial Blueprint</strong> · RF beamforming</sub>
     </td>
     <td align="center" width="33%">
-      <a href="examples/showcase/move-the-basis.amx"><img src="docs/assets/readme-paper-theme.png" alt="Light-mode paper theme article figure"></a><br>
-      <sub><strong>Article Companion</strong> · <code>--theme paper</code></sub>
+      <a href="examples/showcase/bezier-casteljau.amx"><img src="web/content/posters/bezier-casteljau.webp" alt="Hand-drawn De Casteljau Bézier curve on paper"></a><br>
+      <sub><strong>Sketchbook Paper</strong> · <code>theme: "paper"</code></sub>
     </td>
   </tr>
 </table>
@@ -94,7 +94,7 @@ animatix render scene.amx --theme paper -o dist/embed.html
 # 4. Query built-in DSL specs, run visual layout checks, or open the native GPU workbench
 animatix spec --list
 animatix audit scene.amx --format brief
-cargo run --bin animatix-gui -- examples/showcase/camera-lens.amx
+cargo run --bin animatix-gui -- examples/showcase/watch-escapement.amx
 ```
 
 ## Highlights & current limits (`v0.1.0`)

@@ -1,0 +1,222 @@
+// OLED Subpixels (Director's Cut): There is no yellow pixel on your screen — PenTile RGBG macro.
+import "std/layout"
+
+config {
+  theme: "studio",
+  appearance: dark,
+  canvas: (1280, 720),
+  duration: 18s,
+  ease: in_out
+}
+
+// Interactive channel defaults (Playground sliders / URL presets)
+let red_pct = 100
+let green_pct = 92
+let blue_pct = 0
+
+let u = unit()
+let ink = theme.color.ink
+let stage_bg = #050608
+let card_bg = #0c0f16
+let card_edge = with_alpha(#ffffff, 0.14)
+let yellow_col = #ffeb00
+let cyan_col = #00f0ff
+let magenta_col = #ff22ee
+let white_col = #ffffff
+let r_col = #ff2a2a
+let g_col = #22ff55
+let b_col = #2a7bff
+let ch_tags = {"R", "G", "B"}
+let ch_cols = {r_col, g_col, b_col}
+
+let disc_cx = 472 * u
+let disc_cy = 374 * u
+let disc_r = 128 * u
+let loupe_r = 152 * u
+let pitch = 44 * u
+let bar_w = 144 * u
+let dolly_pan_x = (640 * u - disc_cx) * 0.72
+let dolly_pan_y = (360 * u - disc_cy) * 0.5
+
+fn s_curve(x: Num, a: Num, b: Num) -> Num {
+  let p = clamp((x - a) / (b - a), 0, 1)
+  return (p * p) * (3 - 2 * p)
+}
+
+fn mix4(t: Num, v0: Num, v1: Num, v2: Num, v3: Num) -> Num {
+  let u1 = s_curve(t, 7.5, 8.15)
+  let u2 = s_curve(t, 9.5, 10.15)
+  let u3 = s_curve(t, 11.5, 12.15)
+  let u4 = s_curve(t, 13.8, 14.45)
+  return v0 + u1 * (v1 - v0) + u2 * (v2 - v1) + u3 * (v3 - v2) + u4 * (v0 - v3)
+}
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: stage_bg, camera_follow: false, legend: false
+  header: Col, at: (176 * u, 56 * u), gap: 4 * u, align: start, camera_follow: false {
+    hdr_eyebrow: Text("DISPLAY · OLED PENTILE"), font_size: 16 * u, font_weight: 700, color: yellow_col
+    hdr_title: Text("No Yellow Pixel"), font_size: 28 * u, font_weight: 700, color: ink
+  }
+
+  // Optical macro stage: solid yellow disc + PenTile RG-BG diamond matrix + micro-scale reticle
+  disc_stage: Group, at: (disc_cx, disc_cy) {
+    // Subtle optical reticle & ~100 um scale bar
+    reticle_ring: Circle(disc_r + 22 * u), at: (0, 0), fill_opacity: 0,
+      stroke: with_alpha(#ffffff, 0.16), stroke_width: 1.2 * u
+    scale_group: Group, at: (0, disc_r + 50 * u) {
+      scale_bar: Line((-36 * u, 0), (36 * u, 0)), stroke: with_alpha(#ffffff, 0.45), stroke_width: 1.5 * u
+      scale_t0: Line((-36 * u, -5 * u), (-36 * u, 5 * u)), stroke: with_alpha(#ffffff, 0.45), stroke_width: 1.5 * u
+      scale_t1: Line((36 * u, -5 * u), (36 * u, 5 * u)), stroke: with_alpha(#ffffff, 0.45), stroke_width: 1.5 * u
+      scale_lbl: Text("~100 µm"), at: (0, 18 * u), font_size: 16 * u, font_weight: 700, color: with_alpha(#ffffff, 0.58)
+    }
+    solid_halo: Circle(disc_r + 34 * u), at: (0, 0), color: with_alpha(yellow_col, 0.14)
+    solid_disc: Circle(disc_r), at: (0, 0), color: yellow_col
+    loupe_ring_glow: Ellipse, size: ((loupe_r + 12 * u) * 2, (loupe_r + 12 * u) * 2), at: (0, 0),
+      fill_opacity: 0, stroke: with_alpha(#ffffff, 0.14), stroke_width: 7 * u, stroke_end: 0, opacity: 0
+    loupe_wrap: Group, at: (0, 0), scale: 0.72, opacity: 0 {
+      loupe_mask: Mask, size: (loupe_r * 2, loupe_r * 2), clip: loupe_clip {
+        loupe_clip: Ellipse, size: (loupe_r * 2, loupe_r * 2), at: (0, 0)
+        matrix_bg: Rect((loupe_r * 2.2, loupe_r * 2.2)), at: (0, 0), color: #020305
+        // Dense Green diamonds (2x count in PenTile RG-BG)
+        g_layer: Group, at: (0, 0), opacity: green_pct / 100 {
+          for gy in range(0, 7) {
+            for gx in range(0, 7) {
+              let idx = gy * 7 + gx
+              let px = (gx - 3) * pitch
+              let py = (gy - 3) * pitch
+              g_halo[idx]: Rect((17 * u, 17 * u)), at: (px + 22 * u, py), rotate: 45deg, corner_radius: 3.5 * u, color: with_alpha(g_col, 0.24)
+              g_core[idx]: Rect((11.5 * u, 11.5 * u)), at: (px + 22 * u, py), rotate: 45deg, corner_radius: 2 * u, color: g_col
+              g_halo2[idx]: Rect((17 * u, 17 * u)), at: (px, py + 22 * u), rotate: 45deg, corner_radius: 3.5 * u, color: with_alpha(g_col, 0.24)
+              g_core2[idx]: Rect((11.5 * u, 11.5 * u)), at: (px, py + 22 * u), rotate: 45deg, corner_radius: 2 * u, color: g_col
+            }
+          }
+        }
+        // Larger Red & Blue checkerboard diamonds
+        r_layer: Group, at: (0, 0), opacity: red_pct / 100 {
+          for ry in range(0, 7) {
+            for k in range(0, 5) {
+              let idx = ry * 5 + k
+              let rx_i = (k - 2) * 2 + ry % 2
+              r_halo[idx]: Rect((25 * u, 25 * u)), at: (rx_i * pitch, (ry - 3) * pitch), rotate: 45deg, corner_radius: 5 * u, color: with_alpha(r_col, 0.24)
+              r_core[idx]: Rect((19 * u, 19 * u)), at: (rx_i * pitch, (ry - 3) * pitch), rotate: 45deg, corner_radius: 3 * u, color: r_col
+            }
+          }
+        }
+        b_layer: Group, at: (0, 0), opacity: max(0.06, blue_pct / 100) {
+          for by in range(0, 7) {
+            for k in range(0, 5) {
+              let idx = by * 5 + k
+              let bx = (k - 2) * 2 + (by + 1) % 2
+              b_halo[idx]: Rect((26 * u, 26 * u)), at: (bx * pitch, (by - 3) * pitch), rotate: 45deg, corner_radius: 5 * u, color: with_alpha(b_col, 0.24)
+              b_core[idx]: Rect((20 * u, 20 * u)), at: (bx * pitch, (by - 3) * pitch), rotate: 45deg, corner_radius: 3 * u, color: b_col
+            }
+          }
+        }
+      }
+      loupe_rim: Ellipse, size: (loupe_r * 2, loupe_r * 2), at: (0, 0),
+        fill_opacity: 0, stroke: with_alpha(#ffffff, 0.8), stroke_width: 2.5 * u, stroke_end: 0
+    }
+  }
+
+  // Pinned right-side RGB telemetry HUD
+  readout_card: Rect((332 * u, 294 * u)), at: (1016 * u, disc_cy),
+    color: card_bg, stroke: card_edge, stroke_width: 1.5 * u, corner_radius: 16 * u, camera_follow: false
+  readout_hud: Col, at: (1016 * u, disc_cy), gap: 18 * u, align: center, camera_follow: false {
+    swatch_row: Row, gap: 18 * u, align: center {
+      swatch: Rect((54 * u, 54 * u)), color: yellow_col, stroke: with_alpha(#ffffff, 0.3), stroke_width: 1.5 * u, corner_radius: 12 * u
+      swatch_meta: Col, gap: 3 * u, align: start {
+        hex_lbl: Text("#FFEB00"), font_size: 22 * u, font_weight: 700, color: ink
+        mix_badge: Text("R + G · YELLOW"), font_size: 16 * u, font_weight: 700, color: yellow_col
+      }
+    }
+    hud_div: Line((-136 * u, 0), (136 * u, 0)), stroke: card_edge, stroke_width: 1.2 * u, stroke_end: 0
+    for i in range(0, 3) {
+      let c = ch_cols[i]
+      ch_row[i]: Row, gap: 12 * u, align: center {
+        ch_tag[i]: Text(ch_tags[i]), font_size: 16 * u, font_weight: 700, color: c
+        ch_cnt[i]: Counter, value: 0, decimals: 0, suffix: "%", roll: false, font_size: 18 * u, font_weight: 700, color: c
+        ch_wrap[i]: Group {
+          ch_trk[i]: Rect((bar_w, 12 * u)), at: (0, 0), color: with_alpha(c, 0.16), corner_radius: 6 * u
+          ch_bar[i]: Rect((bar_w, 12 * u)), at: (0, 0), color: c, corner_radius: 6 * u
+        }
+      }
+    }
+  }
+  camera.zoom = 1
+  camera.at = (0, 0)
+
+#0.3s
+  hud_div.stroke_end = 1 [0.9s, ease: expo_out]
+
+// Beat 2: Dolly straight INTO the yellow disc; reveal PenTile diamond matrix
+#3s
+  camera.zoom = 1.65 [1.35s, ease: ease_in_out]
+  camera.at = (dolly_pan_x, dolly_pan_y) [1.35s, ease: ease_in_out]
+  reticle_ring.opacity = 0 [0.45s, ease: ease_out]
+  scale_group.opacity = 0 [0.45s, ease: ease_out]
+  solid_disc.opacity = 0 [0.55s, ease: ease_in_out]
+  solid_halo.opacity = 0 [0.55s, ease: ease_in_out]
+  loupe_wrap.opacity = 1 [0.6s, delay: 0.25s, ease: ease_out]
+  loupe_wrap.scale = 1 [1.15s, ease: ease_out]
+  loupe_rim.stroke_end = 1 [1.05s, ease: expo_out]
+  loupe_ring_glow.opacity = 1 [0.75s, ease: ease_out]
+  loupe_ring_glow.stroke_end = 1 [1.15s, delay: 0.12s, ease: expo_out]
+
+// Beat 3a: Cyan (G + B)
+#7.5s
+  swatch.color = cyan_col [0.65s, ease: ease_in_out]
+  hex_lbl.text = "#00F0FF"
+  mix_badge.text = "G + B · CYAN"
+  mix_badge.color = cyan_col [0.4s, ease: ease_out]
+
+// Beat 3b: Magenta (R + B)
+#9.5s
+  swatch.color = magenta_col [0.65s, ease: ease_in_out]
+  hex_lbl.text = "#FF22EE"
+  mix_badge.text = "R + B · MAGENTA"
+  mix_badge.color = magenta_col [0.4s, ease: ease_out]
+
+// Beat 3c: White (R + G + B)
+#11.5s
+  swatch.color = white_col [0.65s, ease: ease_in_out]
+  hex_lbl.text = "#FFFFFF"
+  mix_badge.text = "R + G + B · WHITE"
+  mix_badge.color = white_col [0.4s, ease: ease_out]
+
+// Beat 4: Back to Yellow (#FFEB00)
+#13.8s
+  swatch.color = yellow_col [0.65s, ease: ease_in_out]
+  hex_lbl.text = "#FFEB00"
+  mix_badge.text = "R + G · YELLOW"
+  mix_badge.color = yellow_col [0.4s, ease: ease_out]
+
+// Beat 5: Crisp optical snap-out back to full-brightness #FFEB00 yellow disc + micro-scale
+#15s
+  camera.zoom = 1 [1.25s, ease: ease_in_out]
+  camera.at = (0, 0) [1.25s, ease: ease_in_out]
+  loupe_wrap.scale = 0.72 [0.45s, ease: ease_in_out]
+  loupe_wrap.opacity = 0 [0.28s, ease: ease_in]
+  loupe_ring_glow.opacity = 0 [0.25s, ease: ease_out]
+  solid_disc.opacity = 1 [0.32s, delay: 0.16s, ease: ease_out]
+  solid_halo.opacity = 1 [0.32s, delay: 0.16s, ease: ease_out]
+  reticle_ring.opacity = 1 [0.35s, delay: 0.25s, ease: ease_out]
+  scale_group.opacity = 1 [0.35s, delay: 0.25s, ease: ease_out]
+
+  // Continuous live R/G/B diode + HUD telemetry solver driven by top-level pct defaults
+  always {
+    let rv = mix4(t, red_pct, 0, 100, 100)
+    let gv = mix4(t, green_pct, 100, 0, 100)
+    let bv = mix4(t, blue_pct, 100, 100, 100)
+    r_layer.opacity = max(0.06, rv / 100)
+    g_layer.opacity = max(0.06, gv / 100)
+    b_layer.opacity = max(0.06, bv / 100)
+    let vals = {rv, gv, bv}
+    for i in range(0, 3) {
+      let bw = max(4 * u, bar_w * (vals[i] / 100))
+      ch_bar[i].size = (bw, 12 * u)
+      ch_bar[i].at = ((bw - bar_w) * 0.5, 0)
+      ch_cnt[i].value = vals[i]
+    }
+  }
+
+#18s

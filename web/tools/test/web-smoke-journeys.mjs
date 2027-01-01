@@ -83,13 +83,13 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
   if (contract.action === 'preview') {
     await until('hero plays live', () => cdp.evaluate(`
-      document.querySelector('#camera-lens amx-player')?.time > 0.1
+      document.querySelector('#watch-escapement amx-player')?.time > 0.1
     `));
     await cdp.evaluate(`(() => {
       if (document.querySelectorAll('amx-player').length !== ${contract.players}) {
         throw Error('Unexpected initial homepage player count: ' + document.querySelectorAll('amx-player').length);
       }
-      const hero = document.querySelector('#camera-lens');
+      const hero = document.querySelector('#watch-escapement');
       const toggle = hero.querySelector('[data-testid="source-toggle"]');
       toggle.click();
       hero.querySelector('[data-experiment-token]').click();
@@ -118,7 +118,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     return;
   }
   const targetPlayers = contract.action === 'preview'
-    ? "document.querySelectorAll('#camera-lens amx-player')"
+    ? "document.querySelectorAll('#watch-escapement amx-player')"
     : players;
   await until('expected players', async () => {
     await checkErrors();
@@ -725,7 +725,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     const row = document.querySelector('#examples [data-index-row="1"]');
     row.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
     const poster = document.querySelector('#examples [data-stage-poster]');
-    if (!poster?.getAttribute('src')?.includes('valve-cutaway')) {
+    if (!poster?.getAttribute('src')?.includes('double-pendulum-chaos')) {
       throw Error('Hover did not swap poster immediately');
     }
   })()`);

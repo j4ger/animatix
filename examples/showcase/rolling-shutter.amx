@@ -1,0 +1,197 @@
+// CMOS Rolling Shutter (Optical Darkroom Edition): Why a straight spinning propeller bends.
+import "std/layout"
+
+config {
+  theme: "studio",
+  appearance: dark,
+  canvas: (1280, 720),
+  duration: 18s,
+  ease: in_out
+}
+
+let readout_ms = 20
+let rpm = 1500
+
+fn blade_vis(y: Num, theta: Num, r: Num, bw: Num) -> Num {
+  let c = abs(cos(theta))
+  let s = abs(sin(theta))
+  return if c < 0.08 { if abs(y) <= bw { 1 } else { 0 } } else if abs(y) <= r * c + bw * s { 1 } else { 0 }
+}
+
+fn blade_x1(y: Num, theta: Num, r: Num, bw: Num) -> Num {
+  let lim = sqrt(max(0, r * r - y * y))
+  let c = cos(theta)
+  return if abs(c) < 0.08 { -lim } else { max(-lim, (-y * sin(theta)) / c - bw / abs(c)) }
+}
+
+fn blade_x2(y: Num, theta: Num, r: Num, bw: Num) -> Num {
+  let lim = sqrt(max(0, r * r - y * y))
+  let c = cos(theta)
+  return if abs(c) < 0.08 { lim } else { min(lim, (-y * sin(theta)) / c + bw / abs(c)) }
+}
+
+let u = unit()
+let R = 198 * u
+let bw = 11 * u
+let bar_h = 2 * R
+let n_slices = 144
+let slice_h = bar_h / n_slices + 0.5
+let col_bg = #111418
+let col_lens = #0a0d11
+let col_white = #f1f5f9
+let col_scan = #ff5238
+let col_imprint = #38bdf8
+let col_muted = #8b95a5
+let span_rad = ((2 * pi) * (rpm / 60)) * (readout_ms / 1000)
+let skew_deg = (span_rad * 180) / pi
+
+let vf_cx = 432 * u
+let vf_cy = 380 * u
+let cam_init_x = (640 * u - vf_cx) * 0.72
+let cam_init_y = (360 * u - vf_cy) * 0.55
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: col_bg, camera_follow: false, legend: false
+  header: Col, at: (176 * u, 56 * u), gap: 4 * u, align: start, camera_follow: false {
+    hdr_eyebrow: Text("OPTICS · CMOS SENSOR"), font_size: 16 * u, font_weight: 700, color: col_scan
+    hdr_title: Text("Rolling Shutter"), font_size: 28 * u, font_weight: 700, color: col_white
+  }
+
+  // Matte charcoal optical viewfinder stage
+  vf_stage: Group, at: (vf_cx, vf_cy) {
+    lens_bg: Circle(R), at: (0, 0), color: col_lens, stroke: with_alpha(col_white, 0.14), stroke_width: 1.5 * u
+    // Subtle viewfinder optical crosshair ticks
+    vf_hx: Line((-R + 14 * u, 0), (R - 14 * u, 0)), stroke: with_alpha(col_white, 0.08), stroke_width: 1 * u
+    vf_vy: Line((0, -R + 14 * u), (0, R - 14 * u)), stroke: with_alpha(col_white, 0.08), stroke_width: 1 * u
+    vf_ring: Ellipse, size: (R * 2, R * 2), at: (0, 0), fill_opacity: 0, stroke: with_alpha(col_white, 0.72), stroke_width: 2 * u, stroke_end: 0
+    // Viewfinder corner brackets via 4-corner loop
+    let co = R + 16 * u
+    let cl = 22 * u
+    let sx_arr = {-1, 1, -1, 1}
+    let sy_arr = {-1, -1, 1, 1}
+    for k in range(0, 4) {
+      let cx_c = sx_arr[k] * co
+      let cy_c = sy_arr[k] * co
+      br_h[k]: Line((cx_c, cy_c), (cx_c - sx_arr[k] * cl, cy_c)), stroke: col_muted, stroke_width: 1.8 * u
+      br_v[k]: Line((cx_c, cy_c), (cx_c, cy_c - sy_arr[k] * cl)), stroke: col_muted, stroke_width: 1.8 * u
+    }
+    // 72 seamless rolling-shutter imprint slices (group controls alpha -> zero seam overlap)
+    slices_wrap: Group, at: (0, 0), opacity: 0.92 {
+      for i in range(0, n_slices) {
+        slice[i]: Rect((2, slice_h)), at: (0, -R + ((i + 0.5) / n_slices) * bar_h), color: col_imprint, opacity: 0
+      }
+    }
+    // Razor-sharp global-shutter imprint blade (shown during Global Shutter beat)
+    global_blade: Rect((bw * 2, R * 1.96)), at: (0, 0), color: col_imprint, corner_radius: 6 * u, opacity: 0
+    // Physical rigid straight blade + center hub
+    blade: Rect((bw * 2, R * 1.96)), at: (0, 0), color: col_white, corner_radius: 6 * u
+    hub: Circle(13 * u), at: (0, 0), color: #cbd5e1
+    flash: Circle(R), at: (0, 0), color: #e0f2fe, opacity: 0
+    // Vermilion CMOS scanline
+    scan_halo: Rect((R * 2.12, 12 * u)), at: (0, -R), color: with_alpha(col_scan, 0.36), opacity: 0
+    scan_core: Rect((R * 2.12, 2 * u)), at: (0, -R), color: #ffffff, opacity: 0
+  }
+
+  // Pinned scan progress rail
+  scan_rail: Group, at: (820 * u, vf_cy), camera_follow: false {
+    bar_track: Rect((4 * u, bar_h)), at: (0, 0), color: with_alpha(col_muted, 0.32), corner_radius: 2 * u
+    bar_fill: Rect((4 * u, 2)), at: (0, -R), color: col_scan, corner_radius: 2 * u, opacity: 0
+    bar_dot: Circle(6 * u), at: (0, -R), color: col_scan, opacity: 0
+  }
+
+  // Pinned right-side telemetry HUD (clean Col align: start, generous gap from scan rail)
+  hud: Col, at: (1024 * u, vf_cy), gap: 22 * u, align: start, camera_follow: false {
+    rpm_block: Col, gap: 4 * u, align: start {
+      rpm_lbl: Text("SPEED"), font_size: 16 * u, font_weight: 700, color: col_muted
+      rpm_cnt: Counter, value: rpm, decimals: 0, suffix: " RPM", roll: false,
+        font_size: 34 * u, font_weight: 700, color: col_white
+    }
+    hud_div1: Line((0, 0), (232 * u, 0)), stroke: with_alpha(col_white, 0.18), stroke_width: 1.2 * u, stroke_end: 0
+    read_block: Col, gap: 4 * u, align: start {
+      read_lbl: Text("READOUT"), font_size: 16 * u, font_weight: 700, color: col_muted
+      read_row: Row, gap: 10 * u, align: center {
+        read_cnt: Counter, value: readout_ms, decimals: 0, suffix: " ms", roll: true,
+          font_size: 34 * u, font_weight: 700, color: col_scan
+        mode_tag: Text("· ROLLING"), font_size: 18 * u, font_weight: 700, color: col_scan
+      }
+    }
+    hud_div2: Line((0, 0), (232 * u, 0)), stroke: with_alpha(col_white, 0.18), stroke_width: 1.2 * u, stroke_end: 0
+    rot_block: Col, gap: 4 * u, align: start {
+      rot_lbl: Text("SKEW"), font_size: 16 * u, font_weight: 700, color: col_muted
+      rot_cnt: Counter, value: skew_deg, decimals: 0, suffix: "°", roll: true,
+        font_size: 34 * u, font_weight: 700, color: col_imprint
+    }
+  }
+  camera.zoom = 1.18
+  camera.at = (cam_init_x, cam_init_y)
+
+#0.2s
+  vf_ring.stroke_end = 1 [1.4s, ease: expo_out]
+  hud_div1.stroke_end = 1 [0.9s, ease: expo_out]
+  hud_div2.stroke_end = 1 [0.9s, delay: 0.18s, ease: expo_out]
+
+#2.5s
+  camera.zoom = 1 [1.2s, ease: ease_in_out]
+  camera.at = (0, 0) [1.2s, ease: ease_in_out]
+  blade.opacity = 0.28 [0.45s, ease: ease_out]
+
+// Beat 4: Global Shutter snap
+#12.8s
+  camera.zoom = 1.1 [0.28s, ease: expo_out]
+  camera.at = (cam_init_x * 0.55, cam_init_y * 0.45) [0.28s, ease: expo_out]
+  flash.opacity = 0.28 [0.12s, ease: ease_out]
+  read_cnt.value = 0 [0.55s, ease: ease_out]
+  rot_cnt.value = 0 [0.55s, ease: ease_out]
+  read_cnt.color = col_imprint [0.3s, ease: ease_out]
+  mode_tag.text = "· GLOBAL"
+  mode_tag.color = col_imprint [0.25s, ease: ease_out]
+
+#13.25s
+  flash.opacity = 0 [0.22s, ease: ease_out]
+
+#13.6s
+  camera.zoom = 1 [0.9s, ease: ease_in_out]
+  camera.at = (0, 0) [0.9s, ease: ease_in_out]
+
+#16.4s
+  blade.opacity = 1 [0.8s, ease: ease_out]
+  read_cnt.value = readout_ms [0.6s, ease: ease_in_out]
+  rot_cnt.value = skew_deg [0.6s, ease: ease_in_out]
+  read_cnt.color = col_scan [0.4s, ease: ease_out]
+  mode_tag.text = "· ROLLING"
+  mode_tag.color = col_scan [0.4s, ease: ease_out]
+  always {
+    let scan_p = clamp((t - 4.5) / 6, 0, 1)
+    let scan_vis = if t < 2.5 { 0 } else if t < 3 { (t - 2.5) / 0.5 } else if t < 10.5 { 1 } else if t < 10.9 { 1 - (t - 10.5) / 0.4 } else { 0 }
+    let is_global = if t >= 12.8 { 1 } else { 0 }
+    let slice_fade = if t < 16.4 { 1 } else { max(0, 1 - (t - 16.4) / 0.9) }
+    let theta_now = if t < 4.5 { (t / 4.5) * pi } else if t < 10.5 { scan_p * span_rad } else if t < 12.8 { span_rad } else { span_rad + (((t - 12.8) / 5.2) * 0.35) * pi }
+    blade.rotate = theta_now
+    let scan_y = -R + scan_p * bar_h
+    scan_halo.at = (0, scan_y)
+    scan_core.at = (0, scan_y)
+    scan_halo.opacity = scan_vis
+    scan_core.opacity = scan_vis
+    bar_fill.size = (4 * u, max(2, scan_p * bar_h))
+    bar_fill.at = (0, -R + (scan_p * bar_h) * 0.5)
+    bar_fill.opacity = if scan_p > 0.01 { (0.85 * slice_fade) * (1 - is_global) } else { 0 }
+    bar_dot.at = (0, scan_y)
+    bar_dot.opacity = scan_vis
+    global_blade.rotate = theta_now
+    global_blade.opacity = (0.92 * is_global) * slice_fade
+    slices_wrap.opacity = (0.92 * (1 - is_global)) * slice_fade
+    for i in range(0, n_slices) {
+      let row_norm = (i + 0.5) / n_slices
+      let y = -R + row_norm * bar_h
+      let theta_row = if is_global > 0.5 { theta_now } else { row_norm * span_rad }
+      let x1 = blade_x1(y, theta_row, R, bw)
+      let x2 = blade_x2(y, theta_row, R, bw)
+      let w_slice = max(0, x2 - x1)
+      let on = if is_global > 0.5 { 1 } else if scan_p >= row_norm { 1 } else { 0 }
+      slice[i].size = (max(0.5, w_slice), slice_h)
+      slice[i].at = ((x1 + x2) * 0.5, y)
+      slice[i].opacity = if w_slice > 0.5 { blade_vis(y, theta_row, R, bw) * on } else { 0 }
+    }
+  }
+
+#18s

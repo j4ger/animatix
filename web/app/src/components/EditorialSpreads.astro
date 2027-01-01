@@ -9,10 +9,10 @@ const {t} = ui(language);
 const filmsById = new Map(galleryFilms(language).map(film => [film.id, film]));
 
 const filmSpecs: {id: string; tagEn: string; tagZh: string}[] = [
-  {id: 'valve-cutaway', tagEn: '3D · Cutaway', tagZh: '三维剖切'},
-  {id: 'responsive-story', tagEn: 'Layout · Mask · Captions', tagZh: '布局与字幕'},
-  {id: 'sci-color-field', tagEn: 'Sci-Vis · Colorbar', tagZh: '科学色标'},
-  {id: 'wagon-wheel', tagEn: 'Multi-scene · i18n', tagZh: '多幕双语'},
+  {id: 'double-pendulum-chaos', tagEn: 'RK4 · Phase Space', tagZh: '混沌相空间'},
+  {id: 'rolling-shutter', tagEn: 'CMOS · Scanout', tagZh: '卷帘快门'},
+  {id: 'oled-subpixels', tagEn: 'Macro · RGBG Matrix', tagZh: '子像素阵列'},
+  {id: 'self-attention', tagEn: 'Transformer · QKV', tagZh: '自注意力机制'},
 ];
 
 const items = [

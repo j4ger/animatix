@@ -49,8 +49,6 @@ for item in manifest["entries"]:
         shutil.copy2(src, scenes_out / f"{item['id']}.amx")
     if item.get("catalog"):
         shutil.copy2(src, catalog_out / src.name)
-if (examples / "showcase/wagon-wheel").is_dir():
-    shutil.copytree(examples / "showcase/wagon-wheel", scenes_out / "wagon-wheel", dirs_exist_ok=True)
 if (examples / "showcase/locales").is_dir():
     shutil.copytree(examples / "showcase/locales", scenes_out / "locales", dirs_exist_ok=True)
 if (examples / "lib").is_dir():

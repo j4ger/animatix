@@ -3,7 +3,7 @@ import test from 'node:test';
 import {canonicalSceneId, withOverride, overridesFor} from '../src/lib/overrides.ts';
 
 const RIPPLE_FIXTURE = 'config { canvas: (960, 600) }\nlet start_pattern = 0\n#0s\n  dot: Circle(10)\n';
-const WAVES_FIXTURE = 'config { canvas: (960, 600) }\nlet phase_degrees = 0\n#0s\n  dot: Circle(10)\n';
+const SHUTTER_FIXTURE = 'config { canvas: (1280, 720) }\nlet readout_ms = 20\n#0s\n  dot: Circle(10)\n';
 const BEAT_FIXTURE = [
   'config { canvas: (960, 600), runtime_inputs: {"beat", "diagonal", "stress", "onion_skin"} }',
   'let beat = 0.12',
@@ -13,7 +13,7 @@ const BEAT_FIXTURE = [
   '#0s',
   '  dot: Circle(10)',
 ].join('\n');
-const FLAGSHIP_FIXTURE = 'config { canvas: (1280, 720) }\nlet target_fstop = 8\n#0s\n  dot: Circle(10)\n';
+const FLAGSHIP_FIXTURE = 'config { canvas: (1280, 720) }\nlet freq = 0.5\n#0s\n  dot: Circle(10)\n';
 const OPTICS_FIXTURE = 'config { canvas: (960, 600) }\nlet glow = 0.6\nlet frost = 8\n#0s\n  dot: Circle(10)\n';
 const PHYSICS_FIXTURE = 'config { canvas: (960, 600) }\nlet damping = 0.25\nlet restitution = 0.8\n#0s\n  dot: Circle(10)\n';
 
@@ -26,11 +26,11 @@ test('a configured download changes exactly the canonical scalar default', () =>
   }
 });
 
-test('phase presets arrive in the editor as a source change', () => {
-  for (const n of [0, 90, 180]) {
-    const [pair] = overridesFor('when-waves-meet', new URLSearchParams(`phase_degrees=${n}`));
-    assert.deepEqual(pair, ['phase_degrees', n]);
-    assert.match(withOverride(WAVES_FIXTURE, ...pair), new RegExp(`^let phase_degrees = ${n}$`, 'm'));
+test('rolling-shutter presets arrive in the editor as a source change', () => {
+  for (const n of [0, 10, 20, 35]) {
+    const [pair] = overridesFor('rolling-shutter', new URLSearchParams(`readout_ms=${n}`));
+    assert.deepEqual(pair, ['readout_ms', n]);
+    assert.match(withOverride(SHUTTER_FIXTURE, ...pair), new RegExp(`^let readout_ms = ${n}$`, 'm'));
   }
 });
 
@@ -38,8 +38,8 @@ test('query strings cannot inject unsupported scene variables or expressions', (
   for (const [id, q] of [
     ['first-move', 'preset=1'],
     ['ripple-and-cascade', 'preset=2'],
-    ['when-waves-meet', 'phase_degrees=NaN'],
-    ['when-waves-meet', 'phase_degrees=0%3Balert(1)'],
+    ['rolling-shutter', 'readout_ms=NaN'],
+    ['rolling-shutter', 'readout_ms=0%3Balert(1)'],
   ]) {
     assert.deepEqual(overridesFor(id, new URLSearchParams(q)), []);
   }
@@ -60,8 +60,8 @@ test('the rhythm study carries all three choices into editable source', () => {
 });
 
 test('flagship and micro-scene presets rewrite scalar defaults cleanly', () => {
-  assert.match(withOverride(FLAGSHIP_FIXTURE, 'target_fstop', 2.8), /^let target_fstop = 2\.8$/m);
-  assert.match(withOverride(FLAGSHIP_FIXTURE, 'target_fstop', 5.6), /^let target_fstop = 5\.6$/m);
+  assert.match(withOverride(FLAGSHIP_FIXTURE, 'freq', 0.25), /^let freq = 0\.25$/m);
+  assert.match(withOverride(FLAGSHIP_FIXTURE, 'freq', 1), /^let freq = 1$/m);
   assert.match(withOverride(OPTICS_FIXTURE, 'glow', 1.4), /^let glow = 1\.4$/m);
   assert.match(withOverride(OPTICS_FIXTURE, 'frost', 16), /^let frost = 16$/m);
   assert.match(withOverride(PHYSICS_FIXTURE, 'damping', 0.75), /^let damping = 0\.75$/m);

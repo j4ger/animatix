@@ -8,7 +8,7 @@ single repository root [`examples/`](../examples/), indexed by
 
 | Directory | Role |
 |---|---|
-| `examples/showcase/` | Complete multi-feature films, curated works, and spatial/motion studies (including `wagon-wheel/` sub-modules and `locales/`) |
+| `examples/showcase/` | Eight curated flagship multi-feature films across 3D horology, CAD cutaways, RF blueprints, sketchbook geometry, chaos, optics, displays, and AI |
 | `examples/labs/` | Interactive parameter labs (`micro-physics`, `micro-formula`, `micro-section`, `micro-optics`) |
 | `examples/learn/` | Linear onboarding lessons (`first-move`–`finish`), technique recipes, quickstart (`insertion-sort`), and starter sketches |
 | `examples/reference/` | Single-feature documentation catalog specimens and native CLI/3D/expression reference scenes |

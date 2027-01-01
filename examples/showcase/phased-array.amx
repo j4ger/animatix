@@ -1,0 +1,165 @@
+// 8-Element Phased Array Radar (Industrial RF Blueprint Director's Cut).
+// Sequential element power-on & broadside baseline establish stationary geometry before target lock & electronic steering.
+import "std/layout"
+
+import "std/fx"
+
+config {
+  theme: "blueprint",
+  appearance: dark,
+  canvas: (1280, 720),
+  duration: 20s,
+  ease: in_out
+}
+
+fn ss(x: Num, e0: Num, e1: Num) -> Num {
+  let s = clamp((x - e0) / (e1 - e0), 0, 1)
+  return (s * s) * (3 - 2 * s)
+}
+
+fn phase_deg_at(ts: Num) -> Num {
+  return (90 * ss(ts, 4.8, 8.8) - 195 * ss(ts, 8.8, 12)) + (167 * ss(ts, 12, 14.8) - 62 * ss(ts, 14.8, 17))
+}
+
+let u = unit()
+let col_bp = #0b2447
+let col_ink = #e8f4ff
+let col_muted = #8cb4dc
+let col_cyan = #67e8f9
+let col_amber = #fbbf24
+
+let stage_cx = 446 * u
+let stage_cy = 392 * u
+let array_y = 148 * u
+let spacing = 52 * u
+let arc_r = 326 * u
+let bar_w = 220 * u
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: col_bp, camera_follow: false, legend: false
+  bp_grid: Backdrop, kind: blueprint_grid, spacing: 32, major_every: 4, opacity: 0.28
+  bp_frame_out: Rect((w - 28 * u, h - 28 * u)), at: scene.center, fill_opacity: 0, stroke: with_alpha(col_ink, 0.32), stroke_width: 1.5 * u, camera_follow: false
+  bp_frame_in: Rect((w - 40 * u, h - 40 * u)), at: scene.center, fill_opacity: 0, stroke: with_alpha(col_ink, 0.16), stroke_width: 1 * u, camera_follow: false
+  stage: Group, at: (stage_cx, stage_cy) {
+    ref_arc1: Circle(arc_r), at: (0, array_y), fill_opacity: 0, stroke: with_alpha(col_ink, 0.26), stroke_width: 1.2 * u, dash_pattern: {6 * u, 6 * u}, render_style: blueprint
+    ref_arc2: Circle(arc_r * 0.62), at: (0, array_y), fill_opacity: 0, stroke: with_alpha(col_ink, 0.16), stroke_width: 1 * u, render_style: blueprint
+    for k in range(0, 3) {
+      let deg = (k - 1) * 30deg
+      let r_len = if k == 1 { 332 * u } else { 328 * u }
+      az_ray[k]: Line((0, array_y), (sin(deg) * r_len, array_y - cos(deg) * r_len)), stroke: with_alpha(if k == 1 { col_ink } else { col_muted }, if k == 1 { 0.34 } else { 0.24 }), stroke_width: (if k == 1 { 1.2 } else { 1 }) * u, dash_pattern: {5 * u, 5 * u}
+      az_lbl[k]: Text(if k == 0 { "-30°" } else if k == 1 { "0°" } else { "+30°" }), at: (sin(deg) * (348 * u), array_y - cos(deg) * (348 * u)), font_size: 16 * u, font_weight: 700, color: col_muted
+    }
+    for e in range(0, 8) {
+      let ex = (e - 3.5) * spacing
+      for r in range(0, 5) {
+        ring[e * 5 + r]: Circle(24 * u), at: (ex, array_y), fill_opacity: 0, stroke: col_cyan, stroke_width: 1.5 * u, opacity: 0
+      }
+    }
+    beam_rig: Group, at: (0, array_y), opacity: 0 {
+      beam_cone: Path, commands: {move_to(0, 0), line_to(-92 * u, -328 * u), line_to(92 * u, -328 * u), close()}, at: (0, 0), color: with_alpha(col_cyan, 0.15), stroke: with_alpha(col_ink, 0.72), stroke_width: 1.5 * u, render_style: blueprint
+      beam_ray: Line((0, 0), (0, -328 * u)), stroke: col_ink, stroke_width: 1.5 * u
+    }
+    target: Group, at: (0, array_y - arc_r) {
+      target_ring: Circle(26 * u), at: (0, 0), fill_opacity: 0, stroke: col_amber, stroke_width: 2 * u, opacity: 0
+      target_core: Circle(8.5 * u), at: (0, 0), color: col_amber, stroke: col_ink, stroke_width: 1.6 * u, opacity: 0
+    }
+    dim_bar: Line((-3.5 * spacing, array_y + 42 * u), (3.5 * spacing, array_y + 42 * u)), stroke: with_alpha(col_ink, 0.48), stroke_width: 1.2 * u, stroke_end: 0
+    for k in range(0, 2) {
+      let tx = (if k == 0 { -3.5 } else { 3.5 }) * spacing
+      dim_tick[k]: Line((tx, array_y + 34 * u), (tx, array_y + 50 * u)), stroke: with_alpha(col_ink, 0.48), stroke_width: 1.2 * u
+    }
+    dim_pill: Rect((246 * u, 22 * u)), at: (0, array_y + 62 * u), corner_radius: 4 * u, color: with_alpha(col_bp, 0.88)
+    dim_lbl: Text("8-EL LINEAR ARRAY  ·  d = λ/2"), at: (0, array_y + 62 * u), font_size: 16 * u, font_weight: 700, color: col_ink
+    array_bar: Rect((430 * u, 16 * u)), at: (0, array_y + 12 * u), corner_radius: 2 * u, color: #0e2e5c, stroke: col_ink, stroke_width: 1.5 * u, render_style: blueprint
+    for e in range(0, 8) {
+      elem[e]: Circle(7 * u), at: ((e - 3.5) * spacing, array_y), color: col_cyan, stroke: col_ink, stroke_width: 1.6 * u, opacity: 0.25
+    }
+  }
+  header: Col, at: (192 * u, 64 * u), gap: 4 * u, align: start, camera_follow: false {
+    hdr_eyebrow: Text("DWG NO. RF-08  ·  5G BEAMFORMING"), font_size: 16 * u, font_weight: 700, color: col_cyan
+    hdr_title: Text("Phased Array"), font_size: 28 * u, font_weight: 700, color: col_ink
+  }
+  hud: Col, at: (1020 * u, 336 * u), gap: 20 * u, align: start, camera_follow: false {
+    elem_block: Col, gap: 4 * u, align: start {
+      elem_lbl: Text("ELEMENTS"), font_size: 16 * u, font_weight: 700, color: col_muted
+      elem_val: Text("8 · λ/2"), font_size: 32 * u, font_weight: 700, color: col_ink
+    }
+    hud_div1: Line((0, 0), (bar_w, 0)), stroke: with_alpha(col_ink, 0.36), stroke_width: 1.2 * u, stroke_end: 0
+    phase_block: Col, gap: 4 * u, align: start {
+      phase_lbl: Text("PHASE SHIFT Δφ"), font_size: 16 * u, font_weight: 700, color: col_muted
+      phase_cnt: Counter, value: 0, decimals: 0, suffix: "°", roll: true, font_size: 34 * u, font_weight: 700, color: col_amber
+    }
+    hud_div2: Line((0, 0), (bar_w, 0)), stroke: with_alpha(col_ink, 0.36), stroke_width: 1.2 * u, stroke_end: 0
+    steer_block: Col, gap: 4 * u, align: start {
+      steer_lbl: Text("STEER ANGLE θ"), font_size: 16 * u, font_weight: 700, color: col_muted
+      steer_cnt: Counter, value: 0, decimals: 0, suffix: "°", roll: true, font_size: 34 * u, font_weight: 700, color: col_cyan
+    }
+    hud_div3: Line((0, 0), (bar_w, 0)), stroke: with_alpha(col_ink, 0.36), stroke_width: 1.2 * u, stroke_end: 0
+    ramp_lbl: Text("ELEMENT PHASE"), font_size: 16 * u, font_weight: 700, color: col_muted
+  }
+  ramp_bars: Group, at: (910 * u, 514 * u), camera_follow: false {
+    ramp_base: Line((0, 0), (bar_w, 0)), stroke: with_alpha(col_ink, 0.36), stroke_width: 1.2 * u
+    for e in range(0, 8) {
+      pbar[e]: Rect((12 * u, 6 * u)), at: (14 * u + (e * 27) * u, -3 * u), corner_radius: 1 * u, color: col_cyan, stroke: with_alpha(col_ink, 0.45), stroke_width: 0.9 * u
+    }
+  }
+  camera.zoom = 1.1
+  camera.at = ((640 * u - stage_cx) * 0.55, (360 * u - (stage_cy + 84 * u)) * 0.45)
+  always {
+    let dphi_deg = phase_deg_at(t)
+    let delta_phi = dphi_deg * (pi / 180)
+    let steer_rad = asin(clamp(delta_phi / pi, -0.85, 0.85))
+    let wave_gain = ss(t, 0.9, 2.1)
+    let tgt_gain = ss(t, 3.4, 3.9)
+    beam_rig.rotate = steer_rad
+    target.at = (arc_r * sin(steer_rad), array_y - arc_r * cos(steer_rad))
+    let pulse_raw = t * 1.4 - floor(t * 1.4)
+    target_ring.size = (24 * u + (pulse_raw * 36) * u, 24 * u + (pulse_raw * 36) * u)
+    target_ring.opacity = ((1 - pulse_raw) * 0.78) * tgt_gain
+    for e in range(0, 8) {
+      elem[e].opacity = 0.25 + 0.75 * ss(t, 0.2 + e * 0.08, 0.45 + e * 0.08)
+      let norm_delay = (e / 7) * (dphi_deg / 105)
+      let bar_h = 6 * u + (abs(norm_delay) * 28) * u
+      pbar[e].size = (12 * u, bar_h)
+      pbar[e].at = (14 * u + (e * 27) * u, if norm_delay >= 0 { -bar_h * 0.5 } else { bar_h * 0.5 })
+      pbar[e].color = if norm_delay >= 0 { col_cyan } else { col_amber }
+      for r in range(0, 5) {
+        let idx = e * 5 + r
+        let p = (t * 0.62 + r / 5) - (e * delta_phi) / (2 * pi)
+        let w_u = p - floor(p)
+        let rad = max(4, w_u * (385 * u))
+        ring[idx].size = (rad * 2, rad * 2)
+        ring[idx].opacity = (((1 - w_u) * (1 - w_u)) * 0.36) * wave_gain
+      }
+    }
+  }
+
+#0.2s
+  dim_bar.stroke_end = 1 [0.9s, ease: expo_out]
+  hud_div1.stroke_end = 1 [0.85s, ease: expo_out]
+  hud_div2.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
+  hud_div3.stroke_end = 1 [0.85s, delay: 0.28s, ease: expo_out]
+
+#1.4s
+  beam_rig.opacity = 1 [0.8s, ease: ease_out]
+  camera.zoom = 1 [1.8s, ease: ease_in_out]
+  camera.at = (0, 0) [1.8s, ease: ease_in_out]
+
+#3.4s
+  target_core.opacity = 1 [0.45s, ease: ease_out]
+
+#4.8s
+  phase_cnt.value = 90 [4s, ease: ease_in_out]
+  steer_cnt.value = 30 [4s, ease: ease_in_out]
+
+#8.8s
+  phase_cnt.value = -105 [3.2s, ease: ease_in_out]
+  steer_cnt.value = -35 [3.2s, ease: ease_in_out]
+
+#12s
+  phase_cnt.value = 62 [2.8s, ease: ease_in_out]
+  steer_cnt.value = 20 [2.8s, ease: ease_in_out]
+
+#14.8s
+  phase_cnt.value = 0 [2.2s, ease: ease_in_out]
+  steer_cnt.value = 0 [2.2s, ease: ease_in_out]
