@@ -16,23 +16,22 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 ## Geometry & Layout
 
-- `anchor`: `Any` [AS, !always] — all 2D actors except Anchor
-- `at`: `Vec2 | Vec3` [AS] — all 2D and 3D actors
+- `anchor`: `Any` [AS] — all except Anchor
+- `at`: `Any` [AS] — all actors
 - `height`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter, Cylinder
 - `max_height`: `Num` [AS, !always] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `min_height`: `Num` [AS, !always] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `min_width`: `Num` [AS, !always] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
-- `offset`: `Vec2 | Vec3` [AS, !always] — all 2D and 3D actors except Anchor
-- `rotate`: `Num | Vec3` [AS] — all actors except Anchor
-- `scale`: `Num | Vec2 | Vec3` [AS] — all actors except Anchor
-- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Light, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `offset`: `Any` [AS, !always] — all except Anchor
+- `rotate`: `Any` [AS] — all except Anchor
+- `scale`: `Any` [AS] — all 2D actors except Anchor
+- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Light, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean, Colorbar
 - `size`: `Vec3` [AS] — Box3D
 - `transform`: `Vec2 | Vec4 | (Num, Num, Num, Num, Num, Num)` [AS] — all 2D actors except Anchor
 - `width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `corner_radius`: `Num` [AS] — Rect, Image, Group, Mask, Filter, Connector
 - `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
-- `rotate`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `view`: `Enum(iso, front, back, left, right, top, bottom) | Vec2 | Vec3` [AS] — Space3D
 - `radius`: `Num` [AS] — Ellipse, Light, Sphere, Cylinder, Tube, Torus
 - `top_radius`: `Num` [AS] — Cylinder
@@ -42,11 +41,6 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `bevel`: `Num` [AS] — Box3D, Extrude
 - `sweep`: `Num` [AS] — Lathe
 - `taper`: `Num` [AS] — Tube, Sweep
-- `spine`: `Any` [I] — Sweep
-- `twist`: `Num` [AS] — Sweep
-- `closed`: `Bool` [I] — Sweep, Loft
-- `caps`: `Bool` [I] — Sweep, Loft
-- `interpolation`: `Enum(linear, smooth)` [I] — Loft
 - `double_sided`: `Bool` [I] — Plane
 - `section_normal`: `Vec3` [AS] — Group, Space3D
 - `section_offset`: `Num` [AS] — Group, Space3D
@@ -65,10 +59,15 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `progress`: `Num` [AS] — all except Anchor
 - `orient`: `Bool` [AS] — all except Anchor
 - `loop_path`: `Bool` [AS] — all except Anchor
+- `spine`: `Any` [I] — Sweep
+- `twist`: `Num` [AS] — Sweep
+- `closed`: `Bool` [I] — Sweep, Loft
+- `caps`: `Bool` [I] — Sweep, Loft
+- `interpolation`: `Enum(linear, smooth)` [I] — Loft
 
 ## Style & Appearance
 
-- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Light, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Light, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean, Colorbar
 - `fill_opacity`: `Num` [AS] — Rect, Ellipse, Arrow, Polygon, Path, PlotCurve, ScatterPlot, Boolean
 - `opacity`: `Num` [AS] — all except Anchor
 - `solo`: `Bool` [S] — all except Anchor
@@ -224,7 +223,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 ## Media & Snapshot
 
 - `source`: `Actor(Actor)` [I] — Snapshot, Space3D
-- `source`: `Str` [S] — Image, Svg, Audio, Captions, Video, Mesh3D, Code
+- `source`: `Str` [S] — Code, Image, Svg, Audio, Captions, Video, Mesh3D
 - `volume`: `Num` [AS, !always] — Audio, Video
 - `transcript`: `Str` [S] — Audio, Captions
 - `in_point`: `Duration` [I] — Audio, Video
@@ -286,7 +285,6 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `resolution`: `Num` [I] — PlotCurve, Heatmap, ContourSet, SurfacePlot
 - `show_axis`: `Bool` [I] — BarChart
 - `show_labels`: `Bool` [I] — BarChart
-- `domain`: `Vec2` [AS] — PlotCurve, Tube
 - `tick_labels`: `Enum(auto, both, x, y, none)` [I] — Graph
 - `ticks`: `Bool` [I] — Graph
 - `tolerance`: `Num` [I] — PlotCurve
@@ -294,6 +292,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `x_scale`: `Enum(linear, log)` [I] — Graph
 - `y_domain`: `Vec2 | Vec3` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, SurfacePlot
 - `y_scale`: `Enum(linear, log)` [I] — Graph
+- `domain`: `Vec2` [AS] — PlotCurve, Tube, Sweep
 - `x_ticks`: `Num | List<Num>` [I] — Graph
 - `y_ticks`: `Num | List<Num>` [I] — Graph
 - `x_tick_labels`: `List<Str>` [I] — Graph
@@ -325,14 +324,14 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 ## 3D Material & Section
 
-- `shade`: `Enum(matte, flat)` [I] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `metallic`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `roughness`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `rim`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `emissive`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `surface_pattern`: `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `pattern_phase`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
-- `pattern_speed`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
+- `shade`: `Enum(matte, flat)` [I] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
+- `metallic`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
+- `roughness`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
+- `rim`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
+- `emissive`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
+- `surface_pattern`: `Enum(none, brushed, grain, grid, marble, trail, dashed, pulse, star, magma, wet_asphalt, tile, ripple)` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
+- `pattern_phase`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
+- `pattern_speed`: `Num` [AS] — Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Sweep, Loft, Boolean
 - `section_cap_color`: `Color` [AS] — Group, Space3D
 - `section_hatch`: `Bool` [AS] — Group, Space3D
 

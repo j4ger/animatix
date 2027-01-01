@@ -56,7 +56,7 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - **Themes**: `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`.\n\
          - **Narration safety**: `///` lines drive voice takes and `#narration@__narration_v2_*` anchors. Never delete or edit `///` prose unless explicitly asked.\n\n\
          ## 3. Common Actors & Shorthands\n\
-         - `Text(\"...\")` — `at`, `font_size`, `color`, `text_anchor: left | center | right`, `max_width`\n\
+         - `Text(\"...\")` — `at`, `font_size`, `color`, `anchor: left | center | right | baseline | baseline_left | baseline_right`, `max_width`\n\
          - `Rect((w, h))` — `at`, `color`, `stroke`, `stroke_width`, `corner_radius`\n\
          - `Circle(r)` / `Ellipse((rx, ry))` — `at`, `color`, `stroke`, `stroke_width`\n\
          - `Line((x1, y1), (x2, y2))` or `Line, from: (x1, y1), to: (x2, y2), stroke, stroke_width`\n\
@@ -64,7 +64,8 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - `Math(\"frac(P(B|A) P(A), P(B))\")` — AsciiMath notation (`frac(a, b)`, `sqrt(x)`, `sigma(x)`, `e^-x`; supports `@name{...}` highlights)\n\
          - `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`\n\
          - `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (-1.5, 1.5), grid: true, ticks: true { curve: PlotCurve(x => sin(x), (-6, 6)), color: theme.color.accent, stroke_width: 3 }`\n\
-         - `BarChart(zip({\"Q1\", \"Q2\"}, {28, 45}))` — `size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`\n\n\
+         - `BarChart(zip({\"Q1\", \"Q2\"}, {28, 45}))` — `size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`\n\
+         - `Space3D` — `at`, `view: iso | ortho(az, pitch) | perspective(az, pitch, dist)` { `Box3D((w, d, h))` (`@top`/`@front`... face slots), `Cylinder(r, h)` (`@top`/`@bottom`), `Sphere(r)`, `Extrude`, `Lathe`, `Sweep`, `Loft`, `Mesh3D` (`source: \"part.glb\"`, `unit_scale`), `Anchor` }\n\n\
          ## 4. Theme Color Tokens (`theme.color.*`)\n\
          - **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`\n\
          - **Ink & lines**: `ink`, `ink_secondary`, `ink_muted`, `line`, `line_subtle`\n\
@@ -92,7 +93,7 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
 
     let public_groups: Vec<String> = groups
         .iter()
-        .filter(|g| !matches!(g.id.as_str(), "retired-descriptors" | "text-metrics-internal"))
+        .filter(|g| g.id != "text-metrics-internal")
         .map(|g| format!("`{}` ({})", g.id, g.rows.len()))
         .collect();
     if !public_groups.is_empty() {

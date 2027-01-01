@@ -16,7 +16,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -35,7 +35,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -96,7 +96,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -115,7 +115,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "icon"
       ],
@@ -136,7 +136,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -155,7 +155,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -174,7 +174,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "highlight_color",
         "highlight_opacity",
@@ -198,7 +198,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "value",
         "prefix",
@@ -224,7 +224,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -243,7 +243,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -262,7 +262,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -279,7 +279,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -320,7 +320,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "density"
       ],
@@ -339,7 +339,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": true
     },
@@ -356,7 +356,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "levels"
       ],
@@ -375,7 +375,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -394,7 +394,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "bar_colors",
         "bar_width",
@@ -439,7 +439,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -456,7 +456,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -473,7 +473,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "cols"
       ],
@@ -492,7 +492,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -510,7 +510,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default \u2192 inherits placement",
+      "children": "Default → inherits placement",
       "own_properties": [],
       "advanced": false
     },
@@ -527,7 +527,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "clip",
         "invert",
@@ -550,7 +550,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -567,7 +567,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -584,7 +584,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -601,7 +601,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -618,7 +618,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -638,7 +638,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "routing",
         "arrow"
@@ -661,7 +661,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [
         "direction"
       ],
@@ -682,7 +682,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -699,7 +699,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -716,7 +716,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     },
@@ -732,7 +732,7 @@
       "placement": [
         "Canvas"
       ],
-      "children": "Default \u2192 Model",
+      "children": "Default → Model",
       "own_properties": [],
       "advanced": false
     },
@@ -764,7 +764,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -782,7 +782,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@front, @back, @left, @right, @top, @bottom \u2192 Surface",
+      "children": "@front, @back, @left, @right, @top, @bottom → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -791,7 +791,7 @@
       "display_name": "Sphere",
       "category": "container",
       "category_label": "Containers",
-      "doc": "A solid sphere centered at xyz.",
+      "doc": "A solid sphere centered at `at`.",
       "default_stub": null,
       "positional_keys": [
         "radius"
@@ -835,7 +835,7 @@
       "placement": [
         "Model"
       ],
-      "children": "@top, @bottom \u2192 Surface",
+      "children": "@top, @bottom → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -888,7 +888,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Model",
+      "children": "Default → Model",
       "own_properties": [],
       "advanced": false
     },
@@ -920,7 +920,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -930,13 +930,13 @@
       "category": "container",
       "category_label": "Containers",
       "doc": "Revolves a 2D child profile around the Z axis into a 3D solid.",
-      "default_stub": "sweep: 360",
+      "default_stub": "sweep: 360deg",
       "positional_keys": [],
       "value_prop": null,
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -952,7 +952,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -968,7 +968,7 @@
       "placement": [
         "Model"
       ],
-      "children": "Default \u2192 Surface",
+      "children": "Default → Surface",
       "own_properties": [],
       "advanced": false
     },
@@ -986,7 +986,7 @@
         "Model",
         "Surface"
       ],
-      "children": "Default \u2192 inherits placement",
+      "children": "Default → inherits placement",
       "own_properties": [
         "op"
       ],
@@ -1005,7 +1005,7 @@
         "Canvas",
         "Surface"
       ],
-      "children": "\u2014",
+      "children": "—",
       "own_properties": [],
       "advanced": false
     }
@@ -6857,7 +6857,7 @@
       "qualified_name": "std::ortho",
       "category": "Calculation",
       "phase": "frame",
-      "help": "",
+      "help": "Orthographic view angles in radians (use `deg` literals, e.g. `ortho(-32deg, 20deg)`).",
       "return_type": "Vec2",
       "params": [
         {
@@ -6883,7 +6883,7 @@
       "qualified_name": "std::perspective",
       "category": "Calculation",
       "phase": "frame",
-      "help": "Project a Space3D from a positive distance in model units.",
+      "help": "Project a Space3D from a positive distance in model units (angles in radians).",
       "return_type": "Vec3",
       "params": [
         {
@@ -6904,6 +6904,32 @@
         },
         {
           "name": "distance",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "axis",
+      "qualified_name": "std::axis",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Construct a 3D rotation around an arbitrary axis vector by an angle in radians.",
+      "return_type": "Vec3",
+      "params": [
+        {
+          "name": "axis",
+          "ty": "Vec3",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "angle",
           "ty": "Num",
           "optional": false,
           "variadic": false,
@@ -7326,7 +7352,7 @@
       "qualified_name": "std::path_map",
       "category": "Calculation",
       "phase": "frame",
-      "help": "Map a 2D path's anchors and transport its B\u00e9zier handles through a point function.",
+      "help": "Map a 2D path's anchors and transport its Bézier handles through a point function.",
       "return_type": "List<Any>",
       "params": [
         {
@@ -8508,7 +8534,7 @@
       "qualified_name": "curve::bezier2",
       "category": "Curves",
       "phase": "frame",
-      "help": "Quadratic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Quadratic Bézier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {
@@ -8550,7 +8576,7 @@
       "qualified_name": "curve::bezier3",
       "category": "Curves",
       "phase": "frame",
-      "help": "Cubic B\u00e9zier evaluation for Num, Vec2, or Vec3 control points.",
+      "help": "Cubic Bézier evaluation for Num, Vec2, or Vec3 control points.",
       "return_type": "Any",
       "params": [
         {
@@ -8897,6 +8923,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -8954,7 +8982,6 @@
           "runtime_kind": "SceneAnchor",
           "animated": true,
           "assignable": true,
-          "no_frame_override": true,
           "actors": [
             "Rect",
             "Ellipse",
@@ -8994,14 +9021,27 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Light",
+            "Plane",
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
         },
         {
           "name": "at",
-          "authored_type": "Vec2",
-          "runtime_kind": "Vec2",
+          "authored_type": "Any",
+          "runtime_kind": "Union<Vec2 | Vec3>",
           "animated": true,
           "assignable": true,
           "actors": [
@@ -9043,7 +9083,20 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Light",
+            "Plane",
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
             "Anchor",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -9170,8 +9223,8 @@
         },
         {
           "name": "offset",
-          "authored_type": "Vec2",
-          "runtime_kind": "Vec2",
+          "authored_type": "Any",
+          "runtime_kind": "Union<Vec2 | Vec3>",
           "animated": true,
           "assignable": true,
           "no_frame_override": true,
@@ -9214,62 +9267,26 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Light",
+            "Plane",
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
         },
         {
-          "name": "position",
-          "authored_type": "Vec2",
-          "runtime_kind": "Vec2",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
-          "name": "rotation",
-          "authored_type": "Num",
+          "name": "rotate",
+          "authored_type": "Any",
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
@@ -9312,13 +9329,26 @@
             "Emitter",
             "Snapshot",
             "Space3D",
+            "Light",
+            "Plane",
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
         },
         {
           "name": "scale",
-          "authored_type": "Num",
+          "authored_type": "Any",
           "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
@@ -9416,6 +9446,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -9524,104 +9556,6 @@
           ]
         },
         {
-          "name": "rotate",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
-          "name": "rotate",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
           "name": "perspective",
           "authored_type": "Num",
           "runtime_kind": "F32",
@@ -9705,30 +9639,6 @@
             "Space3D",
             "Boolean",
             "Colorbar"
-          ]
-        },
-        {
-          "name": "rotate",
-          "authored_type": "Vec3",
-          "runtime_kind": "Vec3",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Line",
-            "Arrow",
-            "PlotCurve",
-            "Group",
-            "Plane",
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean"
           ]
         },
         {
@@ -9959,126 +9869,8 @@
             "Torus",
             "Extrude",
             "Lathe",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
-          "name": "scale",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Light",
-            "Plane",
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
-            "Boolean",
-            "Colorbar"
-          ]
-        },
-        {
-          "name": "scale",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Rect",
-            "Ellipse",
-            "Line",
-            "Arrow",
-            "Polygon",
-            "Path",
-            "Text",
-            "Code",
-            "Math",
-            "Counter",
-            "Image",
-            "Svg",
-            "Audio",
-            "Graph",
-            "PlotCurve",
-            "VectorField",
-            "Heatmap",
-            "ContourSet",
-            "NumberPlane",
-            "BarChart",
-            "ScatterPlot",
-            "Row",
-            "Col",
-            "Grid",
-            "Stack",
-            "Group",
-            "Mask",
-            "Filter",
-            "Captions",
-            "Cue",
-            "Callout",
-            "Legend",
-            "Connector",
-            "Brace",
-            "Video",
-            "Emitter",
-            "Snapshot",
-            "Space3D",
-            "Light",
-            "Plane",
-            "Box3D",
-            "Sphere",
-            "SurfacePlot",
-            "Cylinder",
-            "Tube",
-            "Mesh3D",
-            "Torus",
-            "Extrude",
-            "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10139,6 +9931,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10249,6 +10043,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10309,6 +10105,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10369,6 +10167,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10429,6 +10229,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10436,7 +10238,7 @@
         {
           "name": "spine",
           "authored_type": "Any",
-          "runtime_kind": "Generic",
+          "runtime_kind": "BuildTimeOnly",
           "animated": false,
           "assignable": false,
           "actors": [
@@ -10478,7 +10280,7 @@
         {
           "name": "interpolation",
           "authored_type": "Enum(linear, smooth)",
-          "runtime_kind": "String",
+          "runtime_kind": "Enum<linear, smooth>",
           "animated": false,
           "assignable": false,
           "actors": [
@@ -10537,6 +10339,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10614,6 +10418,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -10674,6 +10480,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -11006,6 +10814,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -11102,6 +10912,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -11259,6 +11071,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -12737,8 +12551,7 @@
           "assignable": false,
           "actors": [
             "Snapshot",
-            "Space3D",
-            "Code"
+            "Space3D"
           ]
         },
         {
@@ -12748,13 +12561,13 @@
           "animated": false,
           "assignable": true,
           "actors": [
+            "Code",
             "Image",
             "Svg",
             "Audio",
             "Captions",
             "Video",
-            "Mesh3D",
-            "Code"
+            "Mesh3D"
           ]
         },
         {
@@ -13340,17 +13153,6 @@
           ]
         },
         {
-          "name": "domain",
-          "authored_type": "Vec2",
-          "runtime_kind": "Vec2",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "PlotCurve",
-            "Tube"
-          ]
-        },
-        {
           "name": "tick_labels",
           "authored_type": "Enum(auto, both, x, y, none)",
           "runtime_kind": "Enum<auto, both, x, y, none>",
@@ -13382,8 +13184,8 @@
         },
         {
           "name": "x_domain",
-          "authored_type": "Vec2",
-          "runtime_kind": "Vec2",
+          "authored_type": "Vec2 | Vec3",
+          "runtime_kind": "Union<Vec2 | Vec3>",
           "animated": false,
           "assignable": false,
           "actors": [
@@ -13410,8 +13212,8 @@
         },
         {
           "name": "y_domain",
-          "authored_type": "Vec2",
-          "runtime_kind": "Vec2",
+          "authored_type": "Vec2 | Vec3",
+          "runtime_kind": "Union<Vec2 | Vec3>",
           "animated": false,
           "assignable": false,
           "actors": [
@@ -13444,7 +13246,8 @@
           "assignable": true,
           "actors": [
             "PlotCurve",
-            "Tube"
+            "Tube",
+            "Sweep"
           ]
         },
         {
@@ -13756,6 +13559,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -13775,6 +13580,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -13794,6 +13601,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -13813,6 +13622,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -13832,6 +13643,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -13851,6 +13664,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -13870,6 +13685,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -13889,6 +13706,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean"
           ]
         },
@@ -14141,6 +13960,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -14201,6 +14022,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]
@@ -14261,6 +14084,8 @@
             "Torus",
             "Extrude",
             "Lathe",
+            "Sweep",
+            "Loft",
             "Boolean",
             "Colorbar"
           ]

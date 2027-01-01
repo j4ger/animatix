@@ -151,32 +151,7 @@ impl<'a> ProjectionProp<'a> {
     pub(super) fn parse(kind: Kind, key: &str, value: &'a Value) -> Result<Self, PropError> {
         const INVALID_OVERRIDE: PropError = PropError::Apply("invalid spatial override");
         if let Some(sub) = key.strip_prefix("view.") {
-            if kind != Kind::Space {
-                return Err(INVALID_OVERRIDE);
-            }
-            return match sub {
-                "azimuth" => match value {
-                    Value::Num(a) if finite_f32(*a) => Ok(Self::ViewAzimuth(*a as f32)),
-                    _ => Err(PropError::Both("azimuth must be a finite number")),
-                },
-                "pitch" => match value {
-                    Value::Num(p)
-                        if finite_f32(*p) && p.abs() <= std::f64::consts::FRAC_PI_2 + 1e-6 =>
-                    {
-                        Ok(Self::ViewPitch(*p as f32))
-                    },
-                    _ => Err(PropError::Both(
-                        "pitch must be a finite number within -90deg..90deg (-pi/2..pi/2)",
-                    )),
-                },
-                "distance" => match value {
-                    Value::Num(d) => view::inverse_distance(*d)
-                        .map(Self::ViewDistance)
-                        .ok_or(PropError::Both("perspective distance must be positive and finite")),
-                    _ => Err(PropError::Both("perspective distance must be positive and finite")),
-                },
-                _ => Err(INVALID_OVERRIDE),
-            };
+            return Self::parse_view_subprop(kind, sub, value);
         }
         // Internal `@face` slot synthesis sets `"mount"` on synthesized child `Plane`s.
         if key == "mount" && kind == Kind::Plane {
@@ -402,6 +377,36 @@ impl<'a> ProjectionProp<'a> {
                 _ => Err(PropError::IgnoreApply),
             },
             _ => Self::parse_lighting_and_fog(kind, prop_id, key, value),
+        }
+    }
+
+    fn parse_view_subprop(kind: Kind, sub: &str, value: &'a Value) -> Result<Self, PropError> {
+        const INVALID_OVERRIDE: PropError = PropError::Apply("invalid spatial override");
+        if kind != Kind::Space {
+            return Err(INVALID_OVERRIDE);
+        }
+        match sub {
+            "azimuth" => match value {
+                Value::Num(a) if finite_f32(*a) => Ok(Self::ViewAzimuth(*a as f32)),
+                _ => Err(PropError::Both("azimuth must be a finite number")),
+            },
+            "pitch" => match value {
+                Value::Num(p)
+                    if finite_f32(*p) && p.abs() <= std::f64::consts::FRAC_PI_2 + 1e-6 =>
+                {
+                    Ok(Self::ViewPitch(*p as f32))
+                },
+                _ => Err(PropError::Both(
+                    "pitch must be a finite number within -90deg..90deg (-pi/2..pi/2)",
+                )),
+            },
+            "distance" => match value {
+                Value::Num(d) => view::inverse_distance(*d)
+                    .map(Self::ViewDistance)
+                    .ok_or(PropError::Both("perspective distance must be positive and finite")),
+                _ => Err(PropError::Both("perspective distance must be positive and finite")),
+            },
+            _ => Err(INVALID_OVERRIDE),
         }
     }
 

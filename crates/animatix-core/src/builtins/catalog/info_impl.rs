@@ -546,7 +546,7 @@ pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
         ..GROUP_CAPS
     },
 )
-.with_doc("A solid sphere centered at xyz.")
+.with_doc("A solid sphere centered at `at`.")
 .with_positional_keys(&["radius"])
 .with_spatial(SpatialRole::Sphere)
 .with_direct_decl_eval();

@@ -44,6 +44,7 @@ angle_between(a: Any, b: Any)
 arc_lengths(points: List<Any>) -> List<Num>
 as_seconds(value: Duration)
 audio_band(audio_target: Any, band: Any)
+axis(axis: Vec3, angle) -> Vec3
 close() -> Any
 contact(receiver: Actor, footprint: Vec2, point?: Vec2 | Vec3, fade_height?) -> Any
 cross(a: Vec3, b: Vec3) -> Vec3

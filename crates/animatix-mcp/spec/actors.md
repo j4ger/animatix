@@ -54,8 +54,8 @@
 
 ## Media & Captures
 
-- `Image(url)` `[=url]` — Raster image element.
-- `Svg(url)` `[=url]` — SVG image element.
+- `Image(source)` `[=source]` — Raster image element.
+- `Svg(source)` `[=source]` — SVG image element.
 - `Audio(source)` `[=source]` — Audio track playback and synchronization element.
 - `Video(source)` `[=source]` — Timeline-scheduled local video clip.
 
