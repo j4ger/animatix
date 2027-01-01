@@ -278,22 +278,34 @@ pub fn actor_placement_domains(type_name: &str) -> Vec<&'static str> {
         .collect()
 }
 
-pub fn spatial_children_summary(role: SpatialRole, markdown: bool) -> String {
-    if !role.face_slots().is_empty() {
-        let names = role
-            .face_slots()
-            .iter()
-            .map(|name| {
-                if markdown {
-                    format!("`@{name}`")
-                } else {
-                    format!("@{name}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("{names} → Surface")
-    } else if let Some(domain) = role.child_domain() {
+pub fn actor_children_summary(type_name: &str, role: SpatialRole, markdown: bool) -> String {
+    let format_slot = |name: &str| {
+        if markdown {
+            format!("`@{name}`")
+        } else {
+            format!("@{name}")
+        }
+    };
+    let face_slots = role.face_slots();
+    if !face_slots.is_empty() {
+        let names = face_slots.iter().map(|name| format_slot(name)).collect::<Vec<_>>().join(", ");
+        if role.allows_default_children_with_face_slots() {
+            return format!("Default, {names} → Surface");
+        }
+        return format!("{names} → Surface");
+    }
+    let named_slots = animatix_core::builtins::named_content_slots_for_type(type_name);
+    if !named_slots.is_empty() {
+        let names = named_slots.iter().map(|name| format_slot(name)).collect::<Vec<_>>().join(", ");
+        let allows_default = matches!(role, SpatialRole::Group | SpatialRole::Boolean)
+            || animatix_core::builtins::caps_for_type(type_name)
+                .is_some_and(|caps| caps.is_container);
+        if allows_default {
+            return format!("Default, {names}");
+        }
+        return names;
+    }
+    if let Some(domain) = role.child_domain() {
         format!("Default → {}", domain_name(domain))
     } else if matches!(role, SpatialRole::Group | SpatialRole::Boolean) {
         "Default → inherits placement".into()
@@ -323,11 +335,14 @@ pub fn render_spatial_table(doc: &str) -> Result<String, String> {
         let Some(ty) = primitive.static_type_name() else {
             continue;
         };
-        if primitive.spatial == SpatialRole::Planar && ty != "Text" {
+        if primitive.spatial == SpatialRole::Planar
+            && ty != "Text"
+            && animatix_core::builtins::named_content_slots_for_type(ty).is_empty()
+        {
             continue;
         }
         let placement = actor_placement_domains(ty).join(", ");
-        let children = spatial_children_summary(primitive.spatial, true);
+        let children = actor_children_summary(ty, primitive.spatial, true);
         rows.push(format!("| `{ty}` | {placement} | {children} |"));
     }
     let start = doc.len() - body.len();

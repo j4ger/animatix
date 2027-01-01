@@ -72,7 +72,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 ## Tracks, shorthands, `evolve` & broadcasts
 - **Variable tracks & compound assignments:** declare `let phase = 0`, then under `#0.5s` write `phase += pi [6s, in_out]` or `dot.at += (80, 0) [0.6s]`. Never use `+=`/`-=`/`*=` inside `always` — write a pure expression of `t`.
 - **Stateful simulation (`evolve`):** for path-dependent physics, ODEs, or event-driven state machines that cannot be written as closed-form expressions of `t`, use a pre-baked fixed-timestep `evolve` block (omitting `duration`/`to` inherits `config { duration }`):
-  ```animatix
+  ```animatix fragment
   evolve [dt: 1/240] {
     pub state theta = 1.4
     state omega = 0.0
@@ -96,7 +96,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 
 ## Interactive `pose` state machines & `on` events
 `pose` and `on` are contextual keywords (usable as normal identifiers elsewhere):
-```animatix
+```animatix fragment
 pose mode = idle {
   idle { card.opacity = 0.6 }
   active { card.opacity = 1.0 }

@@ -117,6 +117,7 @@ fn context_registers_capabilities() {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         },
     )
     .expect("register primitive");
@@ -232,6 +233,7 @@ fn context_can_dispose_registered_capabilities() {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         },
     )
     .expect("register primitive");
@@ -390,6 +392,7 @@ fn build_with_context_writes_extension_properties() {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         },
     )
     .expect("register Gauge");
@@ -506,6 +509,7 @@ fn extension_property_survives_carry_bag_serde() {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         },
     )
     .expect("register Gauge");

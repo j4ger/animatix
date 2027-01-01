@@ -28,7 +28,13 @@ impl PrimitiveInfo {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         }
+    }
+
+    /// Named non-face content slots accepted by this primitive (e.g. `clip`, `label`).
+    pub const fn named_content_slots(&self) -> &'static [&'static str] {
+        self.named_content_slots
     }
 
     /// Concrete shape geometry, when this card's archetype is [`PrimitiveArchetype::Shape`].

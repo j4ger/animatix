@@ -57,10 +57,9 @@ pub struct PrimitiveInfo {
     /// Primary property targeted by direct actor assignment `actor = expr`, if any.
     pub value_prop: Option<&'static str>,
     /// Actor-exclusive property names owned directly by this primitive card.
-    ///
-    /// Unioned with [`crate::property::PropertyDescriptor::applicable`] during
-    /// schema generation, runtime property validation, and inspector filtering.
     pub own_properties: &'static [&'static str],
+    /// Named non-face content slots accepted by this primitive (e.g. `@clip`, `@label`).
+    pub named_content_slots: &'static [&'static str],
 }
 
 /// Built-in actor type alias (e.g. `Circle` -> `Ellipse`) with its own positional
@@ -134,6 +133,6 @@ mod tests;
 pub use info_impl::*;
 pub use lookup::{
     PROPERTY_ALIASES, actor_alias_lookup, canonical_actor_type, canonical_property_alias,
-    caps_for_type, caps_from_info, catalog_lookup, is_property_alias, positional_keys_for_type,
-    value_prop_for_type,
+    caps_for_type, caps_from_info, catalog_lookup, is_property_alias, named_content_slots_for_type,
+    positional_keys_for_type, value_prop_for_type,
 };

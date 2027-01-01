@@ -990,7 +990,8 @@ img: Image, source: "checker.png", at: (100, 100), size: (200, 150)
 | `Rect` | `corner_radius` |
 | `Line` | `from`, `to` |
 | `Arrow` | `from`, `to`, `head_size` |
-| `Callout` | `from`, `to`, `head_size`, `label`, `label_at`; targeted mode: `target: actor`, `place: top/bottom/left/right/auto`, `standoff`, `to_offset` |
+| `Callout` | `from`, `to`, `head_size`, `label`, `label_at`, `@label` slot; targeted mode: `target: actor`, `place: top/bottom/left/right/auto`, `standoff`, `to_offset` |
+| `Brace` | `from`, `to`, `direction`, `@label` slot |
 | `Legend` | `at` |
 | `Polygon` | `points: {(x, y), ...}` |
 | `Path` | `commands: {move_to(...), line_to(...), curve_to(...), close()}` |
@@ -1270,7 +1271,7 @@ including `Text` with the same `at` syntax used on the canvas.
 | SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
 | Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `at` and `rotate` keyframes; `texture` replaces that node's UV-mapped base-color image. |
 | Torus | A closed 3D torus in the local XY plane with major `radius`, cross-section `tube_radius`, and tessellation `segments` (default 48). |
-| Extrude | Extrudes 2D profile children (`Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or 2D `Boolean`) symmetrically along local Z with `depth` and optional `bevel` (default 0). |
+| Extrude | Extrudes 2D profile children (`Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or 2D `Boolean`) symmetrically along local Z with `depth` and optional `bevel` (default 0). Supports `@top` and `@bottom` face slots (`Surface` coordinates) alongside default profile children. |
 | Lathe | Revolves a 2D `(r, z)` profile child around the local Z axis over `sweep` in `(0, 360]` (default 360) with `segments` (default 48); partial sweeps generate planar caps. |
 | Sweep | Sweeps a closed 2D profile child along a 3D `spine` (`fn(t) -> (x, y, z)` or point list `{(x, y, z), ...}`) using rotation-minimizing frames, with `domain` (default `(0, 1)`), `segments` (default 32), `twist` (radians, default 0), `taper` (default 1.0), `closed` (default false), and `caps` (default true). |
 | Loft | Smoothly lofts a watertight 3D solid across two or more ordered 2D profile children at distinct 3D poses (`at`, `rotate`, `scale`), with `segments` (default 16), `interpolation: linear \| smooth` (default `smooth`), `closed` (default false), and `caps` (default true). |

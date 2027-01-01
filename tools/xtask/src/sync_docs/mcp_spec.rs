@@ -4,7 +4,42 @@
 
 use std::fmt::Write;
 
+use animatix_core::builtins::{CATALOG, named_content_slots_for_type};
+
 use super::properties::ResolvedPropertyGroup;
+
+fn render_slot_summary_lines() -> String {
+    let mut face_entries = Vec::new();
+    let mut named_entries = Vec::new();
+    for primitive in CATALOG {
+        let Some(ty) = primitive.static_type_name() else {
+            continue;
+        };
+        let face_slots = primitive.spatial.face_slots();
+        if !face_slots.is_empty() {
+            let names = face_slots.iter().map(|s| format!("`@{s}`")).collect::<Vec<_>>().join(", ");
+            if primitive.spatial.allows_default_children_with_face_slots() {
+                face_entries.push(format!("`{ty}` (default + {names})"));
+            } else {
+                face_entries.push(format!("`{ty}` ({names})"));
+            }
+        }
+        let named_slots = named_content_slots_for_type(ty);
+        if !named_slots.is_empty() {
+            let names =
+                named_slots.iter().map(|s| format!("`@{s}`")).collect::<Vec<_>>().join(", ");
+            named_entries.push(format!("`{ty}` ({names})"));
+        }
+    }
+    let mut summary = String::new();
+    if !face_entries.is_empty() {
+        let _ = writeln!(summary, "- **3D face slots**: {}", face_entries.join(", "));
+    }
+    if !named_entries.is_empty() {
+        let _ = writeln!(summary, "- **Named content slots**: {}", named_entries.join(", "));
+    }
+    summary
+}
 
 /// Render the self-sufficient Animatix DSL syntax card embedded in `animatix-mcp`.
 pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
@@ -65,8 +100,44 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
          - `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`\n\
          - `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (-1.5, 1.5), grid: true, ticks: true { curve: PlotCurve(x => sin(x), (-6, 6)), color: theme.color.accent, stroke_width: 3 }`\n\
          - `BarChart(zip({\"Q1\", \"Q2\"}, {28, 45}))` — `size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`\n\
-         - `Space3D` — `at`, `view: iso | ortho(az, pitch) | perspective(az, pitch, dist)` { `Box3D((w, d, h))` (`@top`/`@front`... face slots), `Cylinder(r, h)` (`@top`/`@bottom`), `Sphere(r)`, `Extrude`, `Lathe`, `Sweep`, `Loft`, `Mesh3D` (`source: \"part.glb\"`, `unit_scale`), `Anchor` }\n\n\
-         ## 4. Theme Color Tokens (`theme.color.*`)\n\
+         - `Space3D` — `at`, `view: iso | ortho(az, pitch) | perspective(az, pitch, dist)` { `Box3D((w, d, h))`, `Cylinder(r, h)`, `Sphere(r)`, `Extrude`, `Lathe`, `Sweep`, `Loft`, `Mesh3D` (`source: \"part.glb\"`, `unit_scale`), `Anchor` }\n\n\
+         ### Content & Face Slots (`@slot`)\n",
+    );
+    out.push_str(&render_slot_summary_lines());
+    out.push_str(
+        r#"```animatix
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+#0s
+stage: Space3D, at: (50%, 50%), size: (420, 320), view: iso {
+  body: Box3D((120, 80, 60)), color: theme.color.surface {
+    @top {
+      cap_lbl: Text("Top"), font_size: 16, color: theme.color.ink
+    }
+  }
+}
+clipped: Mask, at: (20%, 50%) {
+  @clip {
+    _: Circle(48)
+  }
+  _: Rect((120, 120)), color: theme.color.accent
+}
+note: Callout, from: (70%, 30%), to: (80%, 50%), stroke: theme.color.accent {
+  @label {
+    _: Text("Callout"), font_size: 18, color: theme.color.ink
+  }
+}
+span: Brace, from: (25%, 80%), to: (75%, 80%), stroke: theme.color.ink_muted {
+  @label {
+    _: Text("Span"), font_size: 16, color: theme.color.ink
+  }
+}
+```
+
+"#,
+    );
+    out.push_str(
+        "## 4. Theme Color Tokens (`theme.color.*`)\n\
          - **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`\n\
          - **Ink & lines**: `ink`, `ink_secondary`, `ink_muted`, `line`, `line_subtle`\n\
          - **Accents & semantic**: `accent`, `accent_2`, `info`, `ok`, `warn`, `danger` (use `with_alpha(c, 0.5)` for translucent fills/strokes)\n\n\
@@ -99,8 +170,7 @@ pub(super) fn render_syntax_card(groups: &[ResolvedPropertyGroup]) -> String {
     if !public_groups.is_empty() {
         let _ = writeln!(
             out,
-            "
-_Property groups indexed in `properties`: {}_",
+            "\n_Property groups indexed in `properties`: {}_",
             public_groups.join(", ")
         );
     }

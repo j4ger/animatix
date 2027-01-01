@@ -8,6 +8,7 @@ use animatix_syntax::diagnostics::DiagnosticPresentation;
 use props::DeclarationSeed;
 
 mod isolation;
+mod label_slot;
 mod mask;
 mod space_source;
 pub(in crate::timeline::build) use mask::bind_mask_clips;
@@ -107,7 +108,15 @@ impl Timeline {
         }
         let outer = self.env.spatial_domain;
         let existing = self.world.get_id(label);
-        let domain = if parent_label.is_none()
+        let is_mounted_face_on_mixed_solid = role == SpatialRole::Plane
+            && props.iter().any(|p| p.name == "mount")
+            && parent_label.and_then(|p| self.world.get_id(p)).is_some_and(|id| {
+                animatix_core::spatial::role_for_type(self.world.actor_type(id))
+                    .allows_default_children_with_face_slots()
+            });
+        let domain = if is_mounted_face_on_mixed_solid {
+            Domain::Model
+        } else if parent_label.is_none()
             && let Some(id) = existing
             && let Some(parent) = self.world.hierarchy(id).parent
         {
@@ -197,6 +206,8 @@ impl Timeline {
         );
         let (slots, slot_clip_label) =
             mask::extract_mask_clip_slot(ty, label, &props, &slots, diagnostics);
+        let (slots, has_label_slot) =
+            label_slot::extract_label_slot(ty, label, &sized, &slots, diagnostics);
         self.process_sized_actor_decl(
             label,
             ty,
@@ -220,6 +231,12 @@ impl Timeline {
                 label: clip_label,
                 id: None,
             }));
+        }
+        if has_label_slot && let Some(actor_id) = self.world.get_id(label) {
+            std::sync::Arc::make_mut(&mut self.world)
+                .geometry_mut(actor_id)
+                .extras_mut()
+                .has_label_slot = true;
         }
         if !animatix_core::spatial::role_for_type(ty).face_slots().is_empty() {
             for slot in animatix_core::spatial::role_for_type(ty).face_slots() {

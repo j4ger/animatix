@@ -15,7 +15,7 @@ pub(crate) enum RegisteredPrimitive {
     /// A built-in primitive from [`BUILT_INS`].
     Builtin(&'static BuiltIn),
     /// A runtime-registered (extension / plugin) primitive.
-    Extension(Arc<dyn Primitive>, PrimitiveInfo),
+    Extension(Arc<dyn Primitive>, Box<PrimitiveInfo>),
 }
 
 impl RegisteredPrimitive {
@@ -29,7 +29,7 @@ impl RegisteredPrimitive {
     fn info(&self) -> &PrimitiveInfo {
         match self {
             Self::Builtin(builtin) => builtin.info,
-            Self::Extension(_, info) => info,
+            Self::Extension(_, info) => info.as_ref(),
         }
     }
 }
@@ -64,7 +64,7 @@ impl PrimitiveRegistry {
         if self.find(name).is_some() {
             return Err(PrimitiveRegistrationError::Duplicate(name.to_string()));
         }
-        self.primitives.push(RegisteredPrimitive::Extension(primitive, info));
+        self.primitives.push(RegisteredPrimitive::Extension(primitive, Box::new(info)));
         Ok(())
     }
 
@@ -110,7 +110,7 @@ impl PrimitiveRegistry {
     ) -> impl Iterator<Item = (Arc<dyn Primitive>, PrimitiveInfo)> + '_ {
         self.primitives.iter().filter_map(|registered| match registered {
             RegisteredPrimitive::Extension(primitive, info) => {
-                Some((Arc::clone(primitive), info.clone()))
+                Some((Arc::clone(primitive), info.as_ref().clone()))
             },
             RegisteredPrimitive::Builtin(_) => None,
         })
@@ -238,6 +238,7 @@ mod tests {
             positional_keys: &[],
             value_prop: None,
             own_properties: &[],
+            named_content_slots: &[],
         }
     }
 
@@ -317,6 +318,7 @@ mod tests {
                     positional_keys: &[],
                     value_prop: None,
                     own_properties: &[],
+                    named_content_slots: &[],
                 },
             )
             .expect("register Gauge");

@@ -13,7 +13,7 @@ pub(in crate::timeline) fn register(env: &mut Environment) {
         Value::NativeFn(Arc::new(|args, env| {
             let [Value::ActorRef(actor), Value::Str(name)] = args else {
                 return Err(EvalError::TypeMismatch(
-                    "face expects a Box3D or Cylinder and face name".into(),
+                    "face expects a solid with face slots and a face name".into(),
                 ));
             };
             if env.is_frame_phase() {
@@ -33,11 +33,14 @@ pub(in crate::timeline) fn register(env: &mut Environment) {
                 .and_then(|solids| solids.get(actor.label()).copied())
             else {
                 return Err(EvalError::TypeMismatch(
-                    "face requires a declared Box3D or Cylinder".into(),
+                    "face requires a declared solid with face slots".into(),
                 ));
             };
             if !role.face_slots().contains(&name.as_str()) {
-                return Err(EvalError::TypeMismatch("Cylinder has top and bottom faces".into()));
+                return Err(EvalError::TypeMismatch(format!(
+                    "unknown face '{name}' for this solid; valid faces: {}",
+                    role.face_slots().join(", ")
+                )));
             }
             Ok(Value::ActorRef(actor.child("faces").child(name)))
         })),
@@ -141,46 +144,56 @@ pub(in crate::timeline) fn face_slots<'a>(
     synthesize_empty: bool,
     diag: &mut Vec<Diagnostic>,
 ) -> Cow<'a, [InlineItem]> {
-    let faces = role_for_type(ty).face_slots();
+    let role = role_for_type(ty);
+    let faces = role.face_slots();
     if faces.is_empty() {
         return Cow::Borrowed(items);
     }
+    let allow_default = role.allows_default_children_with_face_slots();
     let mut artwork = std::collections::HashMap::new();
+    let mut defaults = Vec::new();
     for item in items {
-        if let InlineItem::SlotFill { slot, items } = item
-            && faces.contains(&slot.as_str())
-            && artwork.insert(slot.as_str(), items.as_slice()).is_none()
-        {
-            continue;
+        if let InlineItem::SlotFill { slot, items } = item {
+            if faces.contains(&slot.as_str())
+                && artwork.insert(slot.as_str(), items.as_slice()).is_none()
+            {
+                continue;
+            }
+            diag.push(error(label, format!("{ty} expects each supported face slot at most once")));
+        } else if allow_default {
+            defaults.push(item.clone());
+        } else {
+            diag.push(error(label, format!("{ty} expects each supported face slot at most once")));
         }
-        diag.push(error(label, format!("{ty} expects each supported face slot at most once")));
     }
     if !synthesize_empty && artwork.is_empty() {
-        return Cow::Borrowed(&[]);
+        return if allow_default {
+            Cow::Owned(defaults)
+        } else {
+            Cow::Borrowed(&[])
+        };
     }
-    let children = faces
-        .iter()
-        .filter_map(|&slot| {
-            let slot_children = artwork.remove(slot);
-            if !synthesize_empty && slot_children.is_none() {
-                return None;
-            }
-            let [width, height] = face_size(slot, dimensions.unwrap_or([1.; 3]));
-            Some(InlineItem::Labeled {
-                span: None,
-                label: format!("{label}.faces.{slot}"),
-                array_index: None,
-                ty: "Plane".into(),
-                positional_args: vec![],
-                props: vec![
-                    Property::new("mount", Expr::Str(slot.into())),
-                    Property::new("size", Expr::Tuple(vec![Expr::Num(width), Expr::Num(height)])),
-                    Property::new("double_sided", Expr::Bool(false)),
-                ],
-                modifiers: vec![],
-                children: slot_children.unwrap_or_default().to_vec(),
-            })
+    let mut children = defaults;
+    children.extend(faces.iter().filter_map(|&slot| {
+        let slot_children = artwork.remove(slot);
+        if !synthesize_empty && slot_children.is_none() {
+            return None;
+        }
+        let [width, height] = face_size(slot, dimensions.unwrap_or([1.; 3]));
+        Some(InlineItem::Labeled {
+            span: None,
+            label: format!("{label}.faces.{slot}"),
+            array_index: None,
+            ty: "Plane".into(),
+            positional_args: vec![],
+            props: vec![
+                Property::new("mount", Expr::Str(slot.into())),
+                Property::new("size", Expr::Tuple(vec![Expr::Num(width), Expr::Num(height)])),
+                Property::new("double_sided", Expr::Bool(false)),
+            ],
+            modifiers: vec![],
+            children: slot_children.unwrap_or_default().to_vec(),
         })
-        .collect();
+    }));
     Cow::Owned(children)
 }
