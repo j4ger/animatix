@@ -46,7 +46,10 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
     {
       id: 'physics',
       label: byDomain.get('physics')!.label,
-      scenes: domainChoices('physics'),
+      scenes: [
+        ...domainChoices('physics'),
+        {id: noiseCancellation.id, title: title('Active noise cancellation', '主动降噪车厢')},
+      ],
     },
     {
       id: 'math',

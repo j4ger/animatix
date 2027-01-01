@@ -81,13 +81,12 @@ fn mix4(t: Num, v0: Num, v1: Num, v2: Num, v3: Num) -> Num {
         g_layer: Group, at: (0, 0), opacity: green_pct / 100 {
           for gy in range(0, 7) {
             for gx in range(0, 7) {
-              let idx = gy * 7 + gx
               let px = (gx - 3) * pitch
               let py = (gy - 3) * pitch
-              g_halo[idx]: Rect((17 * u, 17 * u)), at: (px + 22 * u, py), rotate: 45deg, corner_radius: 3.5 * u, color: with_alpha(g_col, 0.24)
-              g_core[idx]: Rect((11.5 * u, 11.5 * u)), at: (px + 22 * u, py), rotate: 45deg, corner_radius: 2 * u, color: g_col
-              g_halo2[idx]: Rect((17 * u, 17 * u)), at: (px, py + 22 * u), rotate: 45deg, corner_radius: 3.5 * u, color: with_alpha(g_col, 0.24)
-              g_core2[idx]: Rect((11.5 * u, 11.5 * u)), at: (px, py + 22 * u), rotate: 45deg, corner_radius: 2 * u, color: g_col
+              g_halo[gy * 7 + gx]: Rect((17 * u, 17 * u)), at: (px + 22 * u, py), rotate: 45deg, corner_radius: 3.5 * u, color: with_alpha(g_col, 0.24)
+              g_core[gy * 7 + gx]: Rect((11.5 * u, 11.5 * u)), at: (px + 22 * u, py), rotate: 45deg, corner_radius: 2 * u, color: g_col
+              g_halo2[gy * 7 + gx]: Rect((17 * u, 17 * u)), at: (px, py + 22 * u), rotate: 45deg, corner_radius: 3.5 * u, color: with_alpha(g_col, 0.24)
+              g_core2[gy * 7 + gx]: Rect((11.5 * u, 11.5 * u)), at: (px, py + 22 * u), rotate: 45deg, corner_radius: 2 * u, color: g_col
             }
           }
         }
@@ -95,20 +94,18 @@ fn mix4(t: Num, v0: Num, v1: Num, v2: Num, v3: Num) -> Num {
         r_layer: Group, at: (0, 0), opacity: red_pct / 100 {
           for ry in range(0, 7) {
             for k in range(0, 5) {
-              let idx = ry * 5 + k
               let rx_i = (k - 2) * 2 + ry % 2
-              r_halo[idx]: Rect((25 * u, 25 * u)), at: (rx_i * pitch, (ry - 3) * pitch), rotate: 45deg, corner_radius: 5 * u, color: with_alpha(r_col, 0.24)
-              r_core[idx]: Rect((19 * u, 19 * u)), at: (rx_i * pitch, (ry - 3) * pitch), rotate: 45deg, corner_radius: 3 * u, color: r_col
+              r_halo[ry * 5 + k]: Rect((25 * u, 25 * u)), at: (rx_i * pitch, (ry - 3) * pitch), rotate: 45deg, corner_radius: 5 * u, color: with_alpha(r_col, 0.24)
+              r_core[ry * 5 + k]: Rect((19 * u, 19 * u)), at: (rx_i * pitch, (ry - 3) * pitch), rotate: 45deg, corner_radius: 3 * u, color: r_col
             }
           }
         }
         b_layer: Group, at: (0, 0), opacity: max(0.06, blue_pct / 100) {
           for by in range(0, 7) {
             for k in range(0, 5) {
-              let idx = by * 5 + k
               let bx = (k - 2) * 2 + (by + 1) % 2
-              b_halo[idx]: Rect((26 * u, 26 * u)), at: (bx * pitch, (by - 3) * pitch), rotate: 45deg, corner_radius: 5 * u, color: with_alpha(b_col, 0.24)
-              b_core[idx]: Rect((20 * u, 20 * u)), at: (bx * pitch, (by - 3) * pitch), rotate: 45deg, corner_radius: 3 * u, color: b_col
+              b_halo[by * 5 + k]: Rect((26 * u, 26 * u)), at: (bx * pitch, (by - 3) * pitch), rotate: 45deg, corner_radius: 5 * u, color: with_alpha(b_col, 0.24)
+              b_core[by * 5 + k]: Rect((20 * u, 20 * u)), at: (bx * pitch, (by - 3) * pitch), rotate: 45deg, corner_radius: 3 * u, color: b_col
             }
           }
         }

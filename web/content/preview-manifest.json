@@ -325,7 +325,7 @@
     {
       "id": "oled-subpixels",
       "source": "scenes/oled-subpixels.amx",
-      "source_sha256": "8a0398dd537dcbb81b2b653bfc4a66a2c750cffac18e699615a08fdf07156e40",
+      "source_sha256": "702112f8aa1b749f603ea162dfae3b92af0570ede9b0d8b169bdf06bd5340042",
       "poster": "posters/oled-subpixels.webp",
       "poster_sha256": "c25c1ad4c6153524e322576e3ab05475bb2cdfeeb68a4dff41b9a38c7e1eac7a",
       "width": 1280,

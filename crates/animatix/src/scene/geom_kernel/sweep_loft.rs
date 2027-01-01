@@ -635,11 +635,7 @@ pub fn mesh_loft(
                     .map(|(((a, b), c), d)| catmull_rom3(*a, *b, *c, *d, t))
                     .collect()
             } else {
-                aligned[i1]
-                    .iter()
-                    .zip(&aligned[i2])
-                    .map(|(b, c)| lerp3(*b, *c, t))
-                    .collect()
+                aligned[i1].iter().zip(&aligned[i2]).map(|(b, c)| lerp3(*b, *c, t)).collect()
             };
             rings.push(ring);
         }
