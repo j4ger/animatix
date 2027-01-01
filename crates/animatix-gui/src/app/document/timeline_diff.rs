@@ -140,6 +140,7 @@ const NO_DISPLAY_LANES: &[&str] = &[
     "max_width",
     "text_align",
     "text_anchor",
+    "text_max_width",
     "overflow",
     "language",
     "text_paths",
