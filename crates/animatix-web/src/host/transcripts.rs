@@ -216,7 +216,7 @@ let urls = {"first.svg", "second.svg"}
 for url, i in urls {
   icon[i]: Svg, source: url
 }
-icon[0].url = "replacement.svg"
+icon[0].source = "replacement.svg"
 "#;
         let prepared = prepare_document(svg, &[], &[], None);
         assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
@@ -235,7 +235,7 @@ icon[0].url = "replacement.svg"
 group: Group {
   svgChild: Svg
 }
-group.svgChild.url = "nested.svg"
+group.svgChild.source = "nested.svg"
 "#;
         let prepared = prepare_document(nested_svg, &[], &[], None);
         assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);

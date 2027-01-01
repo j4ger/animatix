@@ -737,7 +737,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
       return mount.classList.contains('is-ready') &&
         players.length === 1 &&
         players[0] === window.__spreadPlayer &&
-        Math.abs(players[0].duration - 12) < 0.5;
+        Math.abs(players[0].duration - 20) < 0.5;
     })()`);
   });
   const switchMs = Date.now() - started;
@@ -755,7 +755,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     media.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
     return {time, fill};
   })()`);
-  if (!(scrub.time >= 5 && scrub.time <= 7) || !scrub.fill.endsWith('%')) {
+  if (!(scrub.time >= 9 && scrub.time <= 11) || !scrub.fill.endsWith('%')) {
     throw Error('EditorialSpreads mouse scrub did not seek live player: ' + JSON.stringify(scrub));
   }
   record({kind: 'editorial-spreads-live', reusedPlayer: true, switchMs, scrubbedTime: scrub.time});
