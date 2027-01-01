@@ -12,6 +12,7 @@ mod blend;
 mod boolean_2d;
 mod frame;
 mod frame_render;
+mod label_slot;
 mod plot_visibility;
 mod render;
 mod snapshot;

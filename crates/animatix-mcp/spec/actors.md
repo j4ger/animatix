@@ -46,7 +46,7 @@
 - `Grid` — 2D grid container with configurable columns and spacing. Own: `cols`.
 - `Stack` — Z-ordered overlapping layout container.
 - `Group` (2D+3D; children: Default → inherits placement) — Structural grouping and transform inheritance without arranging children.
-- `Mask` — Masking container that clips or mattes children via hard/feathered geometry, alpha, or luminance. Own: `clip`, `invert`, `keep_clip`, `feather`, `mask_mode`.
+- `Mask` (children: Default, @clip) — Masking container that clips or mattes children via hard/feathered geometry, alpha, or luminance. Own: `clip`, `invert`, `keep_clip`, `feather`, `mask_mode`.
 - `Filter` — Applies a GPU effect chain to content or to the rendered backdrop.
 - `Captions` — Aggregates speech-synced subtitle cues with karaoke and kinetic styling.
 - `Space3D` (children: Default → Model) — A model space with an orthographic or perspective view on the 2D canvas.
@@ -54,17 +54,17 @@
 
 ## Media & Captures
 
-- `Image(url)` `[=url]` — Raster image element.
-- `Svg(url)` `[=url]` — SVG image element.
+- `Image(source)` `[=source]` — Raster image element.
+- `Svg(source)` `[=source]` — SVG image element.
 - `Audio(source)` `[=source]` — Audio track playback and synchronization element.
 - `Video(source)` `[=source]` — Timeline-scheduled local video clip.
 
 ## Annotations
 
-- `Callout` — Targeted leader line and annotation callout.
+- `Callout` (children: @label) — Targeted leader line and annotation callout.
 - `Legend` — Color and series legend for plot and chart elements.
 - `Connector(from, to)` — Connecting line or curve between two actor anchors. Own: `routing`, `arrow`.
-- `Brace(from, to)` — Symmetric curly brace annotation between two points with an optional label. Own: `direction`.
+- `Brace(from, to)` (children: @label) — Symmetric curly brace annotation between two points with an optional label. Own: `direction`.
 - `Anchor` (2D+3D) — A named, non-visual point in canvas, model, or surface coordinates.
 - `Colorbar` — Continuous scientific color scale bar synchronized with a target plot or Graph.
 
@@ -79,7 +79,7 @@
 - `Tube(func, domain)` — A circular solid swept along a parametric model-space curve in Space3D.
 - `Mesh3D` (children: Default → Model) — A static STL or GLB model, or a named GLB mesh node, placed inside Space3D.
 - `Torus` — A solid torus in the XY plane with major radius and tube radius.
-- `Extrude` (children: Default → Surface) — Extrudes 2D child shapes along Z into a 3D solid with optional bevel.
+- `Extrude` (children: Default, @top, @bottom → Surface) — Extrudes 2D child shapes along Z into a 3D solid with optional bevel.
 - `Lathe` (children: Default → Surface) — Revolves a 2D child profile around the Z axis into a 3D solid.
 - `Sweep` (children: Default → Surface) — Sweeps a 2D closed child profile along a 3D spine curve using rotation-minimizing frames.
 - `Loft` (children: Default → Surface) — Smoothly lofts a watertight 3D solid across two or more ordered 2D profile children placed at 3D poses.

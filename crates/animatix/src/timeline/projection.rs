@@ -65,7 +65,7 @@ enum Kind {
 
 impl Kind {
     const fn has_faces(self) -> bool {
-        matches!(self, Self::Box | Self::Cylinder)
+        matches!(self, Self::Box | Self::Cylinder | Self::Extrude)
     }
 
     const fn has_radius(self) -> bool {

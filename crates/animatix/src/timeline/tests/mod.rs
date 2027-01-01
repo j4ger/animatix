@@ -78,6 +78,8 @@ mod scene_stats;
 #[cfg(test)]
 mod shape_bounds;
 #[cfg(test)]
+mod slots_wave1;
+#[cfg(test)]
 mod solo;
 #[cfg(test)]
 mod spatial_3d;

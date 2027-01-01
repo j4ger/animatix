@@ -7,6 +7,7 @@ mod cheatsheets;
 mod mcp_spec;
 mod properties;
 mod skills;
+mod snippet_check;
 mod stdlib;
 mod web_reference;
 
@@ -45,7 +46,6 @@ enum SyncOutcome {
     Synced { message: String },
     Drifted { message: String },
 }
-
 #[derive(Debug, PartialEq, Eq)]
 struct SyncError {
     message: String,
@@ -137,78 +137,60 @@ fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
     let colors_rendered =
         skills::render_colors(&mcp_colors_existing).map_err(|message| SyncError { message })?;
 
+    let target = |rel_path, abs_path, existing, rendered| SyncTarget {
+        rel_path,
+        abs_path,
+        existing,
+        rendered,
+    };
     Ok(vec![
-        SyncTarget {
-            rel_path: PROPERTIES_DOC_PATH,
-            abs_path: properties_path,
-            existing: Some(properties_existing),
-            rendered: properties_rendered,
-        },
-        SyncTarget {
-            rel_path: PRIMITIVES_DOC_PATH,
-            abs_path: primitives_path,
-            existing: Some(primitives_existing),
-            rendered: primitives_rendered,
-        },
-        SyncTarget {
-            rel_path: WEB_REFERENCE_JSON_PATH,
-            abs_path: web_ref_path,
-            existing: web_ref_existing,
-            rendered: web_ref_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_SYNTAX_CARD_PATH,
-            abs_path: mcp_syntax_path,
-            existing: mcp_syntax_existing,
-            rendered: mcp_syntax_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_ACTORS_PATH,
-            abs_path: mcp_actors_path,
-            existing: mcp_actors_existing,
-            rendered: actors_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_PROPERTIES_PATH,
-            abs_path: mcp_props_path,
-            existing: mcp_props_existing,
-            rendered: props_cs_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_STDLIB_PATH,
-            abs_path: mcp_stdlib_path,
-            existing: mcp_stdlib_existing,
-            rendered: stdlib_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_EFFECTS_PATH,
-            abs_path: mcp_effects_path,
-            existing: mcp_effects_existing,
-            rendered: effects_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_COMPONENTS_PATH,
-            abs_path: mcp_components_path,
-            existing: Some(mcp_components_existing),
-            rendered: components_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_ENGINE_PATH,
-            abs_path: mcp_engine_path,
-            existing: Some(mcp_engine_existing),
-            rendered: essentials_rendered,
-        },
-        SyncTarget {
-            rel_path: MCP_SPEC_COLORS_PATH,
-            abs_path: mcp_colors_path,
-            existing: Some(mcp_colors_existing),
-            rendered: colors_rendered,
-        },
+        target(
+            PROPERTIES_DOC_PATH,
+            properties_path,
+            Some(properties_existing),
+            properties_rendered,
+        ),
+        target(
+            PRIMITIVES_DOC_PATH,
+            primitives_path,
+            Some(primitives_existing),
+            primitives_rendered,
+        ),
+        target(WEB_REFERENCE_JSON_PATH, web_ref_path, web_ref_existing, web_ref_rendered),
+        target(
+            MCP_SPEC_SYNTAX_CARD_PATH,
+            mcp_syntax_path,
+            mcp_syntax_existing,
+            mcp_syntax_rendered,
+        ),
+        target(MCP_SPEC_ACTORS_PATH, mcp_actors_path, mcp_actors_existing, actors_rendered),
+        target(MCP_SPEC_PROPERTIES_PATH, mcp_props_path, mcp_props_existing, props_cs_rendered),
+        target(MCP_SPEC_STDLIB_PATH, mcp_stdlib_path, mcp_stdlib_existing, stdlib_rendered),
+        target(MCP_SPEC_EFFECTS_PATH, mcp_effects_path, mcp_effects_existing, effects_rendered),
+        target(
+            MCP_SPEC_COMPONENTS_PATH,
+            mcp_components_path,
+            Some(mcp_components_existing),
+            components_rendered,
+        ),
+        target(
+            MCP_SPEC_ENGINE_PATH,
+            mcp_engine_path,
+            Some(mcp_engine_existing),
+            essentials_rendered,
+        ),
+        target(
+            MCP_SPEC_COLORS_PATH,
+            mcp_colors_path,
+            Some(mcp_colors_existing),
+            colors_rendered,
+        ),
     ])
 }
 
 fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
     let targets = build_targets(root)?;
+    snippet_check::validate_spec_targets(&targets).map_err(|message| SyncError { message })?;
     let stale: Vec<&str> = targets.iter().filter(|t| t.is_stale()).map(|t| t.rel_path).collect();
 
     if check {
@@ -321,7 +303,11 @@ mod tests {
         assert!(table.contains(
             "| `source` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot`, `Space3D` |"
         ));
-        assert!(table.contains("| `source` | `Str` | `String` | — | ✓ | `Image`, `Svg`, `Audio`"));
+        assert!(
+            table.contains(
+                "| `source` | `Str` | `String` | — | ✓ | `Code`, `Image`, `Svg`, `Audio`"
+            )
+        );
     }
 
     #[test]

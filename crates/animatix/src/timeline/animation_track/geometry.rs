@@ -527,6 +527,9 @@ pub struct GeometryExtras {
     /// Explicit direct child providing a Mask's clip geometry.
     #[cfg_attr(feature = "serde", serde(default))]
     pub mask_clip: Option<Box<MaskClip>>,
+    /// Whether this actor hosts a rich `@label` child slot rendered at its computed label anchor.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub has_label_slot: bool,
 }
 
 impl GeometryExtras {

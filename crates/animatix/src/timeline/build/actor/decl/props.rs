@@ -738,139 +738,17 @@ impl Timeline {
                     field,
                     crate::timeline::ActorField::Scale | crate::timeline::ActorField::Rotation
                 ) && let Ok(val) = crate::timeline::evaluate_expr(&prop.value, eval_env)
+                    && self.write_3d_scale_or_rotation(
+                        track_id,
+                        field,
+                        val,
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                        diagnostics,
+                    )
                 {
-                    let ids = crate::timeline::world::plan_3d_ids();
-                    match (field, val) {
-                        (crate::timeline::ActorField::Scale, Value::Vec2(v)) => {
-                            let world = std::sync::Arc::make_mut(&mut self.world);
-                            world.write_property_field(
-                                track_id,
-                                field,
-                                crate::timeline::property_engine::PropertyValue::F32(1.0),
-                                t_start_ms,
-                                t_end_ms,
-                                easing,
-                                diagnostics,
-                            );
-                            if let Some(scale_id) = ids.scale {
-                                let plan = world.property_plan_mut(track_id);
-                                crate::timeline::property_engine::write_property_plan_slot(
-                                    plan,
-                                    scale_id,
-                                    crate::timeline::PropertyKind::Vec2,
-                                    crate::timeline::property_engine::PropertyValue::Vec2([
-                                        v[0] as f32,
-                                        v[1] as f32,
-                                    ]),
-                                    t_start_ms,
-                                    t_end_ms,
-                                    easing,
-                                );
-                            }
-                            continue;
-                        },
-                        (crate::timeline::ActorField::Scale, Value::Vec3(v)) => {
-                            let world = std::sync::Arc::make_mut(&mut self.world);
-                            world.write_property_field(
-                                track_id,
-                                field,
-                                crate::timeline::property_engine::PropertyValue::F32(1.0),
-                                t_start_ms,
-                                t_end_ms,
-                                easing,
-                                diagnostics,
-                            );
-                            if let Some(scale_id) = ids.scale {
-                                let plan = world.property_plan_mut(track_id);
-                                crate::timeline::property_engine::write_property_plan_slot(
-                                    plan,
-                                    scale_id,
-                                    crate::timeline::PropertyKind::Generic,
-                                    crate::timeline::property_engine::PropertyValue::Vec3([
-                                        v[0] as f32,
-                                        v[1] as f32,
-                                        v[2] as f32,
-                                    ]),
-                                    t_start_ms,
-                                    t_end_ms,
-                                    easing,
-                                );
-                            }
-                            continue;
-                        },
-                        (crate::timeline::ActorField::Rotation, Value::Vec3(v)) => {
-                            let world = std::sync::Arc::make_mut(&mut self.world);
-                            world.write_property_field(
-                                track_id,
-                                field,
-                                crate::timeline::property_engine::PropertyValue::F32(v[2] as f32),
-                                t_start_ms,
-                                t_end_ms,
-                                easing,
-                                diagnostics,
-                            );
-                            if let Some(rotate_id) = ids.rotate {
-                                let plan = world.property_plan_mut(track_id);
-                                crate::timeline::property_engine::write_property_plan_slot(
-                                    plan,
-                                    rotate_id,
-                                    crate::timeline::PropertyKind::Generic,
-                                    crate::timeline::property_engine::PropertyValue::Vec3([
-                                        v[0] as f32,
-                                        v[1] as f32,
-                                        v[2] as f32,
-                                    ]),
-                                    t_start_ms,
-                                    t_end_ms,
-                                    easing,
-                                );
-                            }
-                            continue;
-                        },
-                        (crate::timeline::ActorField::Scale, Value::Num(_)) => {
-                            if let Some(scale_id) = ids.scale {
-                                let has_slot =
-                                    self.world.property_plan(track_id).get(scale_id).is_some();
-                                if has_slot {
-                                    let world = std::sync::Arc::make_mut(&mut self.world);
-                                    let plan = world.property_plan_mut(track_id);
-                                    crate::timeline::property_engine::write_property_plan_slot(
-                                        plan,
-                                        scale_id,
-                                        crate::timeline::PropertyKind::Vec2,
-                                        crate::timeline::property_engine::PropertyValue::Vec2([
-                                            1.0, 1.0,
-                                        ]),
-                                        t_start_ms,
-                                        t_end_ms,
-                                        easing,
-                                    );
-                                }
-                            }
-                        },
-                        (crate::timeline::ActorField::Rotation, Value::Num(z)) => {
-                            if let Some(rotate_id) = ids.rotate {
-                                let has_slot =
-                                    self.world.property_plan(track_id).get(rotate_id).is_some();
-                                if has_slot {
-                                    let world = std::sync::Arc::make_mut(&mut self.world);
-                                    let plan = world.property_plan_mut(track_id);
-                                    crate::timeline::property_engine::write_property_plan_slot(
-                                        plan,
-                                        rotate_id,
-                                        crate::timeline::PropertyKind::Generic,
-                                        crate::timeline::property_engine::PropertyValue::Vec3([
-                                            0.0, 0.0, z as f32,
-                                        ]),
-                                        t_start_ms,
-                                        t_end_ms,
-                                        easing,
-                                    );
-                                }
-                            }
-                        },
-                        _ => {},
-                    }
+                    continue;
                 }
                 if let Some(pv) = crate::timeline::property_engine::parse_property_value(
                     schema.value_type,
@@ -897,6 +775,145 @@ impl Timeline {
                     );
                 }
             }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_3d_scale_or_rotation(
+        &mut self,
+        track_id: EntityId,
+        field: crate::timeline::ActorField,
+        val: Value,
+        t_start_ms: u64,
+        t_end_ms: u64,
+        easing: Easing,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> bool {
+        let ids = crate::timeline::world::plan_3d_ids();
+        match (field, val) {
+            (crate::timeline::ActorField::Scale, Value::Vec2(v)) => {
+                let world = std::sync::Arc::make_mut(&mut self.world);
+                world.write_property_field(
+                    track_id,
+                    field,
+                    crate::timeline::property_engine::PropertyValue::F32(1.0),
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
+                    diagnostics,
+                );
+                if let Some(scale_id) = ids.scale {
+                    let plan = world.property_plan_mut(track_id);
+                    crate::timeline::property_engine::write_property_plan_slot(
+                        plan,
+                        scale_id,
+                        crate::timeline::PropertyKind::Vec2,
+                        crate::timeline::property_engine::PropertyValue::Vec2([
+                            v[0] as f32,
+                            v[1] as f32,
+                        ]),
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                    );
+                }
+                true
+            },
+            (crate::timeline::ActorField::Scale, Value::Vec3(v)) => {
+                let world = std::sync::Arc::make_mut(&mut self.world);
+                world.write_property_field(
+                    track_id,
+                    field,
+                    crate::timeline::property_engine::PropertyValue::F32(1.0),
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
+                    diagnostics,
+                );
+                if let Some(scale_id) = ids.scale {
+                    let plan = world.property_plan_mut(track_id);
+                    crate::timeline::property_engine::write_property_plan_slot(
+                        plan,
+                        scale_id,
+                        crate::timeline::PropertyKind::Generic,
+                        crate::timeline::property_engine::PropertyValue::Vec3([
+                            v[0] as f32,
+                            v[1] as f32,
+                            v[2] as f32,
+                        ]),
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                    );
+                }
+                true
+            },
+            (crate::timeline::ActorField::Rotation, Value::Vec3(v)) => {
+                let world = std::sync::Arc::make_mut(&mut self.world);
+                world.write_property_field(
+                    track_id,
+                    field,
+                    crate::timeline::property_engine::PropertyValue::F32(v[2] as f32),
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
+                    diagnostics,
+                );
+                if let Some(rotate_id) = ids.rotate {
+                    let plan = world.property_plan_mut(track_id);
+                    crate::timeline::property_engine::write_property_plan_slot(
+                        plan,
+                        rotate_id,
+                        crate::timeline::PropertyKind::Generic,
+                        crate::timeline::property_engine::PropertyValue::Vec3([
+                            v[0] as f32,
+                            v[1] as f32,
+                            v[2] as f32,
+                        ]),
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                    );
+                }
+                true
+            },
+            (crate::timeline::ActorField::Scale, Value::Num(_)) => {
+                if let Some(scale_id) = ids.scale
+                    && self.world.property_plan(track_id).get(scale_id).is_some()
+                {
+                    let world = std::sync::Arc::make_mut(&mut self.world);
+                    let plan = world.property_plan_mut(track_id);
+                    crate::timeline::property_engine::write_property_plan_slot(
+                        plan,
+                        scale_id,
+                        crate::timeline::PropertyKind::Vec2,
+                        crate::timeline::property_engine::PropertyValue::Vec2([1.0, 1.0]),
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                    );
+                }
+                false
+            },
+            (crate::timeline::ActorField::Rotation, Value::Num(z)) => {
+                if let Some(rotate_id) = ids.rotate
+                    && self.world.property_plan(track_id).get(rotate_id).is_some()
+                {
+                    let world = std::sync::Arc::make_mut(&mut self.world);
+                    let plan = world.property_plan_mut(track_id);
+                    crate::timeline::property_engine::write_property_plan_slot(
+                        plan,
+                        rotate_id,
+                        crate::timeline::PropertyKind::Generic,
+                        crate::timeline::property_engine::PropertyValue::Vec3([0.0, 0.0, z as f32]),
+                        t_start_ms,
+                        t_end_ms,
+                        easing,
+                    );
+                }
+                false
+            },
+            _ => false,
         }
     }
 }

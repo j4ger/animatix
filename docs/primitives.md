@@ -157,7 +157,7 @@ kpi = 8490 [3s, in_out]   // `value_prop: value` also accepts `kpi.value = 8490`
 ### Svg
 
 **Properties:**
-- `url` (alias `src`): String — positional constructor `Svg(src)`
+- `source`: String — positional constructor `Svg(source)`
 - `scale`: Number
 - `at`: Tuple `(x, y)` or scene-relative percent tuple `(72%, 38%)`
 - `anchor`: Scene anchor
@@ -168,12 +168,12 @@ kpi = 8490 [3s, in_out]   // `value_prop: value` also accepts `kpi.value = 8490`
 icon: Svg("web/logo.svg"), scale: 1.5, at: (640, 600)
 ```
 
-Note: Missing files or invalid SVG contents report build diagnostics. `Svg.url` supports timed keyframe transitions like `Image.url`; SVG path sets snap at the midpoint of a timed assignment and update measured size.
+Note: Missing files or invalid SVG contents report build diagnostics. `Svg.source` supports timed keyframe transitions like `Image.source`; SVG path sets snap at the midpoint of a timed assignment and update measured size.
 
 ### Image
 
 **Properties:**
-- `url` (alias `src`): String — positional constructor `Image(src)`
+- `source`: String — positional constructor `Image(source)`
 - `at`: Tuple `(x, y)` or percent tuple `(30%, 38%)`
 - `anchor`: Scene anchor
 - `offset`: Tuple `(x, y)`
@@ -808,6 +808,9 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `PlotCurve` | Canvas, Model, Surface | No child slots in Model |
 | `ScatterPlot` | Canvas, Model, Surface | No child slots in Model |
 | `Group` | Canvas, Model, Surface | Default → inherits placement |
+| `Mask` | Canvas, Surface | Default, `@clip` |
+| `Callout` | Canvas, Surface | `@label` |
+| `Brace` | Canvas, Surface | `@label` |
 | `Space3D` | Canvas | Default → Model |
 | `Light` | Model | No child slots |
 | `Plane` | Model | Default → Surface |
@@ -819,7 +822,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Anchor` | Canvas, Model, Surface | No child slots |
 | `Mesh3D` | Model | Default → Model |
 | `Torus` | Model | No child slots in Model |
-| `Extrude` | Model | Default → Surface |
+| `Extrude` | Model | Default, `@top`, `@bottom` → Surface |
 | `Lathe` | Model | Default → Surface |
 | `Sweep` | Model | Default → Surface |
 | `Loft` | Model | Default → Surface |
@@ -844,14 +847,14 @@ A centered solid with `size:(width, depth, height)`. The six named face slots ac
 
 ### Sphere
 
-A centered solid with a positive `radius`. Use `xyz` to position the center. Sphere and Box3D support `color` and the `matte` and `flat` shading modes.
+A centered solid with a positive `radius`. Use `at` to position the center. Sphere and Box3D support `color` and the `matte` and `flat` shading modes.
 
 ### Cylinder
 
 A solid of positive `radius` and full axial `height`, centered on its local Z axis.
 Set optional `top_radius` (`>= 0`) to taper the solid into a frustum (`0 < top_radius < radius`)
 or a cone (`top_radius: 0`), with smooth keyframe interpolation between cylinder, frustum, and cone.
-Use `xyz` and `rotate` for placement. Artwork in `@top` and `@bottom` moves with
+Use `at` and `rotate` for placement. Artwork in `@top` and `@bottom` moves with
 the cap and clips to a circle. Cylinder sides and caps share depth with other solids.
 Use `stem.faces.top.center` for the projected center of a cap.
 [Model-space syntax](spec.md#orthographic-model-spaces)
@@ -866,12 +869,12 @@ Use `source:"part.stl"` or `source:"part.glb"` inside a Space3D or model-space G
 Relative paths resolve from the declaring file. STL uses Animatix's +Z-up convention.
 GLB imports the default scene's static triangle primitives, preserving node transforms
 and converting +Y up to +Z up. Both formats retain the model origin. Set a positive
-`unit_scale` to convert units, then animate `xyz` and `rotate` to place the mesh.
+`unit_scale` to convert units, then animate `at` and `rotate` to place the mesh.
 Mesh3D shares depth with other actors in the space.
 
 To animate a GLB part on the ordinary timeline, declare another Mesh3D actor with
 `node:"Rotor"`, using its exact case-sensitive GLB node name. The selected node keeps
-its GLB rest transform and pivot; its `xyz` and `rotate` keyframes apply in that
+its GLB rest transform and pivot; its `at` and `rotate` keyframes apply in that
 node's local frame. A selected Mesh3D draws only that node's primitives, so a
 `texture:"finish.png"` replacement affects that part alone. The node must have a mesh
 and a unique name in the GLB; duplicate names are diagnosed, and node-path selection
@@ -934,7 +937,7 @@ Supports standard 3D shading, material properties, and section planes.
 ### Extrude
 
 Extrudes 2D profile children (such as `Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or a 2D `Boolean`) symmetrically along local Z in `Space3D`.
-Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, default `0`). Holes and multi-contour profiles are preserved as watertight manifolds.
+Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, default `0`). Holes and multi-contour profiles are preserved as watertight manifolds. Alongside default 2D profile children, `Extrude` accepts `@top` and `@bottom` face slots (`Surface` coordinates) for mounting cap artwork or labels.
 
 ### Lathe
 
@@ -1090,9 +1093,8 @@ m: Mask, size: (120, 90), at: (400, 300), clip: window {
 ```
 
 Each instance resolves its own clip child, including in reusable components and plans.
-A reference outside the Mask is a build error. Existing scenes can omit `clip`
-and name the child `clip_shape`. The selected child is used only for clipping. Its own transform applies to the clip
-region, so `at`, `anchor`, `offset`, `rotation`, and `scale` on it move and scale the
+A reference outside the Mask is a build error. You can also place the clip geometry in a `@clip { ... }` slot, or omit `clip` and name the child `clip_shape`. The selected child is used only for clipping. Its own transform applies to the clip
+region, so `at`, `anchor`, `offset`, `rotate`, and `scale` on it move and scale the
 clip. Any primitive that produces vector geometry can be a clip shape — the built-in
 shapes (`Rect`, `Ellipse`, `Polygon`, `Path`, `Line`, `Arrow`, `Svg`) and extension
 primitives that implement `clip_path`. A shape that produces no geometry (for example
@@ -1128,7 +1130,7 @@ A leader line with an arrowhead and an optional text label. In manual mode `from
 - `standoff`: Number — gap in scene pixels between the tip and the target edge (default 40)
 - `to_offset`: Tuple `(x, y)` — fine adjustment applied after placement (default `(0, 0)`)
 
-Target resolution composes the target's full ancestor transform chain, so a callout attaches correctly to a nested, scaled, or rotated actor. Label text compiles at 24 pt by default.
+Target resolution composes the target's full ancestor transform chain, so a callout attaches correctly to a nested, scaled, or rotated actor. Label text compiles at 24 pt by default. Both `Callout` and `Brace` also accept a `@label { ... }` slot for rich label actors (`Text`, `Math`, `Group`, etc.).
 
 **Example:**
 ```animatix
@@ -1206,8 +1208,8 @@ legend: Legend, at: (320, 100), title: "Series", swatch_size: 16, gap: 8, max_wi
 ## 5. Common Animated Properties
 
 Runtime supports explicit assignment for: `color`, `stroke`, `stroke_width`, `stroke_progress`,
-`fill_opacity`, `size`, `at`/`position`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch, azimuth, distance}`,
-direct value assignment (`value_prop` on built-ins like `Text`/`Counter`/`Image` and `pub default` on components), and the paint/compositing set below. Relative layout properties `above`, `below`, `left_of`, `right_of` (with `gap`) place an actor next to another actor without manual pixel arithmetic.
+`fill_opacity`, `size`, `at`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch, azimuth, distance}`,
+direct value assignment (`value_prop` on built-ins like `Text`/`Counter`/`Image` and `pub default` on components), and the paint/compositing set below. Relative placement uses `at: target.<port>` with `anchor` and `offset` to position an actor next to another actor without manual pixel arithmetic.
 
 **Stroke and compositing vocabulary** (see [`properties.md`](properties.md#style) for the full
 rows):

@@ -849,10 +849,29 @@ impl Timeline {
             | Kind::Boolean => {},
             Kind::Space => return,
         }
-        if !matches!(
-            g.kind(),
-            Kind::Extrude | Kind::Lathe | Kind::Sweep | Kind::Loft | Kind::Boolean
-        ) {
+        if g.kind() == Kind::Extrude {
+            for &child in &self.world.hierarchy(id).children {
+                if self.world.provenance(child).is_some_and(|p| {
+                    p.synthesized == Some(crate::timeline::world::SynthesizedOrigin::ExtrudedFace)
+                }) {
+                    self.collect_space(
+                        child,
+                        world,
+                        cam,
+                        pose,
+                        scaled_sample.face_owner(g.kind()),
+                        sections.clone(),
+                        opacity,
+                        accumulated_scale,
+                        in_target_here,
+                        filter,
+                        frame,
+                        out,
+                        items,
+                    );
+                }
+            }
+        } else if !matches!(g.kind(), Kind::Lathe | Kind::Sweep | Kind::Loft | Kind::Boolean) {
             for &child in &self.world.hierarchy(id).children {
                 self.collect_space(
                     child,
@@ -914,17 +933,38 @@ impl Timeline {
         let owner = parent_id
             .and_then(|p| self.world.geometry(p).projection.as_ref())
             .filter(|p| p.kind().has_faces());
-        let clip = owner_size.map(|d| {
-            let [w, h] = super::face_size(g.mount(), d.map(f64::from));
-            Rect::from_center_size(Point::ORIGIN, (w, h))
-        });
-        let clip_path = clip.map(|r| {
-            if owner.is_some_and(|g| g.kind() == Kind::Cylinder) {
-                Circle::new(Point::ORIGIN, r.width() * 0.5).to_path(0.1)
+        let (clip, clip_path) = if owner.is_some_and(|o| o.kind() == Kind::Extrude)
+            && let Some(pid) = parent_id
+        {
+            let mut path = self.collect_2d_profile_path(
+                pid,
+                frame.time_ms,
+                frame.scene_dimensions,
+                frame.overrides,
+            );
+            if path.elements().is_empty() {
+                (None, None)
             } else {
-                r.to_path(0.1)
+                if g.mount() == "bottom" {
+                    path.apply_affine(Affine::scale_non_uniform(1.0, -1.0));
+                }
+                let bbox = path.bounding_box();
+                (Some(bbox), Some(path))
             }
-        });
+        } else {
+            let clip = owner_size.map(|d| {
+                let [w, h] = super::face_size(g.mount(), d.map(f64::from));
+                Rect::from_center_size(Point::ORIGIN, (w, h))
+            });
+            let clip_path = clip.map(|r| {
+                if owner.is_some_and(|g| g.kind() == Kind::Cylinder) {
+                    Circle::new(Point::ORIGIN, r.width() * 0.5).to_path(0.1)
+                } else {
+                    r.to_path(0.1)
+                }
+            });
+            (clip, clip_path)
+        };
         if let Some(path) = &clip_path {
             scene.push_clip(peniko::Fill::NonZero, surface_transform, path);
         }

@@ -134,6 +134,7 @@ impl ModelSample {
         match kind {
             Kind::Box => Some(self.dimensions),
             Kind::Cylinder => Some([2. * self.radius, 2. * self.radius, self.height]),
+            Kind::Extrude => Some([0.0, 0.0, self.depth]),
             _ => None,
         }
     }

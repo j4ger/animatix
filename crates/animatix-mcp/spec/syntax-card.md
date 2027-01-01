@@ -63,6 +63,39 @@ fade_in(target: t2, duration: 400ms)
 - `Row` / `Col` — `at`, `gap`, `opacity: 1 { child1: ... }` + reusable `component Name(p: Str) { ... }`
 - `Graph` — `at`, `size: (w, h)`, `x_domain: (-6, 6)`, `y_domain: (-1.5, 1.5), grid: true, ticks: true { curve: PlotCurve(x => sin(x), (-6, 6)), color: theme.color.accent, stroke_width: 3 }`
 - `BarChart(zip({"Q1", "Q2"}, {28, 45}))` — `size: (w, h), direction: vertical (horizontal is reserved), max_value: 100, bar_colors: {theme.color.accent, theme.color.ok}, show_axis: true, show_labels: true`
+- `Space3D` — `at`, `view: iso | ortho(az, pitch) | perspective(az, pitch, dist)` { `Box3D((w, d, h))`, `Cylinder(r, h)`, `Sphere(r)`, `Extrude`, `Lathe`, `Sweep`, `Loft`, `Mesh3D` (`source: "part.glb"`, `unit_scale`), `Anchor` }
+
+### Content & Face Slots (`@slot`)
+- **3D face slots**: `Box3D` (`@front`, `@back`, `@left`, `@right`, `@top`, `@bottom`), `Cylinder` (`@top`, `@bottom`), `Extrude` (default + `@top`, `@bottom`)
+- **Named content slots**: `Mask` (`@clip`), `Callout` (`@label`), `Brace` (`@label`)
+```animatix
+config { canvas: (1280, 720), theme: "studio", appearance: dark }
+
+#0s
+stage: Space3D, at: (50%, 50%), size: (420, 320), view: iso {
+  body: Box3D((120, 80, 60)), color: theme.color.surface {
+    @top {
+      cap_lbl: Text("Top"), font_size: 16, color: theme.color.ink
+    }
+  }
+}
+clipped: Mask, at: (20%, 50%) {
+  @clip {
+    _: Circle(48)
+  }
+  _: Rect((120, 120)), color: theme.color.accent
+}
+note: Callout, from: (70%, 30%), to: (80%, 50%), stroke: theme.color.accent {
+  @label {
+    _: Text("Callout"), font_size: 18, color: theme.color.ink
+  }
+}
+span: Brace, from: (25%, 80%), to: (75%, 80%), stroke: theme.color.ink_muted {
+  @label {
+    _: Text("Span"), font_size: 16, color: theme.color.ink
+  }
+}
+```
 
 ## 4. Theme Color Tokens (`theme.color.*`)
 - **Surfaces**: `bg`, `surface`, `surface_raised`, `surface_glass`, `scrim`
@@ -90,4 +123,4 @@ fade_in(target: t2, duration: 400ms)
 - `engine`: config keys, keyframes, `evolve`, layout, and rendering semantics
 - `colors`: theme palettes, brand overrides, and color expressions
 
-_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (57), `style` (39), `filter` (1), `shape-specific` (24), `text-math-code` (36), `split-text` (4), `captions-and-cues` (21), `counter` (6), `math-highlights` (4), `media` (19), `particles` (25), `plotting` (39), `containers` (11), `3d-material` (10), `3d-lighting` (15), `scene` (5)_
+_Property groups indexed in `properties`: `legend-participation` (1), `legend-primitive` (3), `geometry` (49), `style` (39), `filter` (1), `shape-specific` (22), `text-math-code` (34), `split-text` (4), `captions-and-cues` (21), `counter` (6), `math-highlights` (4), `media` (18), `particles` (25), `plotting` (36), `containers` (11), `3d-material` (10), `3d-lighting` (15), `scene` (5)_

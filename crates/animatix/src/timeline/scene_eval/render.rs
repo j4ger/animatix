@@ -754,6 +754,17 @@ impl Timeline {
         if self.world.spatial_role(node_id) == animatix_core::spatial::SpatialRole::Boolean {
             return;
         }
+        if self.world.geometry(node_id).extras().is_some_and(|e| e.has_label_slot) {
+            self.render_label_slot_children(
+                node_id,
+                global_transform,
+                global_opacity,
+                allow_pending_composites,
+                frame,
+                out,
+            );
+            return;
+        }
         let time_ms = frame.time_ms;
         let child_layout_positions = if self.is_dynamic_layout_container(node_id) {
             self.compute_animated_layout_with_overrides(node_id, time_ms, frame.overrides)

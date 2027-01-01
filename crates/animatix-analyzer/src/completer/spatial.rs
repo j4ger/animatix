@@ -94,12 +94,6 @@ fn root_scope<'a>() -> Scope<'a> {
     }
 }
 
-pub(super) fn is_mask_owner(owner: Option<&str>) -> bool {
-    owner
-        .and_then(animatix_core::builtins::catalog::caps_for_type)
-        .is_some_and(|c| c.child_processing == animatix_core::caps::ChildProcessingKind::Mask)
-}
-
 fn push_brace_scope<'a>(
     tokens: &'a [Token],
     open: usize,
@@ -107,16 +101,24 @@ fn push_brace_scope<'a>(
     current: &Scope<'a>,
 ) -> (Scope<'a>, bool) {
     let (owner, label) = before_body(tokens, open, symbols);
-    let is_mask_clip = is_mask_owner(current.owner)
-        && owner == Some("clip")
-        && open >= 2
-        && tokens[open - 2].kind == TokenKind::At;
+    let is_named_slot_at = open >= 2 && tokens[open - 2].kind == TokenKind::At;
+    let content_slot = if is_named_slot_at {
+        owner.zip(current.owner).and_then(|(slot_name, owner_ty)| {
+            animatix_core::builtins::named_content_slots_for_type(owner_ty)
+                .contains(&slot_name)
+                .then_some(slot_name)
+        })
+    } else {
+        None
+    };
+    let is_mask_clip = content_slot == Some("clip");
+    let is_label_slot = content_slot == Some("label");
     let face = current.owner.map(role_for_type).and_then(|role| {
         let owner = owner?;
         role.face_slots()
             .iter()
             .find(|&&face| face == owner)
-            .filter(|_| open >= 2 && tokens[open - 2].kind == TokenKind::At)
+            .filter(|_| is_named_slot_at)
             .map(|&face| (role, face))
     });
     let is_scene = owner == Some("scene");
@@ -124,7 +126,7 @@ fn push_brace_scope<'a>(
         Some("fn" | "component") => None,
         Some("scene") => Some(Domain::Canvas),
         _ if face.is_some() => Some(Domain::Surface),
-        _ if is_mask_clip => current.domain,
+        _ if is_mask_clip || is_label_slot => current.domain,
         _ => owner.and_then(|ty| role_for_type(ty).child_domain()).or(current.domain),
     };
     let slot = if face.is_some() || matches!(owner, Some("fn" | "component" | "scene")) {
@@ -135,6 +137,15 @@ fn push_brace_scope<'a>(
             child_processing: Some(animatix_core::caps::ChildProcessingKind::Mask),
             domain: current.domain,
             name: Some(SlotName::Clip),
+            occupied: false,
+            effects: Some(false),
+        }
+    } else if is_label_slot {
+        Slot {
+            owner: current.owner.map(role_for_type),
+            child_processing: None,
+            domain: current.domain,
+            name: Some(SlotName::Label),
             occupied: false,
             effects: Some(false),
         }
@@ -392,14 +403,14 @@ impl<'a> CursorSpace<'a> {
 
 pub(super) fn face_slots(
     owner: SpatialRole,
-    is_mask: bool,
+    owner_ty: Option<&str>,
     tokens: &[Token],
     byte: usize,
 ) -> Vec<CompletionItem> {
-    let (kind, region) = if owner == SpatialRole::Cylinder {
-        ("Cylinder cap", "cap")
-    } else {
-        ("Box3D face", "face")
+    let (kind, region) = match owner {
+        SpatialRole::Cylinder => ("Cylinder cap", "cap"),
+        SpatialRole::Extrude => ("Extrude cap", "cap"),
+        _ => ("Box3D face", "face"),
     };
     let end = tokens.partition_point(|token| token.span.end <= byte);
     let mut depth = 0;
@@ -420,17 +431,32 @@ pub(super) fn face_slots(
             _ => {},
         }
     }
-    if is_mask {
-        return (!occupied.contains(&"clip"))
-            .then(|| CompletionItem {
-                label: "clip".to_owned(),
-                kind: CompletionKind::Snippet,
-                detail: Some("Mask clip".into()),
-                detail_message: None,
-                documentation: Some("2D shape(s) defining the mask clipping region.".into()),
-                insert_text: Some("clip {\n  ${1}\n}".into()),
+    let named_slots = owner_ty
+        .map(animatix_core::builtins::named_content_slots_for_type)
+        .unwrap_or(&[]);
+    if !named_slots.is_empty() {
+        return named_slots
+            .iter()
+            .copied()
+            .filter(|slot| !occupied.contains(slot))
+            .map(|slot| {
+                let (detail, doc) = match slot {
+                    "clip" => ("Mask clip", "2D shape(s) defining the mask clipping region."),
+                    "label" => (
+                        "Rich annotation label",
+                        "2D actor subtree positioned at the computed label anchor.",
+                    ),
+                    _ => ("Named slot", "Content for this named slot."),
+                };
+                CompletionItem {
+                    label: slot.to_owned(),
+                    kind: CompletionKind::Snippet,
+                    detail: Some(detail.into()),
+                    detail_message: None,
+                    documentation: Some(doc.into()),
+                    insert_text: Some(format!("{slot} {{\n  ${{1}}\n}}")),
+                }
             })
-            .into_iter()
             .collect();
     }
     owner
