@@ -1,0 +1,223 @@
+// Self-Attention (Editorial Paper Edition): How a Transformer routes context & samples the next token.
+import "std/layout"
+import "std/fx"
+
+config {
+  theme: "paper",
+  appearance: light,
+  canvas: (1280, 720),
+  duration: 24s,
+  ease: in_out
+}
+
+// Interactive parameter (Playground slider / URL preset)
+let temperature = 1.0
+
+let u = unit()
+let col_paper = #f7f4ec
+let col_ink = #18202c
+let col_muted = #5c677d
+let col_pill = #ffffff
+let col_edge = #d4cfc3
+let col_indigo = #4f46e5
+let col_teal = #0f766e
+let col_emerald = #059669
+let col_amber = #d97706
+
+let tokens = {"The", "cat", "sat", "on", "the"}
+let tx = {-384 * u, -270 * u, -156 * u, -42 * u, 72 * u}
+let weights = {0.05, 0.34, 0.42, 0.14, 0.05}
+let q_x = 186 * u
+let tok_y = 24 * u
+let tok_w = 104 * u
+let tok_h = 54 * u
+
+let cand_lbls = {"mat", "floor", "roof", "other"}
+let cand_logits = {2.40, 1.27, -0.03, -0.44}
+let bar_max = 420 * u
+let bar_h = 28 * u
+let bar_x0 = -210 * u
+
+fn s_curve(x: Num, a: Num, b: Num) -> Num {
+  let p = clamp((x - a) / (b - a), 0, 1)
+  return (p * p) * (3 - 2 * p)
+}
+
+fn softmax_p(idx: Num, temp: Num) -> Num {
+  let inv = 1 / max(0.12, temp)
+  let e0 = exp(cand_logits[0] * inv)
+  let e1 = exp(cand_logits[1] * inv)
+  let e2 = exp(cand_logits[2] * inv)
+  let e3 = exp(cand_logits[3] * inv)
+  return exp(cand_logits[idx] * inv) / (((e0 + e1) + e2) + e3)
+}
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: col_paper, camera_follow: false, legend: false
+  grain: Backdrop(dot_grid), at: scene.center, spacing: 28 * u, color: with_alpha(col_ink, 0.05)
+  header: Col, at: (176 * u, 54 * u), gap: 4 * u, align: start, camera_follow: false {
+    hdr_eyebrow: Text("AI · TRANSFORMER"), font_size: 16 * u, font_weight: 700, color: col_indigo
+    hdr_title: Text("Self-Attention"), font_size: 28 * u, font_weight: 700, color: col_ink
+  }
+
+  attn_stage: Group, at: (640 * u, 376 * u), scale: 1.04 {
+    // 5 curved attention arcs shooting backward from [?] -> context tokens
+    arcs_group: Group, at: (0, 0) {
+      for i in range(0, 5) {
+        let wt = weights[i]
+        let sx = tx[i]
+        let mid_x = (q_x + sx) * 0.5
+        let lift = 68 * u + (q_x - sx) * 0.27
+        let ay = tok_y - tok_h * 0.5
+        arc_glow[i]: Path, commands: {move_to(q_x, ay), curve_to(mid_x + 28 * u, ay - lift, mid_x - 28 * u, ay - lift, sx, ay)},
+          fill_opacity: 0, stroke: with_alpha(col_indigo, min(0.24, 0.08 + wt * 0.45)), stroke_width: 6 * u + (wt * 20) * u, stroke_end: 0
+        arc_core[i]: Path, commands: {move_to(q_x, ay), curve_to(mid_x + 28 * u, ay - lift, mid_x - 28 * u, ay - lift, sx, ay)},
+          fill_opacity: 0, stroke: with_alpha(col_indigo, min(1, 0.32 + wt * 1.65)), stroke_width: 1.8 * u + (wt * 10.5) * u, stroke_end: 0
+      }
+      w_labels: Group, at: (0, 0), opacity: 0 {
+        w_sat: Text("0.42"), at: ((q_x + tx[2]) * 0.5, tok_y - 126 * u), font_size: 20 * u, font_weight: 700, color: col_indigo
+        w_cat: Text("0.34"), at: ((q_x + tx[1]) * 0.5, tok_y - 156 * u), font_size: 20 * u, font_weight: 700, color: with_alpha(col_indigo, 0.9)
+        w_on: Text("0.14"), at: ((q_x + tx[3]) * 0.5, tok_y - 94 * u), font_size: 19 * u, font_weight: 700, color: with_alpha(col_indigo, 0.8)
+      }
+    }
+    // Context tokens [The][cat][sat][on][the] (staggered arrival in Beat 1)
+    for lbl, i in tokens {
+      pill_box[i]: Rect((tok_w, tok_h)), at: (tx[i], tok_y), opacity: 0,
+        color: col_pill, stroke: col_edge, stroke_width: 1.8 * u, corner_radius: 12 * u
+      pill_txt[i]: Text(lbl), at: (tx[i], tok_y), opacity: 0, font_size: 23 * u, font_weight: 700, color: col_ink
+    }
+    // Query token [?] -> resolves to emerald [mat]
+    q_cue: Text("NEXT TOKEN?"), at: (q_x, tok_y - 46 * u), opacity: 0, font_size: 16 * u, font_weight: 700, color: col_teal
+    q_glow: Rect((tok_w + 14 * u, tok_h + 14 * u)), at: (q_x, tok_y), opacity: 0,
+      color: with_alpha(col_teal, 0.14), corner_radius: 16 * u
+    q_box: Rect((tok_w, tok_h)), at: (q_x, tok_y), opacity: 0,
+      color: #e6f6f4, stroke: col_teal, stroke_width: 2.4 * u, corner_radius: 12 * u
+    q_txt: Text("?"), at: (q_x, tok_y), opacity: 0, font_size: 24 * u, font_weight: 700, color: col_teal
+    // Causal future mask block
+    future_group: Group, at: (314 * u, tok_y), opacity: 0 {
+      fut_box: Rect((128 * u, tok_h)), at: (0, 0),
+        color: with_alpha(col_amber, 0.1), stroke: with_alpha(col_amber, 0.65), stroke_width: 1.6 * u, corner_radius: 12 * u
+      for h_i in range(0, 5) {
+        let hx = (-42 + h_i * 21) * u
+        hatch[h_i]: Line((hx - 8 * u, 16 * u), (hx + 8 * u, -16 * u)),
+          stroke: with_alpha(col_amber, 0.25), stroke_width: 1.4 * u
+      }
+      fut_txt: Text("FUTURE"), at: (0, 0), font_size: 19 * u, font_weight: 700, color: col_amber
+    }
+  }
+
+  // Next-token softmax distribution stage (live temperature-driven via always)
+  prob_stage: Group, at: (640 * u, 474 * u), opacity: 0 {
+    temp_row: Row, at: (0, -106 * u), gap: 16 * u, align: center {
+      temp_lbl: Text("TEMPERATURE"), font_size: 16 * u, font_weight: 700, color: col_muted
+      temp_cnt: Counter, value: temperature, decimals: 1, prefix: "T = ", roll: true,
+        font_size: 22 * u, font_weight: 700, color: col_teal
+      temp_mode: Text("BALANCED"), font_size: 16 * u, font_weight: 700, color: col_teal
+    }
+    for lbl, i in cand_lbls {
+      let ry = (-48 + i * 46) * u
+      let p0 = softmax_p(i, temperature)
+      let bw = max(3, bar_max * p0)
+      cand_lbl[i]: Text(lbl), at: (bar_x0 - 24 * u, ry), anchor: right, font_size: 18 * u, font_weight: 700,
+        color: if i == 0 { col_ink } else { col_muted }
+      cand_trk[i]: Rect((bar_max, bar_h)), at: (bar_x0 + bar_max * 0.5, ry),
+        color: with_alpha(col_ink, 0.065), stroke: with_alpha(col_ink, 0.08), stroke_width: 1 * u, corner_radius: 7 * u
+      cand_bar[i]: Rect((bw, bar_h)), at: (bar_x0 + bw * 0.5, ry),
+        color: if i == 0 { col_teal } else { with_alpha(col_teal, 0.65 - i * 0.14) }, corner_radius: 7 * u
+      cand_cnt[i]: Counter, value: p0 * 100, decimals: 1, suffix: "%", roll: false,
+        at: ((bar_x0 + bar_max) + 28 * u, ry), anchor: left, font_size: 18 * u, font_weight: 700,
+        color: if i == 0 { col_teal } else if i == 1 { col_ink } else { col_muted }
+    }
+  }
+
+// Beat 1: Stagger-reveal context tokens and frame the next-token prediction task
+#0.25s
+  q_glow.opacity = 1 [0.45s, delay: 0.95s, ease: ease_out]
+  q_box.opacity = 1 [0.45s, delay: 0.95s, ease: ease_out]
+  q_txt.opacity = 1 [0.45s, delay: 0.95s, ease: ease_out]
+  q_cue.opacity = 1 [0.45s, delay: 1.15s, ease: ease_out]
+
+// Beat 2: Shoot 5 attention arcs backward from [?] + highlight top context keys
+#3.2s
+  q_cue.opacity = 0 [0.3s, ease: ease_out]
+  camera.zoom = 1.14 [1.1s, ease: ease_in_out]
+  camera.at = (0, 22 * u) [1.1s, ease: ease_in_out]
+  arc_glow__2.stroke_end = 1 [0.75s, ease: expo_out]
+  arc_core__2.stroke_end = 1 [0.75s, ease: expo_out]
+  arc_glow__1.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
+  arc_core__1.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
+  arc_glow__3.stroke_end = 1 [0.65s, delay: 0.24s, ease: expo_out]
+  arc_core__3.stroke_end = 1 [0.65s, delay: 0.24s, ease: expo_out]
+  arc_glow__4.stroke_end = 1 [0.55s, delay: 0.34s, ease: expo_out]
+  arc_core__4.stroke_end = 1 [0.55s, delay: 0.34s, ease: expo_out]
+  arc_glow__0.stroke_end = 1 [0.9s, delay: 0.42s, ease: expo_out]
+  arc_core__0.stroke_end = 1 [0.9s, delay: 0.42s, ease: expo_out]
+  pill_box__2.stroke = col_indigo [0.5s, ease: ease_out]
+  pill_box__1.stroke = with_alpha(col_indigo, 0.8) [0.5s, ease: ease_out]
+
+#4.4s
+  w_labels.opacity = 1 [0.5s, ease: ease_out]
+
+#6.0s
+  future_group.opacity = 1 [0.5s, ease: ease_out]
+
+// Beat 3: Pull back; lift attn_stage and reveal live temperature-scaled softmax bars
+#9.0s
+  camera.zoom = 1 [1s, ease: ease_in_out]
+  camera.at = (0, 0) [1s, ease: ease_in_out]
+  attn_stage.at = (640 * u, 214 * u) [0.95s, ease: ease_in_out]
+  attn_stage.scale = 0.82 [0.95s, ease: ease_in_out]
+  prob_stage.opacity = 1 [0.85s, delay: 0.2s, ease: ease_out]
+
+// Beat 4: Low Temperature (T = 0.2 — sharp/confident)
+#13.2s
+  temp_cnt.color = col_emerald [0.45s, ease: ease_out]
+  temp_mode.text = "SHARP"
+  temp_mode.color = col_emerald [0.45s, ease: ease_out]
+  cand_bar__0.color = col_emerald [0.55s, ease: ease_out]
+  cand_cnt__0.color = col_emerald [0.55s, ease: ease_out]
+
+// Beat 5: High Temperature (T = 1.4 — creative/flat)
+#17.2s
+  temp_cnt.color = col_amber [0.45s, ease: ease_out]
+  temp_mode.text = "CREATIVE"
+  temp_mode.color = col_amber [0.45s, ease: ease_out]
+  cand_bar__0.color = col_amber [0.55s, ease: ease_out]
+  cand_cnt__0.color = col_amber [0.55s, ease: ease_out]
+
+// Beat 6: Sample [?] -> emerald [mat]
+#21.2s
+  temp_cnt.color = col_teal [0.45s, ease: ease_out]
+  temp_mode.text = "SAMPLED"
+  temp_mode.color = col_emerald [0.45s, ease: ease_out]
+  cand_bar__0.color = col_emerald [0.45s, ease: ease_out]
+  cand_cnt__0.color = col_emerald [0.45s, ease: ease_out]
+  q_box.color = #e6f7f0 [0.35s, ease: ease_out]
+  q_box.stroke = col_emerald [0.35s, ease: ease_out]
+  q_glow.color = with_alpha(col_emerald, 0.24) [0.35s, ease: ease_out]
+  q_txt.text = "mat"
+  q_txt.color = col_emerald [0.3s, ease: ease_out]
+
+  // Continuous exact softmax(logits / T) solver across all temperature sweeps
+  always {
+    for i in range(0, 5) {
+      let po = s_curve(t, 0.25 + i * 0.16, 0.62 + i * 0.16)
+      pill_box[i].opacity = po
+      pill_txt[i].opacity = po
+    }
+    let u1 = s_curve(t, 13.2, 14.1)
+    let u2 = s_curve(t, 17.2, 18.1)
+    let u3 = s_curve(t, 21.2, 21.85)
+    let eff_t = temperature + u1 * (0.2 - temperature) + u2 * (1.4 - 0.2) + u3 * (temperature - 1.4)
+    temp_cnt.value = eff_t
+    for i in range(0, 4) {
+      let p = softmax_p(i, eff_t)
+      let bw = max(3, bar_max * p)
+      let ry = (-48 + i * 46) * u
+      cand_bar[i].size = (bw, bar_h)
+      cand_bar[i].at = (bar_x0 + bw * 0.5, ry)
+      cand_cnt[i].value = p * 100
+    }
+  }
+
+#24s

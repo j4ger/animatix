@@ -71,11 +71,11 @@ mod tests {
         let source = r#"
 #0s
 model: Space3D, at:(60,60), view:VIEW, section_normal:(1,0,0), section_offset:-40 {
-    shell: Box3D, size:(50,50,12), xyz:(0,0,12)
-    core: Sphere, radius:14, xyz:(0,0,-5)
+    shell: Box3D, size:(50,50,12), at:(0,0,12)
+    core: Sphere, radius:14, at:(0,0,-5)
 }
 #1s
-model.shell.xyz = (40,0,12)
+model.shell.at = (40,0,12)
 #2s
 model.section_offset = 40
 "#

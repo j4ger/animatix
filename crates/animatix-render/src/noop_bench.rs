@@ -171,8 +171,8 @@ config { canvas_size: (1280, 720) }
 #0s
 bg: Rect, size: (1280, 720), at: (640, 360), color: (0.06, 0.08, 0.12, 1.0)
 title: Text("Animatix Dry-Run"), font_size: 36, at: (320, 120), color: (1.0, 1.0, 1.0, 1.0)
-stage: Space3D, at: (640, 360), view: ortho(20, 30) {
-    box3d: Box3D, xyz: (0, 0, 0), size: (160, 110, 40), color: (0.3, 0.6, 1.0, 1.0) {
+stage: Space3D, at: (640, 360), view: ortho(20deg, 30deg) {
+    box3d: Box3D, at: (0, 0, 0), size: (160, 110, 40), color: (0.3, 0.6, 1.0, 1.0) {
         @top {
             badge: Rect, size: (90, 44), color: (1.0, 0.85, 0.3, 1.0)
             face_txt: Text("3D"), font_size: 16, color: (0.05, 0.08, 0.12, 1.0)
@@ -189,7 +189,7 @@ panel: Filter, at: (960, 520), size: (240, 120), corner_radius: 12 {
     label: Text("HUD"), font_size: 20, color: (1.0, 1.0, 1.0, 1.0)
 }
 #1s
-stage.view = ortho(65, 35) [1s]
+stage.view = ortho(65deg, 35deg) [1s]
 "#;
         let timeline = build_timeline(source);
 

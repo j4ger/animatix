@@ -2,84 +2,120 @@
   "schema_version": 1,
   "entries": [
     {
-      "id": "camera-lens",
+      "id": "watch-escapement",
       "kind": "showcase",
       "public_scene": true,
-      "entry": "showcase/camera-lens.amx",
+      "entry": "showcase/watch-escapement.amx",
       "locales": [],
       "params": {
-        "target_fstop": [
-          2.8,
-          5.6,
-          8
+        "freq": [
+          0.25,
+          0.5,
+          1
         ]
       }
     },
     {
-      "id": "double-pendulum",
+      "id": "pin-tumbler-lock",
       "kind": "showcase",
       "public_scene": true,
-      "entry": "showcase/double-pendulum.amx",
+      "entry": "showcase/pin-tumbler-lock.amx",
       "locales": [],
-      "params": {}
-    },
-    {
-      "id": "sci-color-field",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/sci-color-field.amx",
-      "locales": [],
-      "params": {}
-    },
-    {
-      "id": "wagon-wheel",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/wagon-wheel.amx",
-      "locales": [
-        "en",
-        "zh-Hans"
-      ],
-      "params": {}
-    },
-    {
-      "id": "rain-umbrella",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/rain-umbrella.amx",
-      "locales": [
-        "en",
-        "zh-Hans"
-      ],
       "params": {
-        "run_speed": [
+        "unlock_angle": [
+          45,
+          72,
+          90
+        ]
+      }
+    },
+    {
+      "id": "phased-array",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/phased-array.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "bezier-casteljau",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/bezier-casteljau.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "double-pendulum-chaos",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/double-pendulum-chaos.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "rolling-shutter",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/rolling-shutter.amx",
+      "locales": [],
+      "params": {
+        "readout_ms": [
+          0,
+          10,
+          20,
+          35
+        ],
+        "rpm": [
+          900,
+          1500,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "oled-subpixels",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/oled-subpixels.amx",
+      "locales": [],
+      "params": {
+        "red_pct": [
+          0,
+          50,
+          100
+        ],
+        "green_pct": [
+          0,
+          92,
+          100
+        ],
+        "blue_pct": [
+          0,
+          50,
+          100
+        ]
+      }
+    },
+    {
+      "id": "self-attention",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/self-attention.amx",
+      "locales": [],
+      "params": {
+        "temperature": [
+          0.2,
           1,
-          2,
-          4
+          1.4
         ]
       }
-    },
-    {
-      "id": "three-shadows",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/three-shadows.amx",
-      "locales": [],
-      "params": {}
-    },
-    {
-      "id": "torn-ticket",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/torn-ticket.amx",
-      "locales": [],
-      "params": {}
     },
     {
       "id": "quiet-carriage",
-      "kind": "showcase",
+      "kind": "learn",
       "public_scene": true,
-      "entry": "showcase/quiet-carriage.amx",
+      "entry": "learn/quiet-carriage.amx",
       "locales": [],
       "params": {
         "speaker_level": [
@@ -87,30 +123,6 @@
           1
         ]
       }
-    },
-    {
-      "id": "piston-stroke",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/piston-stroke.amx",
-      "locales": [],
-      "params": {}
-    },
-    {
-      "id": "move-the-basis",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/move-the-basis.amx",
-      "locales": [],
-      "params": {}
-    },
-    {
-      "id": "make-room",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/make-room.amx",
-      "locales": [],
-      "params": {}
     },
     {
       "id": "ripple-and-cascade",
@@ -126,36 +138,11 @@
       }
     },
     {
-      "id": "when-waves-meet",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/when-waves-meet.amx",
-      "locales": [],
-      "params": {
-        "phase_degrees": [
-          0,
-          90,
-          180
-        ]
-      }
-    },
-    {
       "id": "words-keep-time",
       "kind": "learn",
       "public_scene": true,
       "entry": "learn/words-keep-time.amx",
       "locales": [],
-      "params": {}
-    },
-    {
-      "id": "sideways-circle",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/sideways-circle.amx",
-      "locales": [
-        "en",
-        "zh-Hans"
-      ],
       "params": {}
     },
     {
@@ -885,30 +872,6 @@
       "kind": "comparison",
       "public_scene": true,
       "entry": "comparisons/jitter/kinetic-mask-reveal.amx",
-      "locales": [],
-      "params": {}
-    },
-    {
-      "id": "fourier-sketchbook",
-      "kind": "showcase",
-      "entry": "showcase/fourier-sketchbook.amx",
-      "public_scene": true,
-      "locales": [],
-      "params": {}
-    },
-    {
-      "id": "valve-cutaway",
-      "kind": "showcase",
-      "entry": "showcase/valve-cutaway.amx",
-      "public_scene": true,
-      "locales": [],
-      "params": {}
-    },
-    {
-      "id": "responsive-story",
-      "kind": "showcase",
-      "entry": "showcase/responsive-story.amx",
-      "public_scene": true,
       "locales": [],
       "params": {}
     },

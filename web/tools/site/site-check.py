@@ -69,9 +69,6 @@ def main():
             if '/' not in sub and sub.endswith('.amx') and sub[:-4] in public_scene_by_id:
                 path = public_scene_by_id[sub[:-4]].resolve()
                 return path, path.is_relative_to(examples_root.resolve())
-            if sub.startswith(('wagon-wheel/', 'locales/')):
-                path = (examples_root / 'showcase' / sub).resolve()
-                return path, path.is_relative_to(examples_root.resolve())
         if rel_name.startswith('catalog/'):
             sub = rel_name.removeprefix('catalog/')
             if '/' not in sub and sub in catalog_by_name:
@@ -86,8 +83,8 @@ def main():
     try:
         previews = json.loads(manifest.read_text())
         works = previews['works']
-        if previews.get('schema_version') != 1 or len(works) < 3:
-            errors.append('preview manifest must describe at least three works with schema_version 1')
+        if previews.get('schema_version') != 1 or len(works) < 2:
+            errors.append('preview manifest must describe at least two works with schema_version 1')
         for name, digest in previews.get('source_modules', {}).items():
             module, inside = resolve_source_asset(name)
             if (not inside or not module.is_file()

@@ -213,8 +213,6 @@ def _resolve_source_checkout_content(directory, stripped_path):
     public_scenes, catalog_entries = projection
     if rel.startswith("lib/"):
         return _resolve_within(examples_dir / "lib", rel[len("lib/"):])
-    if rel.startswith("scenes/wagon-wheel/"):
-        return _resolve_within(examples_dir / "showcase/wagon-wheel", rel[len("scenes/wagon-wheel/"):])
     if rel.startswith("scenes/locales/"):
         return _resolve_within(examples_dir / "showcase/locales", rel[len("scenes/locales/"):])
     if rel.startswith("scenes/"):

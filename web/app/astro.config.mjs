@@ -105,7 +105,7 @@ export default defineConfig({
   redirects: {
     '/examples/': {status: 301, destination: withBase('#examples')},
     '/examples/insertion-sort/': {status: 301, destination: withBase('playground/?scene=insertion-sort')},
-    '/examples/matrix-shear/': {status: 301, destination: withBase('showcase/move-the-basis/')},
+    '/examples/matrix-shear/': {status: 301, destination: withBase('showcase/')},
     '/showcase/one-rule-many-forms/': {status: 301, destination: withBase('showcase/ripple-and-cascade/')},
     '/zh/showcase/one-rule-many-forms/': {status: 301, destination: withBase('zh/showcase/ripple-and-cascade/')},
   },

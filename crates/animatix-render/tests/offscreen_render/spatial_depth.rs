@@ -151,11 +151,13 @@ config { canvas_size:(1920,96) }
 #0s
 window: Mask, size:(1600,80), at:(960,48), clip:window_shape {
   window_shape: Rect, size:(1400,68)
-  rear: Space3D, at:(0,0), view:"front" {
-    rear_block: Box3D, size:(1800,62,8), shade:"flat", color:hex_color("dd493d")
+  rear: Space3D, at:(0,0), view:front {
+    rear_block: Box3D, size:(1800,62,8), shade:flat, color:hex_color("dd493d")
   }
-  front: Space3D, at:(0,0), rotate:8, view:"front" {
-    front_block: Box3D, size:(1000,50,8), at:(0,0,1), shade:"flat", color:hex_color("276eea")
+  front_wrap: Group, at:(0,0), rotate:8deg {
+    front: Space3D, at:(0,0), view:front {
+      front_block: Box3D, size:(1000,50,8), at:(0,0,1), shade:flat, color:hex_color("276eea")
+    }
   }
 }
 "#,

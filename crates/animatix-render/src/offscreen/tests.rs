@@ -205,13 +205,13 @@ fn imported_mesh_renders_textures_and_depth_on_the_gpu() {
         .unwrap();
     let source = r#"
 #0s
-stage: Space3D, at:(80,124), view:"back" {
-    fruit: Mesh3D, source:"avocado.glb", texture:"contours.png", unit_scale:1600, shade:"flat"
-    probe: Sphere, xyz:(0,28,53), radius:10, color:hex_color("0022ff"), shade:"flat"
-    cylinder: Cylinder, xyz:(-52,-30,12), radius:4, height:8, opacity:0
+stage: Space3D, at:(80,124), view:back {
+    fruit: Mesh3D, source:"avocado.glb", texture:"contours.png", unit_scale:1600, shade:flat
+    probe: Sphere, at:(0,28,53), radius:10, color:hex_color("0022ff"), shade:flat
+    cylinder: Cylinder, at:(-52,-30,12), radius:4, height:8, opacity:0
 }
 #1s
-probe.xyz = (0,-28,53)
+probe.at = (0,-28,53)
 stage.view = ortho(azimuth: 168deg, pitch: 0)
 #2s
 cylinder.opacity = 0.5

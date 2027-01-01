@@ -32,7 +32,7 @@ test('project base prefixes contracts and links, never silently tests root',asyn
  const {siteBase,withBase}=await import('./web-smoke-contracts.mjs');
  assert.equal(siteBase('/animatix/'),'/animatix');assert.equal(siteBase('/'),'');
  const home=withBase(contracts('site')[0],siteBase('/animatix/'));
- assert.equal(home.path,'/animatix/');assert.deepEqual(home.links,['/animatix/films/camera-lens/','/animatix/showcase/','/animatix/docs/','/animatix/playground/']);
+ assert.equal(home.path,'/animatix/');assert.deepEqual(home.links,['/animatix/films/watch-escapement/','/animatix/showcase/','/animatix/docs/','/animatix/playground/']);
  for(const base of ['https://example.com','../x','/a//b','/%2e','/a?b'])assert.throws(()=>siteBase(base));
 });
 test('documentation has direct destinations and showcase checks presets',()=>{

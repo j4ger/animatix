@@ -134,11 +134,18 @@ pub(super) fn property_channels<'a>(
     channels: &'a [CurveChannel],
     property: &str,
 ) -> Vec<&'a CurveChannel> {
+    let canonical = match property {
+        "position" => "at",
+        "rotation" => "rotate",
+        other => other,
+    };
     channels
         .iter()
         .filter(|c| {
-            c.base_label == property
-                || c.base_label.strip_prefix(property).is_some_and(|s| s.starts_with('.'))
+            [property, canonical].into_iter().any(|name| {
+                c.base_label == name
+                    || c.base_label.strip_prefix(name).is_some_and(|s| s.starts_with('.'))
+            })
         })
         .collect()
 }
@@ -308,7 +315,7 @@ mod tests {
             eparts::Theme::default(),
         )
         .into_iter()
-        .find(|c| c.base_label == "position.X")
+        .find(|c| c.base_label == "at.X")
         .unwrap();
         let coords = TimelineCoords {
             bar_origin_x: 120.0,
@@ -441,7 +448,7 @@ mod tests {
         let id = timeline.get_entity_id("a").unwrap();
         let curve = curve_plot::collect_curves(&timeline, "a", id, eparts::Theme::default())
             .into_iter()
-            .find(|c| c.base_label == "position.X")
+            .find(|c| c.base_label == "at.X")
             .unwrap();
         let coords = TimelineCoords {
             bar_origin_x: 120.0,

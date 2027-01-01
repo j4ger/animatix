@@ -27,8 +27,8 @@ typography.
 
 ## Homepage films and sketches
 
-The homepage hero opens on `camera-lens` (24 s) with a 4-film switcher
-(`camera-lens`, `double-pendulum`, `three-shadows`, and `wagon-wheel`), rendered
+The homepage hero opens on `watch-escapement` (20 s) with a 4-film switcher
+(`watch-escapement`, `pin-tumbler-lock`, `phased-array`, and `bezier-casteljau`), rendered
 live via `<amx-player>` behind a static poster until the first engine frame is
 ready. Visitors who prefer reduced motion start paused on the poster with a play
 button. For localized films (`wagon-wheel` and `rain-umbrella`), both the live

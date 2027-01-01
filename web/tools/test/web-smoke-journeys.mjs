@@ -83,18 +83,18 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
   if (contract.action === 'preview') {
     await until('hero plays live', () => cdp.evaluate(`
-      document.querySelector('#camera-lens amx-player')?.time > 0.1
+      document.querySelector('#watch-escapement amx-player')?.time > 0.1
     `));
     await cdp.evaluate(`(() => {
       if (document.querySelectorAll('amx-player').length !== ${contract.players}) {
         throw Error('Unexpected initial homepage player count: ' + document.querySelectorAll('amx-player').length);
       }
-      const hero = document.querySelector('#camera-lens');
+      const hero = document.querySelector('#watch-escapement');
       const toggle = hero.querySelector('[data-testid="source-toggle"]');
       toggle.click();
       hero.querySelector('[data-experiment-token]').click();
       const editor = hero.querySelector('[data-testid="source-textarea"]');
-      if (hero.querySelector('[data-testid="source-panel"]').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '8') {
+      if (hero.querySelector('[data-testid="source-panel"]').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '0.5') {
         throw Error('Hero experiment did not select the editable value');
       }
       toggle.click();
@@ -118,7 +118,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     return;
   }
   const targetPlayers = contract.action === 'preview'
-    ? "document.querySelectorAll('#camera-lens amx-player')"
+    ? "document.querySelectorAll('#watch-escapement amx-player')"
     : players;
   await until('expected players', async () => {
     await checkErrors();
@@ -202,14 +202,14 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   if (contract.action === 'rain-preset') {
     await cdp.evaluate(`(() => {
       const select = document.querySelector('[data-scene-preset]');
-      select.value = '2';
+      select.value = '35';
       select.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
-    await until('rain speed is edited and the comparison replays', async () => {
+    await until('readout preset is edited and the comparison replays', async () => {
       await checkErrors();
       return cdp.evaluate(`!document.querySelector('[data-scene-preset]').disabled &&
-        document.querySelector('[data-testid="source-textarea"]').value.includes('let run_speed = 2') &&
-        document.querySelector('amx-player').time >= 14 &&
+        document.querySelector('[data-testid="source-textarea"]').value.includes('let readout_ms = 35') &&
+        document.querySelector('amx-player').time >= 10 &&
         document.querySelector('[data-testid="scene-play"]').hasAttribute('data-playing')`);
     });
     await cdp.evaluate(`document.querySelector('[data-testid="source-toggle"]').click()`);
@@ -725,7 +725,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     const row = document.querySelector('#examples [data-index-row="1"]');
     row.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
     const poster = document.querySelector('#examples [data-stage-poster]');
-    if (!poster?.getAttribute('src')?.includes('valve-cutaway')) {
+    if (!poster?.getAttribute('src')?.includes('double-pendulum-chaos')) {
       throw Error('Hover did not swap poster immediately');
     }
   })()`);
@@ -737,7 +737,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
       return mount.classList.contains('is-ready') &&
         players.length === 1 &&
         players[0] === window.__spreadPlayer &&
-        Math.abs(players[0].duration - 12) < 0.5;
+        Math.abs(players[0].duration - 20) < 0.5;
     })()`);
   });
   const switchMs = Date.now() - started;
@@ -755,7 +755,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     media.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
     return {time, fill};
   })()`);
-  if (!(scrub.time >= 5 && scrub.time <= 7) || !scrub.fill.endsWith('%')) {
+  if (!(scrub.time >= 9 && scrub.time <= 11) || !scrub.fill.endsWith('%')) {
     throw Error('EditorialSpreads mouse scrub did not seek live player: ' + JSON.stringify(scrub));
   }
   record({kind: 'editorial-spreads-live', reusedPlayer: true, switchMs, scrubbedTime: scrub.time});

@@ -1,0 +1,192 @@
+// De Casteljau Recursive Origami (Sketchbook Director's Cut): Drafts P0-P3 & control hull
+// on dot-grid paper, then drops vermilion nib B(t) to trace & live-sculpt Arch -> Inflection -> Cusp.
+import "std/layout"
+
+import "std/fx"
+
+config {
+  theme: "paper",
+  appearance: light,
+  canvas: (1280, 720),
+  duration: 20s,
+  ease: in_out
+}
+
+let u = unit()
+let col_paper = #f7f1e3
+let col_ink = #1c1917
+let col_muted = #78716c
+let col_l1 = #1d4ed8
+let col_l2 = #047857
+let col_pen = #be123c
+
+fn ss(x: Num) -> Num {
+  let c = clamp(x, 0, 1)
+  return (c * c) * (3 - 2 * c)
+}
+
+fn lerpn(a: Num, b: Num, tv: Num) -> Num {
+  return a + (b - a) * tv
+}
+
+fn mp(a: Num, b: Num, c: Num, m12: Num, m23: Num, m31: Num) -> Num {
+  return lerpn(lerpn(lerpn(a, b, m12), c, m23), a, m31)
+}
+
+fn bez_pt(p0: Num, p1: Num, p2: Num, p3: Num, s: Num) -> Num {
+  let omt = 1 - s
+  return ((((omt * omt) * omt) * p0 + (3 * ((omt * omt) * s)) * p1) + (3 * (omt * (s * s))) * p2) + ((s * s) * s) * p3
+}
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: col_paper, camera_follow: false, legend: false
+  dot_bg: Backdrop, kind: dot_grid, spacing: 36, opacity: 0.22
+  page_border: Rect((w - 36 * u, h - 36 * u)), at: scene.center, corner_radius: 6 * u, fill_opacity: 0, stroke: with_alpha(col_ink, 0.2), stroke_width: 1.6 * u, render_style: sketch, sketch_roughness: 1.2, sketch_seed: 11, boil_fps: 4, camera_follow: false
+  stage: Group, at: (0, 0) {
+    for i in range(0, 3) {
+      hull[i]: Line((185 * u, 532 * u), (265 * u, 158 * u)), stroke: #a8a29e, stroke_width: 1.8 * u, dash_pattern: {7, 5}, stroke_end: 0
+    }
+    for k in range(0, 40) {
+      seg[k]: Line((185 * u, 532 * u), (185 * u, 532 * u)), stroke: col_pen, stroke_width: 4.8 * u, opacity: 0
+    }
+    scaffold: Group, at: (0, 0), opacity: 0 {
+      for i in range(0, 2) {
+        l1[i]: Line((185 * u, 532 * u), (265 * u, 158 * u)), stroke: col_l1, stroke_width: 2.6 * u, render_style: sketch, sketch_roughness: 1, sketch_seed: 4 + i, boil_fps: 6
+      }
+      for i in range(0, 3) {
+        q[i]: Circle(6.5 * u), at: (185 * u, 532 * u), color: col_l1, stroke: col_paper, stroke_width: 1.4 * u, render_style: sketch, sketch_roughness: 0.9, sketch_seed: 6 + i, boil_fps: 6
+      }
+      l2_0: Line((185 * u, 532 * u), (265 * u, 158 * u)), stroke: col_l2, stroke_width: 3.2 * u, render_style: sketch, sketch_roughness: 0.9, sketch_seed: 9, boil_fps: 6
+      for i in range(0, 2) {
+        r[i]: Circle(7 * u), at: (185 * u, 532 * u), color: col_l2, stroke: col_paper, stroke_width: 1.4 * u, render_style: sketch, sketch_roughness: 0.8, sketch_seed: 10 + i, boil_fps: 6
+      }
+      pen_halo: Circle(18 * u), at: (185 * u, 532 * u), color: col_pen, opacity: 0.18, render_style: sketch, sketch_roughness: 1.2, sketch_seed: 17, boil_fps: 6
+      pen_dot: Circle(9 * u), at: (185 * u, 532 * u), color: col_pen, stroke: col_paper, stroke_width: 2.2 * u, render_style: ink, sketch_seed: 18
+    }
+    for i in range(0, 4) {
+      pt[i]: Circle(8 * u), at: (185 * u, 532 * u), color: col_ink, stroke: col_paper, stroke_width: 2 * u, opacity: if i == 0 { 1 } else { 0 }, render_style: ink, sketch_seed: 13 + i
+      lbl[i]: Text(if i == 0 { "P0" } else if i == 1 { "P1" } else if i == 2 { "P2" } else { "P3" }), at: (185 * u, 556 * u), font_size: 16 * u, font_weight: 700, color: col_ink, opacity: if i == 0 { 1 } else { 0 }
+    }
+  }
+  header: Col, at: (184 * u, 62 * u), gap: 4 * u, align: start, camera_follow: false {
+    hdr_eyebrow: Text("SKETCHBOOK · DE CASTELJAU"), font_size: 16 * u, font_weight: 700, color: col_l2
+    hdr_title: Text("Cubic Bézier"), font_size: 28 * u, font_weight: 700, color: col_ink
+  }
+  hud: Col, at: (1062 * u, 290 * u), gap: 20 * u, align: start, camera_follow: false {
+    t_block: Col, gap: 4 * u, align: start {
+      t_lbl: Text("PARAMETER"), font_size: 16 * u, font_weight: 700, color: col_muted
+      t_cnt: Counter, value: 0, decimals: 2, prefix: "t = ", roll: false, font_size: 36 * u, font_weight: 700, color: col_ink
+    }
+    hud_div: Line((0, 0), (190 * u, 0)), stroke: with_alpha(col_ink, 0.28), stroke_width: 1.5 * u, stroke_end: 0, render_style: sketch, sketch_roughness: 1, sketch_seed: 19
+    shape_block: Col, gap: 7 * u, align: start {
+      shape_lbl: Text("PROFILE"), font_size: 16 * u, font_weight: 700, color: col_muted
+      shape_val: Text("ARCH"), font_size: 20 * u, font_weight: 700, color: col_ink
+    }
+    hud_div2: Line((0, 0), (190 * u, 0)), stroke: with_alpha(col_ink, 0.28), stroke_width: 1.5 * u, stroke_end: 0, render_style: sketch, sketch_roughness: 1, sketch_seed: 20
+    legend_col: Col, gap: 12 * u, align: start {
+      leg1: Row, gap: 10 * u, align: center {
+        sw1: Rect((18 * u, 4 * u)), color: col_l1, corner_radius: 2 * u, render_style: sketch, sketch_roughness: 0.7
+        tx1: Text("L1 · LERP"), font_size: 16 * u, font_weight: 700, color: col_l1
+      }
+      leg2: Row, gap: 10 * u, align: center {
+        sw2: Rect((18 * u, 4 * u)), color: col_l2, corner_radius: 2 * u, render_style: sketch, sketch_roughness: 0.7
+        tx2: Text("L2 · TANGENT"), font_size: 16 * u, font_weight: 700, color: col_l2
+      }
+      leg3: Row, gap: 10 * u, align: center {
+        sw3: Rect((18 * u, 4 * u)), color: col_pen, corner_radius: 2 * u, render_style: ink
+        tx3: Text("B(t) · CURVE"), font_size: 16 * u, font_weight: 700, color: col_pen
+      }
+    }
+  }
+  camera.zoom = 1
+  camera.at = (0, 0)
+  always {
+    let m12 = ss((t - 8.2) / 2.2)
+    let m23 = ss((t - 14.2) / 2)
+    let m31 = ss((t - 17.6) / 2)
+    let p0x = mp(185, 185, 215, m12, m23, m31) * u
+    let p0y = mp(532, 502, 516, m12, m23, m31) * u
+    let p1x = mp(265, 435, 835, m12, m23, m31) * u
+    let p1y = mp(158, 128, 148, m12, m23, m31) * u
+    let p2x = mp(705, 555, 155, m12, m23, m31) * u
+    let p2y = mp(158, 626, 148, m12, m23, m31) * u
+    let p3x = mp(795, 795, 775, m12, m23, m31) * u
+    let p3y = mp(532, 228, 516, m12, m23, m31) * u
+    let u_draw = clamp((t - 1.45) / 6.3, 0, 1)
+    let u_t = if t < 8.2 { u_draw } else { 0.5 + 0.28 * sin((t - 8.2) * 1.1) }
+    let q0x = lerpn(p0x, p1x, u_t)
+    let q0y = lerpn(p0y, p1y, u_t)
+    let q1x = lerpn(p1x, p2x, u_t)
+    let q1y = lerpn(p1y, p2y, u_t)
+    let q2x = lerpn(p2x, p3x, u_t)
+    let q2y = lerpn(p2y, p3y, u_t)
+    let r0x = lerpn(q0x, q1x, u_t)
+    let r0y = lerpn(q0y, q1y, u_t)
+    let r1x = lerpn(q1x, q2x, u_t)
+    let r1y = lerpn(q1y, q2y, u_t)
+    let bx = lerpn(r0x, r1x, u_t)
+    let by = lerpn(r0y, r1y, u_t)
+    hull__0.from = (p0x, p0y)
+    hull__0.to = (p1x, p1y)
+    hull__1.from = (p1x, p1y)
+    hull__1.to = (p2x, p2y)
+    hull__2.from = (p2x, p2y)
+    hull__2.to = (p3x, p3y)
+    pt__0.at = (p0x, p0y)
+    pt__1.at = (p1x, p1y)
+    pt__2.at = (p2x, p2y)
+    pt__3.at = (p3x, p3y)
+    lbl__0.at = (p0x, p0y + 24 * u)
+    lbl__1.at = (p1x, p1y - 22 * u)
+    lbl__2.at = (p2x, p2y + (if p2y > 420 * u { 24 } else { -22 }) * u)
+    lbl__3.at = (p3x, p3y + 24 * u)
+    l1__0.from = (q0x, q0y)
+    l1__0.to = (q1x, q1y)
+    l1__1.from = (q1x, q1y)
+    l1__1.to = (q2x, q2y)
+    q__0.at = (q0x, q0y)
+    q__1.at = (q1x, q1y)
+    q__2.at = (q2x, q2y)
+    l2_0.from = (r0x, r0y)
+    l2_0.to = (r1x, r1y)
+    r__0.at = (r0x, r0y)
+    r__1.at = (r1x, r1y)
+    pen_halo.at = (bx, by)
+    pen_dot.at = (bx, by)
+    for k in range(0, 40) {
+      let s0 = k / 40
+      let s1 = (k + 1) / 40
+      seg[k].from = (bez_pt(p0x, p1x, p2x, p3x, s0), bez_pt(p0y, p1y, p2y, p3y, s0))
+      seg[k].to = (bez_pt(p0x, p1x, p2x, p3x, s1), bez_pt(p0y, p1y, p2y, p3y, s1))
+      seg[k].opacity = if t >= 8.2 { 1 } else if s0 < u_draw { 1 } else { 0 }
+    }
+    t_cnt.value = u_t
+  }
+
+#0.15s
+  pt__1.opacity = 1 [0.2s, ease: ease_out]
+  lbl__1.opacity = 1 [0.2s, ease: ease_out]
+  hull__0.stroke_end = 1 [0.35s, ease: expo_out]
+  pt__2.opacity = 1 [0.2s, delay: 0.2s, ease: ease_out]
+  lbl__2.opacity = 1 [0.2s, delay: 0.2s, ease: ease_out]
+  hull__1.stroke_end = 1 [0.35s, delay: 0.2s, ease: expo_out]
+  pt__3.opacity = 1 [0.2s, delay: 0.4s, ease: ease_out]
+  lbl__3.opacity = 1 [0.2s, delay: 0.4s, ease: ease_out]
+  hull__2.stroke_end = 1 [0.35s, delay: 0.4s, ease: expo_out]
+  hud_div.stroke_end = 1 [0.85s, ease: expo_out]
+  hud_div2.stroke_end = 1 [0.85s, delay: 0.16s, ease: expo_out]
+
+#0.95s
+  scaffold.opacity = 1 [0.4s, ease: ease_out]
+
+#5.2s
+  camera.zoom = 1.24 [1.2s, ease: ease_in_out]
+  camera.at = ((640 * u - 540 * u) * 0.62, (360 * u - 310 * u) * 0.55) [1.2s, ease: ease_in_out]
+
+#8.2s
+  camera.zoom = 1 [1.2s, ease: ease_in_out]
+  camera.at = (0, 0) [1.2s, ease: ease_in_out]
+  shape_val.text = "INFLECTION"
+
+#14.2s
+  shape_val.text = "CUSP / LOOP"

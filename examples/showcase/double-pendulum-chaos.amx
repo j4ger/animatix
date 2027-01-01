@@ -1,0 +1,187 @@
+// Double Pendulum Chaos (Phase Observatory Director's Cut): Crisp zero-jitter scientific style,
+// 1.8s poised high-energy hold establishing Δθ = 0.03°, crisp release, then RK4 chaotic divergence.
+import "std/layout"
+
+import "std/fx"
+
+config {
+  theme: "studio",
+  appearance: dark,
+  canvas: (1280, 720),
+  duration: 20s,
+  ease: in_out
+}
+
+fn dp_w1(a: Num, b: Num, wa: Num, wb: Num) -> Num {
+  let d = a - b
+  return ((-29.43 * sin(a) - 9.81 * sin(a - 2 * b)) - (2 * sin(d)) * (wb * wb + (wa * wa) * cos(d))) / (3 - cos(2 * d))
+}
+
+fn dp_w2(a: Num, b: Num, wa: Num, wb: Num) -> Num {
+  let d = a - b
+  return ((2 * sin(d)) * ((2 * (wa * wa) + 19.62 * cos(a)) + (wb * wb) * cos(d))) / (3 - cos(2 * d))
+}
+
+evolve [dt: 1 / 240] {
+  state clock = 0
+  pub state th1_a = 2.35
+  pub state th2_a = 2.55
+  state w1_a = 0
+  state w2_a = 0
+  pub state th1_b = 2.3505
+  pub state th2_b = 2.55
+  state w1_b = 0
+  state w2_b = 0
+  pub state th1_c = 2.351
+  pub state th2_c = 2.55
+  state w1_c = 0
+  state w2_c = 0
+  rk4 {
+    d(clock) = 1
+    let run = if clock >= 1.8 { 1 } else { 0 }
+    d(th1_a) = run * w1_a
+    d(th2_a) = run * w2_a
+    d(w1_a) = run * dp_w1(th1_a, th2_a, w1_a, w2_a)
+    d(w2_a) = run * dp_w2(th1_a, th2_a, w1_a, w2_a)
+    d(th1_b) = run * w1_b
+    d(th2_b) = run * w2_b
+    d(w1_b) = run * dp_w1(th1_b, th2_b, w1_b, w2_b)
+    d(w2_b) = run * dp_w2(th1_b, th2_b, w1_b, w2_b)
+    d(th1_c) = run * w1_c
+    d(th2_c) = run * w2_c
+    d(w1_c) = run * dp_w1(th1_c, th2_c, w1_c, w2_c)
+    d(w2_c) = run * dp_w2(th1_c, th2_c, w1_c, w2_c)
+  }
+}
+
+let u = unit()
+let col_bg = #080d14
+let col_ink = #e6edf7
+let col_muted = #7388a3
+let col_cyan = #38bdf8
+let col_amber = #fbbf24
+let col_rose = #fb7185
+
+let piv_x = 432 * u
+let piv_y = 356 * u
+let arm_px = 120 * u
+let env_r = 242 * u
+let bar_w = 216 * u
+let cam_init_x = (640 * u - piv_x) * 0.35
+let cam_init_y = (360 * u - (piv_y - 90 * u)) * 0.22
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: col_bg, camera_follow: false, legend: false
+  obs_grid: Backdrop, kind: cross_grid, spacing: 36, opacity: 0.14
+  frame_border: Rect((w - 28 * u, h - 28 * u)), at: scene.center, corner_radius: 4 * u, fill_opacity: 0, stroke: with_alpha(col_ink, 0.16), stroke_width: 1.2 * u, camera_follow: false
+  stage: Group, at: (piv_x, piv_y) {
+    for r in range(1, 3) {
+      ring[r]: Circle(r * arm_px), at: (0, 0), fill_opacity: 0, stroke: with_alpha(col_ink, if r == 2 { 0.22 } else { 0.12 }), stroke_width: 1 * u, dash_pattern: if r == 1 { {5 * u, 5 * u} } else { {} }
+    }
+    for k in range(0, 6) {
+      let ang = k * 30deg
+      spoke[k]: Line((-env_r * cos(ang), -env_r * sin(ang)), (env_r * cos(ang), env_r * sin(ang))), stroke: with_alpha(col_ink, if k % 3 == 0 { 0.16 } else { 0.07 }), stroke_width: 1 * u
+    }
+    poise_ring: Circle(24 * u), at: (152 * u, -184 * u), fill_opacity: 0, stroke: col_amber, stroke_width: 1.8 * u, dash_pattern: {5 * u, 4 * u}, opacity: 0.88
+    for i in range(0, 3) {
+      let pc = if i == 0 { col_rose } else if i == 1 { col_amber } else { col_cyan }
+      rod1[i]: Line((0, 0), (0, arm_px)), stroke: with_alpha(pc, 0.88), stroke_width: (2.8 + i * 0.25) * u
+      rod2[i]: Line((0, arm_px), (0, arm_px * 2)), stroke: pc, stroke_width: (2.8 + i * 0.25) * u
+      bob1[i]: Circle(7.5 * u), at: (0, arm_px), color: pc, stroke: col_bg, stroke_width: 1.6 * u
+      bob2[i]: Circle((10.5 + i * 0.5) * u), at: (0, arm_px * 2), color: pc, stroke: col_ink, stroke_width: 1.5 * u
+    }
+    pivot_dot: Circle(7 * u), at: (0, 0), color: col_ink, stroke: col_bg, stroke_width: 2 * u
+  }
+  poise_tag: Text("3 PENDULUMS · Δθ = 0.03°"), at: (668 * u, 134 * u), font_size: 16 * u, font_weight: 700, color: col_amber, opacity: 0, camera_follow: false
+  header: Col, at: (192 * u, 60 * u), gap: 4 * u, align: start, camera_follow: false {
+    hdr_eyebrow: Text("PHASE OBSERVATORY · RK4 1/240s"), font_size: 16 * u, font_weight: 700, color: col_cyan
+    hdr_title: Text("Double Pendulum"), font_size: 28 * u, font_weight: 700, color: col_ink
+  }
+  hud: Col, at: (1048 * u, 368 * u), gap: 22 * u, align: start, camera_follow: false {
+    init_block: Col, gap: 4 * u, align: start {
+      init_lbl: Text("INITIAL Δθ"), font_size: 16 * u, font_weight: 700, color: col_muted
+      init_val: Text("0.03°"), font_size: 36 * u, font_weight: 700, color: col_ink
+    }
+    hud_div1: Line((0, 0), (bar_w, 0)), stroke: with_alpha(col_ink, 0.24), stroke_width: 1.2 * u, stroke_end: 0
+    div_block: Col, gap: 8 * u, align: start {
+      div_lbl: Text("CUMULATIVE |Δθ₂|"), font_size: 16 * u, font_weight: 700, color: col_muted
+      div_cnt: Counter, value: 0, decimals: 1, suffix: "°", roll: false, font_size: 32 * u, font_weight: 700, color: col_rose
+      div_track: Rect((bar_w, 7 * u)), corner_radius: 3.5 * u, color: with_alpha(col_ink, 0.14)
+    }
+    hud_div2: Line((0, 0), (bar_w, 0)), stroke: with_alpha(col_ink, 0.24), stroke_width: 1.2 * u, stroke_end: 0
+    legend_block: Col, gap: 10 * u, align: start {
+      row_a: Row, gap: 10 * u, align: center {
+        dot_a: Circle(5.5 * u), color: col_cyan
+        lbl_a: Text("A  +0.0000 rad"), font_size: 16 * u, font_weight: 600, color: col_ink
+      }
+      row_b: Row, gap: 10 * u, align: center {
+        dot_b: Circle(5.5 * u), color: col_amber
+        lbl_b: Text("B  +0.0005 rad"), font_size: 16 * u, font_weight: 600, color: col_ink
+      }
+      row_c: Row, gap: 10 * u, align: center {
+        dot_c: Circle(5.5 * u), color: col_rose
+        lbl_c: Text("C  +0.0010 rad"), font_size: 16 * u, font_weight: 600, color: col_ink
+      }
+    }
+    hud_div3: Line((0, 0), (bar_w, 0)), stroke: with_alpha(col_ink, 0.24), stroke_width: 1.2 * u, stroke_end: 0
+    time_block: Col, gap: 4 * u, align: start {
+      time_lbl: Text("ELAPSED"), font_size: 16 * u, font_weight: 700, color: col_muted
+      time_cnt: Counter, value: 0, decimals: 1, suffix: " s", roll: false, font_size: 26 * u, font_weight: 700, color: col_cyan
+    }
+  }
+  div_fill: Line((940 * u, 348 * u), (942 * u, 348 * u)), stroke: col_rose, stroke_width: 7 * u, camera_follow: false
+  camera.zoom = 1.04
+  camera.at = (cam_init_x, cam_init_y)
+  always {
+    let cx1 = arm_px * sin(th1_c)
+    let cy1 = arm_px * cos(th1_c)
+    let cx2 = cx1 + arm_px * sin(th2_c)
+    let cy2 = cy1 + arm_px * cos(th2_c)
+    rod1__0.to = (cx1, cy1)
+    rod2__0.from = (cx1, cy1)
+    rod2__0.to = (cx2, cy2)
+    bob1__0.at = (cx1, cy1)
+    bob2__0.at = (cx2, cy2)
+    let bx1 = arm_px * sin(th1_b)
+    let by1 = arm_px * cos(th1_b)
+    let bx2 = bx1 + arm_px * sin(th2_b)
+    let by2 = by1 + arm_px * cos(th2_b)
+    rod1__1.to = (bx1, by1)
+    rod2__1.from = (bx1, by1)
+    rod2__1.to = (bx2, by2)
+    bob1__1.at = (bx1, by1)
+    bob2__1.at = (bx2, by2)
+    let ax1 = arm_px * sin(th1_a)
+    let ay1 = arm_px * cos(th1_a)
+    let ax2 = ax1 + arm_px * sin(th2_a)
+    let ay2 = ay1 + arm_px * cos(th2_a)
+    rod1__2.to = (ax1, ay1)
+    rod2__2.from = (ax1, ay1)
+    rod2__2.to = (ax2, ay2)
+    bob1__2.at = (ax1, ay1)
+    bob2__2.at = (ax2, ay2)
+    poise_ring.at = (ax2, ay2)
+    let div_deg = abs(th2_a - th2_c) * (180 / pi)
+    div_fill.to = (940 * u + max(2, clamp(div_deg / 180, 0, 1) * bar_w), 348 * u)
+    div_cnt.value = div_deg
+    time_cnt.value = max(0, t - 1.8)
+  }
+
+#0.2s
+  hud_div1.stroke_end = 1 [0.85s, ease: expo_out]
+  hud_div2.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
+  hud_div3.stroke_end = 1 [0.85s, delay: 0.28s, ease: expo_out]
+  poise_tag.opacity = 1 [0.35s, ease: ease_out]
+  camera.zoom = 1.11 [1.4s, ease: ease_in_out]
+
+#1.8s
+  poise_ring.opacity = 0 [0.25s, ease: ease_in]
+  poise_tag.opacity = 0 [0.35s, ease: ease_in]
+
+#5.8s
+  camera.zoom = 1 [1.6s, ease: ease_in_out]
+  camera.at = (0, 0) [1.6s, ease: ease_in_out]
+
+#15.5s
+  camera.zoom = 1.1 [2.8s, ease: ease_in_out]
+  camera.at = (cam_init_x * 0.2, 0) [2.8s, ease: ease_in_out]

@@ -1,23 +1,8 @@
 export const workCopy: Record<string, {title: string; question: string; category: string; description: string; insight: string; note: string}> = {
-  'move-the-basis': {
-    title: '移动基向量', question: '所有点按同一线性规则变换时的空间形变。', category: '数学',
-    description: '水平剪切让网格、两个基向量和一个采样点一起变形。灰色坐标轴固定不动，方便对照变换前后的空间。',
-    insight: '矩阵变换了基向量，其余所有点随之移动。', note: '行列式为 1，面积保持不变。长度和角度会变化，两条坐标轴使用同一比例。',
-  },
-  'make-room': {
-    title: '给新元素腾位置', question: '把新元素插进已排序序列的完整步骤。', category: '算法',
-    description: '插入排序每次处理一个新元素。向左逐个比较，把较大的元素右移，再将新元素放入空位。两个相等的元素保留原来的顺序。',
-    insight: '逐步看清每次比较如何决定下一次移动。', note: '演示固定使用五个元素，计数器记录比较次数与右移次数。',
-  },
   'ripple-and-cascade': {
     title: '涟漪与级联', question: '同一组方块的两种错峰延迟方式。', category: '视觉节奏',
     description: '涟漪按方块离中心的距离安排延迟，越远越晚。级联用行号与列号之和计算延迟，让波沿对角线从一个角扫到另一个角。',
     insight: '同一个脉冲配合两种延迟公式。', note: '选框决定先播哪一种。到第 10 秒时网格会切换到另一种。',
-  },
-  'when-waves-meet': {
-    title: '当两道波相遇', question: '两道等幅波叠加时的增强与抵消过程。', category: '数学',
-    description: '先看单个位置再观察整条曲线。两道等幅波逐点叠加位移，同相增强，反相抵消。',
-    insight: '合成波来自每个位置上的位移之和。', note: '两道波的频率和振幅相同。初始相位决定起点，随后相位走完一个周期。坐标尺度保持固定。',
   },
   'words-keep-time': {
     title: '一眼看懂维护通知', question: '把服务维护公告拆成清晰的三行信息。', category: '排版',

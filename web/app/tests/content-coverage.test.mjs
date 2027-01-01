@@ -60,7 +60,7 @@ test('each curated work has a provenance-bound poster', () => {
   }
 });
 
-test('unified gallery organizes all 18 showcase works into 3 film domains with 4 flagship hero films and valid posters', () => {
+test('unified gallery organizes all 10 showcase works into 3 film domains with 4 flagship hero films and valid posters', () => {
   const enGroups = galleryGroups('en');
   const zhGroups = galleryGroups('zh');
   assert.deepEqual(enGroups.map(g => g.id), ['physics', 'math', 'spatial']);
@@ -68,8 +68,8 @@ test('unified gallery organizes all 18 showcase works into 3 film domains with 4
 
   const enEntries = galleryEntries('en');
   const zhEntries = galleryEntries('zh');
-  assert.equal(enEntries.length, 18);
-  assert.equal(new Set(enEntries.map(e => e.id)).size, 18);
+  assert.equal(enEntries.length, 10);
+  assert.equal(new Set(enEntries.map(e => e.id)).size, 10);
   assert.deepEqual(enEntries.map(e => e.id), zhEntries.map(e => e.id));
 
   for (const entry of [...enEntries, ...zhEntries]) {
@@ -79,11 +79,11 @@ test('unified gallery organizes all 18 showcase works into 3 film domains with 4
 
   assert.deepEqual(
     featuredGalleryFilms('en').map(f => f.id),
-    ['camera-lens', 'double-pendulum', 'fourier-sketchbook', 'sideways-circle'],
+    ['watch-escapement', 'pin-tumbler-lock', 'phased-array', 'bezier-casteljau'],
   );
   assert.deepEqual(
     featuredGalleryFilms('zh').map(f => f.id),
-    ['camera-lens', 'double-pendulum', 'fourier-sketchbook', 'sideways-circle'],
+    ['watch-escapement', 'pin-tumbler-lock', 'phased-array', 'bezier-casteljau'],
   );
 });
 
@@ -99,7 +99,7 @@ test('all films, interactive labs, and small examples retain provenance-bound po
   for (const film of manifest.films) {
     assert.equal(
       film.fps,
-      film.id.startsWith('wagon-wheel') ? '48/1' : film.id.startsWith('rain-umbrella') ? '30/1' : '24/1',
+      '24/1',
     );
     assert.ok(film.duration_seconds > film.poster_time_seconds);
   }
