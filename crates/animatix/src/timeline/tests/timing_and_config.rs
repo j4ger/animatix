@@ -796,3 +796,35 @@ clear(page.main) [stagger: 0.1s]
     assert!(c1_end < 0.05, "c1 should fade out after clear, got {c1_end}");
     assert!(c2_end < 0.05, "c2 should fade out after staggered clear, got {c2_end}");
 }
+
+#[test]
+fn staggered_row_inside_scoped_beat_keeps_centered_position_and_does_not_double_animate_children() {
+    let src = r#"
+config { canvas: (1280, 720) }
+
+#0.3s [settle_in, 0.4s, stagger: 0.12s, exit: fade_out]
+  heading: Text("Title"), at: (50%, 18%), font_size: 42, color: #f8fafc
+  subtitle: Text("Sub"), at: (50%, 27%), font_size: 22, color: #94a3b8
+  cards: Row, at: (50%, 56%), gap: 28 {
+    card_a: Rect((240, 140)), color: #1e293b
+    card_b: Rect((240, 140)), color: #1e293b
+    card_c: Rect((240, 140)), color: #1e293b
+  }
+"#;
+    let report = build(src);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let tl = report.output;
+    let world = tl.world();
+
+    let cards_id = world.get_id("cards").expect("cards");
+    let pos_at_420 = world.geometry(cards_id).position.as_ref().unwrap().evaluate(420);
+    assert!(
+        (pos_at_420[0] - 640.0).abs() < 1.0 && (pos_at_420[1] - 403.2).abs() < 1.0,
+        "staggered Row must stay at its authored position prior to t_eff, got {pos_at_420:?}"
+    );
+    let cards_op_420 = world.style(cards_id).opacity.as_ref().unwrap().evaluate(420);
+    let cards_op_950 = world.style(cards_id).opacity.as_ref().unwrap().evaluate(950);
+    assert!(cards_op_420 < 0.05, "cards should stay hidden before 0.54s, got {cards_op_420}");
+    assert!(cards_op_950 > 0.95, "cards should be visible after 0.94s, got {cards_op_950}");
+}

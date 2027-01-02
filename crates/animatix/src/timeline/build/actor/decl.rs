@@ -315,9 +315,14 @@ impl Timeline {
                     }
                 }
                 let caps = self.world.caps(track_id);
-                if let Some((t_eff, verb, dur_ms, opt_ease)) =
-                    self.plan_birth_entrance(label, ty, &caps, parent_label, &timing, time_ms)
-                {
+                if let Some((t_eff, verb, dur_ms, opt_ease)) = self.plan_birth_entrance(
+                    ty,
+                    &caps,
+                    parent_label,
+                    !modifiers.is_empty(),
+                    &timing,
+                    time_ms,
+                ) {
                     self.execute_birth_entrance(
                         track_id,
                         label,
@@ -525,16 +530,24 @@ impl Timeline {
         }
 
         let birth_plan = if is_first_unseen_decl {
-            self.plan_birth_entrance(label, ty, &caps, parent_label, &timing, time_ms)
+            self.plan_birth_entrance(
+                ty,
+                &caps,
+                parent_label,
+                !modifiers.is_empty(),
+                &timing,
+                time_ms,
+            )
         } else {
             None
         };
         if is_first_unseen_decl {
             self.record_birth_motion_meta(track_id, &timing);
         }
-        let finish_timing = match birth_plan {
-            Some((t_eff, _, _, _)) => ActorKeyframeTiming::static_at(t_eff),
-            None => timing,
+        let finish_timing = if is_first_unseen_decl && timing.birth_entrance.is_some() {
+            ActorKeyframeTiming::static_at(time_ms.round().max(0.0) as u64)
+        } else {
+            timing
         };
         let values = state.into_keyframe_values(position, shape_type, vello_paths);
         self.finish_actor_decl(
@@ -764,14 +777,17 @@ impl Timeline {
 
     fn plan_birth_entrance(
         &mut self,
-        _label: &str,
         ty: &str,
         caps: &animatix_core::caps::ActorCaps,
         parent_label: Option<&str>,
+        has_own_modifiers: bool,
         timing: &ActorKeyframeTiming,
         time_ms: f64,
     ) -> Option<(u64, &'static str, f64, Option<Easing>)> {
         use crate::timeline::timing::BirthEntranceSpec;
+        if parent_label.is_some() && !has_own_modifiers {
+            return None;
+        }
         let is_exempt = matches!(
             ty,
             "Backdrop"

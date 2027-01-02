@@ -35,7 +35,7 @@ let note_w = secondary_width(ratio)
   page: Frame, eyebrow: kicker, title: headline {
     @main {
       body: Split, ratio: ratio {
-        @primary  [semantic] {
+        @primary [semantic] {
           graph: Graph, size: (chart_w, chart_h), x_domain: (0, x_max), y_domain: (0, y_max), y_ticks: y_ticks, tick_labels: y, padding: 48 * unit() {
             bars: BarChart, data: zip(labels, zeros), bar_width: bar_w, gap: bar_gap, max_value: y_max, show_axis: true, show_labels: true, bar_colors: {theme.color.line, theme.color.line, theme.color.ink_muted, theme.color.ok}
           }
