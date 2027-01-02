@@ -3028,6 +3028,114 @@
       ]
     },
     {
+      "name": "exit",
+      "qualified_name": "std::exit",
+      "category": "Exit",
+      "phase": "build",
+      "help": "Animate an actor out using its inherited or default exit transition.",
+      "return_type": "Timeline",
+      "params": [
+        {
+          "name": "target",
+          "ty": "Actor | List<Actor>",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "duration",
+          "ty": "Duration",
+          "optional": true,
+          "variadic": false,
+          "default": "0s",
+          "help": ""
+        },
+        {
+          "name": "ease",
+          "ty": "Easing",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "delay",
+          "ty": "Duration",
+          "optional": true,
+          "variadic": false,
+          "default": "0s",
+          "help": ""
+        },
+        {
+          "name": "targets",
+          "ty": "List<Actor>",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "clear",
+      "qualified_name": "std::clear",
+      "category": "Exit",
+      "phase": "build",
+      "help": "Animate direct children of a container out using their inherited exit transitions.",
+      "return_type": "Timeline",
+      "params": [
+        {
+          "name": "target",
+          "ty": "Actor | List<Actor>",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "stagger",
+          "ty": "Duration",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "duration",
+          "ty": "Duration",
+          "optional": true,
+          "variadic": false,
+          "default": "0s",
+          "help": ""
+        },
+        {
+          "name": "ease",
+          "ty": "Easing",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "delay",
+          "ty": "Duration",
+          "optional": true,
+          "variadic": false,
+          "default": "0s",
+          "help": ""
+        },
+        {
+          "name": "targets",
+          "ty": "List<Actor>",
+          "optional": true,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "highlight",
       "qualified_name": "std::highlight",
       "category": "Effects",
