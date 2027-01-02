@@ -300,25 +300,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def send_head(self):
-        # brotli negotiation: prefer the precompressed twin when present
+        # Prefer precompressed twins when the client accepts them.
         path = self.translate_path(self.path)
-        accepts_br = "br" in self.headers.get("Accept-Encoding", "")
-        if accepts_br and os.path.isfile(path) and not path.endswith(".br"):
-            br_path = path + ".br"
-            if os.path.isfile(br_path):
-                # serve file.br with the original's type + Content-Encoding
-                f = open(br_path, "rb")
-                try:
-                    self.send_response(200)
-                    self.send_header("Content-Type", self.guess_type(path))
-                    self.send_header("Content-Encoding", "br")
-                    self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
-                    self.send_header("Vary", "Accept-Encoding")
-                    self.end_headers()
-                    return f
-                except Exception:
-                    f.close()
-                    raise
+        accept_encoding = self.headers.get("Accept-Encoding", "")
+        if os.path.isfile(path) and not path.endswith((".br", ".gz")):
+            for encoding, ext in (("br", ".br"), ("gzip", ".gz")):
+                if encoding not in accept_encoding:
+                    continue
+                twin_path = path + ext
+                if os.path.isfile(twin_path):
+                    # Serve the twin with the original's type + Content-Encoding.
+                    f = open(twin_path, "rb")
+                    try:
+                        self.send_response(200)
+                        self.send_header("Content-Type", self.guess_type(path))
+                        self.send_header("Content-Encoding", encoding)
+                        self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+                        self.send_header("Vary", "Accept-Encoding")
+                        self.end_headers()
+                        return f
+                    except Exception:
+                        f.close()
+                        raise
         return super().send_head()
 
     def end_headers(self):

@@ -9,7 +9,7 @@ use crate::host::prepare::{AssetRequirement, error_diagnostic};
 use super::{Requirements, push_unique};
 
 impl Requirements<'_> {
-    pub(super) fn text_value(&mut self, property: &Property) {
+    pub(super) fn text_value(&mut self, property: &Property) -> bool {
         let is_font_meta =
             matches!(property.name.as_str(), "font_family" | "font_weight" | "font_style");
         let eval_result = if let Expr::Ident(ident) = &property.value
@@ -27,6 +27,7 @@ impl Requirements<'_> {
         } else {
             Some(evaluate_expr(&property.value, &self.env))
         };
+        let mut resolved_weight = false;
         match eval_result {
             Some(Ok(Value::Str(text))) => match property.name.as_str() {
                 "font_family" => push_unique(&mut self.analysis.fonts.families, text),
@@ -34,6 +35,7 @@ impl Requirements<'_> {
                 "font_weight" => {
                     let weight = animatix::renderer::text::parse_font_weight(&text);
                     push_unique(&mut self.analysis.fonts.weights, weight);
+                    resolved_weight = true;
                 },
                 _ => {
                     self.analysis.fonts.text.push_str(&text);
@@ -42,6 +44,7 @@ impl Requirements<'_> {
             },
             Some(Ok(Value::Num(weight))) if property.name == "font_weight" => {
                 push_unique(&mut self.analysis.fonts.weights, weight as f32);
+                resolved_weight = true;
             },
             Some(Ok(_)) if is_font_meta => {
                 self.analysis.fonts.dynamic = true;
@@ -77,6 +80,7 @@ impl Requirements<'_> {
                 }
             },
         }
+        resolved_weight
     }
 
     pub(super) fn legend_value(&mut self, property: &Property, actor_label: &str) {
@@ -308,10 +312,21 @@ impl Requirements<'_> {
                 &mut self.analysis.fonts.families,
                 animatix::renderer::text::DEFAULT_FONT_FAMILY.to_string(),
             );
-            push_unique(&mut self.analysis.fonts.weights, 400.0);
             push_unique(&mut self.analysis.fonts.styles, "normal".to_string());
+            let is_pure_text = matches!(
+                text_kind,
+                Some(animatix_core::caps::TextKind::Text | animatix_core::caps::TextKind::Counter)
+            ) && !info.capabilities.plot_geometry
+                && !info.capabilities.plot_host
+                && !info.capabilities.legend_host
+                && !info.capabilities.callout
+                && !is_captions;
+            let mut resolved_explicit_weight = false;
             for prop in props.iter().filter(|prop| is_text_property(&prop.name)) {
-                self.text_value(prop);
+                resolved_explicit_weight |= self.text_value(prop);
+            }
+            if !is_pure_text || !resolved_explicit_weight {
+                push_unique(&mut self.analysis.fonts.weights, 400.0);
             }
             if text_kind == Some(animatix_core::caps::TextKind::Counter)
                 || info.capabilities.plot_host

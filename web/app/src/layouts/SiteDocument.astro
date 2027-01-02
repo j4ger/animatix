@@ -65,15 +65,14 @@ if (preloadRuntime) {
         ? parsed.wasm
         : Object.keys(parsed.files ?? {}).find(name => name.endsWith('.wasm')) ?? '';
       const wasmDesc = wasmKey ? parsed.files?.[wasmKey] : undefined;
-      manifestWasm = typeof wasmDesc?.gzip_url === 'string' && wasmDesc.gzip_url
-        ? wasmDesc.gzip_url
-        : typeof wasmDesc?.url === 'string' && wasmDesc.url
-          ? wasmDesc.url
-          : wasmKey;
+      manifestWasm = typeof wasmDesc?.url === 'string' && wasmDesc.url
+        ? wasmDesc.url
+        : wasmKey;
       const faces = Array.isArray(parsed.fonts?.faces) ? parsed.fonts.faces : [];
-      const defaultFont = faces.find(f => f?.file === 'OpenSans-Variable.ttf')?.url;
+      const primaryFontFile = home ? 'OpenSans-Bold.ttf' : 'OpenSans-Regular.ttf';
+      const defaultFont = faces.find(f => f?.file === primaryFontFile)?.url;
       if (typeof defaultFont === 'string' && defaultFont) manifestFonts.push(defaultFont);
-      if (language === 'zh') {
+      if (!home && language === 'zh') {
         const cjkFont = faces.find(f => f?.file === 'NotoSansSC-Common.ttf')?.url;
         if (typeof cjkFont === 'string' && cjkFont) manifestFonts.push(cjkFont);
       }
@@ -118,6 +117,13 @@ if (preloadRuntime) {
     {manifestJs && <link rel="modulepreload" href={url(`runtime/${manifestJs}`)}/>}
     {manifestWasm && <link rel="preload" href={url(`runtime/${manifestWasm}`)} as="fetch" crossorigin="anonymous"/>}
     {manifestFonts.map(font => <link rel="preload" href={url(`runtime/${font}`)} as="fetch" crossorigin="anonymous"/>)}
+    <script is:inline type="module" define:vars={{ playerModule: url('runtime/amx-player.js') }}>
+      import(playerModule).then(sdk => {
+        try { sdk.configureRuntime?.({ wasmTransport: 'native' }); } catch {}
+        const saveData = Boolean(navigator.connection?.saveData);
+        sdk.warmupRuntime?.({ initGpu: !saveData });
+      }).catch(() => {});
+    </script>
   </>}
   <title>{fullTitle}</title>
 </head>

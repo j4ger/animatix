@@ -199,6 +199,61 @@ class BasePathTests(unittest.TestCase):
         self.assertEqual(self.handler.guess_type('engine.wasm'), 'application/wasm')
         self.assertEqual(self.handler.guess_type('site.ftl'), 'text/plain; charset=utf-8')
 
+    def test_send_head_negotiates_br_and_gzip_twins_without_double_encoding(self):
+        server.SERVE_BASE = server.normalize_base('/')
+        root = Path(self.tmp.name)
+        wasm = root / 'engine.wasm'
+        wasm_gz = root / 'engine.wasm.gz'
+        asset = root / 'app.js'
+        asset_gz = root / 'app.js.gz'
+        asset_br = root / 'app.js.br'
+        wasm.write_bytes(b'raw-wasm')
+        wasm_gz.write_bytes(b'gz-wasm')
+        asset.write_bytes(b'raw-js')
+        asset_gz.write_bytes(b'gz-js')
+        asset_br.write_bytes(b'br-js')
+
+        def invoke(req_path, accept_encoding):
+            handler = object.__new__(server.Handler)
+            handler.directory = self.tmp.name
+            handler.path = req_path
+            handler.headers = {'Accept-Encoding': accept_encoding}
+            status = []
+            headers = {}
+            handler.send_response = lambda code: status.append(code)
+            handler.send_header = lambda k, v: headers.__setitem__(k, v)
+            handler.end_headers = lambda: None
+            with patch.object(server.http.server.SimpleHTTPRequestHandler, 'send_head', return_value='super'):
+                result = handler.send_head()
+            if hasattr(result, 'read'):
+                body = result.read()
+                result.close()
+                return result, status, headers, body
+            return result, status, headers, None
+
+        _, status, headers, body = invoke('/engine.wasm', 'gzip, deflate')
+        self.assertEqual(status, [200])
+        self.assertEqual(headers['Content-Type'], 'application/wasm')
+        self.assertEqual(headers['Content-Encoding'], 'gzip')
+        self.assertEqual(headers['Vary'], 'Accept-Encoding')
+        self.assertEqual(headers['Content-Length'], str(len(b'gz-wasm')))
+        self.assertEqual(body, b'gz-wasm')
+
+        _, status, headers, body = invoke('/app.js', 'gzip, br')
+        self.assertEqual(status, [200])
+        self.assertEqual(headers['Content-Encoding'], 'br')
+        self.assertEqual(body, b'br-js')
+
+        res, status, headers, _ = invoke('/engine.wasm.gz', 'gzip, br')
+        self.assertEqual(res, 'super')
+        self.assertEqual(status, [])
+        self.assertEqual(headers, {})
+
+        res, status, headers, _ = invoke('/engine.wasm', 'identity')
+        self.assertEqual(res, 'super')
+        self.assertEqual(status, [])
+        self.assertEqual(headers, {})
+
 
 if __name__ == '__main__':
     unittest.main()

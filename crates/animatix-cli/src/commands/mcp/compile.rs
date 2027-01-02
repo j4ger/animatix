@@ -97,10 +97,11 @@ pub fn compile_source(path: &Path, source: &str) -> CompileReport {
     let mut graph = ModuleGraph::new();
     let (expanded, namespaces, function_context, type_diagnostics, loaded_paths) =
         match animatix::resource_paths::load(&mut graph, path, Some(source), None) {
-            Ok((mut raw, program)) => {
+            Ok((mut raw, mapped)) => {
                 let loaded_paths: Vec<PathBuf> =
                     graph.loaded_paths().map(Path::to_path_buf).collect();
                 let diagnostics = raw.typecheck();
+                let program = mapped.unwrap_or(raw);
                 match program.expand_components() {
                     Ok(expanded) => (
                         expanded,

@@ -211,7 +211,7 @@ impl FrameGpu {
                 target.view,
             );
         } else {
-            let encoder = commands.raster(&self.device, &self.queue, &mut self.effects);
+            let encoder = commands.raster(&self.device, &self.queue, self.effects.as_mut());
             encode_copy(encoder, cached_view, PixelRect::full(cached_view), target.view);
             self.raster
                 .encode_draws_with_flags(

@@ -451,10 +451,11 @@ pub fn try_load_and_build_in_with_source(
     #[cfg(test)]
     THREAD_CLI_BUILD_COUNT.with(|c| c.set(c.get() + 1));
 
-    let (mut raw, program) = animatix::resource_paths::load(graph, input, source_override, None)
+    let (mut raw, mapped) = animatix::resource_paths::load(graph, input, source_override, None)
         .map_err(|e| format!("Error: {e}"))?;
     let (expanded, namespaces, function_context, type_diagnostics) = {
         let diagnostics = raw.typecheck();
+        let program = mapped.unwrap_or(raw);
         let expanded = program.expand_components().map_err(|error| {
             diagnostics
                 .iter()
@@ -532,13 +533,14 @@ impl PreparedScene {
     /// Load from disk, typecheck, expand components, and load theme catalog once.
     pub fn load(input: &Path) -> Result<Self, String> {
         let mut graph = ModuleGraph::new();
-        let (mut raw, program) = animatix::resource_paths::load(&mut graph, input, None, None)
+        let (mut raw, mapped) = animatix::resource_paths::load(&mut graph, input, None, None)
             .map_err(|e| format!("Error: {e}"))?;
         let type_diagnostics = raw.typecheck();
         if type_diagnostics.iter().any(Diagnostic::is_error) {
             let rendered: Vec<String> = type_diagnostics.iter().map(format_diagnostic).collect();
             return Err(rendered.join("\n"));
         }
+        let program = mapped.unwrap_or(raw);
         let expanded = program.expand_components().map_err(|error| {
             type_diagnostics
                 .iter()

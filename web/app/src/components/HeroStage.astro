@@ -232,8 +232,8 @@ const presetPayload = JSON.stringify(
             heroApi.pause();
           }
         }
-      }, {threshold: 0.05});
-      observer.observe(heroSample);
+      }, {threshold: 0.25});
+      observer.observe(heroSample.querySelector<HTMLElement>('.scene-surface') ?? heroSample);
     }
   }
 </script>

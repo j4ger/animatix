@@ -674,7 +674,7 @@ impl FrameGpu {
                 TargetInit::Clear(ClearSettings::Viewport {
                     color: peniko::Color::TRANSPARENT,
                 }),
-                commands.raster(&self.device, &self.queue, &mut self.effects),
+                commands.raster(&self.device, &self.queue, self.effects.as_mut()),
             )
             .map_err(|error| error.to_string())?;
 
@@ -693,13 +693,9 @@ impl FrameGpu {
             if first.chain.is_empty() {
                 group_views.push(atlas_seed.clone());
             } else {
-                let output = self.effects.encode(
-                    &atlas_seed,
-                    &first.chain,
-                    extent,
-                    scale,
-                    commands.effects(&self.device),
-                )?;
+                let encoder = commands.effects(&self.device);
+                let output =
+                    self.effects_mut().encode(&atlas_seed, &first.chain, extent, scale, encoder)?;
                 group_views.push(output.view);
             }
         } else {
@@ -709,11 +705,9 @@ impl FrameGpu {
                 )
             });
             if has_non_empty {
-                self.effects.clear_scratch_for(
-                    plan.atlas.width,
-                    plan.atlas.height,
-                    commands.effects(&self.device),
-                );
+                let encoder = commands.effects(&self.device);
+                self.effects_mut()
+                    .clear_scratch_for(plan.atlas.width, plan.atlas.height, encoder);
             }
             for group in 0..plan.distinct_chains {
                 let first_tile = plan
@@ -742,13 +736,14 @@ impl FrameGpu {
                         ]
                     })
                     .collect();
-                let output = self.effects.encode_scissored(
+                let encoder = commands.effects(&self.device);
+                let output = self.effects_mut().encode_scissored(
                     &atlas_seed,
                     &first.chain,
                     extent,
                     scale,
                     &scissors,
-                    commands.effects(&self.device),
+                    encoder,
                 )?;
                 group_views.push(output.view);
             }

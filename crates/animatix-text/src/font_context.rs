@@ -177,6 +177,12 @@ fn style_order_rank(style: fontdb::Style) -> u8 {
 /// tie-break by SHA-256 of their bytes (never pointer address) so separate
 /// processes or differently ordered `load_font_data` calls agree identically.
 pub(crate) fn canonical_face_ids(db: &fontdb::Database) -> Arc<[fontdb::ID]> {
+    canonical_face_ids_with_digests(db).0
+}
+
+fn canonical_face_ids_with_digests(
+    db: &fontdb::Database,
+) -> (Arc<[fontdb::ID]>, HashMap<usize, [u8; 32]>) {
     use sha2::{Digest, Sha256};
 
     let mut binary_digests: HashMap<usize, [u8; 32]> = HashMap::new();
@@ -218,7 +224,8 @@ pub(crate) fn canonical_face_ids(db: &fontdb::Database) -> Arc<[fontdb::ID]> {
         })
         .collect();
     keyed.sort_by(|(left, _), (right, _)| left.cmp(right));
-    keyed.into_iter().map(|(_, id)| id).collect::<Vec<_>>().into()
+    let ids = keyed.into_iter().map(|(_, id)| id).collect::<Vec<_>>().into();
+    (ids, binary_digests)
 }
 
 fn css_style_distance(want: fontdb::Style, have: fontdb::Style) -> u8 {
@@ -319,6 +326,7 @@ impl FontSetId {
         registered_faces: &[fontdb::ID],
         base_font_digest: [u8; 32],
         include_bundled: bool,
+        binary_digests: &mut HashMap<usize, [u8; 32]>,
     ) -> Self {
         use sha2::{Digest, Sha256};
 
@@ -335,9 +343,22 @@ impl FontSetId {
         for id in registered_faces {
             let Some(face) = db.face(*id) else { continue };
             hash_fontdb_face(&mut hash, face);
-            if let Some(bytes) = FontContext::face_data(db, *id) {
-                hash.update((bytes.len() as u64).to_le_bytes());
-                hash.update(Sha256::digest(bytes));
+            match db.face_source(*id) {
+                Some((fontdb::Source::Binary(data), _)) => {
+                    let bytes = data.as_ref().as_ref();
+                    let ptr_key = Arc::as_ptr(&data) as *const () as usize;
+                    let digest = *binary_digests
+                        .entry(ptr_key)
+                        .or_insert_with(|| Sha256::digest(bytes).into());
+                    hash.update((bytes.len() as u64).to_le_bytes());
+                    hash.update(digest);
+                },
+                _ => {
+                    FontContext::with_face_bytes(db, *id, |bytes| {
+                        hash.update((bytes.len() as u64).to_le_bytes());
+                        hash.update(Sha256::digest(bytes));
+                    });
+                },
             }
         }
         Self(hash.finalize().into())
@@ -367,8 +388,9 @@ impl FontSetId {
             };
             // Hash shared collection bytes once; retain each face in canonical sorted order.
             let digest = source_digests.entry(key).or_insert_with(|| {
-                FontContext::face_data(db, face.id)
-                    .map(|bytes| (bytes.len() as u64, <[u8; 32]>::from(Sha256::digest(bytes))))
+                FontContext::with_face_bytes(db, face.id, |bytes| {
+                    (bytes.len() as u64, <[u8; 32]>::from(Sha256::digest(bytes)))
+                })
             });
             if let Some((length, digest)) = digest {
                 hash.update(length.to_le_bytes());
@@ -493,11 +515,13 @@ fn default_system_font_set_id() -> FontSetId {
     static ID: std::sync::OnceLock<FontSetId> = std::sync::OnceLock::new();
     *ID.get_or_init(|| {
         let empty = fontdb::Database::new();
+        let mut binary_digests = HashMap::new();
         FontSetId::for_context(
             &empty,
             &[],
             system_font_base_digest(),
             cfg!(feature = "bundled-fonts"),
+            &mut binary_digests,
         )
     })
 }
@@ -536,7 +560,9 @@ impl FontContext {
         let db = std::sync::Arc::new(fontdb::Database::new());
         let sorted_face_ids: Arc<[fontdb::ID]> = Arc::from([]);
         let base_font_digest = FontSetId::database_fingerprint(&db, &sorted_face_ids);
-        let font_set_id = FontSetId::for_context(&db, &[], base_font_digest, false);
+        let mut binary_digests = HashMap::new();
+        let font_set_id =
+            FontSetId::for_context(&db, &[], base_font_digest, false, &mut binary_digests);
         Self {
             source: FontDbSource::Materialized {
                 db,
@@ -568,10 +594,15 @@ impl FontContext {
 
     #[cfg(test)]
     pub(crate) fn with_database(db: std::sync::Arc<fontdb::Database>) -> Self {
-        let sorted_face_ids = canonical_face_ids(&db);
+        let (sorted_face_ids, mut binary_digests) = canonical_face_ids_with_digests(&db);
         let base_font_digest = FontSetId::database_fingerprint(&db, &sorted_face_ids);
-        let font_set_id =
-            FontSetId::for_context(&db, &[], base_font_digest, cfg!(feature = "bundled-fonts"));
+        let font_set_id = FontSetId::for_context(
+            &db,
+            &[],
+            base_font_digest,
+            cfg!(feature = "bundled-fonts"),
+            &mut binary_digests,
+        );
         Self {
             source: FontDbSource::Materialized {
                 db,
@@ -714,6 +745,21 @@ impl FontContext {
         names
     }
 
+    pub(crate) fn with_face_bytes<R>(
+        db: &fontdb::Database,
+        id: fontdb::ID,
+        f: impl FnOnce(&[u8]) -> R,
+    ) -> Option<R> {
+        let (source, _index) = db.face_source(id)?;
+        match source {
+            fontdb::Source::Binary(data) => Some(f(data.as_ref().as_ref())),
+            #[cfg(not(target_arch = "wasm32"))]
+            fontdb::Source::File(path) => std::fs::read(path).ok().map(|bytes| f(&bytes)),
+            #[cfg(not(target_arch = "wasm32"))]
+            fontdb::Source::SharedFile(_path, data) => Some(f(data.as_ref().as_ref())),
+        }
+    }
+
     pub(crate) fn face_data(db: &fontdb::Database, id: fontdb::ID) -> Option<Vec<u8>> {
         let (source, _index) = db.face_source(id)?;
         match source {
@@ -731,7 +777,11 @@ impl FontContext {
     where
         I: IntoIterator<Item = Vec<u8>>,
     {
-        self.load_font_data(fonts.into_iter().map(Arc::<[u8]>::from));
+        self.load_font_sources(
+            fonts
+                .into_iter()
+                .map(|bytes| Arc::new(bytes) as Arc<dyn AsRef<[u8]> + Send + Sync>),
+        );
     }
 
     /// Keep shared font bytes alive without copying; build face records normally.
@@ -739,29 +789,38 @@ impl FontContext {
     where
         I: IntoIterator<Item = Arc<[u8]>>,
     {
-        let valid_fonts: Vec<Arc<[u8]>> = fonts
-            .into_iter()
-            .filter(|bytes| !bytes.is_empty() && ttf_parser::Face::parse(bytes, 0).is_ok())
-            .collect();
-        if valid_fonts.is_empty() {
+        self.load_font_sources(
+            fonts
+                .into_iter()
+                .map(|bytes| Arc::new(bytes) as Arc<dyn AsRef<[u8]> + Send + Sync>),
+        );
+    }
+
+    fn load_font_sources<I>(&mut self, fonts: I)
+    where
+        I: IntoIterator<Item = Arc<dyn AsRef<[u8]> + Send + Sync>>,
+    {
+        let sources: Vec<_> =
+            fonts.into_iter().filter(|bytes| !bytes.as_ref().as_ref().is_empty()).collect();
+        if sources.is_empty() {
             return;
         }
         let mut db = (**self.db()).clone();
         let mut loaded = Vec::new();
-        for bytes in valid_fonts {
-            let source: std::sync::Arc<dyn AsRef<[u8]> + Send + Sync> = std::sync::Arc::new(bytes);
+        for source in sources {
             let ids = db.load_font_source(fontdb::Source::Binary(source));
             loaded.extend(ids);
         }
         if !loaded.is_empty() {
             self.registered_faces.extend(loaded);
-            let sorted_face_ids = canonical_face_ids(&db);
+            let (sorted_face_ids, mut binary_digests) = canonical_face_ids_with_digests(&db);
             let db = std::sync::Arc::new(db);
             self.font_set_id = FontSetId::for_context(
                 &db,
                 &self.registered_faces,
                 self.base_font_digest,
                 self.include_bundled,
+                &mut binary_digests,
             );
             self.source = FontDbSource::Materialized {
                 db,

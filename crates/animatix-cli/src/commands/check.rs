@@ -231,8 +231,9 @@ fn check_and_build(
             Some(source),
             None,
         ) {
-            Ok((mut raw, program)) => {
+            Ok((mut raw, mapped)) => {
                 let diagnostics = raw.typecheck();
+                let program = mapped.unwrap_or(raw);
                 let expanded = match program.expand_components() {
                     Ok(expanded) => expanded,
                     Err(error) => {

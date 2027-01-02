@@ -433,8 +433,9 @@ if gate.opacity > 0 {
             panic!("expected timeline");
         };
 
-        let (_, program) =
+        let (raw, mapped) =
             animatix::resource_paths::load(&mut ModuleGraph::new(), &entry, None, None).unwrap();
+        let program = mapped.unwrap_or(raw);
         let expanded = program.expand_components().unwrap();
         let native = BuildTarget::build_with_options(
             &expanded.statements,

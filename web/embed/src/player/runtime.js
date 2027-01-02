@@ -13,6 +13,7 @@ import {
   validateManifest,
   compileWasmBuffered,
   decodedWasmResponse,
+  readWebgpuFallback,
 } from "./runtime-backend.js";
 
 export { decodedWasmResponse };
@@ -24,6 +25,7 @@ const state = (globalThis[Symbol.for("animatix.sdk.runtime")] ??= {
 // page may have loaded an older embed bundle before a newer one is evaluated.
 state.backendPreference ??= "auto";
 state.backendConfigured ??= false;
+state.wasmTransport ??= "gzip-twin";
 state.selectedBackend ??= null;
 state.backendGeneration ??= 0;
 state.backendSelection ??= null;
@@ -37,6 +39,7 @@ state.loadStage ??= "idle";
 const manifestPromises = new Map();
 const FONT_BYTES = new Map();
 const BACKENDS = new Set(["auto", "webgpu", "webgl2"]);
+const WASM_TRANSPORTS = new Set(["gzip-twin", "native"]);
 const stageListeners = new Set();
 
 function resolveAllowedUrl(rawUrl, baseUrl, { allowBlob = false, sameOriginAs = null, label = "URL" } = {}) {
@@ -99,8 +102,9 @@ export function configureRuntime(options = {}) {
   }
   const hasManifest = Object.hasOwn(options, "manifestUrl");
   const hasBackend = Object.hasOwn(options, "backend");
-  if (!hasManifest && !hasBackend) {
-    throw new TypeError("configureRuntime expects { manifestUrl } and/or { backend }");
+  const hasWasmTransport = Object.hasOwn(options, "wasmTransport");
+  if (!hasManifest && !hasBackend && !hasWasmTransport) {
+    throw new TypeError("configureRuntime expects { manifestUrl }, { backend }, and/or { wasmTransport }");
   }
   let url = state.manifestUrl;
   if (hasManifest) {
@@ -114,7 +118,21 @@ export function configureRuntime(options = {}) {
     }
     backend = options.backend;
   }
-  if (state.started && ((hasManifest && state.manifestUrl !== url) || (hasBackend && backend !== state.backendPreference))) {
+  let wasmTransport = state.wasmTransport;
+  if (hasWasmTransport) {
+    if (typeof options.wasmTransport !== "string" || !WASM_TRANSPORTS.has(options.wasmTransport)) {
+      throw new TypeError("wasmTransport must be 'gzip-twin' or 'native'");
+    }
+    wasmTransport = options.wasmTransport;
+  }
+  if (
+    state.started
+    && (
+      (hasManifest && state.manifestUrl !== url)
+      || (hasBackend && backend !== state.backendPreference)
+      || (hasWasmTransport && wasmTransport !== state.wasmTransport)
+    )
+  ) {
     throw new Error("runtime configuration is fixed after loading begins");
   }
   if (hasManifest) state.manifestUrl = url;
@@ -122,6 +140,7 @@ export function configureRuntime(options = {}) {
     state.backendPreference = backend;
     state.backendConfigured = true;
   }
+  if (hasWasmTransport) state.wasmTransport = wasmTransport;
 }
 
 /** The backend selected for this page after the first player was created. */
@@ -303,15 +322,23 @@ export async function loadRuntime() {
       if (!wasmDescriptor?.url) {
         throw playerError(new Error(`runtime manifest has no file '${manifest.wasm}'`), "version");
       }
-      const wasmUrl = resolveAllowedUrl(wasmDescriptor.gzip_url ?? wasmDescriptor.url, manifestUrl, { sameOriginAs: manifestUrl, label: "runtime wasm" });
+      const wasmPath = state.wasmTransport === "native"
+        ? wasmDescriptor.url
+        : (wasmDescriptor.gzip_url ?? wasmDescriptor.url);
+      const wasmUrl = resolveAllowedUrl(wasmPath, manifestUrl, { sameOriginAs: manifestUrl, label: "runtime wasm" });
       setRuntimeLoadStage("base-wasm-fetch");
       const wasmResponse = await checkedFetch(wasmUrl, "runtime wasm");
       setRuntimeLoadStage("base-wasm-compile");
       let compiled;
       if (typeof WebAssembly.compileStreaming === "function") {
         try {
-          const decoded = await decodedWasmResponse(wasmResponse);
-          compiled = await WebAssembly.compileStreaming(decoded);
+          const contentType = (wasmResponse.headers?.get?.("content-type") || "").toLowerCase();
+          const canCompileDirect = !wasmUrl.endsWith(".gz")
+            && (contentType === "application/wasm" || contentType.startsWith("application/wasm;"));
+          const compileSource = canCompileDirect
+            ? wasmResponse
+            : await decodedWasmResponse(wasmResponse);
+          compiled = await WebAssembly.compileStreaming(compileSource);
         } catch (error) {
           if (error?.kind === "capability") throw error;
           try {
@@ -369,6 +396,7 @@ export async function loadRuntime() {
             throw playerError(error, "capability");
           }
         },
+        warmupWebGpu: () => maybeWarmupWebGpu(manifest, module),
       };
     })().catch((error) => {
       state.promise = null;
@@ -378,6 +406,32 @@ export async function loadRuntime() {
     state.promise = pending;
   }
   return pending;
+}
+
+function maybeWarmupWebGpu(manifest, module) {
+  if (state.backendPreference === "webgl2" || state.selectedBackend === "webgl2") return null;
+  if (manifest.render_backends && !manifest.render_backends.includes("webgpu")) return null;
+  if (!globalThis.navigator?.gpu) return null;
+  if (state.backendPreference === "auto" && readWebgpuFallback()) return null;
+  if (state.webgpuInitialized || state.webgpuInitPromise) return state.webgpuInitPromise;
+  const promise = initializeBackendOnce(module, "webgpu", state);
+  promise.catch(() => {});
+  return promise;
+}
+
+/** Preload the Wasm runtime and optionally start single-flight WebGPU setup. */
+export function warmupRuntime({ initGpu = false } = {}) {
+  const promise = loadRuntime();
+  if (initGpu) {
+    return promise.then(
+      (runtime) => {
+        runtime.warmupWebGpu?.();
+        return runtime;
+      },
+      () => null,
+    );
+  }
+  return promise.catch(() => null);
 }
 
 function sharedFont(key, signal, load) {

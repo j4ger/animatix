@@ -999,11 +999,12 @@ mod tests {
             }
 
             let mut graph = animatix_syntax::module::ModuleGraph::new();
-            let (mut raw, program) = animatix::resource_paths::load(&mut graph, &entry, None, None)
+            let (mut raw, mapped) = animatix::resource_paths::load(&mut graph, &entry, None, None)
                 .unwrap_or_else(|err| panic!("load {}: {err}", template.id()));
             let type_diagnostics = raw.typecheck_with_callables(&[]);
             let type_errors: Vec<_> = type_diagnostics.iter().filter(|d| d.is_error()).collect();
             assert!(type_errors.is_empty(), "{} type errors: {type_errors:?}", template.id());
+            let program = mapped.unwrap_or(raw);
             let expanded = program
                 .expand_components()
                 .unwrap_or_else(|err| panic!("expand {}: {err:?}", template.id()));

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { bundleEngine } from "./bundle-engine.mjs";
 
-import { configureRuntime, createRuntimePlayer, decodedWasmResponse, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, runtimeBackend, runtimeBackendGeneration } from "../embed/src/player/runtime.js";
+import { configureRuntime, createRuntimePlayer, decodedWasmResponse, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, runtimeBackend, runtimeBackendGeneration, warmupRuntime } from "../embed/src/player/runtime.js";
 import { buildDiagnosticError, cancellationError, dispatchPlayerError, mergeSourceDiagnostics, playerError, playerErrorDetail } from "../embed/src/player/errors.js";
 import { loadVideo } from "../embed/src/player/video.js";
 import { selectFontFaces } from "../embed/src/player/font-selection.js";
@@ -910,9 +910,12 @@ test("explicit runtime configuration validates the supported modes", () => {
   assert.equal(runtimeBackend(), null);
   assert.equal(runtimeBackendGeneration(), 0);
   assert.throws(() => configureRuntime({ backend: "webgl" }), /backend must be 'auto', 'webgpu' or 'webgl2'/);
+  assert.throws(() => configureRuntime({ wasmTransport: "brotli" }), /wasmTransport must be 'gzip-twin' or 'native'/);
   assert.throws(() => configureRuntime({}), /manifestUrl.*backend/);
   assert.doesNotThrow(() => configureRuntime({ backend: "auto" }));
   assert.doesNotThrow(() => configureRuntime({ backend: "webgpu" }));
+  assert.doesNotThrow(() => configureRuntime({ wasmTransport: "native" }));
+  assert.doesNotThrow(() => configureRuntime({ wasmTransport: "gzip-twin" }));
   assert.doesNotThrow(() => configureRuntime({ manifestUrl: "/sdk/runtime-manifest.json" }));
 });
 
@@ -1372,5 +1375,173 @@ test("_startLoad consumes _initialSource once, overlaps createPlayer, honors ini
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else delete globalThis[key];
     }
+  }
+});
+
+test("native wasm transport compiles streaming directly without wrapping the response", async () => {
+  const validWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const runtimeState = globalThis[Symbol.for("animatix.sdk.runtime")];
+  const stateSnapshot = runtimeState ? { ...runtimeState } : null;
+  const previousFetch = globalThis.fetch;
+  const previousCompileStreaming = WebAssembly.compileStreaming;
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const previousLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  let compileArg = null;
+  let wasmResponse = null;
+  let fetchedUrls = [];
+  let initCalls = 0;
+
+  try {
+    delete globalThis.location;
+    Object.assign(runtimeState, {
+      manifestUrl: null,
+      started: false,
+      promise: null,
+      backendPreference: "auto",
+      backendConfigured: false,
+      wasmTransport: "gzip-twin",
+      selectedBackend: null,
+      webgpuInitPromise: null,
+      webgpuInitialized: false,
+      backendLost: false,
+      loadStage: "idle",
+    });
+    const manifestUrl = "https://native.example/runtime/runtime-manifest.json";
+    const wasmUrl = "https://native.example/runtime/engine.wasm";
+    const gzipUrl = "https://native.example/runtime/engine.wasm.gz";
+    const entryCode = `
+      export default async function init() {}
+      export function runtime_build_id() { return "native-test"; }
+      export async function init_engine() { globalThis.__nativeInitCalls += 1; }
+    `;
+    globalThis.__nativeInitCalls = 0;
+    const entryUrl = `data:text/javascript;base64,${Buffer.from(entryCode).toString("base64")}`;
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { gpu: {} } });
+    globalThis.fetch = async (url) => {
+      const str = String(url);
+      fetchedUrls.push(str);
+      if (str === manifestUrl) {
+        return new Response(JSON.stringify({
+          schema_version: 1,
+          build_id: "native-test",
+          entry: entryUrl,
+          wasm: "engine.wasm",
+          render_backends: ["webgpu", "webgl2"],
+          files: { "engine.wasm": { url: wasmUrl, gzip_url: gzipUrl } },
+        }), { status: 200 });
+      }
+      if (str === wasmUrl) {
+        wasmResponse = new Response(validWasm, { status: 200, headers: { "Content-Type": "application/wasm" } });
+        return wasmResponse;
+      }
+      throw new Error(`unexpected fetch: ${str}`);
+    };
+    WebAssembly.compileStreaming = async (source) => {
+      compileArg = source;
+      return WebAssembly.compile(await source.arrayBuffer());
+    };
+
+    configureRuntime({ manifestUrl, wasmTransport: "native" });
+    const runtime = await warmupRuntime({ initGpu: true });
+    assert.ok(runtime);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    initCalls = globalThis.__nativeInitCalls;
+
+    assert.ok(fetchedUrls.includes(wasmUrl));
+    assert.equal(fetchedUrls.includes(gzipUrl), false);
+    assert.equal(compileArg, wasmResponse, "compileStreaming must receive the original Response for V8 code caching");
+    assert.equal(initCalls, 1, "warmupRuntime({ initGpu: true }) should start single-flight WebGPU init");
+    assert.doesNotThrow(() => configureRuntime({ wasmTransport: "native" }));
+    assert.throws(() => configureRuntime({ wasmTransport: "gzip-twin" }), /runtime configuration is fixed/);
+  } finally {
+    delete globalThis.__nativeInitCalls;
+    globalThis.fetch = previousFetch;
+    WebAssembly.compileStreaming = previousCompileStreaming;
+    if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
+    else delete globalThis.navigator;
+    if (previousLocation) Object.defineProperty(globalThis, "location", previousLocation);
+    else delete globalThis.location;
+    if (stateSnapshot && runtimeState) Object.assign(runtimeState, stateSnapshot);
+  }
+});
+
+test("warmupRuntime skips WebGPU when navigator.gpu is undefined or webgl2 is requested", async () => {
+  const validWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const runtimeState = globalThis[Symbol.for("animatix.sdk.runtime")];
+  const stateSnapshot = runtimeState ? { ...runtimeState } : null;
+  const previousFetch = globalThis.fetch;
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const previousLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+
+  async function runCase({ navValue, backend }) {
+    delete globalThis.location;
+    Object.assign(runtimeState, {
+      manifestUrl: null,
+      started: false,
+      promise: null,
+      backendPreference: "auto",
+      backendConfigured: false,
+      wasmTransport: "gzip-twin",
+      selectedBackend: null,
+      webgpuInitPromise: null,
+      webgpuInitialized: false,
+      backendLost: false,
+      loadStage: "idle",
+    });
+    const manifestUrl = `https://warmup-${Math.random().toString(36).slice(2)}.example/runtime-manifest.json`;
+    const wasmUrl = new URL("engine.wasm", manifestUrl).href;
+    globalThis.__warmupInitCalls = 0;
+    const entryCode = `
+      export default async function init() {}
+      export function runtime_build_id() { return "warmup-test"; }
+      export async function init_engine() { globalThis.__warmupInitCalls += 1; }
+    `;
+    const entryUrl = `data:text/javascript;base64,${Buffer.from(entryCode).toString("base64")}`;
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: navValue });
+    globalThis.fetch = async (url) => {
+      if (String(url) === manifestUrl) {
+        return new Response(JSON.stringify({
+          schema_version: 1,
+          build_id: "warmup-test",
+          entry: entryUrl,
+          wasm: "engine.wasm",
+          render_backends: ["webgpu", "webgl2"],
+          files: { "engine.wasm": { url: wasmUrl } },
+        }), { status: 200 });
+      }
+      return new Response(validWasm, { status: 200, headers: { "Content-Type": "application/wasm" } });
+    };
+    const opts = { manifestUrl, ...(backend ? { backend } : {}) };
+    configureRuntime(opts);
+    const runtime = await warmupRuntime({ initGpu: true });
+    assert.ok(runtime, "warmupRuntime must resolve the runtime object in test cases");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return globalThis.__warmupInitCalls;
+  }
+
+  try {
+    assert.equal(await runCase({ navValue: { gpu: undefined } }), 0);
+    assert.equal(await runCase({ navValue: { gpu: {} }, backend: "webgl2" }), 0);
+
+    // Query parameter ?amx-backend=webgl2 must flip backendPreference before warmupWebGpu runs.
+    Object.assign(runtimeState, {
+      manifestUrl: "https://query.example/runtime-manifest.json",
+      started: false,
+      promise: null,
+      backendPreference: "auto",
+      backendConfigured: false,
+    });
+    Object.defineProperty(globalThis, "location", { configurable: true, value: { search: "?amx-backend=webgl2" } });
+    globalThis.fetch = async () => new Response("nope", { status: 500 });
+    assert.equal(await warmupRuntime({ initGpu: true }), null);
+    assert.equal(runtimeState.backendPreference, "webgl2");
+  } finally {
+    delete globalThis.__warmupInitCalls;
+    globalThis.fetch = previousFetch;
+    if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
+    else delete globalThis.navigator;
+    if (previousLocation) Object.defineProperty(globalThis, "location", previousLocation);
+    else delete globalThis.location;
+    if (stateSnapshot && runtimeState) Object.assign(runtimeState, stateSnapshot);
   }
 });

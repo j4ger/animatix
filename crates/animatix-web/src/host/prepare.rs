@@ -189,13 +189,8 @@ fn prepare_syntax(
     let mut analysis = AnalysisDto::default();
     let (mut raw, mapped) = if let Some(raw_url) = source_url {
         match url::Url::parse(raw_url) {
-            Ok(url) => {
-                let (raw, mapped) =
-                    animatix::resource_paths::load(&mut graph, &entry, None, Some(&url)).map_err(
-                        |error| load_module_error(&mut graph, &entry, error, &mut analysis),
-                    )?;
-                (raw, Some(mapped))
-            },
+            Ok(url) => animatix::resource_paths::load(&mut graph, &entry, None, Some(&url))
+                .map_err(|error| load_module_error(&mut graph, &entry, error, &mut analysis))?,
             Err(url::ParseError::RelativeUrlWithoutBase) => {
                 let raw = graph
                     .load_program(&entry)

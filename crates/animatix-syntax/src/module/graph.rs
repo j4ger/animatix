@@ -541,26 +541,34 @@ impl ModuleGraph {
         self.collect_program(entry_id)
     }
 
-    /// Return raw and mapped views of the same source snapshot without mutating
-    /// the graph's parsed-module cache. The mapper must preserve imports and names.
+    /// Return raw and optionally mapped views of the same source snapshot without
+    /// mutating the graph's parsed-module cache. When no reachable module matches
+    /// `needs_map`, cloning, mapping, and the second collection pass are skipped.
+    /// The mapper must preserve imports and names.
     pub fn load_program_mapped(
         &mut self,
         path: &Path,
         source: Option<&str>,
+        needs_map: impl Fn(&[Stmt]) -> bool,
         mut map: impl FnMut(&Path, Vec<Stmt>) -> Vec<Stmt>,
-    ) -> Result<(LoadedProgram, LoadedProgram), ModuleError> {
+    ) -> Result<(LoadedProgram, Option<LoadedProgram>), ModuleError> {
         let mut load = |graph: &mut Self| {
-            graph.load_file(path, &mut HashSet::new())?;
-            let entry = graph
-                .file_id_for_path(path)
-                .ok_or_else(|| ModuleError::FileNotFound(path.to_path_buf()))?;
+            let loaded = graph.load_file(path, &mut HashSet::new())?;
+            let entry = loaded.id;
             let raw = graph.collect_program(entry)?;
+            let should_map = std::iter::once(entry)
+                .chain(loaded.import_ids.iter().copied())
+                .filter_map(|id| graph.files.get(&id))
+                .any(|module| needs_map(&module.statements));
+            if !should_map {
+                return Ok((raw, None));
+            }
             let mut mapped = graph.clone();
             for module in mapped.files.values_mut() {
                 module.statements = map(&module.path, std::mem::take(&mut module.statements));
                 module.symbols = std::sync::OnceLock::new();
             }
-            Ok((raw, mapped.collect_program(entry)?))
+            Ok((raw, Some(mapped.collect_program(entry)?)))
         };
         match source {
             Some(source) => self.with_source(path, source, load),

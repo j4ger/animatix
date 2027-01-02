@@ -139,8 +139,10 @@ img_pos = "assets/updated.png"
     let mut graph =
         ModuleGraph::new().with_source_access(animatix_syntax::module::SourceAccess::SourcesOnly);
     let entry = temp.path().join("main.amx");
-    let (_, resolved_program) = crate::resource_paths::load(&mut graph, &entry, Some(source), None)
+    let (raw, mapped) = crate::resource_paths::load(&mut graph, &entry, Some(source), None)
         .expect("resource_paths::load");
+    let resolved_program = mapped.expect("resource-bearing scene should map resource paths");
+    let _ = raw;
     let expanded = resolved_program.expand_components().expect("expand");
     let res_report = Timeline::build_with_options(
         &expanded.statements,
@@ -427,4 +429,46 @@ outer: Circle(10), at: center
         rep_param.output.resolve_actor_world_position("outer", 0, [800.0, 600.0]),
         Some([400.0, 300.0])
     );
+}
+
+#[test]
+fn resource_paths_skips_mapping_without_resource_sinks_even_with_component_defaults() {
+    let entry = std::path::Path::new("/virtual/main.amx");
+    let web_url = url::Url::parse("https://example.test/scenes/main.amx").unwrap();
+
+    let plain = r#"
+import "std/layout"
+pub component Banner(eyebrow: Str = "", title: Str = "Hello") {
+  t: Text(title)
+}
+#0s
+b: Banner(eyebrow: "DEMO")
+"#;
+    let mut graph =
+        ModuleGraph::new().with_source_access(animatix_syntax::module::SourceAccess::SourcesOnly);
+    let (_, mapped) = crate::resource_paths::load(&mut graph, entry, Some(plain), Some(&web_url))
+        .expect("plain scene loads");
+    assert!(mapped.is_none(), "std/layout defaults without resource sinks must skip mapping");
+
+    let cases = [
+        (
+            "component forwarding into Image",
+            "pub component Card(p: Str = \"a.png\") {\n  img: Image, src: p\n}\n#0s\nc: Card\n",
+        ),
+        ("Svg positional", "#0s\nicon: Svg(\"icon.svg\")\n"),
+        ("Code source on web", "#0s\nc: Code, source: \"demo.rs\"\n"),
+        (
+            "font_files on web",
+            "config { font_files: {\"font.ttf\"} }\n#0s\nt: Text(\"Hi\")\n",
+        ),
+        ("source assignment", "#0s\nx: Rect\n#1s\nx.source = \"next.png\"\n"),
+        ("FluentResources", "#0s\nloc: FluentResources, source: \"en.ftl\"\n"),
+    ];
+    for (name, src) in cases {
+        let mut graph = ModuleGraph::new()
+            .with_source_access(animatix_syntax::module::SourceAccess::SourcesOnly);
+        let (_, mapped) = crate::resource_paths::load(&mut graph, entry, Some(src), Some(&web_url))
+            .unwrap_or_else(|err| panic!("{name}: {err}"));
+        assert!(mapped.is_some(), "{name} must run resource path mapping");
+    }
 }

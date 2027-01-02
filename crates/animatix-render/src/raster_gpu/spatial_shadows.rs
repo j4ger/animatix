@@ -71,13 +71,11 @@ pub(super) struct ShadowGpu {
     shadow_slots: Vec<ShadowSlot>,
     disabled_bg: wgpu::BindGroup,
     frame_epoch: u64,
-    instance_buf: wgpu::Buffer,
+    instance_buf: Option<wgpu::Buffer>,
     instance_cursor: u64,
     instance_scratch: Vec<f32>,
-    unit_sphere_buf: wgpu::Buffer,
-    unit_sphere_verts: u32,
-    unit_cylinder_buf: wgpu::Buffer,
-    unit_cylinder_verts: u32,
+    unit_sphere: Option<(wgpu::Buffer, u32)>,
+    unit_cylinder: Option<(wgpu::Buffer, u32)>,
     face_vbuf: Option<wgpu::Buffer>,
     face_vbuf_cursor: u64,
     face_vbuf_scratch: Vec<f32>,
@@ -124,13 +122,6 @@ impl ShadowGpu {
             mapped_at_creation: false,
         });
 
-        let initial_slot = create_shadow_slot(
-            device,
-            &sample_bgl,
-            &compare_sampler,
-            &lighting_profiles_buf,
-            &point_lights_buf,
-        );
         let disabled_bg = create_sample_bg(
             device,
             &sample_bgl,
@@ -140,10 +131,6 @@ impl ShadowGpu {
             &lighting_profiles_buf,
             &point_lights_buf,
         );
-
-        let instance_buf = create_instance_buffer(device, INITIAL_SHADOW_INSTANCE_CAPACITY_BYTES);
-        let (unit_sphere_buf, unit_sphere_verts) = create_unit_sphere_buffer(device);
-        let (unit_cylinder_buf, unit_cylinder_verts) = create_unit_cylinder_buffer(device);
 
         Self {
             sample_bgl,
@@ -160,16 +147,14 @@ impl ShadowGpu {
             point_lights_cursor: 1,
             disabled_sample_buf,
             fallback_depth_view,
-            shadow_slots: vec![initial_slot],
+            shadow_slots: Vec::new(),
             disabled_bg,
             frame_epoch: 1,
-            instance_buf,
+            instance_buf: None,
             instance_cursor: 0,
             instance_scratch: Vec::new(),
-            unit_sphere_buf,
-            unit_sphere_verts,
-            unit_cylinder_buf,
-            unit_cylinder_verts,
+            unit_sphere: None,
+            unit_cylinder: None,
             face_vbuf: None,
             face_vbuf_cursor: 0,
             face_vbuf_scratch: Vec::new(),
@@ -336,6 +321,8 @@ impl ShadowGpu {
 
         let mut need_fast = false;
         let mut need_sectioned = false;
+        let mut need_sphere = false;
+        let mut need_cylinder = false;
         for draw in &draws {
             match draw {
                 ShadowCasterDraw::Mesh { sectioned, .. }
@@ -346,10 +333,21 @@ impl ShadowGpu {
                         need_fast = true;
                     }
                 },
-                ShadowCasterDraw::Sphere { .. } | ShadowCasterDraw::Cylinder { .. } => {
+                ShadowCasterDraw::Sphere { .. } => {
                     need_fast = true;
+                    need_sphere = true;
+                },
+                ShadowCasterDraw::Cylinder { .. } => {
+                    need_fast = true;
+                    need_cylinder = true;
                 },
             }
+        }
+        if need_sphere && self.unit_sphere.is_none() {
+            self.unit_sphere = Some(create_unit_sphere_buffer(device));
+        }
+        if need_cylinder && self.unit_cylinder.is_none() {
+            self.unit_cylinder = Some(create_unit_cylinder_buffer(device));
         }
         if (need_fast && self.pipeline_fast.is_none())
             || (need_sectioned && self.pipeline_sectioned.is_none())
@@ -365,6 +363,7 @@ impl ShadowGpu {
             }
         }
 
+        let instance_buf = self.instance_buf.as_ref().expect("shadow instance buffer allocated");
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial shadow map"),
             color_attachments: &[],
@@ -402,7 +401,7 @@ impl ShadowGpu {
                         active_sectioned = Some(*sectioned);
                     }
                     pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.set_vertex_buffer(1, self.instance_buf.slice(*instance_offset..));
+                    pass.set_vertex_buffer(1, instance_buf.slice(*instance_offset..));
                     pass.draw(vertices.clone(), 0..*instances);
                 },
                 ShadowCasterDraw::Sphere {
@@ -415,9 +414,11 @@ impl ShadowGpu {
                         );
                         active_sectioned = Some(false);
                     }
-                    pass.set_vertex_buffer(0, self.unit_sphere_buf.slice(..));
-                    pass.set_vertex_buffer(1, self.instance_buf.slice(*instance_offset..));
-                    pass.draw(0..self.unit_sphere_verts, 0..*instances);
+                    let (sphere_buf, sphere_verts) =
+                        self.unit_sphere.as_ref().expect("unit sphere buffer allocated");
+                    pass.set_vertex_buffer(0, sphere_buf.slice(..));
+                    pass.set_vertex_buffer(1, instance_buf.slice(*instance_offset..));
+                    pass.draw(0..*sphere_verts, 0..*instances);
                 },
                 ShadowCasterDraw::Cylinder {
                     instance_offset,
@@ -429,9 +430,11 @@ impl ShadowGpu {
                         );
                         active_sectioned = Some(false);
                     }
-                    pass.set_vertex_buffer(0, self.unit_cylinder_buf.slice(..));
-                    pass.set_vertex_buffer(1, self.instance_buf.slice(*instance_offset..));
-                    pass.draw(0..self.unit_cylinder_verts, 0..*instances);
+                    let (cylinder_buf, cylinder_verts) =
+                        self.unit_cylinder.as_ref().expect("unit cylinder buffer allocated");
+                    pass.set_vertex_buffer(0, cylinder_buf.slice(..));
+                    pass.set_vertex_buffer(1, instance_buf.slice(*instance_offset..));
+                    pass.draw(0..*cylinder_verts, 0..*instances);
                 },
                 ShadowCasterDraw::Faces {
                     vertices,
@@ -452,7 +455,7 @@ impl ShadowGpu {
                         active_sectioned = Some(*sectioned);
                     }
                     pass.set_vertex_buffer(0, face_buf.slice(..));
-                    pass.set_vertex_buffer(1, self.instance_buf.slice(*instance_offset..));
+                    pass.set_vertex_buffer(1, instance_buf.slice(*instance_offset..));
                     pass.draw(vertices.clone(), 0..1);
                 },
             }
@@ -753,15 +756,17 @@ impl ShadowGpu {
         let bytes: &[u8] = bytemuck::cast_slice(&self.instance_scratch);
         let byte_len = bytes.len() as u64;
         let mut base_byte = self.instance_cursor;
-        if base_byte + byte_len > self.instance_buf.size() {
+        let current_cap = self.instance_buf.as_ref().map_or(0, wgpu::Buffer::size);
+        if base_byte + byte_len > current_cap {
             let new_cap = (base_byte + byte_len)
-                .max(self.instance_buf.size().saturating_mul(2))
+                .max(current_cap.saturating_mul(2))
                 .max(INITIAL_SHADOW_INSTANCE_CAPACITY_BYTES)
                 .next_power_of_two();
-            self.instance_buf = create_instance_buffer(device, new_cap);
+            self.instance_buf = Some(create_instance_buffer(device, new_cap));
             base_byte = 0;
         }
-        queue.write_buffer(&self.instance_buf, base_byte, bytes);
+        let instance_buf = self.instance_buf.as_ref().expect("shadow instance buffer allocated");
+        queue.write_buffer(instance_buf, base_byte, bytes);
         self.instance_cursor = base_byte + byte_len;
         if base_byte > 0 {
             for draw in draws {

@@ -93,6 +93,44 @@ fn preparation_resolves_font_weight_names_before_selecting_faces() {
 }
 
 #[test]
+fn preparation_omits_default_400_weight_only_when_pure_text_declares_static_weight() {
+    let bold_only = "#0.1s\n\
+title: Text(\"Hello\"), font_weight: 700\n\
+cnt: Counter, value: 0, font_weight: 700\n";
+    let prepared = prepare_document(bold_only, &[], &[], None);
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    assert_eq!(prepared.analysis.fonts.weights, vec![700.0]);
+
+    let implicit = "#0.1s\ntitle: Text(\"Hello\")\n";
+    let prepared = prepare_document(implicit, &[], &[], None);
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    assert!(prepared.analysis.fonts.weights.contains(&400.0));
+
+    let dynamic = "let w = 700\n#0.1s\ntitle: Text(\"Hello\"), font_weight: w + 0\n";
+    let prepared = prepare_document(dynamic, &[], &[], None);
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    assert!(prepared.analysis.fonts.weights.contains(&700.0));
+    assert!(!prepared.analysis.fonts.weights.contains(&400.0));
+
+    let deferred =
+        "let w = 700\n#0.1s\ntitle: Text(\"Hello\"), font_weight: if t > 0 { w } else { 400 }\n";
+    let prepared = prepare_document(deferred, &[], &[], None);
+    assert!(prepared.analysis.fonts.weights.contains(&400.0));
+
+    let composite = "#0.1s\ncall: Callout { label: \"Note\", font_weight: 700 }\n";
+    let prepared = prepare_document(composite, &[], &[], None);
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    assert!(prepared.analysis.fonts.weights.contains(&400.0));
+    assert!(prepared.analysis.fonts.weights.contains(&700.0));
+
+    let keyframed = "#0s\ntitle: Text(\"Hello\"), font_weight: 700\n#1s\ntitle.font_weight = 400\n";
+    let prepared = prepare_document(keyframed, &[], &[], None);
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    assert!(prepared.analysis.fonts.weights.contains(&700.0));
+    assert!(prepared.analysis.fonts.weights.contains(&400.0));
+}
+
+#[test]
 fn expansion_limit_survives_syntax_cache_without_duplicate_host_errors() {
     let source = "component Loop() { root: Loop }\ninstance: Loop\n";
     let first = prepare_document(source, &[], &[], None);

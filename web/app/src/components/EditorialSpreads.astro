@@ -168,7 +168,7 @@ const first = items[0];
       if (!preview || !preview.player || !inView || scrubbing || reduced) return;
       if (scrubFill && preview.duration > 0) {
         const ratio = Math.max(0, Math.min(1, preview.time / preview.duration));
-        scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+        scrubFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
       }
       rafId = requestAnimationFrame(tickProgress);
     };
@@ -207,8 +207,7 @@ const first = items[0];
           if (token === switchToken) mount.classList.remove('is-ready');
           return;
         }
-        preview.seek(0);
-        if (scrubFill) scrubFill.style.width = '0%';
+        if (scrubFill) scrubFill.style.transform = 'scaleX(0)';
         mount.classList.add('is-ready');
         syncPlayback();
       } catch {
@@ -254,7 +253,7 @@ const first = items[0];
         mount?.classList.remove('is-ready');
         preview.pause();
         stopProgress();
-        if (scrubFill) scrubFill.style.width = '0%';
+        if (scrubFill) scrubFill.style.transform = 'scaleX(0)';
         scheduleLoad(row, 90);
       } else if (preview?.player && targetSrc) {
         mount?.classList.add('is-ready');

@@ -10,7 +10,10 @@ use animatix_syntax::module::{
     LoadedProgram, ModuleError, ModuleGraph,
     resource_markers::{ARGUMENT, LIST, PATH, PROJECT_PATH},
 };
-use animatix_syntax::visit::{AstFolder, walk_fold_inline_item, walk_fold_stmt};
+use animatix_syntax::visit::{
+    AstFolder, AstVisitor, walk_expr, walk_fold_inline_item, walk_fold_stmt, walk_inline_item,
+    walk_stmt,
+};
 use animatix_syntax::walk::{walk_inline_items, walk_stmts};
 use url::Url;
 
@@ -26,25 +29,158 @@ pub fn load(
     entry: &Path,
     source: Option<&str>,
     entry_url: Option<&Url>,
-) -> Result<(LoadedProgram, LoadedProgram), ModuleError> {
-    graph.load_program_mapped(entry, source, |path, statements| {
-        let (base, project, web) = match entry_url {
-            Some(url) => (module_url(url, entry, path), url.to_string(), true),
-            None => {
-                let absolute = std::path::absolute(path);
-                let path = absolute.as_deref().unwrap_or(path);
-                (path.to_string_lossy().into_owned(), String::new(), false)
-            },
-        };
-        let url_actors = collect_url_actors(&statements);
-        Origin {
-            base: Expr::Str(base),
-            project: Expr::Str(project),
-            web,
-            url_actors,
+) -> Result<(LoadedProgram, Option<LoadedProgram>), ModuleError> {
+    let web = entry_url.is_some();
+    graph.load_program_mapped(
+        entry,
+        source,
+        |statements| has_resource_sink(statements, web),
+        |path, statements| {
+            let (base, project, web) = match entry_url {
+                Some(url) => (module_url(url, entry, path), url.to_string(), true),
+                None => {
+                    let absolute = std::path::absolute(path);
+                    let path = absolute.as_deref().unwrap_or(path);
+                    (path.to_string_lossy().into_owned(), String::new(), false)
+                },
+            };
+            let url_actors = collect_url_actors(&statements);
+            Origin {
+                base: Expr::Str(base),
+                project: Expr::Str(project),
+                web,
+                url_actors,
+            }
+            .fold_stmts(statements)
+        },
+    )
+}
+
+fn binds_resource(ty: Option<&str>, name: &str, web: bool) -> bool {
+    match resource_kind(ty, name) {
+        Some(
+            ResourceKind::Image
+            | ResourceKind::Svg
+            | ResourceKind::Video
+            | ResourceKind::Model
+            | ResourceKind::Audio
+            | ResourceKind::Transcript
+            | ResourceKind::FluentResources,
+        ) => true,
+        Some(ResourceKind::SourceText | ResourceKind::FontList) => web,
+        None => false,
+    }
+}
+
+fn declaration_has_sink(
+    ty: &str,
+    positional_args: &[PositionalArg],
+    props: &[Property],
+    web: bool,
+) -> bool {
+    if is_url_media_type(ty) {
+        return true;
+    }
+    if props.iter().any(|prop| binds_resource(Some(ty), &prop.name, web)) {
+        return true;
+    }
+    if animatix_core::builtins::catalog::catalog_lookup(ty).is_some()
+        && let Some(keys) = animatix_core::builtins::positional_keys_for_type(ty)
+    {
+        return positional_args
+            .iter()
+            .enumerate()
+            .any(|(idx, _)| keys.get(idx).is_some_and(|key| binds_resource(Some(ty), key, web)));
+    }
+    false
+}
+
+struct ResourceSinkScanner {
+    web: bool,
+    found: bool,
+}
+
+impl<'ast> AstVisitor<'ast> for ResourceSinkScanner {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        if self.found {
+            return;
         }
-        .fold_stmts(statements)
-    })
+        match stmt {
+            Stmt::ActorDecl {
+                ty,
+                positional_args,
+                props,
+                ..
+            } if declaration_has_sink(ty, positional_args, props, self.web) => {
+                self.found = true;
+                return;
+            },
+            Stmt::Assignment { property, .. }
+                if matches!(property.as_str(), "source" | "src" | "transcript") =>
+            {
+                self.found = true;
+                return;
+            },
+            Stmt::Config { settings, .. }
+            | Stmt::Scene {
+                config: settings, ..
+            } if settings.iter().any(|prop| binds_resource(None, &prop.name, self.web)) => {
+                self.found = true;
+                return;
+            },
+            _ => {}, // Descend through the shared AST visitor.
+        }
+        walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if self.found {
+            return;
+        }
+        if let Expr::Construct(ty, props) = expr
+            && animatix_core::builtins::catalog::catalog_lookup(ty).is_some()
+            && props.iter().any(|prop| binds_resource(Some(ty), &prop.name, self.web))
+        {
+            self.found = true;
+            return;
+        }
+        walk_expr(self, expr);
+    }
+
+    fn visit_inline_item(&mut self, item: &'ast InlineItem) {
+        if self.found {
+            return;
+        }
+        if let InlineItem::Labeled {
+            ty,
+            positional_args,
+            props,
+            ..
+        }
+        | InlineItem::Anonymous {
+            ty,
+            positional_args,
+            props,
+            ..
+        } = item
+            && declaration_has_sink(ty, positional_args, props, self.web)
+        {
+            self.found = true;
+            return;
+        }
+        walk_inline_item(self, item);
+    }
+}
+
+fn has_resource_sink(statements: &[Stmt], web: bool) -> bool {
+    let mut scanner = ResourceSinkScanner { web, found: false };
+    for stmt in statements {
+        scanner.visit_stmt(stmt);
+        if scanner.found {
+            return true;
+        }
+    }
+    false
 }
 
 fn module_url(entry_url: &Url, entry: &Path, path: &Path) -> String {

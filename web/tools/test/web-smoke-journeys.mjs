@@ -750,12 +750,13 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
       clientY: rect.top + rect.height * 0.5,
     }));
     const player = window.__spreadPlayer;
-    const fill = document.querySelector('#examples [data-scrub-fill]')?.style.width || '';
+    const fill = document.querySelector('#examples [data-scrub-fill]')?.style.transform || '';
     const time = player.time;
     media.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
     return {time, fill};
   })()`);
-  if (!(scrub.time >= 9 && scrub.time <= 11) || !scrub.fill.endsWith('%')) {
+  const fillScale = /^scaleX\((0(?:\.\d+)?|1(?:\.0+)?)\)$/.exec(scrub.fill);
+  if (!(scrub.time >= 9 && scrub.time <= 11) || !fillScale || Number(fillScale[1]) <= 0) {
     throw Error('EditorialSpreads mouse scrub did not seek live player: ' + JSON.stringify(scrub));
   }
   record({kind: 'editorial-spreads-live', reusedPlayer: true, switchMs, scrubbedTime: scrub.time});

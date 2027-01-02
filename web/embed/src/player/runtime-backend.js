@@ -6,7 +6,7 @@ export const WEBGPU_INIT_TIMEOUT_MS = 2_000;
 const WEBGPU_FALLBACK_STORAGE_KEY = "animatix.webgpu.fallback";
 const WEBGPU_FALLBACK_TTL_MS = 5 * 60 * 1000;
 
-function readWebgpuFallback() {
+export function readWebgpuFallback() {
   try {
     const raw = globalThis.sessionStorage?.getItem(WEBGPU_FALLBACK_STORAGE_KEY);
     if (!raw) return false;

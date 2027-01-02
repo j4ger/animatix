@@ -57,16 +57,65 @@ export interface CheckedSourceProject {
 }
 
 type SceneSdk = SourceSdk & {
+  configureRuntime?(options: {manifestUrl?: string; backend?: string; wasmTransport?: string}): void;
   checkSourceProject?(
     source: string, url: string, signal: AbortSignal, previousModules?: ReadonlyMap<string, string>,
   ): Promise<CheckedSourceProject>;
 };
 const imports = new Map<string, Promise<SceneSdk>>();
+const placeholderFades = new WeakMap<HTMLElement, {timer: number; abort: AbortController}>();
+
+function clearPlaceholderFade(shell: HTMLElement) {
+  const pending = placeholderFades.get(shell);
+  if (pending) {
+    window.clearTimeout(pending.timer);
+    pending.abort.abort();
+    placeholderFades.delete(shell);
+  }
+  shell.querySelector<HTMLElement>('.scene-placeholder')?.classList.remove('is-fading');
+}
+
+function hidePlaceholder(shell: HTMLElement, surface: HTMLElement) {
+  const placeholder = shell.querySelector<HTMLElement>('.scene-placeholder');
+  if (!placeholder) return;
+  clearPlaceholderFade(shell);
+  const canCrossfade = Boolean(placeholder.querySelector('.scene-poster'))
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!canCrossfade) {
+    placeholder.hidden = true;
+    return;
+  }
+  surface.removeAttribute('aria-busy');
+  const abort = new AbortController();
+  const finish = () => {
+    const active = placeholderFades.get(shell);
+    if (!active || active.abort !== abort) return;
+    window.clearTimeout(active.timer);
+    abort.abort();
+    placeholderFades.delete(shell);
+    placeholder.classList.remove('is-fading');
+    if (shell.dataset.playerState === 'ready') placeholder.hidden = true;
+  };
+  const timer = window.setTimeout(finish, 220);
+  placeholderFades.set(shell, {timer, abort});
+  placeholder.addEventListener('transitionend', event => {
+    if (event.target === placeholder && event.propertyName === 'opacity') finish();
+  }, {signal: abort.signal});
+  placeholder.classList.add('is-fading');
+}
 
 export function loadPlayerModule(module: string) {
   let pending = imports.get(module);
   if (!pending) {
-    const imported = withTimeout(import(/* @vite-ignore */ module), 15000, t('web-client-player-import-timeout'));
+    const imported = withTimeout(import(/* @vite-ignore */ module), 15000, t('web-client-player-import-timeout'))
+      .then(sdk => {
+        try {
+          sdk.configureRuntime?.({wasmTransport: 'native'});
+        } catch {
+          // Runtime loading may already have started before this module wrapper resolved.
+        }
+        return sdk;
+      });
     pending = imported.catch(error => { imports.delete(module); throw error; });
     imports.set(module, pending);
   }
@@ -141,6 +190,7 @@ export function resetPlayer(shell: HTMLElement) {
   player?.destroy();
   player?.remove();
   shell.querySelector<HTMLElement>('.scene-surface')?.removeAttribute('aria-busy');
+  clearPlaceholderFade(shell);
   shell.querySelector<HTMLElement>('.scene-placeholder')!.hidden = false;
   shell.querySelector('.scene-status')!.textContent = '';
   setPlayerState(shell, undefined);
@@ -155,6 +205,7 @@ export function isGpuUnavailableError(error: unknown): boolean {
 
 export function showStageError(shell: HTMLElement, state: 'gpu-unavailable' | 'compile-error', detailText: string) {
   setPlayerState(shell, state);
+  clearPlaceholderFade(shell);
   const placeholder = shell.querySelector<HTMLElement>('.scene-placeholder');
   if (placeholder) placeholder.hidden = false;
   const stageError = shell.querySelector<HTMLElement>('[data-stage-error]');
@@ -249,7 +300,7 @@ async function createPlayer(shell: HTMLElement, options?: LoadPlayerOptions): Pr
       const rt = (globalThis as Record<symbol, {selectedBackend?: string; loadStage?: string} | undefined>)[Symbol.for('animatix.sdk.runtime')];
       const stage = player?.loadStage || rt?.loadStage || 'unknown';
       const backend = rt?.selectedBackend ?? 'none';
-      const gpu = 'gpu' in navigator ? 'yes' : 'no';
+      const gpu = (globalThis.navigator as (Navigator & {gpu?: unknown}) | undefined)?.gpu ? 'yes' : 'no';
       const secure = globalThis.isSecureContext ? 'yes' : 'no';
       return `${readyTimeout} [stage=${stage}, backend=${backend}, gpu=${gpu}, secure=${secure}]`;
     };
@@ -260,7 +311,7 @@ async function createPlayer(shell: HTMLElement, options?: LoadPlayerOptions): Pr
 
     statusActive = false;
     setPlayerState(shell, 'ready');
-    shell.querySelector<HTMLElement>('.scene-placeholder')!.hidden = true;
+    hidePlaceholder(shell, surface);
     status.textContent = '';
     return player;
   } catch (error) {

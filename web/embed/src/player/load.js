@@ -49,9 +49,10 @@ export const loadMethods = {
         unsubscribeRuntimeStage();
       }
       if (!this._isCurrentOperation(generation)) return;
-      if (runtime.backendPreference() === "webgpu" && !("gpu" in navigator)) {
+      if (runtime.backendPreference() === "webgpu" && !globalThis.navigator?.gpu) {
         throw playerError(new Error("WebGPU is not supported by this browser"), "capability");
       }
+      runtime.warmupWebGpu?.();
       this._setLoadStage("source");
       const source = preloadedSource !== null ? preloadedSource : await sourcePromise;
       if (!this._isCurrentOperation(generation)) return;

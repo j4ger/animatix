@@ -297,7 +297,15 @@
 .source-status:empty { display: none; }
 
 .sample .scene-surface { position: relative; }
-.scene-placeholder { position: relative; }
+.scene-placeholder { position: relative; opacity: 1; }
+.scene-placeholder.is-fading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
 .scene-poster img { display: block; width: 100%; height: auto; aspect-ratio: var(--scene-aspect); }
 .scene-mount:empty { display: none; }
 .scene-mount amx-player { display: block; width: 100%; }

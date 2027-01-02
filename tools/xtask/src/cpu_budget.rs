@@ -292,10 +292,11 @@ fn build_synthetic_plain_rects(count: usize) -> Result<Timeline, String> {
 
 fn build_scene_file(path: &Path) -> Result<Timeline, String> {
     let mut graph = ModuleGraph::new();
-    let (mut raw, program) = animatix::resource_paths::load(&mut graph, path, None, None)
+    let (mut raw, mapped) = animatix::resource_paths::load(&mut graph, path, None, None)
         .map_err(|err| format!("cannot load {}: {err}", path.display()))?;
     let context = ExtensionContext::new();
     let type_diagnostics = raw.typecheck_with_callables(context.callable_descriptors());
+    let program = mapped.unwrap_or(raw);
     let expanded = program.expand_components().map_err(|error| {
         type_diagnostics
             .iter()

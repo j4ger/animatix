@@ -27,6 +27,6 @@ installDebugHud();
 
 export { AmxPlayerElement };
 
-export { configureRuntime, debugRuntimeStats, highlightLexical, highlightSource, runtimeBackend } from "./player/runtime.js";
+export { configureRuntime, debugRuntimeStats, highlightLexical, highlightSource, runtimeBackend, warmupRuntime } from "./player/runtime.js";
 
 export { checkSourceProject } from "./player/source-project.js";

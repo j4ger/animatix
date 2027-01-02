@@ -147,8 +147,12 @@ impl DocumentSession {
             None,
         );
         self.record_build_sources(graph.into_disk_sources(), loaded.is_ok());
-        let (mut raw, program) = loaded?;
+        let (mut raw, mapped) = loaded?;
         let type_diagnostics = raw.typecheck();
+        let (raw_statements, raw_components, raw_module_fns, program) = match mapped {
+            Some(program) => (raw.statements, raw.components, raw.module_fns, program),
+            None => (raw.statements.clone(), raw.components.clone(), raw.module_fns.clone(), raw),
+        };
 
         // Hash every AST: expansion caches lexical scopes, including plan-valued lets.
         let expansion_hash = {
@@ -182,12 +186,12 @@ impl DocumentSession {
         let expanded = expansion;
 
         Ok(LoadedProgramResult {
-            raw_statements: raw.statements,
+            raw_statements,
             expanded,
             namespaces: program.namespaces,
             type_diagnostics,
-            components: raw.components,
-            module_fns: raw.module_fns,
+            components: raw_components,
+            module_fns: raw_module_fns,
             function_context: program.function_context,
         })
     }

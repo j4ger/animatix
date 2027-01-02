@@ -56,7 +56,7 @@ pub struct FrameGpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     raster: RasterGpu,
-    effects: EffectsGpu,
+    effects: Option<EffectsGpu>,
     compositor: Compositor,
     retained: retained::RetainedPrefix,
     suffix: retained::RetainedSuffix,
@@ -95,7 +95,7 @@ impl FrameCommands {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        effects: &mut EffectsGpu,
+        effects: Option<&mut EffectsGpu>,
     ) -> &mut wgpu::CommandEncoder {
         // Vello recycles staging buffers and intermediates between renders.
         if self.has_raster {
@@ -113,14 +113,16 @@ impl FrameCommands {
     fn submit(
         &mut self,
         queue: &wgpu::Queue,
-        effects: &mut EffectsGpu,
+        effects: Option<&mut EffectsGpu>,
     ) -> Option<wgpu::SubmissionIndex> {
         self.has_raster = false;
         let submission = self.encoder.take().map(|encoder| {
             self.submits += 1;
             queue.submit([encoder.finish()])
         });
-        if submission.is_some() {
+        if submission.is_some()
+            && let Some(effects) = effects
+        {
             effects.begin_submit();
         }
         submission
@@ -129,7 +131,7 @@ impl FrameCommands {
     pub(crate) fn finish<T>(
         mut self,
         queue: &wgpu::Queue,
-        effects: &mut EffectsGpu,
+        effects: Option<&mut EffectsGpu>,
         result: Result<T, String>,
     ) -> Result<(T, wgpu::SubmissionIndex, u32), String> {
         // Submit recorded Vello work even if a later stage failed so its
@@ -147,7 +149,7 @@ impl FrameGpu {
             device: device.clone(),
             queue: queue.clone(),
             raster: RasterGpu::new(device, queue),
-            effects: EffectsGpu::new(device.clone(), queue.clone()),
+            effects: None,
             compositor: Compositor::new(device),
             retained: Default::default(),
             suffix: Default::default(),
@@ -167,8 +169,10 @@ impl FrameGpu {
     pub(crate) fn begin_commands(&mut self) -> FrameCommands {
         self.counters = FrameGpuCounters::default();
         self.compositor.begin_frame();
-        self.effects.begin_submit();
-        let _ = self.effects.take_counters();
+        if let Some(effects) = &mut self.effects {
+            effects.begin_submit();
+            let _ = effects.take_counters();
+        }
         let _ = self.raster.take_counters();
         FrameCommands::default()
     }
@@ -178,7 +182,7 @@ impl FrameGpu {
         commands: FrameCommands,
         result: Result<T, String>,
     ) -> Result<(T, wgpu::SubmissionIndex), String> {
-        let finished = commands.finish(&self.queue, &mut self.effects, result);
+        let finished = commands.finish(&self.queue, self.effects.as_mut(), result);
         let mut submits = 0;
         let out = match finished {
             Ok((val, sub, count)) => {
@@ -194,7 +198,9 @@ impl FrameGpu {
     fn collect_sub_counters(&mut self, submits: u32) {
         self.counters.queue_submits += submits;
         self.counters.merge(self.raster.take_counters());
-        self.counters.merge(self.effects.take_counters());
+        if let Some(effects) = &mut self.effects {
+            self.counters.merge(effects.take_counters());
+        }
         self.counters.merge(self.compositor.take_counters());
     }
 
@@ -295,7 +301,7 @@ impl FrameGpu {
         self.used = 0;
         self.raster.begin_spatial_frame();
         let mut commands = self.begin_commands();
-        let encoder = commands.raster(&self.device, &self.queue, &mut self.effects);
+        let encoder = commands.raster(&self.device, &self.queue, self.effects.as_mut());
         // Bilinear scaling after composition differs from scaling each input
         // before blending. Only fuse the 1:1 draw into an equivalent format.
         let direct = (discard_intermediate
@@ -390,7 +396,7 @@ impl FrameGpu {
             format,
             straight_alpha,
         );
-        commands.submit(&self.queue, &mut self.effects);
+        commands.submit(&self.queue, self.effects.as_mut());
         self.collect_sub_counters(commands.submits);
     }
 
@@ -434,7 +440,7 @@ impl FrameGpu {
         self.raster.begin_spatial_frame();
         let mut commands = self.begin_commands();
         self.composite(destination, source, area, area, [3.0, opacity, 0.0, 0.0], &mut commands);
-        commands.submit(&self.queue, &mut self.effects);
+        commands.submit(&self.queue, self.effects.as_mut());
         self.collect_sub_counters(commands.submits);
         Ok(())
     }
@@ -502,7 +508,7 @@ impl FrameGpu {
             None
         };
         let Some(first_effect) = first_effect else {
-            let encoder = commands.raster(&self.device, &self.queue, &mut self.effects);
+            let encoder = commands.raster(&self.device, &self.queue, self.effects.as_mut());
             return self.encode_plain_or_direct(
                 draws,
                 flags,
@@ -526,7 +532,7 @@ impl FrameGpu {
             return Ok(());
         }
         if trailing_deferred_only {
-            let encoder = commands.raster(&self.device, &self.queue, &mut self.effects);
+            let encoder = commands.raster(&self.device, &self.queue, self.effects.as_mut());
             let leading = &draws[..first_effect];
             let leading_flags = if leading.is_empty() {
                 SceneFlags::EMPTY
@@ -667,7 +673,7 @@ impl FrameGpu {
                     },
                     (!textures.is_empty()).then_some(&textures),
                     clear,
-                    commands.raster(&self.device, &self.queue, &mut self.effects),
+                    commands.raster(&self.device, &self.queue, self.effects.as_mut()),
                 )
                 .map_err(|error| error.to_string())?;
         }
@@ -897,6 +903,11 @@ impl FrameGpu {
         Ok(())
     }
 
+    fn effects_mut(&mut self) -> &mut EffectsGpu {
+        self.effects
+            .get_or_insert_with(|| EffectsGpu::new(self.device.clone(), self.queue.clone()))
+    }
+
     fn run_effects(
         &mut self,
         seed: &wgpu::TextureView,
@@ -911,8 +922,9 @@ impl FrameGpu {
         let (width, height) = dimensions(seed);
         let shifted = Affine::translate((-f64::from(origin[0]), -f64::from(origin[1]))) * raster;
         let chain = chain.normalized_points(shifted, [width, height]);
+        let encoder = commands.effects(&self.device);
         Ok(self
-            .effects
+            .effects_mut()
             .encode(
                 seed,
                 &chain,
@@ -922,7 +934,7 @@ impl FrameGpu {
                     origin,
                 },
                 raster_scale(raster),
-                commands.effects(&self.device),
+                encoder,
             )?
             .view)
     }

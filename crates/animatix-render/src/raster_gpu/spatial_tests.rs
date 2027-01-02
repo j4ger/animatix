@@ -480,7 +480,8 @@ fn shadow_pool_isolates_multiple_spaces_in_same_frame() {
 
     let layer_a = make_layer([0.3, 0.2, 1.0], -6.0);
     let layer_b = make_layer([-0.4, -0.2, 1.0], 6.0);
-    assert_eq!(spatial.shadows.slot_count(), 1);
+    assert_eq!(spatial.shadows.slot_count(), 0);
+    assert_eq!(spatial.shadows.compiled_pipelines(), (false, false));
 
     // Prepare both layers in the SAME frame/encoder: pool must grow to 2 slots without evicting layer_a.
     spatial.begin_frame();
