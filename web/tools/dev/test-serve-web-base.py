@@ -254,6 +254,34 @@ class BasePathTests(unittest.TestCase):
         self.assertEqual(status, [])
         self.assertEqual(headers, {})
 
+        # Explicit q=0 exclusions, q-value preference ordering, wildcard, and non-substring tokens.
+        _, status, headers, body = invoke('/app.js', 'gzip, deflate, br;q=0')
+        self.assertEqual(status, [200])
+        self.assertEqual(headers['Content-Encoding'], 'gzip')
+        self.assertEqual(body, b'gz-js')
+
+        res, status, headers, _ = invoke('/engine.wasm', 'gzip;q=0.000, identity;q=1')
+        self.assertEqual(res, 'super')
+        self.assertEqual(status, [])
+
+        _, status, headers, body = invoke('/app.js', 'GZIP;q=1.0, BR;q=0.5')
+        self.assertEqual(status, [200])
+        self.assertEqual(headers['Content-Encoding'], 'gzip')
+        self.assertEqual(body, b'gz-js')
+
+        _, status, headers, body = invoke('/app.js', 'br;q=0, *;q=0.8')
+        self.assertEqual(status, [200])
+        self.assertEqual(headers['Content-Encoding'], 'gzip')
+        self.assertEqual(body, b'gz-js')
+
+        res, status, headers, _ = invoke('/app.js', 'br2, x-gzipped, *;q=0')
+        self.assertEqual(res, 'super')
+        self.assertEqual(status, [])
+        _, status, headers, body = invoke('/app.js', 'br;q=nan, *;q=0.8')
+        self.assertEqual(status, [200])
+        self.assertEqual(headers['Content-Encoding'], 'br')
+        self.assertEqual(body, b'br-js')
+
 
 if __name__ == '__main__':
     unittest.main()

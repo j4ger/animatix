@@ -1,5 +1,7 @@
-const root = document.querySelector<HTMLElement>('[data-api-browser]');
-if (root) {
+export function initApiReferenceBrowser(doc: ParentNode = document): void {
+  const root = doc.querySelector<HTMLElement>('[data-api-browser]');
+  if (!root) return;
+
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-api-tab]')];
   const panels = [...root.querySelectorAll<HTMLElement>('[data-api-panel]')];
   const searchInput = root.querySelector<HTMLInputElement>('[data-api-search]');
@@ -155,5 +157,9 @@ if (root) {
     }
   }
   applyFilter(false);
+
 }
-export {};
+
+if (typeof document !== 'undefined') {
+  initApiReferenceBrowser();
+}

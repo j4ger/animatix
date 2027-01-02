@@ -1545,3 +1545,107 @@ test("warmupRuntime skips WebGPU when navigator.gpu is undefined or webgl2 is re
     if (stateSnapshot && runtimeState) Object.assign(runtimeState, stateSnapshot);
   }
 });
+
+test("compileStreaming rejection or absence reuses unconsumed response without a second network fetch", async () => {
+  const validWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const runtimeState = globalThis[Symbol.for("animatix.sdk.runtime")];
+  const stateSnapshot = runtimeState ? { ...runtimeState } : null;
+  const previousFetch = globalThis.fetch;
+  const previousCompileStreaming = WebAssembly.compileStreaming;
+  let wasmFetchCount = 0;
+
+  try {
+    Object.assign(runtimeState, {
+      manifestUrl: null,
+      started: false,
+      promise: null,
+      backendPreference: "auto",
+      backendConfigured: false,
+      wasmTransport: "gzip-twin",
+      selectedBackend: null,
+      webgpuInitPromise: null,
+      webgpuInitialized: false,
+      backendLost: false,
+      loadStage: "idle",
+    });
+    const manifestUrl = `https://fallback-${Math.random().toString(36).slice(2)}.example/runtime-manifest.json`;
+    const wasmUrl = new URL("engine.wasm", manifestUrl).href;
+    const entryCode = `
+      export default async function init({ module_or_path }) {
+        if (!(module_or_path instanceof WebAssembly.Module)) throw new Error("expected compiled module");
+      }
+      export function runtime_build_id() { return "fallback-1"; }
+    `;
+    const entryUrl = `data:text/javascript;base64,${Buffer.from(entryCode).toString("base64")}`;
+
+    globalThis.fetch = async (url) => {
+      if (String(url) === manifestUrl) {
+        return new Response(JSON.stringify({
+          schema_version: 1,
+          build_id: "fallback-1",
+          entry: entryUrl,
+          wasm: "engine.wasm",
+          files: { "engine.wasm": { url: wasmUrl } },
+        }), { status: 200 });
+      }
+      if (String(url) === wasmUrl) {
+        wasmFetchCount += 1;
+        return new Response(validWasm, { status: 200, headers: { "Content-Type": "application/wasm" } });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    };
+    WebAssembly.compileStreaming = async () => {
+      throw new TypeError("simulated streaming rejection before consuming body");
+    };
+
+    configureRuntime({ manifestUrl, wasmTransport: "native" });
+    const runtime = await warmupRuntime({ initGpu: false });
+    assert.ok(runtime);
+    assert.equal(wasmFetchCount, 1, "streaming fallback must reuse cloned response without a second fetch");
+  } finally {
+    globalThis.fetch = previousFetch;
+    WebAssembly.compileStreaming = previousCompileStreaming;
+    if (stateSnapshot && runtimeState) Object.assign(runtimeState, stateSnapshot);
+  }
+});
+
+test("late WebGPU warmup completion after timeout fallback to WebGL2 does not mark webgpuInitialized", async () => {
+  const { chooseBackend } = await import("../embed/src/player/runtime-backend.js");
+  let resolveWarmup;
+  const pageState = {
+    selectedBackend: null,
+    webgpuInitPromise: null,
+    webgpuInitialized: false,
+    webgpuFallbackEpoch: 0,
+    backendGeneration: 0,
+    backendLost: false,
+  };
+  const fakeModule = {
+    init_engine: () => new Promise((resolve) => { resolveWarmup = resolve; }),
+    create_player_for_backend: (_canvas, backend) => ({
+      backend,
+      backend_generation: () => 1,
+      free() {},
+    }),
+  };
+
+  // Start warmup before chooseBackend races timeout.
+  const selectedPromise = chooseBackend(
+    fakeModule,
+    {},
+    () => ({}),
+    "auto",
+    pageState,
+    ["webgpu", "webgl2"],
+    15,
+  );
+  const selected = await selectedPromise;
+  assert.equal(selected.backend, "webgl2");
+  assert.equal(pageState.selectedBackend, "webgl2");
+  assert.equal(pageState.webgpuInitialized, false);
+
+  // Now let the slow in-flight WebGPU init finish after fallback happened.
+  resolveWarmup();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(pageState.webgpuInitialized, false, "timed-out warmup must not flip webgpuInitialized after webgl2 fallback");
+});

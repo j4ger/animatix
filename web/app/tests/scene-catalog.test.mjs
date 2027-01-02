@@ -1,24 +1,7 @@
+import './ts-loader-helper.mjs';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
-import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import test from 'node:test';
-import {fileURLToPath} from 'node:url';
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (context.parentURL?.includes('/web/app/src/lib/') && specifier.startsWith('./') && !/\.[a-z]+$/i.test(specifier)) {
-      return nextResolve(`${specifier}.ts`, context);
-    }
-    return nextResolve(specifier, context);
-  },
-  load(url, context, nextLoad) {
-    if (url.endsWith('/web/app/src/lib/content.ts')) {
-      const raw = readFileSync(fileURLToPath(url), 'utf8').replaceAll('import.meta.env.BASE_URL', "'/'");
-      return {format: 'module', source: stripTypeScriptTypes(raw), shortCircuit: true};
-    }
-    return nextLoad(url, context);
-  },
-});
 
 const {catalogSpecimens} = await import('../src/lib/catalog.ts');
 const {playgroundSceneGroups, playgroundScenes} = await import('../src/lib/scene-catalog.ts');

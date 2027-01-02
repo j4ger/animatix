@@ -177,6 +177,14 @@
           shellHook = ''
 		export LD_LIBRARY_PATH="${builtins.toString (pkgs.lib.makeLibraryPath buildInputs)}";
 		export ALSA_PLUGIN_DIR="${pkgs.pipewire}/lib/alsa-lib";
+		if [ -d .git ] || [ -f .git ]; then
+		  amx_hooks="$(git config --local --get core.hooksPath 2>/dev/null || true)"
+		  if [ "$amx_hooks" = ".githooks" ] || [ "$amx_hooks" = "./.githooks" ]; then
+		    git config --local core.hooksPath tools/git-hooks
+		    echo "[animatix] migrated git core.hooksPath: $amx_hooks -> tools/git-hooks" >&2
+		  fi
+		  unset amx_hooks
+		fi
           '' + linuxVulkanHook;
         };
 

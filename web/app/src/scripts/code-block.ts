@@ -1,4 +1,5 @@
-for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-docs-copy]')) {
+export function initCodeBlocks(doc: ParentNode = document): void {
+  for (const btn of doc.querySelectorAll<HTMLButtonElement>('[data-docs-copy]')) {
   if (btn.dataset.copyBound) continue;
   btn.dataset.copyBound = '1';
   const defaultLabel = btn.textContent ?? 'Copy';
@@ -80,4 +81,8 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-docs-copy]
     }, 1600);
   });
 }
-export {};
+}
+
+if (typeof document !== 'undefined') {
+  initCodeBlocks();
+}

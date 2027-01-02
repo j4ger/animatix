@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Hermetic multi-viewport, fractional-DPI, and aspect-ratio layout invariant runner via zero-dep CDP.
-import {spawn, execFileSync} from 'node:child_process';
+import {spawn} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
-import net from 'node:net';
 import {tmpdir} from 'node:os';
 import {dirname, extname, join, normalize, resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {Cdp, navigationCommitted, until} from './web-smoke-browser.mjs';
 import {siteBase} from './web-smoke-contracts.mjs';
+import {findChromium, freePort, killGroup, openCdpPageTarget} from './webgpu-browser.mjs';
 
 const ROOT = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const SITE_ROOT = resolve(ROOT, process.env.ANIMATIX_LAYOUT_ROOT || 'web/app/dist');
@@ -58,32 +58,6 @@ const ROUTES = [
   '/zh/journey/',
   '/learn/make-something-move/',
 ];
-
-function findChromium() {
-  for (const envBin of [process.env.CHROMIUM_BIN, process.env.CHROME]) {
-    if (envBin && existsSync(envBin)) return envBin;
-  }
-  for (const bin of ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']) {
-    try {
-      const found = execFileSync('which', [bin], {encoding: 'utf8'}).trim();
-      if (found) return found;
-    } catch {
-      // keep probing
-    }
-  }
-  throw new Error('No Chromium binary found on PATH (set CHROMIUM_BIN)');
-}
-
-function freePort() {
-  return new Promise((resolvePort, reject) => {
-    const srv = net.createServer();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const {port} = srv.address();
-      srv.close(() => resolvePort(port));
-    });
-  });
-}
 
 function resolveLocalAsset(urlString) {
   let parsed;
@@ -298,77 +272,106 @@ const INVARIANT_PROBE = `(() => {
   return issues;
 })()`;
 
+export async function runLayoutInvariants({cdp, origin = ORIGIN, prefix = PREFIX} = {}) {
+  const failures = [];
+  let checks = 0;
+
+  for (const vp of VIEWPORTS) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: vp.width,
+      height: vp.height,
+      deviceScaleFactor: vp.dpr,
+      mobile: vp.mobile,
+    });
+    await cdp.send('Emulation.setTouchEmulationEnabled', {
+      enabled: vp.coarse,
+      ...(vp.coarse ? {maxTouchPoints: 5} : {}),
+    });
+
+    for (const route of ROUTES) {
+      const targetUrl = `${origin}${prefix}${route}`;
+      await cdp.send('Page.navigate', {url: targetUrl});
+      await navigationCommitted(cdp, targetUrl);
+      await until('document.readyState complete', async () => {
+        const state = await cdp.evaluate('document.readyState');
+        return state === 'complete';
+      }, 15000);
+      await cdp.evaluate('new Promise(r => (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(() => r(true))))');
+
+      const routeIssues = await cdp.evaluate(INVARIANT_PROBE);
+      checks += 1;
+      if (Array.isArray(routeIssues) && routeIssues.length > 0) {
+        for (const issue of routeIssues) {
+          failures.push(`[${vp.name}] ${route} -> ${issue}`);
+        }
+      }
+    }
+  }
+
+  if (failures.length > 0) {
+    const details = failures.map(f => `  - ${f}`).join('\n');
+    throw new Error(`layout-invariants FAILED (${failures.length} issue(s) across ${checks} route×viewport checks):\n${details}`);
+  }
+  console.log(`layout-invariants: ok (${checks} route×viewport checks across ${VIEWPORTS.length} DPI/aspect profiles, 0 violations)`);
+  return {checks, profiles: VIEWPORTS.length};
+}
+
 async function main() {
   if (!existsSync(join(SITE_ROOT, 'index.html'))) {
-    throw new Error(`Built site not found at ${SITE_ROOT}; run 'npm --prefix web/app run build' first.`);
+    throw new Error(`Built site not found at ${SITE_ROOT} (run astro build or site-artifact first)`);
   }
-  const chrome = findChromium();
-  const debugPort = await freePort();
-  const profileDir = mkdtempSync(join(tmpdir(), 'amx-layout-cdp-'));
-
+  const chromiumBin = findChromium();
+  const port = await freePort();
+  const profileDir = mkdtempSync(join(tmpdir(), 'amx-layout-invariants-'));
   const browser = spawn(
-    chrome,
+    chromiumBin,
     [
       '--headless=new',
       '--no-sandbox',
-      '--no-proxy-server',
-      '--disable-dev-shm-usage',
       '--disable-gpu',
+      '--disable-dev-shm-usage',
       '--no-first-run',
       '--no-default-browser-check',
-      '--disable-extensions',
-      '--disable-background-networking',
-      `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${profileDir}`,
+      `--remote-debugging-port=${port}`,
       'about:blank',
     ],
-    {stdio: 'ignore'},
+    {detached: true, stdio: ['ignore', 'ignore', 'pipe']},
   );
 
   let cdp;
   try {
-    await until('CDP HTTP endpoint ready', async () => {
+    await until('Chromium CDP ready', async () => {
       try {
-        const res = await fetch(`http://127.0.0.1:${debugPort}/json/version`, {signal: AbortSignal.timeout(1500)});
+        const res = await fetch(`http://127.0.0.1:${port}/json/version`, {signal: AbortSignal.timeout(1500)});
         return res.ok;
       } catch {
         return false;
       }
-    }, 15000);
+    }, 20000);
 
-    const targetRes = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, {
-      method: 'PUT',
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!targetRes.ok) throw new Error(`Failed to open CDP tab: ${targetRes.status}`);
-    const {webSocketDebuggerUrl} = await targetRes.json();
-
-    cdp = new Cdp(webSocketDebuggerUrl);
-    const assetCache = new Map();
+    const wsUrl = await openCdpPageTarget(port);
+    cdp = new Cdp(wsUrl);
     cdp.onEvent = event => {
       if (event.method !== 'Fetch.requestPaused') return;
       const {requestId, request} = event.params;
-      let hit = assetCache.get(request.url);
-      if (hit === undefined) {
-        hit = resolveLocalAsset(request.url);
-        assetCache.set(request.url, hit);
-      }
-      if (hit) {
+      const asset = resolveLocalAsset(request.url);
+      if (asset) {
         cdp.send('Fetch.fulfillRequest', {
           requestId,
           responseCode: 200,
           responseHeaders: [
-            {name: 'content-type', value: hit.mime},
-            {name: 'cache-control', value: 'no-store'},
+            {name: 'Content-Type', value: asset.mime},
+            {name: 'Cache-Control', value: 'no-store'},
           ],
-          body: hit.body,
+          body: asset.body,
         }).catch(() => {});
       } else {
         cdp.send('Fetch.fulfillRequest', {
           requestId,
           responseCode: 404,
-          responseHeaders: [{name: 'content-type', value: 'text/plain'}],
-          body: '',
+          responseHeaders: [{name: 'Content-Type', value: 'text/plain'}],
+          body: Buffer.from('Not Found').toString('base64'),
         }).catch(() => {});
       }
     };
@@ -376,63 +379,18 @@ async function main() {
     await cdp.open();
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
-    await cdp.send('Fetch.enable', {patterns: [{urlPattern: '*'}]});
-
-    const failures = [];
-    let checks = 0;
-
-    for (const vp of VIEWPORTS) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width: vp.width,
-        height: vp.height,
-        deviceScaleFactor: vp.dpr,
-        mobile: vp.mobile,
-      });
-      await cdp.send('Emulation.setTouchEmulationEnabled', {
-        enabled: vp.coarse,
-        ...(vp.coarse ? {maxTouchPoints: 5} : {}),
-      });
-
-      for (const route of ROUTES) {
-        const targetUrl = `${ORIGIN}${PREFIX}${route}`;
-        await cdp.send('Page.navigate', {url: targetUrl});
-        await navigationCommitted(cdp, targetUrl);
-        await until('document.readyState complete', async () => {
-          const state = await cdp.evaluate('document.readyState');
-          return state === 'complete';
-        }, 15000);
-        await cdp.evaluate('new Promise(r => (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(() => r(true))))');
-
-        const routeIssues = await cdp.evaluate(INVARIANT_PROBE);
-        checks += 1;
-        if (Array.isArray(routeIssues) && routeIssues.length > 0) {
-          for (const issue of routeIssues) {
-            failures.push(`[${vp.name}] ${route} -> ${issue}`);
-          }
-        }
-      }
-    }
-
-    if (failures.length > 0) {
-      console.error(`layout-invariants FAILED (${failures.length} issue(s) across ${checks} route×viewport checks):`);
-      for (const f of failures) console.error(`  - ${f}`);
-      process.exitCode = 1;
-    } else {
-      console.log(`layout-invariants: ok (${checks} route×viewport checks across ${VIEWPORTS.length} DPI/aspect profiles, 0 violations)`);
-    }
+    await cdp.send('Fetch.enable', {patterns: [{urlPattern: `${ORIGIN}/*`}]});
+    await runLayoutInvariants({cdp, origin: ORIGIN, prefix: PREFIX});
   } finally {
     cdp?.close();
-    if (browser.exitCode === null) {
-      await new Promise(resolveExit => {
-        browser.once('exit', resolveExit);
-        browser.kill('SIGKILL');
-      });
-    }
+    killGroup(browser);
     rmSync(profileDir, {recursive: true, force: true});
   }
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch(err => {
+    console.error(err.message || err);
+    process.exit(1);
+  });
+}

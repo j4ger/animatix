@@ -356,10 +356,16 @@
   border-color: var(--muted);
 }
 
-.catalog-btn[data-copied='true'] {
+.catalog-btn[data-copied] {
   border-color: var(--accent);
   background: var(--panel);
   color: var(--accent);
+}
+
+.catalog-btn[data-copy-error] {
+  border-color: var(--error-text);
+  background: var(--error-surface);
+  color: var(--error-text);
 }
 
 .catalog-btn:disabled {

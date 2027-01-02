@@ -801,3 +801,74 @@ stage: Space3D {
     let expanded = program.expand_components().expect("std/mech assembly should expand cleanly");
     assert!(!expanded.statements.is_empty());
 }
+
+#[test]
+fn load_program_mapped_warm_cache_preserves_transitive_imports_and_deduplicates_diamonds() {
+    let entry = PathBuf::from("/virtual/entry.amx");
+    let left = PathBuf::from("/virtual/left.amx");
+    let right = PathBuf::from("/virtual/right.amx");
+    let deep = PathBuf::from("/virtual/deep.amx");
+    let media = PathBuf::from("/virtual/media.amx");
+
+    let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
+    graph.upsert_source(
+        entry.clone(),
+        "import \"./left.amx\"\nimport \"./right.amx\"\nbox: Rect, size: (20, 20)\n".to_string(),
+    );
+    graph.upsert_source(left, "import \"./deep.amx\"\n".to_string());
+    graph.upsert_source(right, "import \"./deep.amx\"\n".to_string());
+    graph.upsert_source(deep, "import \"./media.amx\"\n".to_string());
+    graph.upsert_source(media, "hero: Image, src: \"poster.png\"\n".to_string());
+
+    let needs_image_map = |stmts: &[crate::ast::Stmt]| {
+        stmts
+            .iter()
+            .any(|stmt| matches!(stmt, crate::ast::Stmt::ActorDecl { ty, .. } if ty == "Image"))
+    };
+
+    // Cold load populates resolved_imports across all reachable modules.
+    let (_raw_cold, mapped_cold) = graph
+        .load_program_mapped(&entry, None, needs_image_map, |_path, stmts| stmts)
+        .expect("cold load_program_mapped");
+    assert!(
+        mapped_cold.is_some(),
+        "cold load must detect transitive resource sink at depth 3"
+    );
+
+    // Warm cache hit on entry itself (depth 3 transitive sink) using RefCell to satisfy Fn.
+    let inspect_counts = std::cell::RefCell::new(std::collections::HashMap::<usize, usize>::new());
+    let (_raw_warm, mapped_warm) = graph
+        .load_program_mapped(
+            &entry,
+            None,
+            |stmts| {
+                *inspect_counts.borrow_mut().entry(stmts.as_ptr() as usize).or_default() += 1;
+                needs_image_map(stmts)
+            },
+            |_path, stmts| stmts,
+        )
+        .expect("warm load_program_mapped");
+    assert!(
+        mapped_warm.is_some(),
+        "warm load_program_mapped must not drop depth>=2 transitive imports"
+    );
+    assert!(
+        inspect_counts.borrow().values().all(|&count| count == 1),
+        "diamond transitive modules should be inspected at most once: {:?}",
+        inspect_counts.borrow()
+    );
+
+    // Warm cache hit on intermediate modules when entry is overridden via with_source.
+    let (_raw_override, mapped_override) = graph
+        .load_program_mapped(
+            &entry,
+            Some("import \"./left.amx\"\ncircle: Circle, radius: 12\n"),
+            needs_image_map,
+            |_path, stmts| stmts,
+        )
+        .expect("override load_program_mapped");
+    assert!(
+        mapped_override.is_some(),
+        "entry override hitting cached intermediate module must still see leaf resource sink"
+    );
+}

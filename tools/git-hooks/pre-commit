@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Fast (<3s), path-scoped, staged-only git pre-commit hook for Animatix.
+# Enable once per clone (handles both pre-commit and pre-push):
+#   git config core.hooksPath tools/git-hooks
+# Bypass once:
+#   git commit --no-verify   (or ANIMATIX_SKIP_HOOKS=1)
+# Run full preflight on commit:
+#   ANIMATIX_PRECOMMIT_FULL=1 git commit
+set -euo pipefail
+
+[[ "${ANIMATIX_SKIP_HOOKS:-0}" == "1" ]] && exit 0
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+if [[ "${ANIMATIX_PRECOMMIT_FULL:-0}" == "1" ]]; then
+  exec bash "$repo_root/tools/ci/preflight.sh"
+fi
+
+mapfile -d '' -t STAGED < <(git diff --cached -z --name-only --diff-filter=ACMR)
+(( ${#STAGED[@]} == 0 )) && exit 0
+
+# Track partially staged files so repo-level checks warn clearly while rustfmt checks exact index blobs.
+declare -A UNSTAGED_MAP=()
+while IFS= read -r -d '' uf; do
+  [[ -n "$uf" ]] && UNSTAGED_MAP["$uf"]=1
+done < <(git diff -z --name-only)
+
+STAGED_RS=()
+TOUCH_ANALYZER=0
+TOUCH_CI=0
+TOUCH_DOCS=0
+TOUCH_WEB_EMBED=0
+TOUCH_WEB_APP=0
+PARTIAL_REPO_WARN=()
+
+for f in "${STAGED[@]}"; do
+  case "$f" in
+    crates/vendor/*) ;;
+    *.rs)
+      STAGED_RS+=("$f")
+      [[ "$f" == crates/animatix-analyzer/* || "$f" == crates/animatix-lsp/* ]] && TOUCH_ANALYZER=1
+      ;;
+  esac
+  case "$f" in
+    tools/quality/*)
+      TOUCH_ANALYZER=1
+      [[ -n "${UNSTAGED_MAP[$f]:-}" ]] && PARTIAL_REPO_WARN+=("$f")
+      ;;
+    tools/ci/*|tools/git-hooks/*|.github/workflows/*)
+      TOUCH_CI=1
+      [[ -n "${UNSTAGED_MAP[$f]:-}" ]] && PARTIAL_REPO_WARN+=("$f")
+      ;;
+    docs/*|*.md)
+      TOUCH_DOCS=1
+      [[ -n "${UNSTAGED_MAP[$f]:-}" ]] && PARTIAL_REPO_WARN+=("$f")
+      ;;
+    web/embed/*|web/tools/runtime*|web/tools/check-embed-globals.mjs|web/tools/test/player-fit-and-layout.test.mjs)
+      TOUCH_WEB_EMBED=1
+      [[ -n "${UNSTAGED_MAP[$f]:-}" ]] && PARTIAL_REPO_WARN+=("$f")
+      ;;
+    web/app/*)
+      TOUCH_WEB_APP=1
+      [[ -n "${UNSTAGED_MAP[$f]:-}" ]] && PARTIAL_REPO_WARN+=("$f")
+      ;;
+  esac
+done
+
+if (( ${#PARTIAL_REPO_WARN[@]} > 0 )); then
+  echo "NOTE pre-commit: partially staged file(s) detected (${PARTIAL_REPO_WARN[*]}); repo-level checks read working tree." >&2
+fi
+
+resolve_rustfmt() {
+  if command -v rustfmt >/dev/null 2>&1 && rustfmt --version >/dev/null 2>&1; then
+    command -v rustfmt
+    return 0
+  fi
+  if command -v rustup >/dev/null 2>&1 && rustup which --toolchain stable rustfmt >/dev/null 2>&1; then
+    rustup which --toolchain stable rustfmt
+    return 0
+  fi
+  return 1
+}
+
+# 1. Exact staged-blob rustfmt check (zero working-tree interference).
+if (( ${#STAGED_RS[@]} > 0 )); then
+  if RUSTFMT_BIN="$(resolve_rustfmt)"; then
+    for rs_file in "${STAGED_RS[@]}"; do
+      if ! git show ":$rs_file" | "$RUSTFMT_BIN" --config-path "$repo_root/rustfmt.toml" --edition 2024 --check >/dev/null; then
+        echo "error pre-commit: staged Rust file is not formatted: $rs_file (run: rustfmt --config-path rustfmt.toml --edition 2024 $rs_file)" >&2
+        exit 1
+      fi
+    done
+  else
+    echo "WARN pre-commit: rustfmt not on PATH; skipping format check for ${#STAGED_RS[@]} staged .rs file(s)" >&2
+  fi
+fi
+
+# 2. Fast analyzer/LSP boundary guardrail (~140ms) when analyzer/LSP/quality files are staged.
+if (( TOUCH_ANALYZER )); then
+  python3 "$repo_root/tools/quality/analyzer-guardrails.py"
+fi
+
+# 3. CI workflow & registry honesty gates (~150ms).
+if (( TOUCH_CI )); then
+  bash "$repo_root/tools/ci/ci.sh" gate workflows
+  python3 "$repo_root/tools/ci/test-pr-job-filter.py"
+  if [[ -f "$repo_root/tools/ci/test-git-hooks.py" ]]; then
+    python3 "$repo_root/tools/ci/test-git-hooks.py"
+  fi
+fi
+
+# 4. Documentation path & link check (~1.0s).
+if (( TOUCH_DOCS )); then
+  bash "$repo_root/tools/docs/check-docs.sh"
+fi
+
+node_ge_22() {
+  command -v node >/dev/null 2>&1 || return 1
+  node -e 'const [maj,min]=process.versions.node.split(".").map(Number);process.exit(maj>22||(maj===22&&min>=23)?0:1)' >/dev/null 2>&1
+}
+
+# 5. Web embed globals & runtime unit tests (~0.7s).
+if (( TOUCH_WEB_EMBED )); then
+  if node_ge_22; then
+    node "$repo_root/web/tools/check-embed-globals.mjs"
+    node --test "$repo_root/web/tools/runtime.test.mjs" "$repo_root/web/tools/test/player-fit-and-layout.test.mjs"
+  else
+    echo "WARN pre-commit: Node >= 22.23 not on PATH; skipping web/embed unit checks" >&2
+  fi
+fi
+
+# 6. Web app unit & UI controller state-machine tests (~2.4s).
+if (( TOUCH_WEB_APP )); then
+  if node_ge_22 && [[ -d "$repo_root/web/app/node_modules" ]]; then
+    npm --prefix "$repo_root/web/app" test --silent
+  else
+    echo "WARN pre-commit: Node >= 22.23 or web/app/node_modules unavailable; skipping web/app tests" >&2
+  fi
+fi

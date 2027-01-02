@@ -85,6 +85,12 @@
   color: var(--bg);
 }
 
+.swiss-mini-copy[data-copy-error] {
+  border-color: var(--error-text);
+  background: var(--error-surface);
+  color: var(--error-text);
+}
+
 @media (pointer: coarse), (max-width: 720px) {
   .swiss-mini-copy {
     min-height: var(--control-min-h, 44px);

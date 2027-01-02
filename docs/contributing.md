@@ -87,8 +87,8 @@ GPU/encoder preflight.
 there instead of ad-hoc workflow commands.
 
 ```bash
-tools/ci/preflight.sh                      # fast (<5s), zero-Nix local preflight
-git config core.hooksPath .githooks        # optional: run preflight on every git push
+tools/ci/preflight.sh                      # zero-Nix local preflight (+ web unit checks when web/ changed)
+git config core.hooksPath tools/git-hooks  # optional: staged <3s pre-commit + full pre-push preflight
 tools/ci/ci.sh gates                       # gates and their required shells
 tools/ci/ci.sh shell web-build             # shell for a particular gate (all web/wasm CI gates use .#web-ci)
 tools/ci/ci.sh gate fmt lint check test    # inside the default dev shell

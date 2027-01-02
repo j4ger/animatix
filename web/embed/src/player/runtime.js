@@ -12,6 +12,7 @@ import {
   chooseBackend,
   validateManifest,
   compileWasmBuffered,
+  compileWasmResponse,
   decodedWasmResponse,
   readWebgpuFallback,
 } from "./runtime-backend.js";
@@ -342,7 +343,13 @@ export async function loadRuntime() {
         } catch (error) {
           if (error?.kind === "capability") throw error;
           try {
-            compiled = await compileWasmBuffered(wasmUrl);
+            const canReuseResponse = !wasmResponse.bodyUsed && !wasmResponse.body?.locked;
+            if (!canReuseResponse) {
+              await wasmResponse.body?.cancel?.().catch(() => {});
+            }
+            compiled = canReuseResponse
+              ? await compileWasmResponse(wasmResponse)
+              : await compileWasmBuffered(wasmUrl);
           } catch (fallbackError) {
             if (fallbackError?.kind === "capability") throw fallbackError;
             const detail = fallbackError?.message || fallbackError?.cause?.message || String(fallbackError);
@@ -351,8 +358,7 @@ export async function loadRuntime() {
         }
       } else {
         try {
-          await wasmResponse.body?.cancel?.().catch(() => {});
-          compiled = await compileWasmBuffered(wasmUrl);
+          compiled = await compileWasmResponse(wasmResponse);
         } catch (error) {
           if (error?.kind === "capability") throw error;
           const detail = error?.message || error?.cause?.message || String(error);

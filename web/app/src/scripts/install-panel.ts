@@ -1,8 +1,13 @@
 import {desktopPlatform} from '../lib/desktop-platform';
 import {bindCopyButton, bindTablist} from './ui-controls';
 
-const install = document.querySelector<HTMLElement>('[data-install]');
-if (install) {
+export function initInstallPanel(
+  doc: ParentNode = document,
+  nav: Parameters<typeof desktopPlatform>[0] = navigator,
+): void {
+  const install = doc.querySelector<HTMLElement>('[data-install]');
+  if (!install) return;
+
   const tabs = [...install.querySelectorAll<HTMLButtonElement>('[role=tab]')];
   const panels = [...install.querySelectorAll<HTMLElement>('[role=tabpanel]')];
   const osButtons = [...install.querySelectorAll<HTMLButtonElement>('[data-os-switch]')];
@@ -10,7 +15,7 @@ if (install) {
   const copyBtn = install.querySelector<HTMLButtonElement>('[data-copy-active]');
   const webCopyBtn = install.querySelector<HTMLButtonElement>('[data-copy-web]');
   const webCode = install.querySelector<HTMLElement>('[data-web-code]');
-  const detected = desktopPlatform(navigator);
+  const detected = desktopPlatform(nav);
   const initialOs = detected === 'windows' ? 'windows' : 'unix';
 
   function selectTab(tab: HTMLButtonElement) {
@@ -62,4 +67,9 @@ if (install) {
   if (webCopyBtn && webCode) {
     bindCopyButton(webCopyBtn, () => webCode.textContent ?? '', {resetMs: 1600});
   }
+
+}
+
+if (typeof document !== 'undefined' && typeof navigator !== 'undefined') {
+  initInstallPanel();
 }

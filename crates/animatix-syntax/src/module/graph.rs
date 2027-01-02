@@ -335,16 +335,35 @@ impl ModuleGraph {
             }
             // Module was previously loaded standalone; resolve its imports now.
             if let Some(imports) = self.files.get(&id).map(|m| m.imports.clone()) {
+                if visiting.contains(&key) {
+                    let cycle_path: Vec<PathBuf> = visiting
+                        .iter()
+                        .skip_while(|p| *p != &key)
+                        .chain(std::iter::once(&key))
+                        .cloned()
+                        .collect();
+                    return Err(ModuleError::CycleDetected(cycle_path));
+                }
                 visiting.insert(key.clone());
                 let mut all_import_ids = Vec::new();
+                let mut seen_import_ids = HashSet::new();
                 let mut resolved_imports = Vec::with_capacity(imports.len());
                 for import in &imports {
                     let import_path = Self::resolve_path(&key, &import.0);
-                    let result = self.load_file(&import_path, visiting)?;
-                    let import_id = result.id;
-                    resolved_imports.push((import_id, import.1.clone()));
-                    all_import_ids.push(import_id);
-                    all_import_ids.extend(result.import_ids);
+                    let result = match self.load_file(&import_path, visiting) {
+                        Ok(res) => res,
+                        Err(err) => {
+                            visiting.remove(&key);
+                            return Err(err);
+                        },
+                    };
+                    resolved_imports.push((result.id, import.1.clone()));
+                    Self::extend_unique_import_ids(
+                        &mut all_import_ids,
+                        &mut seen_import_ids,
+                        result.id,
+                        result.import_ids,
+                    );
                 }
                 if let Some(module) = self.files.get_mut(&id) {
                     module.resolved_imports = Some(resolved_imports);
@@ -383,16 +402,26 @@ impl ModuleGraph {
         let has_scenes = statements.iter().any(|stmt| matches!(stmt, Stmt::Scene { .. }));
 
         let mut all_import_ids = Vec::new();
+        let mut seen_import_ids = HashSet::new();
         let mut resolved_imports = Vec::with_capacity(imports.len());
 
         for import in &imports {
             let import_path = Self::resolve_path(&key, &import.0);
 
-            let result = self.load_file(&import_path, visiting)?;
-            let import_id = result.id;
-            resolved_imports.push((import_id, import.1.clone()));
-            all_import_ids.push(import_id);
-            all_import_ids.extend(result.import_ids);
+            let result = match self.load_file(&import_path, visiting) {
+                Ok(res) => res,
+                Err(err) => {
+                    visiting.remove(&key);
+                    return Err(err);
+                },
+            };
+            resolved_imports.push((result.id, import.1.clone()));
+            Self::extend_unique_import_ids(
+                &mut all_import_ids,
+                &mut seen_import_ids,
+                result.id,
+                result.import_ids,
+            );
         }
 
         self.paths.insert(key.clone(), id);
@@ -416,12 +445,40 @@ impl ModuleGraph {
         })
     }
 
+    fn extend_unique_import_ids(
+        all_import_ids: &mut Vec<FileId>,
+        seen_import_ids: &mut HashSet<FileId>,
+        direct_id: FileId,
+        transitive_ids: Vec<FileId>,
+    ) {
+        if seen_import_ids.insert(direct_id) {
+            all_import_ids.push(direct_id);
+        }
+        for transitive_id in transitive_ids {
+            if seen_import_ids.insert(transitive_id) {
+                all_import_ids.push(transitive_id);
+            }
+        }
+    }
+
     fn collect_import_ids(&self, file_id: FileId) -> Vec<FileId> {
-        self.files
-            .get(&file_id)
-            .and_then(|module| module.resolved_imports.as_ref())
-            .map(|edges| edges.iter().map(|(id, _)| *id).collect())
-            .unwrap_or_default()
+        let mut collected = Vec::new();
+        let mut seen = HashSet::from([file_id]);
+        let mut queue = std::collections::VecDeque::from([file_id]);
+        while let Some(current) = queue.pop_front() {
+            let Some(edges) =
+                self.files.get(&current).and_then(|module| module.resolved_imports.as_ref())
+            else {
+                continue;
+            };
+            for &(target_id, _) in edges {
+                if seen.insert(target_id) {
+                    collected.push(target_id);
+                    queue.push_back(target_id);
+                }
+            }
+        }
+        collected
     }
 
     /// Load an entry file and return all flattened top-level statements.

@@ -3,6 +3,7 @@
 Tool ownership follows the subsystem, not the implementation language.
 
 - `ci/`: workspace gate registry, workflow/registry validation, dependency/security checks, and preflight. The public entry point is `tools/ci/ci.sh`.
+- `git-hooks/`: opt-in staged `pre-commit` and `pre-push` hooks (`git config core.hooksPath tools/git-hooks`).
 - `release/`: pure-sidecar cross-platform distribution (`sidecar-dist.sh`), CLI one-line installers (`install.sh`, `install.ps1`), web artifact packaging, and release verification.
 - `quality/`: workspace structure, audit, rendering and performance checks.
 - `content/`: source catalog, shared scene contracts and authoring helpers.

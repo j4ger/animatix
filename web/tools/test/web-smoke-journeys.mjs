@@ -80,6 +80,32 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     await checkErrors();
     return;
   }
+  if (contract.action === 'api-reference') {
+    const cold = await cdp.evaluate(`({
+      players: ${players}.length,
+      hasBrowser: !!document.querySelector('[data-api-browser]'),
+    })`);
+    if (cold.players || !cold.hasBrowser) throw new Error('API reference missing browser or loaded unexpected player');
+    const result = await cdp.evaluate(`(() => {
+      const propTab = document.querySelector('[data-api-tab="properties"]');
+      const search = document.querySelector('[data-api-search]');
+      const clear = document.querySelector('[data-api-clear]');
+      if (!propTab || !search || !clear) throw new Error('Missing API reference controls');
+      propTab.click();
+      search.value = 'opacity';
+      search.dispatchEvent(new Event('input', {bubbles: true}));
+      const visible = document.querySelectorAll('[data-api-panel="properties"] [data-api-item="properties"]:not([hidden])').length;
+      const syncedSearch = location.search;
+      clear.click();
+      const restored = document.querySelectorAll('[data-api-panel="properties"] [data-api-item="properties"]:not([hidden])').length;
+      return {visible, syncedSearch, restored};
+    })()`);
+    if (result.visible < 1 || !result.syncedSearch.includes('tab=properties') || !result.syncedSearch.includes('q=opacity') || result.restored <= result.visible) {
+      throw new Error('API reference interactive filter failed: ' + JSON.stringify(result));
+    }
+    await checkErrors();
+    return;
+  }
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
   if (contract.action === 'preview') {
     await until('hero plays live', () => cdp.evaluate(`

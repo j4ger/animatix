@@ -144,6 +144,10 @@
 .showcase-card:hover .showcase-thumb img {
   transform: scale(1.02);
 }
+.showcase-card.is-previewing .showcase-thumb img {
+  opacity: 0;
+  transform: none;
+}
 .showcase-thumb .showcase-preview-player {
   position: absolute;
   inset: 0;

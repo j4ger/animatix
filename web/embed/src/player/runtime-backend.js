@@ -81,8 +81,13 @@ export async function initializeBackendOnce(module, backend, pageState) {
   if (backend !== "webgpu") return initializeBackend(module, backend);
   if (pageState.webgpuInitialized) return;
   if (!pageState.webgpuInitPromise) {
+    const abortEpoch = pageState.webgpuFallbackEpoch ?? 0;
     pageState.webgpuInitPromise = initializeBackend(module, backend)
-      .then(() => { pageState.webgpuInitialized = true; })
+      .then(() => {
+        if ((pageState.webgpuFallbackEpoch ?? 0) === abortEpoch) {
+          pageState.webgpuInitialized = true;
+        }
+      })
       .finally(() => { pageState.webgpuInitPromise = null; });
   }
   return pageState.webgpuInitPromise;
@@ -160,6 +165,8 @@ export async function chooseBackend(
     } catch (error) {
       lastError = backendError(error, backend);
       if (backend === "webgpu" && index + 1 < candidates.length) {
+        pageState.webgpuFallbackEpoch = (pageState.webgpuFallbackEpoch ?? 0) + 1;
+        pageState.webgpuInitPromise = null;
         writeWebgpuFallback();
       }
       if (index + 1 < candidates.length && typeof replaceCanvas === "function") {
@@ -195,8 +202,7 @@ export function validateManifest(manifest) {
   return manifest;
 }
 
-export async function compileWasmBuffered(url) {
-  const response = await checkedFetch(url, "runtime wasm");
+export async function compileWasmResponse(response) {
   const raw = new Uint8Array(await response.arrayBuffer());
   let bytes = raw;
   if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
@@ -207,6 +213,11 @@ export async function compileWasmBuffered(url) {
     bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   }
   return WebAssembly.compile(bytes);
+}
+
+export async function compileWasmBuffered(url) {
+  const response = await checkedFetch(url, "runtime wasm");
+  return compileWasmResponse(response);
 }
 
 export async function decodedWasmResponse(response) {
