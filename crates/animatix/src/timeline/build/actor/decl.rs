@@ -546,6 +546,57 @@ impl Timeline {
             values,
         );
 
+        self.finish_spatial_decl(
+            track_id,
+            label,
+            ty,
+            decl_span,
+            props,
+            children,
+            spatial,
+            time_ms,
+            diagnostics,
+        );
+        if caps.transcript {
+            super::super::speech::attach_transcript_from_props(
+                self,
+                label,
+                props,
+                &eval_env,
+                diagnostics,
+            );
+        }
+
+        self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
+        self.sync_along_and_actor_path(track_id, label, props, time_ms, &eval_env, diagnostics);
+        self.finalize_actor_container(label, ty, props, time_ms, parent_label, diagnostics);
+
+        if let Some((t_eff, verb, dur_ms, opt_ease)) = birth_plan {
+            self.execute_birth_entrance(
+                track_id,
+                label,
+                t_eff,
+                verb,
+                dur_ms,
+                opt_ease,
+                diagnostics,
+            );
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finish_spatial_decl(
+        &mut self,
+        track_id: EntityId,
+        label: &str,
+        ty: &str,
+        decl_span: Option<crate::ast::Span>,
+        props: &[crate::ast::PropAssignment],
+        children: &[InlineItem],
+        spatial: Option<crate::scene::SpatialProjection>,
+        time_ms: f64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
         if let Some(geometry) = spatial {
             let role = animatix_core::spatial::role_for_type(ty);
             let has_faces = geometry.has_faces();
@@ -590,31 +641,6 @@ impl Timeline {
             }
         } else {
             self.clear_spatial_face_host(label, track_id);
-        }
-        if caps.transcript {
-            super::super::speech::attach_transcript_from_props(
-                self,
-                label,
-                props,
-                &eval_env,
-                diagnostics,
-            );
-        }
-
-        self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
-        self.sync_along_and_actor_path(track_id, label, props, time_ms, &eval_env, diagnostics);
-        self.finalize_actor_container(label, ty, props, time_ms, parent_label, diagnostics);
-
-        if let Some((t_eff, verb, dur_ms, opt_ease)) = birth_plan {
-            self.execute_birth_entrance(
-                track_id,
-                label,
-                t_eff,
-                verb,
-                dur_ms,
-                opt_ease,
-                diagnostics,
-            );
         }
     }
 
