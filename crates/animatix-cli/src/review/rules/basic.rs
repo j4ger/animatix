@@ -980,48 +980,6 @@ pub(crate) fn rule_text_raw_math_syntax(facts: &ReviewFacts, out: &mut Vec<RuleI
     }
 }
 
-#[cfg(test)]
-mod raw_math_tests {
-    use super::detect_raw_math_token;
-
-    #[test]
-    fn detects_raw_ascii_subscripts_and_latex_commands() {
-        assert_eq!(
-            detect_raw_math_token("Flow x_A + x_B = 1"),
-            Some(("x_A".to_string(), "ascii_subscript"))
-        );
-        assert_eq!(
-            detect_raw_math_token("Hash h_1(k) = 3"),
-            Some(("h_1".to_string(), "ascii_subscript"))
-        );
-        assert_eq!(
-            detect_raw_math_token("a_{i+1} = b"),
-            Some(("a_{i+1}".to_string(), "ascii_subscript"))
-        );
-        assert_eq!(
-            detect_raw_math_token(r"P = \frac{1}{2}"),
-            Some((r"\frac".to_string(), "latex_command"))
-        );
-        assert_eq!(
-            detect_raw_math_token(r"Rate \alpha = 0.01"),
-            Some((r"\alpha".to_string(), "latex_command"))
-        );
-        assert_eq!(
-            detect_raw_math_token("O(n^{2})"),
-            Some(("n^{2}".to_string(), "ascii_superscript"))
-        );
-    }
-
-    #[test]
-    fn ignores_snake_case_and_unicode_math() {
-        assert_eq!(detect_raw_math_token("max_width = 320"), None);
-        assert_eq!(detect_raw_math_token("fig_1_example.gif"), None);
-        assert_eq!(detect_raw_math_token("x_axis and y_pos"), None);
-        assert_eq!(detect_raw_math_token("h₁(k) = 3, xₐ + xᵦ = 1, α ≤ 0.05"), None);
-        assert_eq!(detect_raw_math_token("2^n states"), None);
-    }
-}
-
 pub(crate) fn rule_audio_tail_buffer(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     for scene in &facts.target.scenes {
         let Some(audio_end_s) = scene.audio_max_end_s else {
@@ -1064,5 +1022,47 @@ pub(crate) fn rule_audio_tail_buffer(facts: &ReviewFacts, out: &mut Vec<RuleIssu
                 baseline_state: None,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod raw_math_tests {
+    use super::detect_raw_math_token;
+
+    #[test]
+    fn detects_raw_ascii_subscripts_and_latex_commands() {
+        assert_eq!(
+            detect_raw_math_token("Flow x_A + x_B = 1"),
+            Some(("x_A".to_string(), "ascii_subscript"))
+        );
+        assert_eq!(
+            detect_raw_math_token("Hash h_1(k) = 3"),
+            Some(("h_1".to_string(), "ascii_subscript"))
+        );
+        assert_eq!(
+            detect_raw_math_token("a_{i+1} = b"),
+            Some(("a_{i+1}".to_string(), "ascii_subscript"))
+        );
+        assert_eq!(
+            detect_raw_math_token(r"P = \frac{1}{2}"),
+            Some((r"\frac".to_string(), "latex_command"))
+        );
+        assert_eq!(
+            detect_raw_math_token(r"Rate \alpha = 0.01"),
+            Some((r"\alpha".to_string(), "latex_command"))
+        );
+        assert_eq!(
+            detect_raw_math_token("O(n^{2})"),
+            Some(("n^{2}".to_string(), "ascii_superscript"))
+        );
+    }
+
+    #[test]
+    fn ignores_snake_case_and_unicode_math() {
+        assert_eq!(detect_raw_math_token("max_width = 320"), None);
+        assert_eq!(detect_raw_math_token("fig_1_example.gif"), None);
+        assert_eq!(detect_raw_math_token("x_axis and y_pos"), None);
+        assert_eq!(detect_raw_math_token("h₁(k) = 3, xₐ + xᵦ = 1, α ≤ 0.05"), None);
+        assert_eq!(detect_raw_math_token("2^n states"), None);
     }
 }

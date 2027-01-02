@@ -24,7 +24,7 @@ let after_w = clamp((after_ms / scale_max) * track_w, bar_h, track_w)
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main [semantic] {
+    @main  [semantic] {
       stack: Col, gap: theme.gap * 0.95, align: center {
         delta_badge: Badge, label: "6.4× LOWER TAIL LATENCY", tint: theme.color.ok
         meter: Col, size: (card_w, auto), padding: theme.inset, align: start, gap: theme.gap * 0.6,

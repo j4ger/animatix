@@ -48,7 +48,7 @@ let base_steel = #434d60
             }
           }
         }
-        @secondary [semantic] {
+        @secondary  [semantic] {
           notes: Col, gap: theme.gap * 0.7, align: start {
             axis_badge: Badge, label: "EXPLODE · Z AXIS", tint: theme.color.accent
             detail: CalloutCard, title: "ASSEMBLY ORDER", body: callout_body, width: note_w, tint: theme.color.accent, opacity: 0

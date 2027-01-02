@@ -21,7 +21,7 @@ let node_h = 104 * unit()
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main [semantic] {
+    @main  [semantic] {
       canvas_col: Col, gap: theme.gap * 1.2, align: center {
         status_pill: Badge, label: "INGRESS · EDGE AUTH", tint: theme.color.ink_secondary
         pipeline: Row, gap: node_gap, align: center {

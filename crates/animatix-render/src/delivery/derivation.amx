@@ -19,7 +19,7 @@ let hl_pad = 6 * unit()
 
 #0s
   page: Frame, eyebrow: kicker, title: headline, eyebrow_color: theme.color.accent {
-    @main [semantic] {
+    @main  [semantic] {
       steps: Col, gap: theme.gap * 1.15, align: center {
         setup: Math, text: "S = 1 + 2 + cdots + n", role: roles::formula, font_size: eq_size, color: theme.color.ink, max_width: safe_width()
         rearranged: Math, text: "2S = @sum{(1 + n) + (2 + n - 1) + cdots + (n + 1)}", role: roles::formula, font_size: eq_size, color: theme.color.ink, max_width: safe_width(), opacity: 0

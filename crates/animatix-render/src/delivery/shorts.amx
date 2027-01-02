@@ -25,7 +25,7 @@ let bar_h = 26 * unit()
 
 #0s
   page: Frame, eyebrow: kicker, title: headline, inset_right: shorts_right_inset, inset_bottom: shorts_bottom_inset {
-    @main [semantic] {
+    @main  [semantic] {
       stack: Col, gap: theme.gap * 1.25, align: start {
         hook_badge: Badge, label: hook_label, tint: theme.color.warn
         visual_bars: Col, size: (card_w, auto), padding: theme.inset * 1.15, align: start, gap: theme.gap * 0.72,

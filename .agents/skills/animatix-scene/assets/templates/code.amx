@@ -24,7 +24,7 @@ let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nasser
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main [semantic] {
+    @main  [semantic] {
       panes: Split, ratio: ratio {
         @primary {
           editor: CodeFrame, title: file_title, language: "rust", code: source_code, width: editor_w, font_size: code_font_size, focus_lines: (1, 1)
