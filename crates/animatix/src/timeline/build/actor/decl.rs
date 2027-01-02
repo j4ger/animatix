@@ -885,6 +885,10 @@ impl Timeline {
         opt_ease: Option<Easing>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        let target_opacity = {
+            let authored = self.world.style(track_id).opacity.last(1.0);
+            if authored > 0.0 { authored } else { 1.0 }
+        };
         if t_eff > 0 {
             let world = std::sync::Arc::make_mut(&mut self.world);
             world.meta_mut(track_id).hidden_by_default = true;
@@ -915,6 +919,17 @@ impl Timeline {
         if let Some(kind) = animatix_core::builtins::callable::TimelineBuiltin::from_name(verb) {
             use crate::timeline::actions::registry::BuiltinAction;
             kind.execute(&invocation, t_eff as f64, self, diagnostics);
+        }
+        if t_eff > 0
+            && (target_opacity - 1.0).abs() > f32::EPSILON
+            && let Some(track) =
+                std::sync::Arc::make_mut(&mut self.world).style_mut(track_id).opacity.as_mut()
+            && let Some(last_t) = track.last_keyframe_time()
+            && last_t >= t_eff
+            && let Some((val, _)) = track.keyframes_mut().get_mut(&last_t)
+            && (*val - 1.0).abs() <= f32::EPSILON
+        {
+            *val = target_opacity;
         }
     }
 }
