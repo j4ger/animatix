@@ -591,9 +591,9 @@ impl Timeline {
         label: &str,
         ty: &str,
         decl_span: Option<crate::ast::Span>,
-        props: &[crate::ast::PropAssignment],
+        props: &[Property],
         children: &[InlineItem],
-        spatial: Option<crate::scene::SpatialProjection>,
+        spatial: Option<crate::timeline::projection::ProjectedGeometry>,
         time_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
@@ -766,7 +766,7 @@ impl Timeline {
         &mut self,
         _label: &str,
         ty: &str,
-        _caps: &animatix_core::caps::ActorCaps,
+        caps: &animatix_core::caps::ActorCaps,
         parent_label: Option<&str>,
         timing: &ActorKeyframeTiming,
         time_ms: f64,
@@ -795,7 +795,7 @@ impl Timeline {
                 if is_exempt {
                     return None;
                 }
-                Self::semantic_birth_verb(ty)
+                Self::semantic_birth_verb(caps)
             },
             None => return None,
         };
@@ -828,12 +828,22 @@ impl Timeline {
         Some((t_eff, verb, dur_ms, opt_ease))
     }
 
-    fn semantic_birth_verb(ty: &str) -> &'static str {
-        match ty {
-            "Arrow" | "Line" | "Path" | "Curve" | "Callout" | "Brace" | "Connector" | "Arc"
-            | "Polygon" | "Polyline" | "PlotCurve" | "Vector" => "draw_in",
-            "Math" | "Code" => "wipe_in",
-            _ => "settle_in",
+    fn semantic_birth_verb(caps: &animatix_core::caps::ActorCaps) -> &'static str {
+        use animatix_core::caps::{PlotKind, ShapeKind, TextKind};
+        if caps.stroke_primary
+            || caps.callout
+            || caps.connector
+            || matches!(
+                caps.shape,
+                Some(ShapeKind::Line | ShapeKind::Arrow | ShapeKind::Path | ShapeKind::Polygon)
+            )
+            || matches!(caps.plot, Some(PlotKind::Curve))
+        {
+            "draw_in"
+        } else if matches!(caps.text, Some(TextKind::Math | TextKind::Code)) {
+            "wipe_in"
+        } else {
+            "settle_in"
         }
     }
 
