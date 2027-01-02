@@ -130,6 +130,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._deviceBox = null; // exact device-pixel size from ResizeObserver
     this._dprQuery = null;
     this._onDprChange = null;
+    this._onFullscreenChange = null;
     this._initialSource = null;
     this._editorDiagnosticsLoaded = false;
     this._editorDiagnosticsPromise = null;
@@ -142,6 +143,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._desiredFps = this._fpsCap();
     if (!this._initialized) {
       this._initialized = true;
+      this._watchFullscreen();
       this._renderSkeleton();
       this._setupObserver();
       if (this.hasAttribute("eager")) this.loadNow();
@@ -150,11 +152,13 @@ export class AmxPlayerBase extends HTMLElement {
     // An editor may reparent a live player. Re-arm visibility and playback
     // without rebuilding or losing the paused frame.
     if (this._state !== "error") {
+      this._watchFullscreen();
       this._setupObserver();
       if (this._player && this._stage) {
         if (!this._backendUnregister && this._runtime?.registerPlayer) {
           this._backendUnregister = this._runtime.registerPlayer(this);
         }
+        this._deviceBox = null;
         this._watchDpr();
         if (this._renderScaleObserver) {
           try {
@@ -175,6 +179,11 @@ export class AmxPlayerBase extends HTMLElement {
   disconnectedCallback() {
     this._observer?.disconnect();
     this._renderScaleObserver?.disconnect();
+    this._deviceBox = null;
+    if (this._onFullscreenChange && typeof document !== "undefined") {
+      document.removeEventListener?.("fullscreenchange", this._onFullscreenChange);
+      this._onFullscreenChange = null;
+    }
     if (this._dprQuery && this._onDprChange) {
       try {
         this._dprQuery.removeEventListener("change", this._onDprChange);
@@ -214,7 +223,9 @@ export class AmxPlayerBase extends HTMLElement {
   attributeChangedCallback(name) {
     if (this._suppressAttrReload) return;
     if ((name === "aspect" || name === "fit") && this._initialized) {
+      this._deviceBox = null;
       this._applyFit();
+      if (this._player) this._applyRenderScale(true);
     }
     if (name === "title" && this._initialized) {
       const nextTitle = this.getAttribute("title") || "";
@@ -421,7 +432,7 @@ export class AmxPlayerBase extends HTMLElement {
 
   /// Fit defaults to contain; see web/README.md (Page-driven playback).
   _fit() {
-    return this.getAttribute("fit") === "cover" ? "cover" : "contain";
+    return typeof this.getAttribute === "function" && this.getAttribute("fit") === "cover" ? "cover" : "contain";
   }
 
   /// Cover uses the element's box and crops; contain restores the aspect lock.
@@ -435,7 +446,10 @@ export class AmxPlayerBase extends HTMLElement {
       this._stage.style.position = "";
       this._stage.style.inset = "";
       this._canvas.style.objectFit = "contain";
-      this._stage.style.aspectRatio = String(this._aspectRatio());
+      const hasExplicitAspect = typeof this.getAttribute === "function" && Boolean(this.getAttribute("aspect"));
+      this._stage.style.aspectRatio = !hasExplicitAspect && this._player && this._canvas?.width > 1 && this._canvas?.height > 1
+        ? `${this._canvas.width} / ${this._canvas.height}`
+        : String(this._aspectRatio());
     }
   }
 
@@ -486,6 +500,15 @@ export class AmxPlayerBase extends HTMLElement {
 
   get loadStage() {
     return this._loadStage === "runtime" ? `runtime:${runtimeLoadStage()}` : this._loadStage;
+  }
+
+  _watchFullscreen() {
+    if (this._onFullscreenChange || typeof document === "undefined" || !document.addEventListener) return;
+    this._onFullscreenChange = () => {
+      this._deviceBox = null;
+      if (this._player) this._applyRenderScale?.(true);
+    };
+    document.addEventListener("fullscreenchange", this._onFullscreenChange);
   }
 
   _aspectRatio() {

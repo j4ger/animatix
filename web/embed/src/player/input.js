@@ -13,7 +13,9 @@ export const inputMethods = {
     const sceneH = this._player?.height?.() || this._sceneHeight || rect.height || 1;
     const canvasW = rect.width || 1;
     const canvasH = rect.height || 1;
-    const scale = Math.min(canvasW / sceneW, canvasH / sceneH);
+    const scale = this._fit?.() === "cover"
+      ? Math.max(canvasW / sceneW, canvasH / sceneH)
+      : Math.min(canvasW / sceneW, canvasH / sceneH);
     const drawW = sceneW * scale;
     const drawH = sceneH * scale;
     const offsetX = (canvasW - drawW) * 0.5;

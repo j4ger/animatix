@@ -3,6 +3,8 @@ import Page from '../../layouts/Page.astro';
 import {pageUrl} from '../../lib/content';
 import {choose, pageLanguage} from '../../lib/language';
 import {ui} from '../../lib/ui';
+import '../../styles/project/docs-index.css';
+
 const language = pageLanguage(Astro.currentLocale);
 const {t, docs, quickstart, tutorials, techniques, reference} = ui(language);
 const sections = [

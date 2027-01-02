@@ -93,12 +93,3 @@ const agentCmd = `animatix init my-video --agent claude\n# Existing repo:\n# ani
   </div>
 </section>
 <script src="../scripts/install-panel.ts"></script>
-<script>
-  import {bindCopyButton} from '../scripts/ui-controls';
-  const root = document.querySelector<HTMLElement>('[data-install]');
-  const btn = root?.querySelector<HTMLButtonElement>('[data-copy-web]');
-  const code = root?.querySelector<HTMLElement>('[data-web-code]');
-  if (btn && code) {
-    bindCopyButton(btn, () => code.textContent ?? '');
-  }
-</script>

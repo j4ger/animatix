@@ -3,6 +3,23 @@
 /* Optical Instrument (1D) — 98% achromatic Swiss drafting shell + 2% Leica vermilion signal */
 :root {
   color-scheme: light dark;
+  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* Responsive Shell & Touch Geometry Tokens */
+  --page-max: 1456px;
+  --page-max-wide: 1720px;
+  --page-max-journey: 1800px;
+  --gutter: clamp(20px, 5.3vw, 84px);
+  --control-min-h: 34px;
+
+  /* Typography Scale & Rhythm Tokens (overridden cleanly for CJK) */
+  --tracking-display: -0.045em;
+  --tracking-heading: -0.025em;
+  --leading-display: 1.06;
+  --leading-heading: 1.18;
+
+  /* Surface, Elevation & Atmosphere */
   --scene-backdrop: light-dark(#e8e8e4, #090b0f);
   --accent-soft: light-dark(rgba(217, 43, 15, 0.10), rgba(255, 59, 31, 0.12));
   --accent-2-soft: light-dark(rgba(29, 78, 216, 0.10), rgba(59, 130, 246, 0.12));
@@ -23,6 +40,17 @@
   background-color: var(--bg);
   color: var(--ink);
 }
+
+@media (max-width: 570px) {
+  :root { --gutter: 18px; }
+}
+@media (max-width: 360px) {
+  :root { --gutter: 14px; }
+}
+@media (pointer: coarse), (max-width: 720px) {
+  :root { --control-min-h: 44px; }
+}
+
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f5f4f0;
@@ -67,67 +95,91 @@ body { background-color: var(--bg); }
   --amx-player-error-ink: var(--error-text);
 }
 
-:root:lang(zh) { font-family: system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; }
+/* ── Unified CJK Typography & Label Discipline (:lang(zh) matches zh-Hans) ── */
+:root:lang(zh) {
+  --sans: system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+  --tracking-display: -0.015em;
+  --tracking-heading: -0.01em;
+  --leading-display: 1.18;
+  --leading-heading: 1.28;
+}
+
 :lang(zh) .hero-title {
   font-family: inherit;
   font-weight: 700;
-  letter-spacing: -.022em;
-  line-height: 1.14;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 :lang(zh) .hero-title em {
   font-family: inherit;
   font-size: 1em;
   font-style: normal;
   font-weight: inherit;
-  color: var(--muted);
+  color: var(--ink);
 }
-:lang(zh) :is(.hero-subtitle, .section-lead-desc, .bento-caption p, .footer-brand p) {
-  text-wrap: pretty;
+:lang(zh) :is(p, li) {
   line-break: strict;
 }
-/* Strict CJK typography discipline: keep --mono for numerals, code blocks, and ASCII technical tags only */
-:lang(zh-Hans) :is(
-  .footer-col h3,
-  .footer-bottom,
-  .swiss-btn,
-  .swiss-mini-copy,
-  .swiss-bar-link,
-  .swiss-section-link,
-  .swiss-open-link,
-  .swiss-hero-foot,
-  .swiss-caption-link,
-  .swiss-cmd-copy,
-  .swiss-index-nav a,
-  .delivery-pill,
-  .delivery-drawer-head,
-  .swiss-table-head,
-  .row-tag,
-  .diagnostic-counts,
-  .preference-menu :is(a, button)
-),
+:lang(zh) :is(.hero-subtitle, .cmp-head p, .showcase-head p, .compare-head p, .catalog-lead) {
+  text-wrap: pretty;
+}
+
+/* Keep --mono strictly for numerals, code blocks, and ASCII technical tags */
 :lang(zh) :is(
-  .footer-col h3,
-  .footer-bottom,
+  .eyebrow,
+  .swiss-meta-row,
   .swiss-btn,
   .swiss-mini-copy,
-  .swiss-bar-link,
-  .swiss-section-link,
-  .swiss-open-link,
   .swiss-hero-foot,
   .swiss-caption-link,
-  .swiss-cmd-copy,
-  .swiss-index-nav a,
-  .delivery-pill,
-  .delivery-drawer-head,
   .swiss-table-head,
+  .swiss-table-head span:first-child,
+  .swiss-output-label,
+  .install-tabs [role="tab"],
   .row-tag,
   .diagnostic-counts,
-  .preference-menu :is(a, button)
-) {
-  font-family: inherit;
+  .preference-menu :is(a, button),
+  .footer-links,
+  .docs-kicker,
+  .docs-ref-link,
+  .docs-jump-nav,
+  .docs-snippet-head,
+  .docs-copy-btn,
+  .quickstart details summary,
+  .backlink,
+  .docs-api-table thead th,
+  .api-ref-table thead th,
+  .api-ref-stats-line,
+  .api-ref-tab > span:first-child,
+  .api-ref-source-note,
+  .api-ref-meta-key,
+  .api-ref-badge,
+  .api-ref-chip,
+  .api-ref-clear,
+  .play-bar-field span,
+  .catalog-meta-top,
+  .catalog-card-top,
+  .catalog-tab,
+  .catalog-btn,
+  .showcase-tag,
+  .learning-kicker,
+  .learning-tag
+),
+html.journey-page:lang(zh) .eyebrow {
+  font-family: var(--sans);
   letter-spacing: 0.01em;
   text-transform: none;
 }
-.journey-page:lang(zh) :is(h1, h2) { font-family: inherit; font-weight: 700; font-size: clamp(2.55rem, 5vw, 5.2rem); letter-spacing: -.02em; line-height: 1.14; }
-@media (max-width: 740px) { .journey-page:lang(zh) :is(h1, h2) { font-size: clamp(2rem, 8.8vw, 4.6rem); } }
+
+.journey-page:lang(zh) :is(h1, h2) {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: clamp(2.55rem, 5vw, 5.2rem);
+  letter-spacing: -0.02em;
+  line-height: 1.16;
+  max-width: none;
+}
+@media (max-width: 740px) {
+  .journey-page:lang(zh) :is(h1, h2) { font-size: clamp(2rem, 8.8vw, 4.4rem); }
+}
 .journey-page:lang(zh) :is(h1, h2) em { font-style: normal; }

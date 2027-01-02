@@ -79,7 +79,7 @@ const poster = url(posterPath);
             </div>
             <div class="stage-error-actions">
               <button type="button" class="stage-action primary" data-stage-retry>{labels.retry}</button>
-              <button type="button" class="stage-action" data-stage-open-source hidden={openSource}>{labels.viewSource}</button>
+              <button type="button" class="stage-action" data-stage-open-source hidden={openSource || hideSourceToggle}>{labels.viewSource}</button>
             </div>
           </div>
         </div>

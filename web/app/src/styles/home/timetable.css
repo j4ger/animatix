@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SECTION 03 · SWISS TIMETABLE INDEX + HOVER-SCRUB PREVIEW STAGE
+   SECTION 02 · SWISS TIMETABLE INDEX + HOVER-SCRUB PREVIEW STAGE
    ========================================================================== */
 .editorial-spreads {
   margin-block: clamp(52px, 6.5vw, 88px) 0;
@@ -22,8 +22,8 @@
   font-family: var(--sans, inherit);
   font-size: clamp(1.2rem, 1.9vw, 1.5rem);
   font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  line-height: var(--leading-heading, 1.25);
+  letter-spacing: var(--tracking-heading, -0.02em);
   color: var(--ink);
 }
 
@@ -55,6 +55,7 @@
 .swiss-table-wrap {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   border-right: 1px solid var(--line);
   background: var(--surface);
 }
@@ -137,6 +138,7 @@
 }
 
 .row-title {
+  min-width: 0;
   font-family: var(--sans, inherit);
   font-size: 0.96rem;
   font-weight: 600;
@@ -175,14 +177,12 @@
   min-width: 0;
 }
 
-
 .swiss-preview-media {
   position: relative;
   display: block;
   aspect-ratio: 16 / 9;
   background: var(--scene-backdrop);
   overflow: hidden;
-  border-bottom: 1px solid var(--line);
   touch-action: pan-y;
 }
 
@@ -209,6 +209,7 @@
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: 0;
 }
 
 .swiss-scrub-track {
@@ -235,12 +236,13 @@
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px;
+  border-top: 1px solid var(--line);
   background: var(--surface);
 }
 
 .swiss-preview-copy {
   min-width: 0;
-  min-height: 96px;
+  min-height: 92px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -251,6 +253,7 @@
   font-family: var(--sans, inherit);
   font-size: 0.96rem;
   font-weight: 600;
+  line-height: var(--leading-heading, 1.3);
   color: var(--ink);
 }
 
@@ -262,12 +265,6 @@
   font-size: 0.82rem;
   line-height: 1.5;
   color: var(--muted);
-}
-
-@media (hover: none) and (pointer: coarse), (max-width: 900px) {
-  .scrub-hint-text {
-    display: none;
-  }
 }
 
 @media (max-width: 560px) {

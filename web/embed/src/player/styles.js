@@ -3,7 +3,14 @@ import { timelineStyles } from "./timeline.js";
 export const playerStyles = `
       :host { display: block; position: relative; overflow: hidden; container-type: inline-size;
               color-scheme: light dark;
-              border-radius: 8px; background: var(--amx-player-surface, light-dark(#f8f8f5, #0a0f17)); }
+              border-radius: var(--amx-player-radius, 8px); background: var(--amx-player-surface, light-dark(#f8f8f5, #0a0f17)); }
+      :host(:fullscreen) {
+        display: flex; flex-direction: column; justify-content: center;
+        width: 100vw; height: 100vh; border-radius: 0; background: #000;
+      }
+      :host(:fullscreen) .stage {
+        flex: 1 1 0; min-height: 0; width: 100%; max-height: 100%; margin: auto;
+      }
       ${timelineStyles}
       .stage { position: relative; overflow: hidden; }
       .frame-diagnostic {
@@ -59,6 +66,7 @@ export const playerStyles = `
       .hud-flash svg { width: 26px; height: 26px; display: block; }
       .hud-skip {
         position: absolute; top: 50%; transform: translateY(-50%);
+        max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         padding: 6px 14px; border-radius: 18px;
         background: color-mix(in srgb, var(--amx-player-surface, light-dark(#f8f8f5, #0a0f17)) 88%, transparent);
         border: 1px solid var(--amx-player-line, rgba(255,255,255,0.15));
@@ -106,6 +114,7 @@ export const playerStyles = `
       .playbtn.show { display: flex; }
       .playbtn svg { display: block; }
       .strip {
+        flex: none;
         border-top: 1px solid var(--amx-player-line, rgba(255,255,255,.07));
         background: var(--amx-player-surface, light-dark(#f8f8f5, #0a0f17));
         user-select: none; -webkit-user-select: none;

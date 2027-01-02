@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RESPONSIVE BREAKPOINTS
+   HOMEPAGE RESPONSIVE BREAKPOINTS, REDUCED MOTION & TOUCH TARGETS
    ========================================================================== */
 @media (min-width: 1081px) and (max-width: 1280px) {
   .swiss-key {
@@ -15,36 +15,19 @@
 @media (max-width: 1080px) {
   .swiss-hero-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      'top'
+      'right'
+      'foot';
   }
-  .swiss-hero-left {
+  .swiss-hero-top {
     border-right: 0;
     border-bottom: 1px solid var(--edge);
   }
-  .swiss-section-bar {
-    flex-wrap: wrap;
-  }
-  .swiss-bar-meta {
-    flex-basis: 100%;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    justify-content: space-between;
-  }
-  .swiss-section-open > .swiss-section-bar .swiss-bar-meta {
-    border-top: 0;
-    justify-content: flex-start;
-  }
-  .swiss-title-block {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .swiss-index-nav {
-    grid-column: 1 / -1;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-  .swiss-index-nav a {
-    flex: 1;
-    justify-content: center;
-    min-height: 38px;
+  .swiss-hero-foot {
+    border-right: 0;
+    border-top: 1px solid var(--edge);
   }
   .swiss-index-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -56,16 +39,13 @@
 }
 
 @media (max-width: 900px) {
-  .swiss-spec-trio,
   .swiss-dual-output {
     grid-template-columns: minmax(0, 1fr);
   }
-  .swiss-spec-cell,
   .swiss-output-col {
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .swiss-spec-cell:last-child,
   .swiss-output-col:last-child {
     border-bottom: 0;
   }
@@ -77,14 +57,6 @@
   }
   .swiss-key:nth-child(-n + 2) {
     border-bottom: 1px solid var(--line);
-  }
-}
-
-@media (max-width: 640px) {
-  .swiss-open-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
   }
 }
 
@@ -100,16 +72,6 @@
     padding-inline: 10px;
     font-size: 0.8rem;
   }
-  .swiss-spec-plate {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .swiss-spec-row {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .swiss-spec-row:last-child {
-    border-bottom: 0;
-  }
   .swiss-table-head,
   .swiss-index-row {
     grid-template-columns: 38px minmax(0, 1fr) 48px;
@@ -122,20 +84,19 @@
     flex-direction: column;
     align-items: flex-start;
   }
-  .swiss-title-block {
-    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+@media (max-width: 360px) {
+  .swiss-key {
+    padding: 8px 10px;
+    gap: 6px;
   }
-  .swiss-cmd-toggle {
-    grid-column: 1 / -1;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .swiss-cmd-mode {
-    flex: 1;
+  .swiss-key-num {
+    display: none;
   }
 }
 
-/* Mobile landscape: keep hero stage compact inside short viewports */
+/* Mobile landscape: restore clean 2-column grid areas without orphaned cells */
 @media (max-height: 500px) and (orientation: landscape) {
   .swiss-hero {
     margin-top: 8px;
@@ -149,58 +110,24 @@
 @media (max-height: 500px) and (orientation: landscape) and (min-width: 720px) {
   .swiss-hero-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  }
-  .swiss-hero-left {
-    border-right: 1px solid var(--edge);
-    border-bottom: 0;
+    grid-template-rows: 1fr auto;
+    grid-template-areas:
+      'top right'
+      'foot right';
   }
   .swiss-hero-top {
+    border-right: 1px solid var(--edge);
+    border-bottom: 0;
     padding: 16px 18px;
     gap: 10px;
   }
+  .swiss-hero-foot {
+    border-right: 1px solid var(--edge);
+    border-top: 1px solid var(--line);
+  }
 }
 
-/* ==========================================================================
-   CJK TYPOGRAPHY DISCIPLINE (HOMEPAGE OVERRIDES)
-   ========================================================================== */
-:lang(zh-Hans) :is(
-  .swiss-btn,
-  .swiss-mini-copy,
-  .swiss-bar-link,
-  .swiss-section-link,
-  .swiss-open-link,
-  .swiss-hero-foot,
-  .swiss-caption-link,
-  .swiss-cmd-copy,
-  .swiss-index-nav a,
-  .delivery-pill,
-  .delivery-drawer-head,
-  .swiss-table-head,
-  .row-tag
-),
-:lang(zh) :is(
-  .swiss-btn,
-  .swiss-mini-copy,
-  .swiss-bar-link,
-  .swiss-section-link,
-  .swiss-open-link,
-  .swiss-hero-foot,
-  .swiss-caption-link,
-  .swiss-cmd-copy,
-  .swiss-index-nav a,
-  .delivery-pill,
-  .delivery-drawer-head,
-  .swiss-table-head,
-  .row-tag
-) {
-  font-family: inherit;
-  letter-spacing: 0.01em;
-  text-transform: none;
-}
-
-/* ==========================================================================
-   REDUCED MOTION & TOUCH TARGETS
-   ========================================================================== */
+/* Reduced Motion & Touch Targets */
 @media (prefers-reduced-motion: reduce) {
   .swiss-stage-frame.is-shutter {
     animation: none;
@@ -208,17 +135,9 @@
 
   .swiss-btn,
   .swiss-mini-copy,
-  .swiss-bar-link,
-  .swiss-section-link,
-  .swiss-open-link,
   .swiss-caption-link,
   .swiss-key,
   .swiss-key::after,
-  .swiss-key-arrow,
-  .swiss-cmd-mode,
-  .swiss-cmd-copy,
-  .swiss-index-nav a,
-  .delivery-pill,
   .swiss-index-row,
   .swiss-scrub-fill,
   .install-tabs [role="tab"],
@@ -233,11 +152,10 @@
 
 @media (pointer: coarse), (max-width: 720px) {
   .swiss-caption-link,
-  .swiss-bar-link,
   .spreads-all-link,
   .install-head-link,
   .install-inline-link {
-    min-height: 36px;
+    min-height: var(--control-min-h, 44px);
     align-items: center;
   }
 }

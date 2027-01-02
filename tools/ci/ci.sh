@@ -585,7 +585,7 @@ gate_embed_build() {
 gate_web_runtime_tests() {
   want_node
   ensure_web_tools_deps
-  node --test web/tools/runtime.test.mjs web/tools/perf-statistics.test.mjs web/tools/test/rgba-comparison.test.mjs web/tools/test/cdp-client.test.mjs
+  node --test web/tools/runtime.test.mjs web/tools/perf-statistics.test.mjs web/tools/test/rgba-comparison.test.mjs web/tools/test/cdp-client.test.mjs web/tools/test/player-fit-and-layout.test.mjs
 }
 
 gate_web_sdk_tests() {
@@ -706,6 +706,7 @@ gate_site_smoke() {
   # Never fall back to web/: it contains the obsolete pre-Astro website.
   [ -f _site/index.html ] || { echo 'site-smoke requires gate site-artifact first' >&2; return 1; }
   ANIMATIX_WEB_ROOT="$root/_site" run_browser_smoke site
+  ANIMATIX_LAYOUT_ROOT="$root/_site" node web/tools/test/web-layout-invariants.mjs
 }
 
 gate_web_site_smoke() {

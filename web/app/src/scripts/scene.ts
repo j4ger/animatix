@@ -137,7 +137,7 @@ export function isCancellationError(error: unknown): boolean {
 
 export function localeVarsFor(
   sourceText: string | undefined,
-  sourcePath: string | undefined,
+  _sourcePath: string | undefined,
   lang: string,
 ): Record<string, string> | null {
   if (lang !== 'zh-Hans') return null;

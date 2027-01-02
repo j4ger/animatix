@@ -1,0 +1,311 @@
+/* ── EditableScene Workspace Geometry, Mobile Landscape & Bare Mode ── */
+@media (min-width: 960px) {
+  .sample[data-source-open] .sample-preview,
+  .sample[data-source-open] .source-panel {
+    display: flex;
+    flex-direction: column;
+  }
+  .sample[data-source-open] .scene-shell {
+    flex: 1;
+    display: grid;
+    align-content: center;
+    padding: 16px;
+    background: var(--panel);
+  }
+  .sample[data-source-open] .sample-controls { border-top: 1px solid var(--line); }
+  .sample[data-source-open] .source-editor { flex: 1 0 auto; }
+
+  .workspace-page .sample[data-workspace][data-source-open] {
+    height: clamp(500px, calc(100svh - 170px), 800px);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .workspace-page .sample[data-workspace][data-source-open]:has(> .sample-export:not([hidden])) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .sample-preview {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .scene-shell {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .scene-surface {
+    min-height: 0;
+    max-height: 100%;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .sample-controls {
+    flex: none;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-editor {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-editor textarea {
+    overflow-y: auto;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-footer {
+    flex: none;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-diagnostics {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+}
+
+/* Give the 16:9 canvas balanced column share on wide desktop & ultrawide screens */
+@media (min-width: 1360px) {
+  .workspace-page .sample[data-workspace][data-source-open] {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr);
+  }
+}
+
+@media (max-width: 959px) {
+  .sample[data-source-open] { display: block; }
+  .source-panel { border-top: 1px solid var(--edge); border-left: 0; border-radius: 0; }
+  .workspace-page .sample[data-workspace][data-source-open] {
+    display: block;
+    height: auto;
+  }
+  .workspace-page .sample[data-workspace] .source-editor {
+    height: clamp(260px, 42svh, 420px);
+  }
+  .workspace-page .sample[data-workspace] .source-panel {
+    border-top: 1px solid var(--edge);
+    border-left: 0;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .sample[data-workspace] figcaption {
+    min-height: 40px;
+    padding: 6px 12px;
+    gap: 6px 10px;
+  }
+  .sample[data-workspace] .source-editor {
+    height: clamp(220px, 42svh, 380px);
+  }
+}
+
+@media (max-width: 480px) {
+  .sample[data-workspace] figcaption { column-gap: 10px; }
+  .sample-chooser {
+    order: 2;
+    flex-basis: 100%;
+    margin-block: 2px 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+  .sample-chooser select { flex: 1; }
+}
+
+@media (max-width: 400px) {
+  .sample figcaption .sample-downloads {
+    order: 1;
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}
+
+/* Mobile landscape: keep stage >= 180px by compacting chrome and preventing 2-row transport wrap */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) {
+  .workspace-page > .main {
+    padding-top: 4px;
+    padding-bottom: 8px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: max(260px, calc(100dvh - 86px));
+  }
+  .workspace-page .sample[data-workspace][data-source-open]:has(> .sample-export:not([hidden])) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .workspace-page .sample[data-workspace][data-source-open] figcaption {
+    min-height: 34px;
+    padding: 4px 10px;
+    gap: 6px 10px;
+    font-size: .74rem;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] :is(.sample-chooser select, .sample-download, .sample-project-download, .sample-downloads > *) {
+    height: 28px;
+    font-size: .74rem;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .sample-preview,
+  .workspace-page .sample[data-workspace][data-source-open] .source-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-panel {
+    border-top: 0;
+    border-left: 1px solid var(--edge);
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .scene-shell {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+    padding: 4px 8px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .scene-surface {
+    min-height: 0;
+    max-height: 100%;
+    width: auto;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .sample-controls.amx-transport {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    --amx-controls-height: 34px;
+    --amx-controls-inset: 10px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .sample-controls .amx-timeline {
+    height: 32px;
+    flex: 1 1 72px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .sample-controls button {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-editor {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-editor textarea {
+    overflow-y: auto;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-footer {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .reset-source {
+    height: 28px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .sample-controls,
+  .workspace-page .sample[data-workspace][data-source-open] .source-footer {
+    flex: none;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-diagnostics {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .source-diagnostics summary {
+    height: 32px;
+    padding-inline: 10px;
+  }
+  .workspace-page .sample[data-workspace][data-source-open] .diagnostic-list {
+    max-height: 68px;
+  }
+}
+
+@media (pointer: coarse) and (min-height: 501px), (pointer: coarse) and (orientation: portrait) {
+  .sample-chooser select,
+  .scene-presets select {
+    height: 44px;
+    font-size: 1rem;
+  }
+  .source-editor {
+    --source-font-size: 16px;
+    --source-line: 26px;
+    --source-gutter: calc(12px + max(2, var(--source-line-digits, 2)) * 10px);
+  }
+  .sample-download,
+  .sample-project-download,
+  .reset-source {
+    height: 44px;
+  }
+  .sample-downloads > * {
+    height: 44px;
+  }
+  .source-footer [data-replay-edit],
+  .sample-controls button,
+  .sample-error-badge {
+    min-height: 44px;
+  }
+}
+
+/* Borderless editorial presentation (used on homepage without altering /films/* or /playground/) */
+.sample[data-bare] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.sample[data-bare] > figcaption,
+.sample[data-bare] .sample-export,
+.sample[data-bare] .source-footer .sample-downloads {
+  display: none;
+}
+.sample[data-bare] .scene-shell,
+.sample[data-bare][data-source-open] .scene-shell {
+  padding: 0;
+  background: transparent;
+}
+.sample[data-bare][data-autoplay] {
+  --scene-backdrop: var(--bg);
+}
+.sample[data-bare] .scene-surface {
+  background: var(--scene-backdrop, transparent);
+}
+.sample[data-bare] .sample-controls {
+  background: transparent;
+  border-top: 1px solid var(--line);
+  padding-inline: 0;
+}
+.sample[data-bare] .sample-controls .inspect {
+  border-left: 0;
+  padding-left: 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.sample[data-bare] .source-panel {
+  border-top: 0;
+  border-left: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.sample[data-bare] .source-editor {
+  background: transparent;
+}
+.sample[data-bare] .source-cell::before {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.sample[data-bare] .source-cell[data-current]::before {
+  border-inline-start: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.sample[data-bare] .source-cell[data-diagnostic="error"]::before {
+  border-inline-start: 2px solid var(--error-text);
+  background: color-mix(in srgb, var(--error-surface) 24%, transparent);
+}
+.sample[data-bare] .source-footer {
+  border-top: 1px solid var(--line);
+  padding: 6px 16px;
+  min-height: 45px;
+}

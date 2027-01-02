@@ -133,8 +133,8 @@ const hasPosters = items.some(item => Boolean(item.poster));
     letter-spacing: .03em;
     color: var(--ink);
   }
-  .learning-list h2 { font-size: clamp(1.16rem, 2vw, 1.44rem); font-weight: 600; margin: 0; letter-spacing: -.025em; }
-  .learning-list.numbered h2 { font-size: clamp(1.22rem, 2.1vw, 1.52rem); letter-spacing: -.03em; }
+  .learning-list h2 { font-size: clamp(1.16rem, 2vw, 1.44rem); font-weight: 600; margin: 0; letter-spacing: var(--tracking-heading, -.025em); }
+  .learning-list.numbered h2 { font-size: clamp(1.22rem, 2.1vw, 1.52rem); letter-spacing: var(--tracking-heading, -.03em); }
   .learning-list p { font-size: .88rem; margin: 0; color: var(--muted); line-height: 1.55; }
   .lesson-number {
     font-family: var(--mono);
