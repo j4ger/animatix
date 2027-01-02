@@ -350,10 +350,14 @@ pub(super) fn hash_inline_item<H: CanonicalHasher + ?Sized>(h: &mut H, item: &In
             h.tag(3);
             hash_stmts(h, stmts);
         },
-        InlineItem::SlotMarker => h.tag(4),
-        InlineItem::SlotFill { slot, items } => {
+        InlineItem::SlotMarker { modifiers } => {
+            h.tag(4);
+            hash_modifiers(h, modifiers);
+        },
+        InlineItem::SlotFill { slot, modifiers, items } => {
             h.tag(5);
             h.str(slot);
+            hash_modifiers(h, modifiers);
             hash_inline_items(h, items);
         },
         InlineItem::Expr(expr, _) => {

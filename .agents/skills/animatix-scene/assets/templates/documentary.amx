@@ -1,0 +1,49 @@
+component DocumentaryFrame(eyebrow = "", title = "") {
+    bg: Rect, at: (640, 360), size: (1280, 720), color: #0f172a
+
+    header: Group, at: (64, 52) {
+        eyebrow_text: Text(eyebrow), at: (0, 0), anchor: left, font_size: 16, color: #38bdf8
+        title_text: Text(title), at: (0, 34), anchor: left, font_size: 34, color: #f8fafc
+        @slot [none]
+    }
+
+    main: Group, at: (640, 380) {
+        @slot [semantic, exit: fade_out, stagger: 0.08s]
+    }
+
+    footer: Group, at: (640, 668) {
+        @slot [none]
+    }
+}
+
+config { canvas: (1280, 720), duration: 7.2 }
+
+#0s
+page: DocumentaryFrame(eyebrow: "SCOPED MOTION INHERITANCE", title: "Unified Default Choreography") {
+    @main {
+        card_a: Rect, at: (-340, 0), size: (250, 150), corner_radius: 16, color: #1e293b, stroke: #38bdf8, stroke_width: 2
+        card_b: Rect, at: (0, 0), size: (250, 150), corner_radius: 16, color: #1e293b, stroke: #f59e0b, stroke_width: 2 [pop_in]
+        card_c: Rect, at: (340, 0), size: (250, 150), corner_radius: 16, color: #1e293b, stroke: #34d399, stroke_width: 2
+        lbl_a: Text("Rect / Text -> settle_in"), at: (-340, 0), font_size: 19, color: #e2e8f0
+        lbl_b: Text("Override -> [pop_in]"), at: (0, 0), font_size: 19, color: #fde68a
+        lbl_c: Text("Stagger 80ms"), at: (340, 0), font_size: 19, color: #a7f3d0
+    }
+    @footer {
+        hint: Text("@slot [semantic, exit: fade_out, stagger: 0.08s]"), font_size: 18, color: #94a3b8
+    }
+}
+
+#2.0s [semantic, stagger: 0.08s]
+arrow_1: Arrow, from: (430, 380), to: (505, 380), color: #38bdf8, stroke_width: 4
+arrow_2: Arrow, from: (775, 380), to: (850, 380), color: #34d399, stroke_width: 4
+beat_note: Text("Beat #2.0s [semantic, stagger: 0.08s]: Arrow -> draw_in (450ms), Text -> settle_in (350ms)"), at: (640, 535), font_size: 20, color: #cbd5e1
+
+#4.3s
+clear(page.main) [stagger: 0.06s]
+exit(arrow_1)
+exit(arrow_2)
+exit(beat_note)
+
+#5.1s [semantic, stagger: 0.08s]
+done_badge: Rect, at: (640, 380), size: (560, 110), corner_radius: 20, color: #0ea5e9 [pop_in]
+done_text: Text("Unified Defaults: 350ms in / 260ms out"), at: (640, 380), font_size: 25, color: #0f172a

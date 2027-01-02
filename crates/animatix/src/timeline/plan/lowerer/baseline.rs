@@ -610,7 +610,9 @@ fn collect_builtin_start_fences(
         animatix_core::builtins::callable::TimelineBuiltin::Scale
         | animatix_core::builtins::callable::TimelineBuiltin::Pulse
         | animatix_core::builtins::callable::TimelineBuiltin::GrowIn
-        | animatix_core::builtins::callable::TimelineBuiltin::ShrinkOut => &["scale"],
+        | animatix_core::builtins::callable::TimelineBuiltin::ShrinkOut
+        | animatix_core::builtins::callable::TimelineBuiltin::Exit
+        | animatix_core::builtins::callable::TimelineBuiltin::Clear => &["opacity", "scale"],
         animatix_core::builtins::callable::TimelineBuiltin::SettleIn
         | animatix_core::builtins::callable::TimelineBuiltin::PopIn => &["opacity", "scale"],
         animatix_core::builtins::callable::TimelineBuiltin::Highlight

@@ -98,7 +98,7 @@ fn collect_decl_parents_in_inline_items(
             InlineItem::SlotFill { items, .. } => {
                 collect_decl_parents_in_inline_items(items, chain, out);
             },
-            InlineItem::SlotMarker | InlineItem::Expr(..) | InlineItem::LetDecl { .. } => {},
+            InlineItem::SlotMarker { .. } | InlineItem::Expr(..) | InlineItem::LetDecl { .. } => {},
         }
     }
 }

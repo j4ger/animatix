@@ -74,7 +74,7 @@ When speech drives timing, lock the spoken script and audio **before** polishing
    - `animatix narration normalize <transcript> [--edits <edits.json>] -o <out.speech.json>` — normalize external Whisper/SRT/VTT transcripts into `.speech.json`.
    - `animatix render <scene.amx> [--track <label>] -o <out.srt|out.vtt>` — export SRT/WebVTT caption files without rendering video.
    - `animatix render <scene.amx> -o <out.m4a>` — export mixed audio only without rendering frames.
-3. **Anchor cues to speech:** Bind `Audio, source: "...", transcript: "...speech.json"` and drive reveals with `#voice@marker`, `#voice["word"]`, or `#voice@marker + 200ms:`. Add `Captions, source: voice` for live karaoke/line subtitles.
+3. **Anchor cues to speech:** Bind `Audio, source: "...", transcript: "...speech.json"` (leave `>= 1.5s` tail buffer in `config { duration }`), drive semantic staggered beats with `#voice@marker [semantic, stagger: 0.08s]` (and `clear(frame.main) [stagger: 0.06s]` between visual stages), and keep spoken prose in `Captions, source: "voice"` rather than duplicating narration paragraphs inside `@main`.
 4. **Storyboard gate:** Review pacing and chapter handoffs with:
    - `animatix storyboard <film.amx> --mode plan`
    - `animatix storyboard <film.amx> --mode animatic -o review.html`

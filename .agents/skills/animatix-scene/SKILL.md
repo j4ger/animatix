@@ -22,6 +22,7 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 | 3D mechanism / exploded parts | `assets/templates/mechanism-3d.amx` (`animatix init --template mechanism-3d`) |
 | 9:16 portrait short-form explainer | `assets/templates/shorts.amx` (`animatix init --template shorts`) |
 | 1:1 square feed / card explainer | `assets/templates/square.amx` (`animatix init --template square`) |
+| Documentary / scoped-motion frame | `assets/templates/documentary.amx` (`DocumentaryFrame` with `@slot [semantic, exit: fade_out, stagger: 0.08s]`) |
 | Minimal / article companion | `animatix init --template minimal` or `animatix init --template article` |
 | Multi-scene / transitions | `references/transition-overlap.md` |
 | Narrated / launch video | `animatix init --template narrated`, `animatix init --template launch`, or `--from <SCRIPT.md>` (Mode C in `../animatix-explainer/SKILL.md`) |
@@ -50,7 +51,7 @@ Run `animatix audit <scene.amx> --format brief` (add `--candidates` once for `Sp
 2. **Margins & hierarchy:** `>= 6%` outer margins, clear 3-tier hierarchy (eyebrow → title → focal subject → footer), balanced negative space.
 3. **Theme & contrast:** Consistent `theme.color.*` tokens and bare `roles::*` enums, quiet inactive borders (`line_subtle`), unmistakable active highlights.
 4. **3D framing (`Space3D`):** Grounded lighting (`studio_pbr` / `cyber_rim`), no penetration or z-fighting, and 2D captions/HUDs declared *after* `Space3D` and clear of the 3D silhouette across the whole orbit.
-5. **Choreography:** Distinct semantic entrances (`reveal_in`, `draw_in`, `wipe_in`, spring settle, progressive spotlighting) and crisp staggered beats rather than uniform plain `fade_in`.
+5. **Choreography:** Prefer scoped semantic motion (`#t [semantic, stagger: 0.08s]` and `@slot [semantic, exit: fade_out, stagger: 0.08s]`, plus `clear(container) [stagger: 0.06s]` for clean exits) with per-actor overrides (`[pop_in]`, `[none]`) rather than uniform plain `fade_in` or un-animated mid-scene hard cuts.
 6. **Resting-frame poster quality:** Atmospheric depth (`std/fx` `Backdrop` / `Atmosphere` declared first at the very top of the scene before any pre-`#0s` delayed actors), crisp alignment, standalone hero graphic at `t = rest_s`.
 
 ## Stage 3 — repair, rollback & blind review

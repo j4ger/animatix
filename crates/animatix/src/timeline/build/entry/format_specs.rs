@@ -213,7 +213,7 @@ fn visit_inline_items(
             InlineItem::LetDecl { name, value, .. } => {
                 visit_expr(value, actor, name, None, diagnostics);
             },
-            InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
+            InlineItem::ComponentBody(_) | InlineItem::SlotMarker { .. } => {},
         }
     }
 }

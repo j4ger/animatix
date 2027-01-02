@@ -520,7 +520,11 @@ fn walk_inline_item_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, item: &'ast In
             }
         },
         InlineItem::ComponentBody(body) => body.iter().for_each(|stmt| visitor.visit_stmt(stmt)),
-        InlineItem::SlotMarker => {},
+        InlineItem::SlotMarker { modifiers } => {
+            for m in modifiers {
+                visitor.visit_modifier(m);
+            }
+        },
     }
 }
 

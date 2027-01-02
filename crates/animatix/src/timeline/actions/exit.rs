@@ -56,6 +56,127 @@ impl BuiltinAction for FadeOut {
     }
 }
 
+/// Animates an actor out using its inherited `default_exit` choreography (falling back to `fade_out`).
+pub struct Exit;
+
+impl BuiltinAction for Exit {
+    fn signature(&self) -> CallableDescriptor {
+        animatix_core::builtins::callable::TimelineBuiltin::Exit.descriptor().clone()
+    }
+
+    fn execute(
+        &self,
+        action: &BuiltinInvocation,
+        time_ms: f64,
+        timeline: &mut Timeline,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let targets = action.targets.clone();
+        for target in &targets {
+            if !super::ensure_target_exists(timeline, target, &action.verb, diagnostics, None) {
+                continue;
+            }
+            let Some(resolved) = super::resolve_action_target(timeline, target) else { continue; };
+            let Some(id) = timeline.world.get_id(&resolved) else {
+                continue;
+            };
+            let (verb, default_dur, default_ease) =
+                timeline.world.default_exit(id).unwrap_or(("fade_out", 260.0, Easing::EaseIn));
+            let mut mods = action.modifiers.clone();
+            let has_dur = mods.iter().any(|m| {
+                m.name.as_deref() == Some("duration")
+                    || (m.name.is_none()
+                        && crate::timeline::timing::duration_expr_to_ms(&m.value).is_some())
+            });
+            if !has_dur {
+                mods.push(crate::ast::Modifier {
+                    name: Some("duration".to_string()),
+                    value: crate::ast::Expr::Duration(default_dur / 1000.0),
+                });
+            }
+            let has_ease = mods.iter().any(|m| {
+                m.name.as_deref() == Some("ease")
+                    || (m.name.is_none() && crate::easing::parse_easing_expr(&m.value).is_some())
+            });
+            if !has_ease {
+                mods.push(crate::ast::Modifier {
+                    name: Some("ease".to_string()),
+                    value: crate::timeline::timing::easing_to_expr(default_ease),
+                });
+            }
+            let delegated = BuiltinInvocation {
+                verb: verb.to_string(),
+                targets: vec![resolved.clone()],
+                target_index: vec![None],
+                target_index_position: vec![None],
+                args: vec![],
+                modifiers: mods,
+                byte_span: action.byte_span,
+            };
+            if let Some(kind) = animatix_core::builtins::callable::TimelineBuiltin::from_name(verb) {
+                kind.execute(&delegated, time_ms, timeline, diagnostics);
+            }
+        }
+    }
+}
+
+/// Animates all direct children of a container out using their inherited exit transitions.
+pub struct Clear;
+
+impl BuiltinAction for Clear {
+    fn signature(&self) -> CallableDescriptor {
+        animatix_core::builtins::callable::TimelineBuiltin::Clear.descriptor().clone()
+    }
+
+    fn execute(
+        &self,
+        action: &BuiltinInvocation,
+        time_ms: f64,
+        timeline: &mut Timeline,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let stagger_ms = action
+            .modifiers
+            .iter()
+            .find_map(|m| {
+                if matches!(m.name.as_deref(), Some("stagger" | "each")) {
+                    crate::timeline::timing::duration_expr_to_ms(&m.value)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(0.0);
+        let base_mods: Vec<crate::ast::Modifier> = action
+            .modifiers
+            .iter()
+            .filter(|m| !matches!(m.name.as_deref(), Some("stagger" | "each")))
+            .cloned()
+            .collect();
+        let containers = action.targets.clone();
+        for container in &containers {
+            if !super::ensure_target_exists(timeline, container, &action.verb, diagnostics, None) {
+                continue;
+            }
+            let Some(resolved) = super::resolve_action_target(timeline, container) else { continue; };
+            let children: Vec<String> =
+                timeline.child_labels(&resolved).map(str::to_string).collect();
+            for (idx, child) in children.into_iter().enumerate() {
+                let child_time = time_ms + stagger_ms * (idx as f64);
+                let delegated = BuiltinInvocation {
+                    verb: "exit".to_string(),
+                    targets: vec![child],
+                    target_index: vec![None],
+                    target_index_position: vec![None],
+                    args: vec![],
+                    modifiers: base_mods.clone(),
+                    byte_span: action.byte_span,
+                };
+                Exit.execute(&delegated, child_time, timeline, diagnostics);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::test_support::text_decl_with;

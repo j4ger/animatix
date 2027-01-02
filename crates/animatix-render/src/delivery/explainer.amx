@@ -19,7 +19,7 @@ let note_w = secondary_width(split_ratio)
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main {
+    @main [semantic] {
       body: Split, ratio: split_ratio {
         @primary {
           chart: Graph, size: (chart_w, chart_h), x_domain: (-5.6, 5.6), y_domain: (-2, 2), overflow: clip {
@@ -45,4 +45,4 @@ let note_w = secondary_width(split_ratio)
   }
 
 #4.2s
-  conclusion.opacity = 1 [0.45s, ease: ease_out]
+  settle_in(conclusion) [0.35s, ease: ease_out]

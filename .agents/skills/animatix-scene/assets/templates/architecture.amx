@@ -21,7 +21,7 @@ let node_h = 104 * unit()
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main {
+    @main [semantic] {
       canvas_col: Col, gap: theme.gap * 1.2, align: center {
         status_pill: Badge, label: "INGRESS · EDGE AUTH", tint: theme.color.ink_secondary
         pipeline: Row, gap: node_gap, align: center {
@@ -31,9 +31,9 @@ let node_h = 104 * unit()
           storage: Node, label: "Primary DB", sublabel: "Fallback", width: node_w, height: node_h, opacity: 0.35
         }
       }
-      e1: Arrow, from: client.right, to: gateway.left, color: theme.color.ink_secondary, stroke_width: 2.5 * unit(), opacity: 0
-      e2: Arrow, from: gateway.right, to: cache.left, color: theme.color.ok, stroke_width: 2.5 * unit(), opacity: 0
-      e3: Arrow, from: cache.right, to: storage.left, color: theme.color.ink_muted, stroke_width: 2 * unit(), dash_pattern: {8 * unit(), 6 * unit()}, opacity: 0
+      e1: Arrow, from: client.right, to: gateway.left, color: theme.color.ink_secondary, stroke_width: 2.5 * unit(), opacity: 0 [none]
+      e2: Arrow, from: gateway.right, to: cache.left, color: theme.color.ok, stroke_width: 2.5 * unit(), opacity: 0 [none]
+      e3: Arrow, from: cache.right, to: storage.left, color: theme.color.ink_muted, stroke_width: 2 * unit(), dash_pattern: {8 * unit(), 6 * unit()}, opacity: 0 [none]
     }
     @footer {
       caption: Text(footer_note), role: roles::body, color: theme.color.ink_muted, text_align: center, max_width: safe_width(), fit_min_size: 16 * unit(), fit_max_lines: 2
@@ -41,14 +41,14 @@ let node_h = 104 * unit()
   }
 
 #0.4s
-  e1.opacity = 1 [0.35s, ease: expo_out]
+  draw_in(e1) [0.45s, ease: ease_out]
 
 #0.7s
   gateway.opacity = 1 [0.35s, ease: expo_out]
   pulse(target: gateway, intensity: 0.03) [0.3s]
 
 #1.45s
-  e2.opacity = 1 [0.35s, ease: expo_out]
+  draw_in(e2) [0.45s, ease: ease_out]
 
 #1.75s
   cache.opacity = 1 [0.35s, ease: spring(10, 10)]
@@ -60,6 +60,6 @@ let node_h = 104 * unit()
   pulse(target: status_pill, intensity: 0.06) [0.35s]
 
 #2.55s
-  e3.opacity = 0.85 [0.4s, ease: expo_out]
+  draw_in(e3) [0.45s, ease: ease_out]
   storage.opacity = 0.55 [0.4s, ease: ease_out]
   e3.dash_offset = -28 * unit() [1.5s, ease: linear]

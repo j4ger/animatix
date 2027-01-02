@@ -24,7 +24,7 @@ let after_w = clamp((after_ms / scale_max) * track_w, bar_h, track_w)
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main {
+    @main [semantic] {
       stack: Col, gap: theme.gap * 0.95, align: center {
         delta_badge: Badge, label: "6.4× LOWER TAIL LATENCY", tint: theme.color.ok
         meter: Col, size: (card_w, auto), padding: theme.inset, align: start, gap: theme.gap * 0.6,
@@ -54,5 +54,5 @@ let after_w = clamp((after_ms / scale_max) * track_w, bar_h, track_w)
   after_bar.size = (after_w, bar_h) [0.55s, ease: spring(10, 10)]
 
 #1.05s
-  summary.opacity = 1 [0.4s, ease: expo_out]
+  settle_in(summary) [0.35s, ease: ease_out]
   pulse(target: delta_badge, intensity: 0.06) [0.35s]

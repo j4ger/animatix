@@ -114,6 +114,7 @@ pub(super) fn extract_mask_clip_slot<'a>(
         let InlineItem::SlotFill {
             slot,
             items: slot_items,
+            ..
         } = item
         else {
             lowered.push(item.clone());

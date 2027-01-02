@@ -4,6 +4,22 @@ use crate::ast::{Expr, Modifier};
 use crate::diagnostics::{Diagnostic, DiagnosticCode};
 use crate::easing::*;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BirthEntranceSpec {
+    /// Explicit `[none]` opt-out (instant snap-in).
+    None,
+    /// Semantic auto-selection by actor kind (`[semantic]` or bare `[dur]` on first decl).
+    Semantic,
+    /// Explicit built-in entrance verb (`settle_in`, `pop_in`, `grow_in`, `draw_in`, `reveal_in`, `wipe_in`, `fade_in`).
+    Verb(&'static str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExitVerbSpec {
+    None,
+    Verb(&'static str),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ParsedTimingModifiers {
     pub duration_ms: f64,
@@ -30,6 +46,12 @@ pub(crate) struct ParsedTimingModifiers {
     pub yoyo_authored: bool,
     /// `hold:` plateau at the peak, in milliseconds. Requires `yoyo`.
     pub hold_ms: Option<u64>,
+    /// Optional birth-entrance spec (`settle_in`, `draw_in`, `semantic`, `none`, etc.).
+    pub birth_entrance: Option<BirthEntranceSpec>,
+    /// Optional inherited exit verb (`exit: fade_out`, `exit: shrink_out`, `exit: none`).
+    pub exit_verb: Option<ExitVerbSpec>,
+    /// Optional beat-level stagger interval (`stagger: 0.15s` / `each: 0.15s`).
+    pub stagger_ms: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

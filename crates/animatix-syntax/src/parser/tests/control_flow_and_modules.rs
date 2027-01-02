@@ -345,12 +345,12 @@ fn test_slot_marker_and_fill() {
     let stmt = parse_single_stmt("header: Col { @slot }");
     let (_, _, children) = actor_parts(stmt);
     assert_eq!(children.len(), 1);
-    assert!(matches!(children[0], InlineItem::SlotMarker));
+    assert!(matches!(children[0], InlineItem::SlotMarker { .. }));
 
     let stmt = parse_single_stmt("footer: Col { @slot \n Text, text: \"Default\" }");
     let (_, _, children) = actor_parts(stmt);
     assert_eq!(children.len(), 2);
-    assert!(matches!(children[0], InlineItem::SlotMarker));
+    assert!(matches!(children[0], InlineItem::SlotMarker { .. }));
     assert!(matches!(children[1], InlineItem::Anonymous { .. }));
 
     let stmt = parse_single_stmt(

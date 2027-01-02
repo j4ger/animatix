@@ -1,4 +1,5 @@
 use super::*;
+use crate::ast::Modifier;
 use crate::visit::{AstFolder, walk_fold_stmt};
 use std::borrow::Cow;
 
@@ -288,13 +289,13 @@ fn collect_instance_slots(
     component: &ComponentEntry,
     instance_label: &str,
     ctx: &mut ExpansionCtx,
-) -> HashMap<String, Vec<InlineItem>> {
+) -> HashMap<String, (Vec<Modifier>, Vec<InlineItem>)> {
     use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
     let mut fills = HashMap::new();
     let mut items = children
         .iter()
         .filter_map(|item| match item {
-            InlineItem::SlotFill { slot, items } => Some((slot, items)),
+            InlineItem::SlotFill { slot, modifiers, items } => Some((slot, modifiers, items)),
             _ => None,
         })
         .peekable();
@@ -302,7 +303,7 @@ fn collect_instance_slots(
         return fills;
     }
     let names = collect_slot_names(&component.definition.body);
-    for (slot, items) in items {
+    for (slot, slot_modifiers, items) in items {
         let message = if !names.contains(slot) {
             Some(format!(
                 "Component '{}' has no slot '@{slot}'. Available slots: {}.",
@@ -329,7 +330,7 @@ fn collect_instance_slots(
             );
         }
         if names.contains(slot) {
-            fills.insert(slot.clone(), items.clone());
+            fills.insert(slot.clone(), (slot_modifiers.clone(), items.clone()));
         }
     }
     fills

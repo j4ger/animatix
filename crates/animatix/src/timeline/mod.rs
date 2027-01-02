@@ -377,6 +377,7 @@ pub struct Timeline {
     /// Build-only block-level timing defaults from the enclosing keyframe header
     /// (e.g. `#0.25s [1.75s, in_out]`).
     pub(crate) active_block_timing: Option<BlockTimingDefaults>,
+    pub(crate) active_block_birth_index: usize,
     /// Latest finite end of a lowered local time scope. Reactive `always`
     /// bodies do not create ordinary keyframes, but their scope still extends
     /// the inferred content duration so playback reaches its end boundary.

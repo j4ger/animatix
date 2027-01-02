@@ -163,3 +163,127 @@ pub(crate) fn rule_entrance_orphan_text(facts: &ReviewFacts, out: &mut Vec<RuleI
         }
     }
 }
+
+
+pub(crate) fn rule_entrance_fade_only_scene(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
+    let mut per_scene: std::collections::BTreeMap<&str, (usize, usize)> =
+        std::collections::BTreeMap::new();
+    for action in &facts.actions {
+        if action.category != animatix::timeline::ActionCategory::Entrance {
+            continue;
+        }
+        let is_fade = matches!(action.verb.as_str(), "fade_in" | "fade-in");
+        let entry = per_scene.entry(action.scene.as_str()).or_insert((0, 0));
+        entry.0 += 1;
+        if is_fade {
+            entry.1 += 1;
+        }
+    }
+    for (scene, (total, fades)) in per_scene {
+        if total >= 4 && fades == total {
+            out.push(RuleIssue {
+                rule_id: "entrance.fade-only-scene",
+                severity: rule_severity("entrance.fade-only-scene"),
+                persistence: Persistence::Held,
+                fix_hint: Some(FixHint {
+                    kind: "diversify_entrances",
+                    target: None,
+                    source_line: None,
+                    snippet: Some(
+                        "// Use semantic entrances (`#t [0.45s, stagger: 0.15s]` or `@slot [semantic, 0.45s]`)".to_string()
+                    ),
+                    marker: None,
+                    applicability: Some("maybe"),
+                }),
+                waived_by: None,
+                scene: Some(scene.to_string()),
+                time_s: None,
+                actors: Vec::new(),
+                source_line: None,
+                message: format!(
+                    "Scene `{scene}` uses only `fade_in` across all {total} entrance actions."
+                ),
+                evidence: serde_json::json!({
+                    "scene": scene,
+                    "entrance_count": total,
+                    "fade_in_count": fades,
+                }),
+                suggestion: "Mix semantic entrances (`settle_in`, `reveal_in`, `draw_in`, `pop_in`) or use `[semantic, 0.45s, stagger: 0.15s]` on Beat/slot scopes.".to_string(),
+                baseline_state: None,
+            });
+        }
+    }
+}
+
+pub(crate) fn rule_entrance_hard_cut_mid_scene(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
+    let entrance_targets: std::collections::BTreeSet<(&str, &str)> = facts
+        .actions
+        .iter()
+        .filter(|a| a.category == animatix::timeline::ActionCategory::Entrance)
+        .flat_map(|a| a.targets.iter().map(move |t| (a.scene.as_str(), t.as_str())))
+        .collect();
+
+    for actor in &facts.actors {
+        if !actor.visual
+            || actor.is_non_content
+            || actor.is_background
+            || actor.is_group_like
+            || actor.is_effect_scope
+            || actor.is_captions
+            || actor.is_particle_emitter
+            || actor.is_internal_fragment()
+            || actor.explicit_no_entrance
+            || actor.has_smooth_entrance_ramp
+        {
+            continue;
+        }
+        let Some(first_s) = actor.first_seen_s else {
+            continue;
+        };
+        if first_s <= 0.1 {
+            continue;
+        }
+        if entrance_targets.contains(&(actor.scene.as_str(), actor.label.as_str()))
+            || actor
+                .ancestors
+                .iter()
+                .any(|anc| entrance_targets.contains(&(actor.scene.as_str(), anc.as_str())))
+        {
+            continue;
+        }
+        out.push(RuleIssue {
+            rule_id: "entrance.hard-cut-mid-scene",
+            severity: rule_severity("entrance.hard-cut-mid-scene"),
+            persistence: Persistence::Held,
+            fix_hint: Some(FixHint {
+                kind: "add_entrance",
+                target: Some(actor.label.clone()),
+                source_line: actor.source_line,
+                snippet: Some(format!(
+                    "// Add `[0.45s, stagger: 0.15s]` on the Beat, `[semantic]` on `{}` or `[none]` if intentional",
+                    actor.label
+                )),
+                marker: None,
+                applicability: Some("maybe"),
+            }),
+            waived_by: None,
+            scene: Some(actor.scene.clone()),
+            time_s: Some(first_s),
+            actors: vec![actor.label.clone()],
+            source_line: actor.source_line,
+            message: format!(
+                "`{}` appears mid-scene at {:.2}s with no entrance animation.",
+                actor.label, first_s
+            ),
+            evidence: serde_json::json!({
+                "first_seen_s": first_s,
+                "actor_type": actor.actor_type,
+            }),
+            suggestion: format!(
+                "Add `[0.45s, stagger: 0.15s]` to the Beat or `[semantic]` to `{}`; add `[none]` if an instant cut is intentional.",
+                actor.label
+            ),
+            baseline_state: None,
+        });
+    }
+}

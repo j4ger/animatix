@@ -34,7 +34,7 @@ component Cell(value: Str, index: Str, width: Num = cell_w, height: Num = cell_h
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main {
+    @main [semantic] {
       board: Col, gap: theme.gap * 1.05, align: center {
         badges: Row, gap: theme.gap * 1.2, align: center {
           target_badge: Badge, label: "TARGET = 13", tint: theme.color.ink_secondary
@@ -50,7 +50,7 @@ component Cell(value: Str, index: Str, width: Num = cell_w, height: Num = cell_h
         note: CalloutCard, title: "STEP 1", body: "2 + 15 = 17 > 13, so shift the right pointer inward.", width: note_w, tint: theme.color.warn
       }
     }
-    @footer {
+    @footer [semantic, delay: 0.16s] {
       complexity: Text(complexity_note), role: roles::note, color: theme.color.ink_muted, text_align: center, max_width: safe_width(), fit_min_size: 14 * unit(), fit_max_lines: 1
     }
   }

@@ -2,7 +2,7 @@ use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
 use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
 use crate::review::rules::{
-    alignment::*, assertions::*, basic::*, occlusion::*, render_dependent::*, shorts_safe::*,
+    alignment::*, assertions::*, basic::*, entrance::{rule_entrance_fade_only_scene, rule_entrance_hard_cut_mid_scene}, occlusion::*, render_dependent::*, shorts_safe::*,
     spatial::*, structural::*, time_key, transition::*,
 };
 use crate::review::types::{
@@ -77,6 +77,9 @@ pub(crate) fn evaluate(
     rule_text_overflow(facts, &mut issues);
     rule_entrance_not_visible(facts, &mut issues);
     rule_entrance_orphan_text(facts, &mut issues);
+    rule_entrance_fade_only_scene(facts, &mut issues);
+    rule_entrance_hard_cut_mid_scene(facts, &mut issues);
+    rule_audio_tail_buffer(facts, &mut issues);
     rule_keyframe_redundant(facts, &mut issues);
     rule_scene_duration(facts, &mut issues);
     rule_actor_draw_missing(facts, &mut issues);

@@ -73,6 +73,9 @@ pub(super) fn actor(label: &str) -> ActorFact {
         is_background: false,
         in_stack: false,
         in_space3d: false,
+            explicit_no_entrance: false,
+            first_seen_s: Some(0.0),
+            has_smooth_entrance_ramp: false,
     }
 }
 

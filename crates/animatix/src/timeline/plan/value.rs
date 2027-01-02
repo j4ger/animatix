@@ -809,7 +809,7 @@ fn collect_actor_labels(statements: &[Stmt], output: &mut Vec<String>) {
                     collect_inline(children, output);
                 },
                 crate::ast::InlineItem::ComponentBody(body) => collect_actor_labels(body, output),
-                crate::ast::InlineItem::SlotMarker
+                crate::ast::InlineItem::SlotMarker { .. }
                 | crate::ast::InlineItem::Expr(..)
                 | crate::ast::InlineItem::LetDecl { .. } => {},
             }

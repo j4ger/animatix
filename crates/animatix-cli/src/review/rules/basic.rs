@@ -1021,3 +1021,49 @@ mod raw_math_tests {
         assert_eq!(detect_raw_math_token("2^n states"), None);
     }
 }
+
+
+pub(crate) fn rule_audio_tail_buffer(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
+    for scene in &facts.target.scenes {
+        let Some(audio_end_s) = scene.audio_max_end_s else {
+            continue;
+        };
+        let min_duration_s = audio_end_s + 1.0;
+        if scene.duration_s + 1e-6 < min_duration_s {
+            let suggested_s = audio_end_s + 1.5;
+            out.push(RuleIssue {
+                rule_id: "audio.tail-buffer",
+                severity: rule_severity("audio.tail-buffer"),
+                persistence: Persistence::Held,
+                fix_hint: Some(FixHint {
+                    kind: "extend_duration",
+                    target: None,
+                    source_line: None,
+                    snippet: Some(format!("config {{ duration: {suggested_s:.1} }}")),
+                    marker: None,
+                    applicability: Some("maybe"),
+                }),
+                waived_by: None,
+                scene: Some(scene.name.clone()),
+                time_s: Some(scene.start_s + scene.duration_s),
+                actors: Vec::new(),
+                source_line: None,
+                message: format!(
+                    "Scene `{}` ends at {:.2}s with less than 1.0s tail buffer after audio ends at {:.2}s.",
+                    scene.name, scene.duration_s, audio_end_s
+                ),
+                evidence: serde_json::json!({
+                    "scene": scene.name,
+                    "scene_duration_s": scene.duration_s,
+                    "audio_end_s": audio_end_s,
+                    "recommended_min_s": min_duration_s,
+                }),
+                suggestion: format!(
+                    "Extend scene duration to at least {:.1}s so narration settles cleanly before cutting.",
+                    suggested_s
+                ),
+                baseline_state: None,
+            });
+        }
+    }
+}

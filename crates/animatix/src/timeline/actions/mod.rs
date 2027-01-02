@@ -26,7 +26,7 @@ pub mod scale_presets;
 
 use effects::{Bounce, Pulse, Shake};
 use entrance::{FadeIn, WipeIn};
-use exit::FadeOut;
+use exit::{Clear, Exit, FadeOut};
 use highlight::{Highlight, Unhighlight};
 use motion::{Move, Rotate, Scale, Shift};
 use persistence::{Persist, Remove};

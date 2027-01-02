@@ -101,7 +101,7 @@ fn scrub_inline(items: &mut [InlineItem]) {
             },
             InlineItem::Expr(_, _) => {},
             InlineItem::LetDecl { span, .. } => *span = None,
-            InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
+            InlineItem::ComponentBody(_) | InlineItem::SlotMarker { .. } => {},
         }
     }
 }
@@ -1014,9 +1014,10 @@ fn every_inline_item_variant_round_trips() {
                 children: vec![],
             }],
         },
-        InlineItem::SlotMarker,
+        InlineItem::SlotMarker { modifiers: vec![] },
         InlineItem::SlotFill {
             slot: "header".into(),
+            modifiers: vec![],
             items: vec![InlineItem::Anonymous {
                 ty: "Text".into(),
                 positional_args: vec![],

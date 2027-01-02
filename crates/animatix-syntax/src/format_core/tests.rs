@@ -41,7 +41,7 @@ fn format_inline_for_loop_uses_newline_separator_and_uniform_indent() {
 
 #[test]
 fn format_inline_slot_and_multiline_expr_indent_every_line() {
-    let slot = InlineItem::SlotMarker;
+    let slot = InlineItem::SlotMarker { modifiers: vec![] };
     assert_eq!(format_inline_item(&slot, 2, 2), "    @slot");
 
     let chain = Expr::LetChain(

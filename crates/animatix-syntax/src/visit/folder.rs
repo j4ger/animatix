@@ -642,8 +642,9 @@ fn walk_fold_inline_item_dyn(folder: &mut dyn AstFolder, item: InlineItem) -> In
             body: body.into_iter().map(|c| folder.fold_inline_item(c)).collect(),
             span,
         },
-        InlineItem::SlotFill { slot, items } => InlineItem::SlotFill {
+        InlineItem::SlotFill { slot, modifiers, items } => InlineItem::SlotFill {
             slot,
+            modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
             items: items.into_iter().map(|c| folder.fold_inline_item(c)).collect(),
         },
         InlineItem::Expr(expr, span) => InlineItem::Expr(folder.fold_expr(expr), span),
@@ -653,7 +654,9 @@ fn walk_fold_inline_item_dyn(folder: &mut dyn AstFolder, item: InlineItem) -> In
             span,
         },
         InlineItem::ComponentBody(body) => InlineItem::ComponentBody(folder.fold_stmts(body)),
-        InlineItem::SlotMarker => InlineItem::SlotMarker,
+        InlineItem::SlotMarker { modifiers } => InlineItem::SlotMarker {
+            modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
+        },
     }
 }
 

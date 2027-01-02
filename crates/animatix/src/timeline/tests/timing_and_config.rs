@@ -688,3 +688,106 @@ fx.ca.offset = 12 [1s, yoyo, hold: 0.2s]
     assert!((peak - 12.0).abs() < 1e-3, "expected 12 at peak, got {peak}");
     assert!(end.abs() < 1e-3, "expected return to 0 at end, got {end}");
 }
+
+
+#[test]
+fn birth_entrance_semantic_and_beat_stagger_work_end_to_end() {
+    let src = r#"
+#1s [0.45s, stagger: 0.15s]
+box_a: Rect, at: (200, 200), size: (120, 80), color: #38bdf8
+title: Text, at: (200, 100), content: "Hello", font_size: 28, color: #f8fafc
+arrow: Arrow, from: (100, 300), to: (300, 300), color: #f59e0b
+instant_tag: Rect, at: (400, 200), size: (40, 40), color: #ef4444 [none]
+"#;
+    let report = build(src);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let tl = report.output;
+    let world = tl.world();
+
+    let box_id = world.get_id("box_a").expect("box_a");
+    let title_id = world.get_id("title").expect("title");
+    let arrow_id = world.get_id("arrow").expect("arrow");
+    let instant_id = world.get_id("instant_tag").expect("instant_tag");
+
+    // box_a (index 0): starts at 1000ms with settle_in (hidden before 1000ms, visible at 1450ms)
+    let box_before = world.style(box_id).opacity.as_ref().unwrap().evaluate(500);
+    let box_after = world.style(box_id).opacity.as_ref().unwrap().evaluate(1500);
+    assert!(box_before < 0.05, "box_a should be hidden before 1s, got {box_before}");
+    assert!(box_after > 0.95, "box_a should be visible after 1.45s, got {box_after}");
+
+    // title (index 1): starts at 1150ms (stagger 150ms) with reveal_in (char_progress)
+    let title_before = world.style(title_id).opacity.as_ref().unwrap().evaluate(500);
+    assert!(title_before < 0.05, "title should be hidden before 1.15s, got {title_before}");
+
+    // arrow (index 2): starts at 1300ms (stagger 300ms) with draw_in (stroke_progress)
+    let arrow_sp_mid = world.style(arrow_id).stroke_progress.as_ref().unwrap().evaluate(1400);
+    let arrow_sp_end = world.style(arrow_id).stroke_progress.as_ref().unwrap().evaluate(1800);
+    assert!(arrow_sp_mid > 0.05 && arrow_sp_mid < 0.95, "arrow should draw_in around 1.525s, got {arrow_sp_mid}");
+    assert!(arrow_sp_end > 0.95, "arrow should finish draw_in by 1.8s, got {arrow_sp_end}");
+
+    // instant_tag: opted out with [none]
+    assert!(world.explicit_no_entrance(instant_id), "instant_tag must record explicit_no_entrance");
+}
+
+#[test]
+fn slot_motion_inheritance_override_and_clear_exit_work() {
+    let src = r#"
+component Frame() {
+    main: Group, at: (400, 300) {
+        @slot [semantic, 0.4s, exit: fade_out, stagger: 0.1s]
+    }
+    badge: Group, at: (100, 100) {
+        @slot [none]
+    }
+}
+
+#0s
+page: Frame() {
+    @main {
+        c1: Rect, at: (0, 0), size: (80, 60), color: #38bdf8
+        c2: Rect, at: (120, 0), size: (80, 60), color: #f59e0b [pop_in]
+    }
+    @badge {
+        b1: Circle, radius: 20, color: #22c55e
+    }
+}
+
+#2s
+clear(page.main) [stagger: 0.1s]
+"#;
+    let mut modules = animatix_syntax::module::ModuleGraph::new();
+    let program = modules
+        .load_program_with_source(std::path::Path::new("virtual:///slot_motion.amx"), Some(src))
+        .expect("load component program");
+    let expanded = program.expand_components().expect("expand components");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let tl = report.output;
+    let world = tl.world();
+
+    let c1_id = world.get_id("c1").expect("c1");
+    let c2_id = world.get_id("c2").expect("c2");
+    let b1_id = world.get_id("b1").expect("b1");
+
+    // c1 and c2 inherited exit: fade_out (400ms) from @slot
+    assert_eq!(world.default_exit(c1_id).map(|(v, _, _)| v), Some("fade_out"));
+    assert_eq!(world.default_exit(c2_id).map(|(v, _, _)| v), Some("fade_out"));
+    // b1 inherited [none] from @badge slot
+    assert!(world.explicit_no_entrance(b1_id), "badge child should inherit [none]");
+
+    // c1 visible at 1.0s, faded out after clear at 2.0s + 0.4s = 2.4s
+    let c1_mid = world.style(c1_id).opacity.as_ref().unwrap().evaluate(1000);
+    let c1_end = world.style(c1_id).opacity.as_ref().unwrap().evaluate(2500);
+    let c2_end = world.style(c2_id).opacity.as_ref().unwrap().evaluate(2600);
+    assert!(c1_mid > 0.95, "c1 should be visible at 1.0s, got {c1_mid}");
+    assert!(c1_end < 0.05, "c1 should fade out after clear, got {c1_end}");
+    assert!(c2_end < 0.05, "c2 should fade out after staggered clear, got {c2_end}");
+}

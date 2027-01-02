@@ -186,9 +186,22 @@ pub(crate) struct BlockTimingDefaults {
     pub yoyo: bool,
     /// `hold:` on a keyframe header. Inherited only by assignments.
     pub hold_ms: Option<u64>,
+    /// Explicit beat-level birth entrance (`#2s [settle_in, 0.45s]` or `#2s [semantic, ...]`).
+    pub birth_entrance: Option<super::BirthEntranceSpec>,
+    /// Explicit beat-level exit verb (`#2s [..., exit: fade_out]`).
+    pub exit_verb: Option<super::ExitVerbSpec>,
+    /// Explicit beat-level stagger interval (`#2s [0.45s, stagger: 0.15s]`).
+    pub stagger_ms: Option<f64>,
 }
 
 impl BlockTimingDefaults {
+    /// True when the beat header opted into birth-entrance / exit / stagger
+    /// propagation for newly declared foreground actors. Pure `[dur, ease]`
+    /// blocks stay assignment/action-only to preserve backward compatibility.
+    pub(crate) fn has_birth_scope(self) -> bool {
+        self.birth_entrance.is_some() || self.exit_verb.is_some() || self.stagger_ms.is_some()
+    }
+
     pub(crate) fn scale(self, rate: f64) -> Self {
         Self {
             duration_ms: self.duration_ms.map(|ms| ms * rate),
@@ -197,6 +210,9 @@ impl BlockTimingDefaults {
             // `yoyo` is a flag, not a time value: never scale it.
             yoyo: self.yoyo,
             hold_ms: self.hold_ms.map(|ms| (ms as f64 * rate).round() as u64),
+            birth_entrance: self.birth_entrance,
+            exit_verb: self.exit_verb,
+            stagger_ms: self.stagger_ms.map(|ms| ms * rate),
         }
     }
 
@@ -206,6 +222,9 @@ impl BlockTimingDefaults {
             && self.easing.is_none()
             && !self.yoyo
             && self.hold_ms.is_none()
+            && self.birth_entrance.is_none()
+            && self.exit_verb.is_none()
+            && self.stagger_ms.is_none()
     }
 }
 

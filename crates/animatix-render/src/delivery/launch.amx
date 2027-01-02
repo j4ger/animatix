@@ -4,23 +4,23 @@ import "std/media"
 
 import "std/diagram"
 
-config { theme: "chalk", canvas: (1280, 720) }
+config { theme: "chalk", canvas: (1280, 720), transition: dip, transition_duration: 400ms }
 
 # Hook
 config { duration: 4 }
 #0s
   hook_frame: Frame, eyebrow: "PRODUCT LAUNCH", title: "Ship animations from plain text" {
-    @main {
+    @main [semantic] {
       hook_center: Col, gap: theme.gap * 0.6, align: center {
         hero_badge: Badge, label: "v1.0 RELEASE"
         hero_line: Text("Code once. Render crisp video, slides, and docs."), role: roles::body, max_width: safe_width() * 0.85
       }
     }
-    @footer {
+    @footer [semantic, delay: 0.16s] {
       hook_cta: Text("Fast local engine · deterministic output"), role: roles::note, color: theme.color.ink_muted, max_width: safe_width()
     }
   }
-play Mechanism [fade, 350ms]
+play Mechanism
 
 # Mechanism
 config { duration: 5 }
@@ -28,27 +28,27 @@ config { duration: 5 }
   mech_frame: Frame, eyebrow: "HOW IT WORKS", title: "Declarative scene graph" {
     @main {
       mech_split: Split, ratio: 0.54 {
-        @primary {
+        @primary [semantic] {
           flow: Col, gap: theme.gap, align: center {
             n_src: Node, label: "Source (.amx)", width: 248 * unit(), height: 68 * unit()
             n_eval: Node, label: "Timeline", width: 248 * unit(), height: 68 * unit()
             n_out: Node, label: "MP4 / HTML", width: 248 * unit(), height: 68 * unit()
           }
         }
-        @secondary {
+        @secondary [semantic, delay: 0.16s] {
           snippet: CodeFrame, title: "scene.amx", width: min(500 * unit(), secondary_width(0.54)),
             code: "#0s\ncard: Rect\n#1s\ncard.opacity = 1 [0.4s]"
         }
       }
     }
   }
-play Metrics [fade, 350ms]
+play Metrics
 
 # Metrics
 config { duration: 4.5 }
 #0s
   metrics_frame: Frame, eyebrow: "BENCHMARKS", title: "Built for iteration speed" {
-    @main {
+    @main [semantic] {
       grid: AdaptiveFlow, wide_cols: 3, stacked_cols: 1, gap: theme.gap * 1.2 {
         @items {
           m1: Col, gap: 8 * unit(), align: center {
@@ -71,16 +71,18 @@ config { duration: 4.5 }
   m1_val.value = 8 [1.2s, ease: ease_out]
   m2_val.value = 60 [1.2s, ease: ease_out]
   m3_val.value = 92 [1.2s, ease: ease_out]
-play Cta [fade, 350ms]
+play Cta
 
 # Cta
 config { duration: 3.5 }
 #0s
   cta_frame: Frame, eyebrow: "GET STARTED", title: "Try it in one command" {
-    @main {
+    @main [semantic] {
       cta_col: Col, gap: theme.gap * 0.6, align: center {
         cta_term: TerminalFrame, title: "terminal" {
-          cta_cmd: Code, text: "animatix init --template launch my-video\nanimatix render my-video -o out.mp4", language: "bash", font_size: 16 * unit()
+          @body {
+            cta_cmd: Code, text: "animatix init --template launch my-video\nanimatix render my-video -o out.mp4", language: "bash", font_size: 16 * unit()
+          }
         }
         cta_note: Badge, label: "animatix.dev"
       }

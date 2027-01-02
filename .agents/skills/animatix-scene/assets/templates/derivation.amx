@@ -19,7 +19,7 @@ let hl_pad = 6 * unit()
 
 #0s
   page: Frame, eyebrow: kicker, title: headline, eyebrow_color: theme.color.accent {
-    @main {
+    @main [semantic] {
       steps: Col, gap: theme.gap * 1.15, align: center {
         setup: Math, text: "S = 1 + 2 + cdots + n", role: roles::formula, font_size: eq_size, color: theme.color.ink, max_width: safe_width()
         rearranged: Math, text: "2S = @sum{(1 + n) + (2 + n - 1) + cdots + (n + 1)}", role: roles::formula, font_size: eq_size, color: theme.color.ink, max_width: safe_width(), opacity: 0
@@ -32,7 +32,7 @@ let hl_pad = 6 * unit()
   }
 
 #0.45s
-  rearranged.opacity = 1 [0.4s, ease: expo_out]
+  settle_in(rearranged) [0.35s, ease: ease_out]
   pulse(target: rearranged, intensity: 0.025) [0.35s]
 
 #1.2s
@@ -41,5 +41,5 @@ let hl_pad = 6 * unit()
 #2.2s
   highlight(target: rearranged, term: "sum", color: hl_soft, blend: normal, padding: hl_pad, radius: 5 * unit()) [0.35s]
   setup.opacity = 0.68 [0.4s, ease: ease_in_out]
-  evaluated.opacity = 1 [0.45s, ease: expo_out]
+  settle_in(evaluated) [0.35s, ease: ease_out]
   pulse(target: evaluated, intensity: 0.045) [0.35s]

@@ -25,6 +25,11 @@ pub(super) struct ActorKeyframeTiming {
     pub delay_ms: f64,
     pub supports_morph_options: bool,
     pub morph_options: MorphOptions,
+    pub duration_authored: bool,
+    pub ease_authored: bool,
+    pub birth_entrance: Option<crate::timeline::timing::BirthEntranceSpec>,
+    pub exit_verb: Option<crate::timeline::timing::ExitVerbSpec>,
+    pub stagger_ms: Option<f64>,
 }
 
 impl ActorKeyframeTiming {
@@ -45,7 +50,16 @@ impl ActorKeyframeTiming {
             delay_ms,
             supports_morph_options: false,
             morph_options: MorphOptions::default(),
+            duration_authored: false,
+            ease_authored: false,
+            birth_entrance: None,
+            exit_verb: None,
+            stagger_ms: None,
         }
+    }
+
+    pub(super) fn static_at(t_ms: u64) -> Self {
+        Self::plain(t_ms, t_ms, Easing::Linear, 0.0, 0.0)
     }
 }
 

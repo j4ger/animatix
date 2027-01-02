@@ -1,7 +1,7 @@
 //! Per-entity metadata that is not a keyframed property tier: visibility,
 //! authoring lock, and camera participation.
 
-/// Header data every entity carries.
+/// Header data every entity carries (kept strictly at 16 bytes).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EntityMeta {
     /// First frame (ms) this actor appears; `u64::MAX` until seen.
@@ -36,6 +36,15 @@ impl Default for EntityMeta {
     }
 }
 
+/// Sparse per-entity motion defaults (exit choreography & explicit entrance opt-out).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ActorMotionDefaults {
+    /// Inherited or declared intra-scene exit choreography (`verb`, `duration_ms`, `easing`).
+    pub default_exit: Option<(&'static str, f64, crate::easing::Easing)>,
+    /// True when the author explicitly opted out of entrance motion via `[none]`.
+    pub explicit_no_entrance: bool,
+}
+
 impl super::World {
     /// Borrow an entity's metadata.
     #[inline(always)]
@@ -68,5 +77,40 @@ impl super::World {
     #[inline(always)]
     pub fn meta_mut(&mut self, id: super::EntityId) -> &mut EntityMeta {
         self.meta.get_mut(id)
+    }
+
+    /// Read an entity's inherited or declared default exit choreography.
+    #[inline(always)]
+    pub fn default_exit(
+        &self,
+        id: super::EntityId,
+    ) -> Option<(&'static str, f64, crate::easing::Easing)> {
+        self.motion_defaults.get(id).and_then(|m| m.default_exit)
+    }
+
+    /// Record an entity's default exit choreography.
+    pub fn set_default_exit(
+        &mut self,
+        id: super::EntityId,
+        spec: Option<(&'static str, f64, crate::easing::Easing)>,
+    ) {
+        let mut entry = self.motion_defaults.get(id).cloned().unwrap_or_default();
+        entry.default_exit = spec;
+        self.motion_defaults.insert(id, entry);
+    }
+
+    /// Whether the author explicitly opted this entity out of entrance motion via `[none]`.
+    #[inline(always)]
+    pub fn explicit_no_entrance(&self, id: super::EntityId) -> bool {
+        self.motion_defaults
+            .get(id)
+            .is_some_and(|m| m.explicit_no_entrance)
+    }
+
+    /// Record that the author explicitly opted this entity out of entrance motion via `[none]`.
+    pub fn set_explicit_no_entrance(&mut self, id: super::EntityId, flag: bool) {
+        let mut entry = self.motion_defaults.get(id).cloned().unwrap_or_default();
+        entry.explicit_no_entrance = flag;
+        self.motion_defaults.insert(id, entry);
     }
 }

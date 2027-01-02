@@ -111,7 +111,7 @@ impl<'ast> AstVisitor<'ast> for RefCollector<'_> {
     }
 
     fn visit_inline_item(&mut self, item: &'ast InlineItem) {
-        if let InlineItem::SlotFill { slot, items } = item
+        if let InlineItem::SlotFill { slot, items, .. } = item
             && slot == "clip"
         {
             for child in items {

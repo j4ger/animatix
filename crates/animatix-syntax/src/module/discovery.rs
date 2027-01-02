@@ -89,7 +89,7 @@ fn inline_needs_span_clear(item: &InlineItem) -> bool {
         InlineItem::SlotFill { items, .. } => items.iter().any(inline_needs_span_clear),
         // `ComponentBody` wraps statements and may need import stripping itself.
         InlineItem::ComponentBody(_) => true,
-        InlineItem::SlotMarker | InlineItem::Expr(..) => false,
+        InlineItem::SlotMarker { .. } | InlineItem::Expr(..) => false,
         InlineItem::LetDecl { span, .. } => span.is_some_and(|span| span.file.is_none()),
     }
 }

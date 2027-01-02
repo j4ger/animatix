@@ -80,6 +80,12 @@ pub(crate) struct ActorFact {
     pub in_stack: bool,
     /// Actor is a `Space3D` or lives anywhere beneath one.
     pub in_space3d: bool,
+    /// True when the actor explicitly opted out of birth entrance via `[none]`.
+    pub explicit_no_entrance: bool,
+    /// First declared timestamp in seconds, when known.
+    pub first_seen_s: Option<f64>,
+    /// True when opacity, stroke_progress, clip_progress, or scale animates smoothly at birth.
+    pub has_smooth_entrance_ramp: bool,
 }
 
 impl ActorFact {
@@ -322,6 +328,8 @@ pub(crate) struct TargetSceneFacts {
     pub duration_s: f64,
     pub transition: Option<TargetTransitionFacts>,
     pub cues: Vec<SceneCueFact>,
+    /// Latest end timestamp (seconds) of any non-looped audio segment in this scene.
+    pub audio_max_end_s: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -525,6 +533,15 @@ fn collect_scene_cues(
     cues
 }
 
+fn collect_audio_max_end_s(timeline: &animatix::timeline::Timeline) -> Option<f64> {
+    timeline
+        .audio_segments()
+        .iter()
+        .filter(|seg| !seg.looped)
+        .filter_map(|seg| seg.duration_s.map(|d| seg.start_time_s + d))
+        .max_by(|a, b| a.total_cmp(b))
+}
+
 pub(crate) fn collect_target_scenes(target: &BuildTarget) -> Vec<TargetSceneFacts> {
     match target {
         BuildTarget::SingleScene(timeline) => {
@@ -535,6 +552,7 @@ pub(crate) fn collect_target_scenes(target: &BuildTarget) -> Vec<TargetSceneFact
                 duration_s,
                 transition: None,
                 cues: collect_scene_cues(timeline, 0.0, duration_s),
+                audio_max_end_s: collect_audio_max_end_s(timeline),
             }]
         },
         BuildTarget::MultiScene(composition) => {
@@ -553,6 +571,7 @@ pub(crate) fn collect_target_scenes(target: &BuildTarget) -> Vec<TargetSceneFact
                             duration_ms: edge.transition.duration_ms,
                         }),
                         cues: collect_scene_cues(&scene.timeline, start_s, scene.duration_s),
+                        audio_max_end_s: collect_audio_max_end_s(&scene.timeline),
                     })
                 })
                 .collect();
@@ -699,6 +718,25 @@ fn collect_actors_from_timeline(
             ),
             in_stack: !stack_ancestors.is_empty(),
             in_space3d: timeline.is_in_space3d(label),
+            explicit_no_entrance: world.explicit_no_entrance(id),
+            first_seen_s: (world.meta(id).first_seen_ms < u64::MAX)
+                .then(|| world.meta(id).first_seen_ms as f64 / 1000.0),
+            has_smooth_entrance_ramp: {
+                let style = world.style(id);
+                let has_opacity_ramp = style.opacity.as_ref().is_some_and(|track| {
+                    let kfs: Vec<_> = track.keyframes().iter().collect();
+                    kfs.windows(2).any(|w| {
+                        let (&t0, &(v0, _)) = w[0];
+                        let (&t1, &(v1, _)) = w[1];
+                        t1 >= t0 + 40 && v0 <= 0.05 && v1 >= 0.5
+                    })
+                });
+                let has_stroke_ramp = style
+                    .stroke_progress
+                    .as_ref()
+                    .is_some_and(|t| t.keyframes().len() >= 2);
+                has_opacity_ramp || has_stroke_ramp
+            },
         });
     }
 }

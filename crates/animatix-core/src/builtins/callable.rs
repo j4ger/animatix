@@ -52,6 +52,8 @@ pub enum TimelineBuiltin {
     GrowIn,
     /// Shrink toward an origin.
     ShrinkOut,
+    Exit,
+    Clear,
     /// Add a highlight.
     Highlight,
     /// Clear a highlight.
@@ -72,7 +74,7 @@ pub enum TimelineBuiltin {
 
 impl TimelineBuiltin {
     /// Every built-in timeline operation, in catalog order.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 31] = [
         Self::FadeIn,
         Self::WipeIn,
         Self::Move,
@@ -94,6 +96,8 @@ impl TimelineBuiltin {
         Self::PopIn,
         Self::GrowIn,
         Self::ShrinkOut,
+        Self::Exit,
+        Self::Clear,
         Self::Highlight,
         Self::Unhighlight,
         Self::Swap,
@@ -312,6 +316,8 @@ const CATALOG: &[ConstCallable] = &[
     callable!("pop_in", "Entrance", "Fade and scale into place with overshoot.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
     callable!("grow_in", "Entrance", "Grow from zero scale around an origin.", TIMELINE, false, &[TARGET, &[opt("from", ORIGIN)], TIMING, TARGETS]),
     callable!("shrink_out", "Exit", "Shrink toward an origin without fading.", TIMELINE, false, &[TARGET, &[opt("to", ORIGIN)], TIMING, TARGETS]),
+    callable!("exit", "Exit", "Animate an actor out using its inherited or default exit transition.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("clear", "Exit", "Animate direct children of a container out using their inherited exit transitions.", TIMELINE, false, &[TARGET, &[opt("stagger", DURATION)], TIMING, TARGETS]),
     callable!("highlight", "Effects", "Add a highlight behind content.", TIMELINE, false, &[ TARGET, &[ opt("color", COLOR), opt("blend", ConstType::Enum(crate::property::BLEND_MODES)), opt("padding", NUM), opt("radius", NUM), opt("outline", NUM), opt("opacity", NUM), opt("term", STR), opt("sub", STR), opt("nth", NUM), ], TIMING, TARGETS, ]),
     callable!("unhighlight", "Effects", "Remove a highlight.", TIMELINE, false, &[TARGET, &[opt("term", STR), opt("sub", STR), opt("nth", NUM)], TIMING, TARGETS]),
     callable!("swap", "Reorder", "Exchange two actors' layout positions.", TIMELINE, false, &[&[req("a", ACTOR), req("b", ACTOR)], TIMING]),

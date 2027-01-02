@@ -468,7 +468,7 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                 crate::ast::InlineItem::ComponentBody(body) => {
                     walk(body, Some(parent), labels, aliases);
                 },
-                crate::ast::InlineItem::SlotMarker => {},
+                crate::ast::InlineItem::SlotMarker { .. } => {},
                 crate::ast::InlineItem::SlotFill { items, .. }
                 | crate::ast::InlineItem::ForLoop { body: items, .. }
                 | crate::ast::InlineItem::Anonymous {

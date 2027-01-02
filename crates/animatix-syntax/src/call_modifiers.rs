@@ -82,6 +82,13 @@ pub fn merge_call_modifiers(expr: &Expr, modifiers: &[Modifier], span: Option<Sp
                     });
                 }
             },
+            Some("stagger" | "each") => {
+                merged_args.push(CallArgument {
+                    name: Some("stagger".to_string()),
+                    value: modifier.value.clone(),
+                    byte_span: None,
+                });
+            },
             Some("hold") => diagnostics.push(yoyo_unsupported_diagnostic("hold:", span)),
             Some(other) => {
                 diagnostics.push(

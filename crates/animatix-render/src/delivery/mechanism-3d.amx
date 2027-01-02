@@ -48,7 +48,7 @@ let base_steel = #434d60
             }
           }
         }
-        @secondary {
+        @secondary [semantic] {
           notes: Col, gap: theme.gap * 0.7, align: start {
             axis_badge: Badge, label: "EXPLODE · Z AXIS", tint: theme.color.accent
             detail: CalloutCard, title: "ASSEMBLY ORDER", body: callout_body, width: note_w, tint: theme.color.accent, opacity: 0
@@ -69,7 +69,7 @@ let base_steel = #434d60
   collar_unit.at = (0, 0, explode_mid) [1.25s, ease: spring(8, 0)]
 
 #1.95s
-  detail.opacity = 1 [0.4s, ease: expo_out]
+  settle_in(detail) [0.35s, ease: ease_out]
 
 #2.4s
   assembly.rotate = (0, 0, 44deg) [2.1s, ease: ease_in_out]
