@@ -440,6 +440,7 @@ function forgetInstance(inst) {
 
 const ASPECTS = {
   "16:9": 16 / 9,
+  "16:10": 16 / 10,
   "4:3": 4 / 3,
   "1:1": 1,
   "9:16": 9 / 16,

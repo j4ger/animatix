@@ -1,5 +1,5 @@
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--sans, 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
   font-synthesis: none;
 }
 * { box-sizing: border-box; }
@@ -15,19 +15,59 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 }
 [hidden] { display: none !important; }
 
+/* Shared shell container max-width contract across SiteHeader & SiteFooter */
+:is(.site-header, .project-footer) {
+  --shell-max: var(--page-max, 1456px);
+}
+:is(.site-header, .project-footer)[data-shell='wide'] {
+  --shell-max: var(--page-max-wide, 1720px);
+}
+:is(.site-header, .project-footer)[data-shell='journey'] {
+  --shell-max: var(--page-max-journey, 1800px);
+}
+.shell-inner {
+  width: 100%;
+  max-width: var(--shell-max);
+  margin-inline: auto;
+  padding-inline: max(var(--gutter, 20px), env(safe-area-inset-left, 0px)) max(var(--gutter, 20px), env(safe-area-inset-right, 0px));
+}
+
 p { line-height: 1.65; color: var(--muted); }
 h1, h2, h3, p { margin-top: 0; }
-h1, h2, h3 { font-weight: 550; letter-spacing: -.045em; }
-h1 { font-size: clamp(42px, 5.6vw, 78px); line-height: 1.08; margin-bottom: 24px; }
-h2 { font-size: clamp(28px, 3vw, 44px); line-height: 1.17; }
-h3 { font-size: 25px; line-height: 1.2; }
-.eyebrow { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .15em; font-weight: 600; color: var(--accent); margin-bottom: 24px; }
+h1, h2, h3 {
+  font-weight: 550;
+  letter-spacing: var(--tracking-display, -0.045em);
+}
+h1 {
+  font-size: clamp(42px, 5.6vw, 78px);
+  line-height: var(--leading-display, 1.08);
+  margin-bottom: 24px;
+}
+h2 {
+  font-size: clamp(28px, 3vw, 44px);
+  line-height: var(--leading-heading, 1.18);
+  letter-spacing: var(--tracking-heading, -0.025em);
+}
+h3 {
+  font-size: 25px;
+  line-height: var(--leading-heading, 1.22);
+  letter-spacing: var(--tracking-heading, -0.02em);
+}
+.eyebrow {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: .15em;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 24px;
+}
 
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
+  min-height: var(--control-min-h, 34px);
   padding: 13px 19px;
   border: 1px solid var(--edge);
   border-radius: 0;

@@ -3,40 +3,52 @@ import {github, pageUrl} from '../lib/content';
 import {pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
+interface Props {
+  wide?: boolean;
+  journey?: boolean;
+}
+
 const language = pageLanguage(Astro.currentLocale);
 const labels = ui(language);
 const {t} = labels;
+const {wide = false, journey = false} = Astro.props;
+const shellVariant = journey ? 'journey' : wide ? 'wide' : undefined;
 ---
-<footer class="project-footer">
-  <nav class="footer-links" aria-label={t('web-footer-navigation')}>
-    <a href={pageUrl(language, 'comparisons/')}>{t('web-nav-compare')}</a>
-    <a href={pageUrl(language, 'docs/web-sdk/')}>{t('web-sdk-guide-title')}</a>
-    <a href={github + '/releases'}>{t('web-github-releases')}</a>
-    <a href={github + '/issues'}>{t('web-github-issues')}</a>
-    <a href={github + '/blob/main/LICENSE'}>{t('web-license-mit')}</a>
-  </nav>
-  <div class="footer-colophon">
-    <p class="footer-colophon-text">animatix v0.1.0 · © 2027 <a href="https://github.com/j4ger">j4ger</a></p>
+<footer class="project-footer" data-shell={shellVariant}>
+  <div class="shell-inner footer-inner">
+    <nav class="footer-links" aria-label={t('web-footer-navigation')}>
+      <a href={pageUrl(language, 'comparisons/')}>{t('web-nav-compare')}</a>
+      <a href={pageUrl(language, 'docs/web-sdk/')}>{t('web-sdk-guide-title')}</a>
+      <a href={github + '/releases'}>{t('web-github-releases')}</a>
+      <a href={github + '/issues'}>{t('web-github-issues')}</a>
+      <a href={github + '/blob/main/LICENSE'}>{t('web-license-mit')}</a>
+    </nav>
+    <div class="footer-colophon">
+      <p class="footer-colophon-text">animatix v0.1.0 · © 2027 <a href="https://github.com/j4ger">j4ger</a></p>
+    </div>
   </div>
 </footer>
 
 <style>
   .project-footer {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 28px;
-    padding-block: 44px max(48px, calc(24px + env(safe-area-inset-bottom, 0px)));
+    width: 100%;
     border-top: 1px solid var(--line, var(--rule));
     color: var(--muted);
     font-size: .82rem;
+  }
+  .footer-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding-block: 40px max(44px, calc(24px + env(safe-area-inset-bottom, 0px)));
   }
   .footer-links {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 10px 24px;
+    gap: 8px 24px;
     font-family: var(--mono);
     font-size: .74rem;
     letter-spacing: .03em;
@@ -54,7 +66,7 @@ const {t} = labels;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding-inline: 28px;
+    padding-inline: 16px;
     text-align: center;
   }
   .footer-colophon-text {
@@ -79,15 +91,13 @@ const {t} = labels;
     text-decoration-color: var(--accent);
   }
   @media (pointer: coarse), (max-width: 720px) {
-    .footer-links a {
+    .footer-links a,
+    .footer-colophon-text a {
       display: inline-flex;
       align-items: center;
       min-height: 44px;
     }
     .footer-colophon-text a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 36px;
       padding-inline: 4px;
     }
   }

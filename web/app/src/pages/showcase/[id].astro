@@ -75,7 +75,7 @@ const patternControl = work.controls === 'start_pattern';
   .example-workspace { display: grid; align-items: start; gap: clamp(24px, 3vw, 44px); }
   .example-workspace > :global(.sample) { border-color: color-mix(in srgb, var(--work-color) 33%, var(--edge)); }
   .example-notes { display: grid; gap: 24px; min-width: 0; }
-  .example-notes h2 { margin: 0 0 10px; font-size: 1.22rem; line-height: 1.25; letter-spacing: -.025em; }
+  .example-notes h2 { margin: 0 0 10px; font-size: 1.22rem; line-height: var(--leading-heading, 1.25); letter-spacing: var(--tracking-heading, -.025em); }
   .example-notes p { margin: 0; font-size: .94rem; }
   .example-notes p.small { margin-block-start: 10px; font-size: .83rem; }
   .example-experiment {

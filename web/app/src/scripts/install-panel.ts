@@ -8,6 +8,8 @@ if (install) {
   const osButtons = [...install.querySelectorAll<HTMLButtonElement>('[data-os-switch]')];
   const osPanels = [...install.querySelectorAll<HTMLElement>('[data-platform-panel]')];
   const copyBtn = install.querySelector<HTMLButtonElement>('[data-copy-active]');
+  const webCopyBtn = install.querySelector<HTMLButtonElement>('[data-copy-web]');
+  const webCode = install.querySelector<HTMLElement>('[data-web-code]');
   const detected = desktopPlatform(navigator);
   const initialOs = detected === 'windows' ? 'windows' : 'unix';
 
@@ -55,5 +57,9 @@ if (install) {
       },
       {resetMs: 1600},
     );
+  }
+
+  if (webCopyBtn && webCode) {
+    bindCopyButton(webCopyBtn, () => webCode.textContent ?? '', {resetMs: 1600});
   }
 }

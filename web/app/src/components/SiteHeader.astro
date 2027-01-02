@@ -8,32 +8,43 @@ interface Props {
   id?: string;
   homeLinks?: boolean;
   playgroundUrl?: string;
+  wide?: boolean;
+  journey?: boolean;
 }
 
 const language = pageLanguage(Astro.currentLocale);
 const labels = ui(language);
 const {t} = labels;
 const route = sitePagePath(Astro.url.pathname, base);
-const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.props;
+const {
+  id,
+  homeLinks,
+  playgroundUrl = pageUrl(language, 'playground/'),
+  wide = false,
+  journey = false,
+} = Astro.props;
+const shellVariant = journey ? 'journey' : wide ? 'wide' : undefined;
 ---
-<header class="header site-header" id={id}>
-  <a class="site-brand" href={pageUrl(language)} aria-label={t('web-animatix-home')}>
-    <img src={url('logo.svg')} width="30" height="30" alt=""/>
-    <span>animatix<b>.</b></span>
-  </a>
-  <nav class="site-nav" aria-label={t('web-main-navigation')}>
-    <a href={pageUrl(language, 'docs/')} aria-current={route === 'docs/' ? 'page' : (route.startsWith('docs/') || route.startsWith('learn/') ? 'true' : undefined)}>{labels.docs}</a>
-    <a href={pageUrl(language, 'showcase/')} aria-current={route === 'showcase/' ? 'page' : (route.startsWith('showcase/') || route.startsWith('films/') ? 'true' : undefined)}>{labels.examples}</a>
-    <a href={playgroundUrl} aria-current={route === 'playground/' ? 'page' : (route.startsWith('playground/') ? 'true' : undefined)}>{labels.playground}</a>
-  </nav>
-  <div class="site-tools">
-    <a class="repo-link" href={github} aria-label="GitHub" title="GitHub">
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.86c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03A9.58 9.58 0 0 1 12 6.82c.85 0 1.71.12 2.51.34 1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.76c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/>
-      </svg>
-      <span>GitHub</span>
+<header class="header site-header" id={id} data-shell={shellVariant}>
+  <div class="shell-inner site-header-inner">
+    <a class="site-brand" href={pageUrl(language)} aria-label={t('web-animatix-home')}>
+      <img src={url('logo.svg')} width="30" height="30" alt=""/>
+      <span>animatix<b>.</b></span>
     </a>
-    <SitePreferences homeLinks={homeLinks}/>
+    <nav class="site-nav" aria-label={t('web-main-navigation')}>
+      <a href={pageUrl(language, 'docs/')} aria-current={route === 'docs/' ? 'page' : (route.startsWith('docs/') || route.startsWith('learn/') ? 'true' : undefined)}>{labels.docs}</a>
+      <a href={pageUrl(language, 'showcase/')} aria-current={route === 'showcase/' ? 'page' : (route.startsWith('showcase/') || route.startsWith('films/') ? 'true' : undefined)}>{labels.examples}</a>
+      <a href={playgroundUrl} aria-current={route === 'playground/' ? 'page' : (route.startsWith('playground/') ? 'true' : undefined)}>{labels.playground}</a>
+    </nav>
+    <div class="site-tools">
+      <a class="repo-link" href={github} aria-label="GitHub" title="GitHub">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.86c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03A9.58 9.58 0 0 1 12 6.82c.85 0 1.71.12 2.51.34 1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.76c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/>
+        </svg>
+        <span>GitHub</span>
+      </a>
+      <SitePreferences homeLinks={homeLinks}/>
+    </div>
   </div>
 </header>
 
@@ -41,22 +52,25 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
   .site-header {
     position: relative;
     z-index: 50;
+    width: 100%;
     --header-control-size: 34px;
-    display: grid;
-    grid-template-columns: minmax(max-content, 1fr) max-content max-content;
-    grid-template-areas: 'brand nav tools';
-    align-items: center;
-    gap: 12px clamp(12px, 1.8vw, 24px);
-    height: auto;
-    min-height: 70px;
-    padding-block: 12px;
     border-bottom: 1px solid var(--line);
     background: color-mix(in srgb, var(--bg) 82%, transparent);
     backdrop-filter: blur(12px);
   }
+  .site-header-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'brand nav tools';
+    align-items: center;
+    gap: 12px clamp(12px, 1.8vw, 24px);
+    min-height: 70px;
+    padding-block: 12px;
+  }
   .site-brand {
     grid-area: brand;
     justify-self: start;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -65,21 +79,22 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
     letter-spacing: -.055em;
     line-height: 1;
   }
-  .site-brand img { display: block; }
+  .site-brand img { display: block; flex-shrink: 0; }
   .site-brand b { color: var(--accent); transition: text-shadow 180ms ease; }
   .site-brand:hover b { text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 58%, transparent); }
   .site-nav {
     grid-area: nav;
+    min-width: 0;
     display: flex;
     align-items: stretch;
     justify-content: center;
-    gap: clamp(14px, 2.5vw, 38px);
-    width: auto;
+    gap: clamp(12px, 2.4vw, 38px);
     font-size: .9rem;
   }
   .site-nav a {
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 38px;
     border-block: 2px solid transparent;
     color: var(--muted);
@@ -125,6 +140,8 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
   @media (max-width: 620px) {
     .site-header {
       --header-control-size: 40px;
+    }
+    .site-header-inner {
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: 'brand tools' 'nav nav';
       row-gap: 6px;
@@ -132,22 +149,34 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
     }
     .site-brand { gap: 6px; font-size: 1.32rem; }
     .site-brand img { width: 26px; height: 26px; }
-    .site-nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; font-size: .86rem; }
-    .site-nav a { min-height: 44px; }
+    .site-nav {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+      font-size: .86rem;
+    }
+    .site-nav::-webkit-scrollbar { display: none; }
+    .site-nav a { flex: 1 0 auto; min-height: 44px; padding-inline: 6px; }
     .site-tools { padding-inline-start: 0; border-inline-start: 0; }
   }
   @media (max-width: 360px) {
-    .site-header { --header-control-size: 38px; column-gap: 8px; }
-    :global(.project-page) .site-header { padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); }
+    .site-header { --header-control-size: 40px; }
+    .site-header-inner { column-gap: 8px; }
     .site-brand { font-size: 1.22rem; }
     .site-brand img { width: 24px; height: 24px; }
+    .site-nav { gap: 4px; font-size: .82rem; }
+    .site-nav a { padding-inline: 4px; }
   }
   @media (pointer: coarse) {
     .site-header { --header-control-size: 44px; }
     .site-nav a { min-height: 44px; }
   }
   @media (max-height: 500px) and (orientation: landscape) {
-    .site-header {
+    .site-header-inner {
       min-height: 44px;
       padding-block: 4px;
     }

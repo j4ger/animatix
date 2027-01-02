@@ -4,8 +4,8 @@
   list-style: none;
   display: grid;
   place-items: center;
-  width: var(--header-control-size, 34px);
-  height: var(--header-control-size, 34px);
+  width: var(--header-control-size, var(--control-min-h, 34px));
+  height: var(--header-control-size, var(--control-min-h, 34px));
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 0;
@@ -15,9 +15,9 @@
 .site-preferences summary::-webkit-details-marker { display: none; }
 .site-preferences summary:hover, .site-preferences details[open] summary { border-color: var(--edge); color: var(--accent); }
 .theme-symbol {
-  width: 13px;
-  height: 13px;
-  border: 1.4px solid currentColor;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
   border-radius: 50%;
   background: linear-gradient(90deg, currentColor 50%, transparent 50%);
 }
@@ -27,7 +27,7 @@
   top: calc(100% + 7px);
   right: 0;
   display: grid;
-  min-width: 132px;
+  min-width: 136px;
   padding: 4px;
   gap: 1px;
   border: 1px solid var(--line);
@@ -37,14 +37,16 @@
 }
 .site-preferences details:not([open]) .preference-menu { display: none; }
 .preference-menu :is(a, button) {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
-  padding: 7px 9px;
+  min-height: var(--control-min-h, 34px);
+  padding: 7px 10px;
   border: 0;
   border-radius: 0;
   text-align: left;
   white-space: nowrap;
-  font: .8rem/1.45 system-ui, sans-serif;
+  font: .8rem/1.45 var(--sans, system-ui, sans-serif);
   color: var(--ink);
   background: transparent;
 }

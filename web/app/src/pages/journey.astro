@@ -8,7 +8,9 @@ import SiteDocument from '../layouts/SiteDocument.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import EditableScene from '../components/EditableScene.astro';
+import '../styles/site.css';
 import '../styles/journey.css';
+import '../styles/dialog.css';
 import '../styles/theme.css';
 import '../styles/preferences.css';
 
@@ -21,7 +23,7 @@ const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
 ---
 <SiteDocument {title} {description} htmlClass="journey-page" image={url('content/journey/quiet-carriage.webp')} preloadRuntime>
   <a class="skip" href="#story">{t('web-skip-to-the-explainer')}</a>
-  <SiteHeader id="choreography" playgroundUrl={editor}/>
+  <SiteHeader id="choreography" playgroundUrl={editor} journey/>
   <main id="story">
     <div class="journey">
       <div class="film">
@@ -62,38 +64,7 @@ const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
       <a href={editor + '&speaker_level=0.5'} data-edit-film="half">{t('web-try-half-strength')} <span aria-hidden="true">↑</span></a>
     </aside>
   </main>
-  <SiteFooter/>
+  <SiteFooter journey/>
   <noscript><p class="noscript">{t('web-the-text-tells-the-full-story-enable-javascript-to-play-the-film')}</p></noscript>
   <script src="../scripts/journey.ts"></script>
 </SiteDocument>
-
-<style is:global>
-  .journey-page .story-copy section[data-amx-cue] {
-    position: relative;
-    padding-inline-start: 20px;
-    border-inline-start: 1px solid var(--rule);
-  }
-  .journey-page .story-copy section[data-amx-cue]::before {
-    content: '';
-    position: absolute;
-    inset-inline-start: -1px;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: var(--accent);
-    border-radius: 0;
-    transform-origin: top center;
-    transform: scaleY(var(--step-progress, 0));
-    opacity: 0;
-    transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-    pointer-events: none;
-  }
-  .journey-page .story-copy section[data-amx-cue][data-step-active]::before {
-    opacity: 1;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .journey-page .story-copy section[data-amx-cue]::before {
-      transition: none;
-    }
-  }
-</style>

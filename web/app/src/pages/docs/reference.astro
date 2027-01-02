@@ -172,12 +172,14 @@ const statsSummary = choose(
   .docs-spec-index {
     margin-top: clamp(32px, 4vw, 52px);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: 14px;
   }
   .docs-spec-index h2 {
     margin: 0;
     font-size: clamp(1.2rem, 2vw, 1.5rem);
-    letter-spacing: -.02em;
+    letter-spacing: var(--tracking-heading, -.02em);
   }
   .docs-spec-index td:last-child {
     white-space: nowrap;

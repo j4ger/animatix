@@ -38,22 +38,21 @@ const {t} = ui(language);
 </div>
 
 <style>
-  .work-heading { padding: 20px 0 18px; }
-  .work-heading > .text-link { margin-bottom: 14px; color: var(--muted); }
-  .work-heading h1 { font-size: clamp(2.1rem, 3.8vw, 3rem); margin-bottom: 8px; }
+  .work-heading { padding: 18px 0 16px; }
+  .work-heading > .text-link { margin-bottom: 12px; color: var(--muted); }
+  .work-heading h1 {
+    font-size: clamp(1.9rem, 4.4vw, 3rem);
+    line-height: var(--leading-display, 1.08);
+    letter-spacing: var(--tracking-display, -.045em);
+    margin-bottom: 8px;
+  }
   @media (min-width: 900px) {
     .work-heading + :global(.sample:not([data-source-open])) {
-      max-width: clamp(600px, calc((100svh - 390px) * 16 / 9), 840px);
+      max-width: clamp(480px, calc((100svh - 370px) * 16 / 9), 840px);
       margin-inline: auto;
     }
   }
-  .lead { font-size: 19px; max-width: 64ch; }
-  @media (max-width: 800px) {
-    .work-heading h1 { font-size: 42px; }
-  }
-  @media (max-width: 520px) {
-    .work-heading h1 { font-size: 37px; }
-  }
+  .lead { font-size: clamp(1.02rem, 1.4vw, 1.18rem); max-width: 64ch; }
   .learning-notes { display: grid; gap: 20px 36px; margin-block: clamp(24px, 4vw, 48px); }
   .learning-notes h2 { font-size: 1.22rem; margin-block-end: 8px; }
   .learning-notes p { margin-block-end: 8px; max-width: 64ch; }

@@ -131,6 +131,9 @@ export function bindSourceEditor(
   editor.addEventListener('scroll', sync, {signal});
   const resizeObserver = new ResizeObserver(sync);
   resizeObserver.observe(editor);
+  document.fonts?.ready.then(() => {
+    if (!signal.aborted) sync();
+  }).catch(() => {});
   editor.addEventListener('compositionstart', () => {
     composing = true;
     frame.removeAttribute('data-highlighted');

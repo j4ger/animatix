@@ -13,38 +13,6 @@ export interface AlertDialogOptions {
   danger?: boolean;
 }
 
-const FALLBACK_STYLES = `
-.amx-dialog {
-  max-width: min(26rem, calc(100vw - 32px));
-  width: 100%;
-  padding: 0;
-  border: 1px solid var(--edge, rgba(255, 255, 255, 0.16));
-  border-radius: 10px;
-  background: var(--panel, #0d1118);
-  color: var(--ink, #f5f2eb);
-  box-shadow: 0 18px 48px var(--shadow, rgba(0, 0, 0, 0.55));
-}
-.amx-dialog::backdrop {
-  background: color-mix(in srgb, var(--bg, #090b0f) 72%, transparent);
-  backdrop-filter: blur(4px);
-}
-.amx-dialog-card { display: grid; gap: 12px; padding: 20px 22px; }
-.amx-dialog-title { margin: 0; font-size: 1.12rem; line-height: 1.3; letter-spacing: -.02em; color: var(--ink); }
-.amx-dialog-message { margin: 0; font-size: .9rem; line-height: 1.55; color: var(--muted); }
-.amx-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 6px; }
-.amx-dialog-btn {
-  min-height: 36px; padding: 7px 14px; border-radius: 6px;
-  border: 1px solid var(--edge); background: var(--surface); color: var(--ink);
-  font: 550 .84rem/1.3 system-ui, sans-serif; cursor: pointer;
-}
-.amx-dialog-btn:hover { border-color: var(--accent); }
-.amx-dialog-accept { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.amx-dialog-accept:hover { filter: brightness(1.06); }
-.amx-dialog[data-danger] .amx-dialog-accept {
-  background: var(--error-surface); border-color: color-mix(in srgb, var(--error-text) 48%, var(--edge)); color: var(--error-text);
-}
-`;
-
 interface DialogElements {
   dialog: HTMLDialogElement;
   title: HTMLHeadingElement;
@@ -56,18 +24,8 @@ interface DialogElements {
 let cached: DialogElements | undefined;
 let active = false;
 
-function ensureFallbackStyles() {
-  if (document.body.classList.contains('project-page')) return;
-  if (document.getElementById('amx-dialog-fallback-style')) return;
-  const style = document.createElement('style');
-  style.id = 'amx-dialog-fallback-style';
-  style.textContent = FALLBACK_STYLES;
-  document.head.append(style);
-}
-
 function getDialog(): DialogElements {
   if (cached && cached.dialog.isConnected) return cached;
-  ensureFallbackStyles();
 
   const existing = document.querySelector<HTMLDialogElement>('dialog[data-confirm-dialog]');
   if (existing) existing.remove();

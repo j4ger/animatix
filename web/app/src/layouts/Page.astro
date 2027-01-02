@@ -32,7 +32,7 @@ const {
 ---
 <SiteDocument {title} {description} {home} {homeLinks} {preloadRuntime} {noindex} {image} bodyClass={workspace ? 'project-page workspace-page' : 'project-page'}>
   <a class="skip" href="#main">{t('web-skip-to-content')}</a>
-  <SiteHeader homeLinks={homeLinks}/>
+  <SiteHeader homeLinks={homeLinks} {wide}/>
   <main id="main" class:list={['main', {wide}]}><slot/></main>
-  <SiteFooter/>
+  <SiteFooter {wide}/>
 </SiteDocument>

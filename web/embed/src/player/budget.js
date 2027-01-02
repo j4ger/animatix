@@ -89,7 +89,10 @@ export const budgetMethods = {
     const MAX_RASTER_PIXELS = 3686400;
     const MAX_SUPERSAMPLE = 2.0;
     const cap = Math.min(MAX_SUPERSAMPLE, Math.sqrt(MAX_RASTER_PIXELS / (sceneW * sceneH)));
-    const display = Math.min(cap, deviceW / sceneW, deviceH / sceneH);
+    const axisScale = (typeof this._fit === "function" && this._fit() === "cover")
+      ? Math.max(deviceW / sceneW, deviceH / sceneH)
+      : Math.min(deviceW / sceneW, deviceH / sceneH);
+    const display = Math.min(cap, axisScale);
     return display > 0 ? display : 1;
   },
 
