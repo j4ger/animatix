@@ -844,3 +844,38 @@ config { canvas: (1280, 720) }
         "child card_a must not receive a duplicate birth entrance, got {card_a_op_420}"
     );
 }
+
+#[test]
+fn delayed_birth_entrance_preserves_explicit_translucent_opacity() {
+    let src = r#"
+config { canvas: (1280, 720) }
+
+#0.3s [settle_in, 0.4s, stagger: 0.1s]
+  panel: Rect((240, 140)), at: (400, 360), color: #1e293b, opacity: 0.45
+  note: Text("Translucent"), at: (800, 360), font_size: 24, color: #f8fafc, opacity: 0.6
+"#;
+    let report = build(src);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let tl = report.output;
+    let world = tl.world();
+
+    let panel_id = world.get_id("panel").expect("panel");
+    let note_id = world.get_id("note").expect("note");
+
+    let panel_before = world.style(panel_id).opacity.as_ref().unwrap().evaluate(200);
+    let panel_after = world.style(panel_id).opacity.as_ref().unwrap().evaluate(800);
+    assert!(panel_before < 0.05, "panel should be hidden before 0.3s, got {panel_before}");
+    assert!(
+        (panel_after - 0.45).abs() < 0.01,
+        "panel should settle at authored opacity 0.45, got {panel_after}"
+    );
+
+    let note_before = world.style(note_id).opacity.as_ref().unwrap().evaluate(350);
+    let note_after = world.style(note_id).opacity.as_ref().unwrap().evaluate(900);
+    assert!(note_before < 0.05, "note should be hidden before 0.4s, got {note_before}");
+    assert!(
+        (note_after - 0.6).abs() < 0.01,
+        "note should settle at authored opacity 0.6, got {note_after}"
+    );
+}
