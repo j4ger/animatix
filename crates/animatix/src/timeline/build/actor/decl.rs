@@ -889,6 +889,7 @@ impl Timeline {
             let world = std::sync::Arc::make_mut(&mut self.world);
             world.meta_mut(track_id).hidden_by_default = true;
             let opacity = world.style_mut(track_id).opacity.ensure(1.0);
+            opacity.keyframes_mut().clear();
             opacity.add_keyframe(0, 0.0, Easing::Linear);
             opacity.add_keyframe(t_eff.saturating_sub(1), 0.0, Easing::Linear);
         }
