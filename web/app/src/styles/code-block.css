@@ -91,6 +91,11 @@
   border-color: var(--accent);
   color: var(--accent);
 }
+.docs-copy-btn[data-copy-error] {
+  border-color: var(--error-text);
+  background: var(--error-surface);
+  color: var(--error-text);
+}
 
 @keyframes amx-copy-flash {
   0% {

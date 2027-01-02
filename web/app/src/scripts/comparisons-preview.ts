@@ -1,12 +1,16 @@
 import {createPreviewPlayer} from './preview-player';
 
-const page = document.querySelector<HTMLElement>('.compare-page[data-player-module]');
-const moduleUrl = page?.dataset.playerModule;
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const cards = [...document.querySelectorAll<HTMLElement>('.compare-card[data-preview-source]')];
+export function initComparisonsPreview(
+  doc: ParentNode = document,
+  createPreview: typeof createPreviewPlayer = createPreviewPlayer,
+): void {
+  const page = doc.querySelector<HTMLElement>('.compare-page[data-player-module]');
+  const moduleUrl = page?.dataset.playerModule;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const cards = [...doc.querySelectorAll<HTMLElement>('.compare-card[data-preview-source]')];
+  if (!moduleUrl || !cards.length) return;
 
-if (moduleUrl && cards.length) {
-  const preview = createPreviewPlayer(moduleUrl);
+  const preview = createPreview(moduleUrl);
   let activeCard: HTMLElement | null = null;
   let hoverTimer = 0;
   let requestToken = 0;
@@ -77,4 +81,9 @@ if (moduleUrl && cards.length) {
     if (document.hidden) stopPreview();
   });
   window.addEventListener('scroll', () => stopPreview(), {passive: true});
+
+}
+
+if (typeof document !== 'undefined') {
+  initComparisonsPreview();
 }

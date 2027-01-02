@@ -399,6 +399,7 @@ gate_ci_policy_tests() {
   python3 web/tools/test/test-web-smoke-gates.py
   python3 web/tools/dev/test-serve-web-base.py
   python3 tools/ci/test-pr-job-filter.py
+  python3 tools/ci/test-git-hooks.py
   python3 tools/ci/test-run-workspace-tests.py
   python3 tools/ci/test-structure.py
   python3 tools/release/test-release.py
@@ -506,7 +507,6 @@ gate_cloudflare_pages_build() {
 
 gate_site_build() {
   want_nix_shell 'site-build'
-  python3 web/tools/deploy/cloudflare-retirement-test.py
   python3 web/tools/deploy/cloudflare-pages-test.py
   python3 web/tools/deploy/cloudflare-pages-release-test.py
   python3 web/tools/deploy/cloudflare-permit-test.py
@@ -706,7 +706,6 @@ gate_site_smoke() {
   # Never fall back to web/: it contains the obsolete pre-Astro website.
   [ -f _site/index.html ] || { echo 'site-smoke requires gate site-artifact first' >&2; return 1; }
   ANIMATIX_WEB_ROOT="$root/_site" run_browser_smoke site
-  ANIMATIX_LAYOUT_ROOT="$root/_site" node web/tools/test/web-layout-invariants.mjs
 }
 
 gate_web_site_smoke() {

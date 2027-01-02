@@ -18,6 +18,7 @@ export function contracts(suite, depth = 'critical') {
     { path: '/zh/films/rolling-shutter/', action: 'rain-preset', players: 1 },
     { path: '/docs/', action: 'static', players: 0, links: ['/docs/quickstart/', '/learn/', '/docs/reference/'] },
     { path: '/docs/quickstart/', action: 'static', players: 0, links: ['/docs/', '/playground/'] },
+    { path: '/docs/reference/', action: 'api-reference', players: 0, links: ['/docs/', '/playground/'] },
     { path: '/journey/', action: 'story', players: 1 },
     { path: '/learn/make-something-move/', action: 'load', players: 1, motion: true },
     { path: '/learn/techniques/stagger/', action: 'load', players: 1, editSource: {duration: 5.5, stamp: 1} },

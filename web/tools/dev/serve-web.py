@@ -249,6 +249,57 @@ def cache_control(path):
     return "no-cache"
 
 
+
+def negotiate_precompressed_twins(accept_encoding: str):
+    if not accept_encoding:
+        return []
+    explicit_q = {}
+    wildcard_q = None
+    for raw_item in accept_encoding.split(","):
+        item = raw_item.strip()
+        if not item:
+            continue
+        parts = [p.strip() for p in item.split(";")]
+        token = parts[0].lower()
+        if not token:
+            continue
+        q = 1.0
+        valid = True
+        for param in parts[1:]:
+            if not param:
+                continue
+            key, sep, val = param.partition("=")
+            if sep and key.strip().lower() == "q":
+                try:
+                    parsed = float(val.strip())
+                except ValueError:
+                    valid = False
+                    break
+                if not (0.0 <= parsed <= 1.0):
+                    valid = False
+                    break
+                q = parsed
+        if not valid:
+            continue
+        if token == "*":
+            wildcard_q = q if wildcard_q is None else max(wildcard_q, q)
+        else:
+            explicit_q[token] = q if token not in explicit_q else max(explicit_q[token], q)
+
+    candidates = []
+    for priority, (encoding, ext) in enumerate((("br", ".br"), ("gzip", ".gz"))):
+        if encoding in explicit_q:
+            q = explicit_q[encoding]
+        elif wildcard_q is not None:
+            q = wildcard_q
+        else:
+            q = 0.0
+        if q > 0.0:
+            candidates.append((-q, priority, encoding, ext))
+    candidates.sort()
+    return [(encoding, ext) for _, _, encoding, ext in candidates]
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -300,13 +351,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def send_head(self):
-        # Prefer precompressed twins when the client accepts them.
+        # Prefer precompressed twins when the client accepts them (RFC 9110 q-values).
         path = self.translate_path(self.path)
         accept_encoding = self.headers.get("Accept-Encoding", "")
         if os.path.isfile(path) and not path.endswith((".br", ".gz")):
-            for encoding, ext in (("br", ".br"), ("gzip", ".gz")):
-                if encoding not in accept_encoding:
-                    continue
+            for encoding, ext in negotiate_precompressed_twins(accept_encoding):
                 twin_path = path + ext
                 if os.path.isfile(twin_path):
                     # Serve the twin with the original's type + Content-Encoding.

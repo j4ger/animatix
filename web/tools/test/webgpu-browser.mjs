@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import net from 'node:net';
 import { Cdp } from './cdp-client.mjs';
 
@@ -59,4 +61,42 @@ export function webGpuChromiumArgs(cdpPort, profile, { headless = false } = {}) 
   ];
   if (headless) args.unshift('--headless=new', '--use-gl=angle', '--use-angle=vulkan');
   return args;
+}
+
+export function findChromium() {
+  for (const envBin of [process.env.CHROMIUM_BIN, process.env.CHROME]) {
+    if (envBin && existsSync(envBin)) return envBin;
+  }
+  for (const bin of ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']) {
+    try {
+      const found = execFileSync('which', [bin], { encoding: 'utf8' }).trim();
+      if (found) return found;
+    } catch {
+      // keep probing
+    }
+  }
+  throw new Error('No Chromium binary found on PATH (set CHROMIUM_BIN)');
+}
+
+export async function openCdpPageTarget(debugPort, { newWindow = false, timeoutMs = 5_000 } = {}) {
+  if (newWindow) {
+    const version = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    })).json();
+    const browser = new Cdp(version.webSocketDebuggerUrl);
+    await browser.open();
+    let targetId;
+    try {
+      ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true }));
+    } finally {
+      browser.close();
+    }
+    return `ws://127.0.0.1:${debugPort}/devtools/page/${targetId}`;
+  }
+  const response = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, {
+    method: 'PUT',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw new Error(`CDP target failed: ${response.status}`);
+  return (await response.json()).webSocketDebuggerUrl;
 }

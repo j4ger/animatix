@@ -1,8 +1,13 @@
 import {createPreviewPlayer} from './preview-player';
 import {bindTablist} from './ui-controls';
 
-const root = document.querySelector<HTMLElement>('[data-swiss-index]');
-if (root) {
+export function initEditorialSpreads(
+  doc: ParentNode = document,
+  createPreview: typeof createPreviewPlayer = createPreviewPlayer,
+): void {
+  const root = doc.querySelector<HTMLElement>('[data-swiss-index]');
+  if (!root) return;
+
   const tablist = root.querySelector<HTMLElement>('.swiss-table-body[role="tablist"]');
   const rows = [...root.querySelectorAll<HTMLButtonElement>('[data-index-row]')];
   const posterImg = root.querySelector<HTMLImageElement>('[data-stage-poster]');
@@ -16,7 +21,7 @@ if (root) {
   const moduleUrl = mount?.dataset.module;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const preview = moduleUrl ? createPreviewPlayer(moduleUrl) : null;
+  const preview = moduleUrl ? createPreview(moduleUrl) : null;
   let inView = false;
   let scrubbing = false;
   let activePointerId: number | null = null;
@@ -222,4 +227,9 @@ if (root) {
       }
     });
   }
+
+}
+
+if (typeof document !== 'undefined') {
+  initEditorialSpreads();
 }

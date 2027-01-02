@@ -6,12 +6,13 @@ import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import net from 'node:net';
 import {Cdp,until,sleep,instrumentation,navigationCommitted} from './web-smoke-browser.mjs';
 import {contracts,siteBase,withBase} from './web-smoke-contracts.mjs';
 import {journey} from './web-smoke-journeys.mjs';
 import {chromiumLaunch} from './web-smoke-launch.mjs';
 import {visualPreflight} from './web-smoke-preflight.mjs';
+import {runLayoutInvariants} from './web-layout-invariants.mjs';
+import {freePort,killGroup as kill,openCdpPageTarget} from './webgpu-browser.mjs';
 const ROOT=dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const SUITE=process.env.SMOKE_SUITE || 'sdk';
 const WEB_ROOT=resolve(ROOT,process.env.ANIMATIX_WEB_ROOT || (SUITE==='site'?'_site':'web'));
@@ -27,33 +28,8 @@ if (!Number.isInteger(rawConcurrency) || rawConcurrency < 1) {
 const CONCURRENCY = Math.min(rawConcurrency, Math.max(1, PAGES.length));
 const PAGE_BUDGET=180000;
 const run=promisify(execFile);
-function freePort() {
-  return new Promise((resolve,reject)=>{
-    const s=net.createServer();s.on('error',reject);s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port));});
-  });
-}
-function kill(child) {
-  if(!child || child.exitCode!==null)return;
-  try{process.kill(-child.pid,'SIGKILL');}catch{child.kill('SIGKILL');}
-}
 async function openTab(debugPort, newWindow = false) {
-  let wsUrl;
-  if (newWindow) {
-    const version = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`, {signal: AbortSignal.timeout(5000)})).json();
-    const browser = new Cdp(version.webSocketDebuggerUrl);
-    await browser.open();
-    let targetId;
-    try {
-      ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true }));
-    } finally {
-      browser.close();
-    }
-    wsUrl = `ws://127.0.0.1:${debugPort}/devtools/page/${targetId}`;
-  } else {
-    const response=await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`,{method:'PUT',signal:AbortSignal.timeout(5000)});
-    if(!response.ok)throw Error(`CDP target failed: ${response.status}`);
-    wsUrl = (await response.json()).webSocketDebuggerUrl;
-  }
+  const wsUrl = await openCdpPageTarget(debugPort, {newWindow});
   const state={cdp:new Cdp(wsUrl),pageErrors:[],consoleLog:'',networkLog:'',ran:0};
   state.cdp.onEvent=event=>{
     if(event.method==='Runtime.consoleAPICalled'){
@@ -195,6 +171,19 @@ async function main(){
     const rejected=settled.find(r=>r.status==='rejected');
     if(firstError)throw firstError;
     if(rejected)throw rejected.reason;
+
+    if(SUITE==='site' && process.env.SMOKE_SKIP_LAYOUT_INVARIANTS !== '1'){
+      current='layout-invariants';
+      const started=Date.now();
+      const layoutTab=await openTab(debugPort);
+      tabs.push(layoutTab);
+      failedCdp=layoutTab.cdp;
+      failedPage=current;
+      await runLayoutInvariants({cdp:layoutTab.cdp,origin:base,prefix:PREFIX});
+      failedCdp=null;
+      failedPage=null;
+      record({kind:'page-complete',page:current,durationMs:Date.now()-started});
+    }
 
     if(SUITE==='sdk'){
       current='WebGL2 fallback';

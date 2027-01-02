@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Opt-in git pre-push hook for Animatix.
+# Enable once per clone (activates both pre-commit and pre-push):
+#   git config core.hooksPath tools/git-hooks
+# Bypass in an emergency:
+#   git push --no-verify   (or ANIMATIX_SKIP_HOOKS=1)
+set -euo pipefail
+
+[[ "${ANIMATIX_SKIP_HOOKS:-0}" == "1" ]] && exit 0
+
+repo_root="$(git rev-parse --show-toplevel)"
+exec bash "$repo_root/tools/ci/preflight.sh"

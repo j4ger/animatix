@@ -47,7 +47,7 @@ DOCS_ONLY_PREFIXES = (
     "docs/",
     ".agents/",
     ".claude-plugin/",
-    ".githooks/",
+    "tools/git-hooks/",
     "tools/docs/",
     "tools/content/",
     "tools/release/",
