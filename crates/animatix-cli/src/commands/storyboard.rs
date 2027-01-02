@@ -8,7 +8,7 @@ use clap::{Args as ClapArgs, ValueEnum};
 use tracing::{error, info};
 
 use super::render::export_debug_options;
-use crate::build::{BuildOverrides, load_and_build};
+use crate::build::{BuildOverrides, load_and_build_for_export};
 use crate::frame_source::{DEFAULT_TOLERANCE, FrameView, frame_ink_fraction};
 use crate::io_paths::{
     HoldSpec, derive_sibling_output, emit_summary, parse_hold_spec, parse_time_literal,
@@ -285,7 +285,7 @@ pub fn run(args: StoryboardArgs) {
 
     let result = match effective_mode {
         StoryboardMode::Plan => {
-            let (target, _) = load_and_build(&resolved_input, &set);
+            let target = load_and_build_for_export(&resolved_input, &set);
             let extracted = beats::extract_semantic_beats(&target, None);
             if let Some(json_path) = beats_json.as_deref()
                 && let Err(e) = beats::write_beats_json(&extracted, json_path)
@@ -398,7 +398,7 @@ pub(crate) fn render_storyboard(
     output: Option<PathBuf>,
 ) -> Result<(PathBuf, usize), String> {
     info!("Generating storyboard for {}", input.display());
-    let (target, _) = load_and_build(input, set);
+    let target = load_and_build_for_export(input, set);
     let canvas_size = target.configured_canvas_size();
     let (default_tw, default_th) = canvas_size
         .map(|(w, h)| ((w / 2).clamp(320, 640), (h / 2).clamp(180, 360)))

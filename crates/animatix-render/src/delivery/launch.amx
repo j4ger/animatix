@@ -10,13 +10,13 @@ config { theme: "chalk", canvas: (1280, 720), transition: dip, transition_durati
 config { duration: 4 }
 #0s
   hook_frame: Frame, eyebrow: "PRODUCT LAUNCH", title: "Ship animations from plain text" {
-    @main  [semantic] {
+    @main [semantic] {
       hook_center: Col, gap: theme.gap * 0.6, align: center {
         hero_badge: Badge, label: "v1.0 RELEASE"
         hero_line: Text("Code once. Render crisp video, slides, and docs."), role: roles::body, max_width: safe_width() * 0.85
       }
     }
-    @footer  [semantic, delay: 0.16s] {
+    @footer [semantic, delay: 0.16s] {
       hook_cta: Text("Fast local engine · deterministic output"), role: roles::note, color: theme.color.ink_muted, max_width: safe_width()
     }
   }
@@ -28,14 +28,14 @@ config { duration: 5 }
   mech_frame: Frame, eyebrow: "HOW IT WORKS", title: "Declarative scene graph" {
     @main {
       mech_split: Split, ratio: 0.54 {
-        @primary  [semantic] {
+        @primary [semantic] {
           flow: Col, gap: theme.gap, align: center {
             n_src: Node, label: "Source (.amx)", width: 248 * unit(), height: 68 * unit()
             n_eval: Node, label: "Timeline", width: 248 * unit(), height: 68 * unit()
             n_out: Node, label: "MP4 / HTML", width: 248 * unit(), height: 68 * unit()
           }
         }
-        @secondary  [semantic, delay: 0.16s] {
+        @secondary [semantic, delay: 0.16s] {
           snippet: CodeFrame, title: "scene.amx", width: min(500 * unit(), secondary_width(0.54)),
             code: "#0s\ncard: Rect\n#1s\ncard.opacity = 1 [0.4s]"
         }
@@ -48,7 +48,7 @@ play Metrics
 config { duration: 4.5 }
 #0s
   metrics_frame: Frame, eyebrow: "BENCHMARKS", title: "Built for iteration speed" {
-    @main  [semantic] {
+    @main [semantic] {
       grid: AdaptiveFlow, wide_cols: 3, stacked_cols: 1, gap: theme.gap * 1.2 {
         @items {
           m1: Col, gap: 8 * unit(), align: center {
@@ -77,7 +77,7 @@ play Cta
 config { duration: 3.5 }
 #0s
   cta_frame: Frame, eyebrow: "GET STARTED", title: "Try it in one command" {
-    @main  [semantic] {
+    @main [semantic] {
       cta_col: Col, gap: theme.gap * 0.6, align: center {
         cta_term: TerminalFrame, title: "terminal" {
           @body {

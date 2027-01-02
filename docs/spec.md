@@ -574,8 +574,8 @@ explicit `ease` controls how the wipe or sequence advances.
 
 Entrance and exit presets are ordinary timeline callables:
 `fade_in`, `draw_in`, `wipe_in`, `reveal_in`, `settle_in`, `pop_in`, `grow_in`,
-`fade_out`, `draw_out`, `wipe_out`, `reveal_out`, `shrink_out`, and `exit`.
-`exit(target)` animates one or more actors out using each actor's inherited `exit:` choreography (from its declaration, enclosing beat header, or component `@slot [...]`), falling back to `fade_out` (`260ms`, `in`) when no default exit was declared; trailing `[dur, ease]` modifiers override the inherited timing. Other built-ins
+`fade_out`, `draw_out`, `wipe_out`, `reveal_out`, `shrink_out`, `exit`, and `clear`.
+`exit(target)` animates one or more actors out using each actor's inherited `exit:` choreography (from its declaration, enclosing beat header, or component `@slot [...]`), falling back to `fade_out` (`260ms`, `in`) when no default exit was declared; trailing `[dur, ease]` modifiers override the inherited timing. `clear(container)` applies `exit` across the direct children of a container (supporting `[stagger: ...]` and `[dur, ease]` overrides) so a stage or slot can be cleared cleanly in one line. Other built-ins
 include `shake`, `pulse`, `bounce`, `highlight`, `unhighlight`, `persist`,
 `remove`, `swap`, `reorder`, `handoff`, `burst`, `emit_pulse`, and `capture`.
 

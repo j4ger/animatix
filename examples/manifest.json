@@ -226,6 +226,14 @@
       }
     },
     {
+      "id": "sweep-and-loft",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/sweep-and-loft.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
       "id": "micro-physics",
       "kind": "labs",
       "public_scene": true,

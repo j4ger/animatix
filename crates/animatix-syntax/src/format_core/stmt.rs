@@ -132,7 +132,6 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
         InlineItem::SlotMarker { modifiers } => {
             let mut out = String::from("@slot");
             if !modifiers.is_empty() {
-                out.push(' ');
                 out.push_str(&format_modifiers(modifiers, None, indent_size));
             }
             out
@@ -146,11 +145,7 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
             modifiers,
             items,
         } => {
-            let mods = if modifiers.is_empty() {
-                String::new()
-            } else {
-                format!(" {}", format_modifiers(modifiers, None, indent_size))
-            };
+            let mods = format_modifiers(modifiers, None, indent_size);
             format!("@{slot}{mods} {}", format_inline_block(items, "\n", 0, indent_size))
         },
     };

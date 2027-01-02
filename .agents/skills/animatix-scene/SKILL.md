@@ -22,7 +22,6 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 | 3D mechanism / exploded parts | `assets/templates/mechanism-3d.amx` (`animatix init --template mechanism-3d`) |
 | 9:16 portrait short-form explainer | `assets/templates/shorts.amx` (`animatix init --template shorts`) |
 | 1:1 square feed / card explainer | `assets/templates/square.amx` (`animatix init --template square`) |
-| Documentary / scoped-motion frame | `assets/templates/documentary.amx` (`DocumentaryFrame` with `@slot [semantic, exit: fade_out, stagger: 0.08s]`) |
 | Minimal / article companion | `animatix init --template minimal` or `animatix init --template article` |
 | Multi-scene / transitions | `references/transition-overlap.md` |
 | Narrated / launch video | `animatix init --template narrated`, `animatix init --template launch`, or `--from <SCRIPT.md>` (Mode C in `../animatix-explainer/SKILL.md`) |

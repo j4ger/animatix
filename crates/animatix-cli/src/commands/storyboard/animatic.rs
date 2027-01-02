@@ -10,7 +10,7 @@ use base64::Engine as _;
 use serde::Serialize;
 
 use super::beats::{SemanticBeat, extract_semantic_beats, write_beats_json};
-use crate::build::{BuildOverrides, load_and_build};
+use crate::build::{BuildOverrides, load_and_build_for_export};
 use crate::commands::render::export_debug_options;
 
 const TEMPLATE_HTML: &str = include_str!("animatic.html");
@@ -39,7 +39,7 @@ pub fn export_animatic(
     beats_json: Option<&Path>,
     output: Option<PathBuf>,
 ) -> Result<(PathBuf, usize), String> {
-    let (target, _) = load_and_build(input, set);
+    let target = load_and_build_for_export(input, set);
     let beats = extract_semantic_beats(&target, max_beats);
     if beats.is_empty() {
         return Err("no semantic beats found for animatic".to_string());
