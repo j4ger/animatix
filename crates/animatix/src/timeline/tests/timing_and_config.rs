@@ -818,13 +818,29 @@ config { canvas: (1280, 720) }
     let world = tl.world();
 
     let cards_id = world.get_id("cards").expect("cards");
-    let pos_at_420 = world.geometry(cards_id).position.as_ref().unwrap().evaluate(420);
-    assert!(
-        (pos_at_420[0] - 640.0).abs() < 1.0 && (pos_at_420[1] - 403.2).abs() < 1.0,
-        "staggered Row must stay at its authored position prior to t_eff, got {pos_at_420:?}"
-    );
+    match world
+        .geometry(cards_id)
+        .position_binding
+        .get(420, crate::timeline::PositionBinding::Absolute)
+    {
+        crate::timeline::PositionBinding::ScenePercent { x, y, .. } => {
+            assert!(
+                (x - 0.5).abs() < 1e-4 && (y - 0.56).abs() < 1e-4,
+                "staggered Row must stay at (50%, 56%) prior to t_eff, got ({x}, {y})"
+            );
+        },
+        other => {
+            panic!("staggered Row must keep ScenePercent binding prior to t_eff, got {other:?}")
+        },
+    }
     let cards_op_420 = world.style(cards_id).opacity.as_ref().unwrap().evaluate(420);
     let cards_op_950 = world.style(cards_id).opacity.as_ref().unwrap().evaluate(950);
     assert!(cards_op_420 < 0.05, "cards should stay hidden before 0.54s, got {cards_op_420}");
     assert!(cards_op_950 > 0.95, "cards should be visible after 0.94s, got {cards_op_950}");
+    let card_a_id = world.get_id("card_a").expect("card_a");
+    let card_a_op_420 = world.style(card_a_id).opacity.as_ref().unwrap().evaluate(420);
+    assert!(
+        card_a_op_420 > 0.95,
+        "child card_a must not receive a duplicate birth entrance, got {card_a_op_420}"
+    );
 }
