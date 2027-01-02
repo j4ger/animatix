@@ -731,10 +731,8 @@ fn collect_actors_from_timeline(
                         t1 >= t0 + 40 && v0 <= 0.05 && v1 >= 0.5
                     })
                 });
-                let has_stroke_ramp = style
-                    .stroke_progress
-                    .as_ref()
-                    .is_some_and(|t| t.keyframes().len() >= 2);
+                let has_stroke_ramp =
+                    style.stroke_progress.as_ref().is_some_and(|t| t.keyframes().len() >= 2);
                 has_opacity_ramp || has_stroke_ramp
             },
         });

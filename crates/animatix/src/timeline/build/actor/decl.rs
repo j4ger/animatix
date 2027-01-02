@@ -278,10 +278,8 @@ impl Timeline {
         self.error_duplicate_label_parent(label, parent_label, diagnostics, decl_span);
         self.add_node(label.to_string(), parent_label);
 
-        let was_unseen_prior = self
-            .world
-            .get_id(label)
-            .is_none_or(|id| self.world.first_seen(id) == u64::MAX);
+        let was_unseen_prior =
+            self.world.get_id(label).is_none_or(|id| self.world.first_seen(id) == u64::MAX);
         if spatial.is_none()
             && self.try_dispatch_prior(
                 label,
@@ -295,16 +293,18 @@ impl Timeline {
                 decl_span,
             )
         {
-            if was_unseen_prior
-                && let Some(track_id) = self.world.get_id(label)
-            {
+            if was_unseen_prior && let Some(track_id) = self.world.get_id(label) {
                 let timing = self.declaration_timing(label, modifiers, time_ms, &mut Vec::new());
                 {
                     let world = std::sync::Arc::make_mut(&mut self.world);
-                    if timing.birth_entrance == Some(crate::timeline::timing::BirthEntranceSpec::None) {
+                    if timing.birth_entrance
+                        == Some(crate::timeline::timing::BirthEntranceSpec::None)
+                    {
                         world.set_explicit_no_entrance(track_id, true);
                     }
-                    if let Some(crate::timeline::timing::ExitVerbSpec::Verb(exit_verb)) = timing.exit_verb {
+                    if let Some(crate::timeline::timing::ExitVerbSpec::Verb(exit_verb)) =
+                        timing.exit_verb
+                    {
                         let exit_dur = if timing.duration_authored && timing.duration_ms > 0.0 {
                             timing.duration_ms
                         } else {
@@ -530,19 +530,7 @@ impl Timeline {
             None
         };
         if is_first_unseen_decl {
-            let world = std::sync::Arc::make_mut(&mut self.world);
-            if timing.birth_entrance == Some(crate::timeline::timing::BirthEntranceSpec::None) {
-                world.set_explicit_no_entrance(track_id, true);
-            }
-            if let Some(crate::timeline::timing::ExitVerbSpec::Verb(exit_verb)) = timing.exit_verb {
-                let exit_dur = if timing.duration_authored && timing.duration_ms > 0.0 {
-                    timing.duration_ms
-                } else {
-                    350.0
-                };
-                let exit_ease = Easing::EaseIn;
-                world.set_default_exit(track_id, Some((exit_verb, exit_dur, exit_ease)));
-            }
+            self.record_birth_motion_meta(track_id, &timing);
         }
         let finish_timing = match birth_plan {
             Some((t_eff, _, _, _)) => ActorKeyframeTiming::static_at(t_eff),
@@ -627,6 +615,21 @@ impl Timeline {
                 opt_ease,
                 diagnostics,
             );
+        }
+    }
+
+    fn record_birth_motion_meta(&mut self, track_id: EntityId, timing: &ActorKeyframeTiming) {
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        if timing.birth_entrance == Some(crate::timeline::timing::BirthEntranceSpec::None) {
+            world.set_explicit_no_entrance(track_id, true);
+        }
+        if let Some(crate::timeline::timing::ExitVerbSpec::Verb(exit_verb)) = timing.exit_verb {
+            let exit_dur = if timing.duration_authored && timing.duration_ms > 0.0 {
+                timing.duration_ms
+            } else {
+                350.0
+            };
+            world.set_default_exit(track_id, Some((exit_verb, exit_dur, Easing::EaseIn)));
         }
     }
 
@@ -791,7 +794,11 @@ impl Timeline {
         };
         let t_eff = (time_ms + timing.delay_ms + stagger_offset_ms).round().max(0.0) as u64;
         self.record_block_end_ms(t_eff as f64 + dur_ms);
-        let opt_ease = Some(if timing.ease_authored { timing.easing } else { default_ease });
+        let opt_ease = Some(if timing.ease_authored {
+            timing.easing
+        } else {
+            default_ease
+        });
         Some((t_eff, verb, dur_ms, opt_ease))
     }
 

@@ -164,7 +164,6 @@ pub(crate) fn rule_entrance_orphan_text(facts: &ReviewFacts, out: &mut Vec<RuleI
     }
 }
 
-
 pub(crate) fn rule_entrance_fade_only_scene(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     let mut per_scene: std::collections::BTreeMap<&str, (usize, usize)> =
         std::collections::BTreeMap::new();

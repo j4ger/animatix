@@ -689,7 +689,6 @@ fx.ca.offset = 12 [1s, yoyo, hold: 0.2s]
     assert!(end.abs() < 1e-3, "expected return to 0 at end, got {end}");
 }
 
-
 #[test]
 fn birth_entrance_semantic_and_beat_stagger_work_end_to_end() {
     let src = r#"
@@ -723,11 +722,17 @@ instant_tag: Rect, at: (400, 200), size: (40, 40), color: #ef4444 [none]
     // arrow (index 2): starts at 1300ms (stagger 300ms) with draw_in (stroke_progress)
     let arrow_sp_mid = world.style(arrow_id).stroke_progress.as_ref().unwrap().evaluate(1400);
     let arrow_sp_end = world.style(arrow_id).stroke_progress.as_ref().unwrap().evaluate(1800);
-    assert!(arrow_sp_mid > 0.05 && arrow_sp_mid < 0.95, "arrow should draw_in around 1.525s, got {arrow_sp_mid}");
+    assert!(
+        arrow_sp_mid > 0.05 && arrow_sp_mid < 0.95,
+        "arrow should draw_in around 1.525s, got {arrow_sp_mid}"
+    );
     assert!(arrow_sp_end > 0.95, "arrow should finish draw_in by 1.8s, got {arrow_sp_end}");
 
     // instant_tag: opted out with [none]
-    assert!(world.explicit_no_entrance(instant_id), "instant_tag must record explicit_no_entrance");
+    assert!(
+        world.explicit_no_entrance(instant_id),
+        "instant_tag must record explicit_no_entrance"
+    );
 }
 
 #[test]

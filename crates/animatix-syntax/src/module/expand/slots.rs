@@ -162,11 +162,11 @@ fn add_delay_offset(mods: &mut Vec<Modifier>, offset_s: f64) {
         return;
     }
     for m in mods.iter_mut() {
-        if m.name.as_deref() == Some("delay") {
-            if let Expr::Duration(existing) = m.value {
-                m.value = Expr::Duration(existing + offset_s);
-                return;
-            }
+        if m.name.as_deref() == Some("delay")
+            && let Expr::Duration(existing) = m.value
+        {
+            m.value = Expr::Duration(existing + offset_s);
+            return;
         }
     }
     mods.push(Modifier {
@@ -214,11 +214,11 @@ fn apply_slot_scope_to_item(
             children,
         } => {
             let mut merged = merge_motion_modifiers(&modifiers, item_base);
-            if !merged.iter().any(is_bare_none) {
-                if let Some(step) = stagger_s {
-                    add_delay_offset(&mut merged, step * (*idx as f64));
-                    *idx += 1;
-                }
+            if !merged.iter().any(is_bare_none)
+                && let Some(step) = stagger_s
+            {
+                add_delay_offset(&mut merged, step * (*idx as f64));
+                *idx += 1;
             }
             InlineItem::Labeled {
                 span,
@@ -239,11 +239,11 @@ fn apply_slot_scope_to_item(
             children,
         } => {
             let mut merged = merge_motion_modifiers(&modifiers, item_base);
-            if !merged.iter().any(is_bare_none) {
-                if let Some(step) = stagger_s {
-                    add_delay_offset(&mut merged, step * (*idx as f64));
-                    *idx += 1;
-                }
+            if !merged.iter().any(is_bare_none)
+                && let Some(step) = stagger_s
+            {
+                add_delay_offset(&mut merged, step * (*idx as f64));
+                *idx += 1;
             }
             InlineItem::Anonymous {
                 ty,
@@ -376,7 +376,8 @@ pub(super) fn resolve_slots_in_items(
             } => {
                 if has_slot_marker(children) {
                     let component_mods = slot_marker_modifiers(children);
-                    let replacement = if let Some((caller_mods, fill_items)) = slot_fills.get(label) {
+                    let replacement = if let Some((caller_mods, fill_items)) = slot_fills.get(label)
+                    {
                         apply_slot_scope_to_items(fill_items.clone(), &component_mods, caller_mods)
                     } else {
                         let defaults: Vec<InlineItem> = children
@@ -410,7 +411,11 @@ pub(super) fn resolve_slots_in_items(
                     }]
                 }
             },
-            InlineItem::SlotFill { slot, modifiers, items } => vec![InlineItem::SlotFill {
+            InlineItem::SlotFill {
+                slot,
+                modifiers,
+                items,
+            } => vec![InlineItem::SlotFill {
                 slot: slot.clone(),
                 modifiers: modifiers.clone(),
                 items: resolve_slots_in_items(items, slot_fills),

@@ -1022,7 +1022,6 @@ mod raw_math_tests {
     }
 }
 
-
 pub(crate) fn rule_audio_tail_buffer(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     for scene in &facts.target.scenes {
         let Some(audio_end_s) = scene.audio_max_end_s else {

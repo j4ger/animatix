@@ -285,8 +285,7 @@ fn collect_inline_items(
             },
             FlatItem::Modifiers(mods) => {
                 if let Some(
-                    InlineItem::Labeled { modifiers, .. }
-                    | InlineItem::Anonymous { modifiers, .. },
+                    InlineItem::Labeled { modifiers, .. } | InlineItem::Anonymous { modifiers, .. },
                 ) = result.last_mut()
                 {
                     modifiers.extend(mods);
@@ -312,7 +311,11 @@ fn collect_inline_items(
                 });
             },
             FlatItem::SlotFill(name, modifiers, items) => {
-                result.push(InlineItem::SlotFill { slot: name, modifiers, items });
+                result.push(InlineItem::SlotFill {
+                    slot: name,
+                    modifiers,
+                    items,
+                });
             },
             FlatItem::Expr(expr, span) => result.push(InlineItem::Expr(expr, span)),
             FlatItem::LetDecl(name, value, span) => {

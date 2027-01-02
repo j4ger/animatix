@@ -354,7 +354,11 @@ pub(super) fn hash_inline_item<H: CanonicalHasher + ?Sized>(h: &mut H, item: &In
             h.tag(4);
             hash_modifiers(h, modifiers);
         },
-        InlineItem::SlotFill { slot, modifiers, items } => {
+        InlineItem::SlotFill {
+            slot,
+            modifiers,
+            items,
+        } => {
             h.tag(5);
             h.str(slot);
             hash_modifiers(h, modifiers);

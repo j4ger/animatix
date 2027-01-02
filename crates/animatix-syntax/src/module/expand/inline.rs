@@ -226,8 +226,14 @@ fn expand_inline_items(
                     span: *span,
                 });
             },
-            InlineItem::ComponentBody(_) | InlineItem::SlotMarker { .. } => result.push(item.clone()),
-            InlineItem::SlotFill { slot, modifiers, items } => {
+            InlineItem::ComponentBody(_) | InlineItem::SlotMarker { .. } => {
+                result.push(item.clone())
+            },
+            InlineItem::SlotFill {
+                slot,
+                modifiers,
+                items,
+            } => {
                 let (expanded, nested_hoisted) = ctx.in_domain(
                     if ctx.domain == Domain::Model {
                         Domain::Surface

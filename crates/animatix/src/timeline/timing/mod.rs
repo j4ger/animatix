@@ -4,22 +4,6 @@ use crate::ast::{Expr, Modifier};
 use crate::diagnostics::{Diagnostic, DiagnosticCode};
 use crate::easing::*;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BirthEntranceSpec {
-    /// Explicit `[none]` opt-out (instant snap-in).
-    None,
-    /// Semantic auto-selection by actor kind (`[semantic]` or bare `[dur]` on first decl).
-    Semantic,
-    /// Explicit built-in entrance verb (`settle_in`, `pop_in`, `grow_in`, `draw_in`, `reveal_in`, `wipe_in`, `fade_in`).
-    Verb(&'static str),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ExitVerbSpec {
-    None,
-    Verb(&'static str),
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ParsedTimingModifiers {
     pub duration_ms: f64,
@@ -98,8 +82,8 @@ mod stagger;
 mod tests;
 
 pub(crate) use modifiers::{
-    BlockTimingDefaults, config_string_value, duration_expr_to_ms, easing_to_expr,
-    has_non_default_morph_options, is_bare_yoyo, parse_duration_literal,
+    BirthEntranceSpec, BlockTimingDefaults, ExitVerbSpec, config_string_value, duration_expr_to_ms,
+    easing_to_expr, has_non_default_morph_options, is_bare_yoyo, parse_duration_literal,
     push_conflicting_modifier_diagnostic, push_modifier_diagnostic,
     push_unknown_target_path_diagnostic, push_unsupported_stagger_statement_diagnostic,
     sequence_stmt_kind,

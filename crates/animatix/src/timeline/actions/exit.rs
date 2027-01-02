@@ -76,7 +76,9 @@ impl BuiltinAction for Exit {
             if !super::ensure_target_exists(timeline, target, &action.verb, diagnostics, None) {
                 continue;
             }
-            let Some(resolved) = super::resolve_action_target(timeline, target) else { continue; };
+            let Some(resolved) = super::resolve_action_target(timeline, target) else {
+                continue;
+            };
             let Some(id) = timeline.world.get_id(&resolved) else {
                 continue;
             };
@@ -113,7 +115,8 @@ impl BuiltinAction for Exit {
                 modifiers: mods,
                 byte_span: action.byte_span,
             };
-            if let Some(kind) = animatix_core::builtins::callable::TimelineBuiltin::from_name(verb) {
+            if let Some(kind) = animatix_core::builtins::callable::TimelineBuiltin::from_name(verb)
+            {
                 kind.execute(&delegated, time_ms, timeline, diagnostics);
             }
         }
@@ -157,7 +160,9 @@ impl BuiltinAction for Clear {
             if !super::ensure_target_exists(timeline, container, &action.verb, diagnostics, None) {
                 continue;
             }
-            let Some(resolved) = super::resolve_action_target(timeline, container) else { continue; };
+            let Some(resolved) = super::resolve_action_target(timeline, container) else {
+                continue;
+            };
             let children: Vec<String> =
                 timeline.child_labels(&resolved).map(str::to_string).collect();
             for (idx, child) in children.into_iter().enumerate() {

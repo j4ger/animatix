@@ -141,7 +141,11 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
         InlineItem::LetDecl { name, value, .. } => {
             format!("let {name} = {}", format_expr_with_indent(value, indent_size))
         },
-        InlineItem::SlotFill { slot, modifiers, items } => {
+        InlineItem::SlotFill {
+            slot,
+            modifiers,
+            items,
+        } => {
             let mods = if modifiers.is_empty() {
                 String::new()
             } else {

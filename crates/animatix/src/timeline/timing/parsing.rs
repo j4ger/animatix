@@ -63,7 +63,8 @@ pub(crate) fn resolve_timing_with_defaults(
             | ModifierHost::Text
             | ModifierHost::Math
             | ModifierHost::Code
-    ) && block_defaults.is_some_and(BlockTimingDefaults::has_birth_scope)
+    ) && block_defaults
+        .is_some_and(BlockTimingDefaults::has_birth_scope)
         && parsed.birth_entrance != Some(BirthEntranceSpec::None);
     if (matches!(host, ModifierHost::Assignment | ModifierHost::Action) || inherit_decl_from_beat)
         && let Some(defaults) = block_defaults

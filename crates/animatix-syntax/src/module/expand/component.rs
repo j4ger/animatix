@@ -295,7 +295,11 @@ fn collect_instance_slots(
     let mut items = children
         .iter()
         .filter_map(|item| match item {
-            InlineItem::SlotFill { slot, modifiers, items } => Some((slot, modifiers, items)),
+            InlineItem::SlotFill {
+                slot,
+                modifiers,
+                items,
+            } => Some((slot, modifiers, items)),
             _ => None,
         })
         .peekable();

@@ -1,5 +1,21 @@
 //! Timing/stagger modifier diagnostics and shared statement helpers.
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BirthEntranceSpec {
+    /// Explicit `[none]` opt-out (instant snap-in).
+    None,
+    /// Semantic auto-selection by actor kind (`[semantic]` or bare `[dur]` on first decl).
+    Semantic,
+    /// Explicit built-in entrance verb (`settle_in`, `pop_in`, `grow_in`, `draw_in`, `reveal_in`, `wipe_in`, `fade_in`).
+    Verb(&'static str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExitVerbSpec {
+    None,
+    Verb(&'static str),
+}
+
 use super::ModifierHost;
 use crate::ast::{Expr, Stmt};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};

@@ -102,9 +102,7 @@ impl super::World {
     /// Whether the author explicitly opted this entity out of entrance motion via `[none]`.
     #[inline(always)]
     pub fn explicit_no_entrance(&self, id: super::EntityId) -> bool {
-        self.motion_defaults
-            .get(id)
-            .is_some_and(|m| m.explicit_no_entrance)
+        self.motion_defaults.get(id).is_some_and(|m| m.explicit_no_entrance)
     }
 
     /// Record that the author explicitly opted this entity out of entrance motion via `[none]`.

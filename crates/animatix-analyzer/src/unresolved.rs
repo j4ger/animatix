@@ -216,8 +216,10 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
         "camera",
         "auto",
         "step",
-        // Bare `yoyo` round-trip modifier (`[0.4s, yoyo]`).
+        // Bare `yoyo` round-trip modifier (`[0.4s, yoyo]`) and scoped motion keywords (`[semantic]`, `[none]`).
         "yoyo",
+        "semantic",
+        "none",
         // Anchor / alignment enum values.
         "center",
         "top",
