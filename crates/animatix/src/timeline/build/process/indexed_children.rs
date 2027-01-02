@@ -110,7 +110,7 @@ impl IndexedChildren<'_> {
                 InlineItem::ComponentBody(_)
                 | InlineItem::Expr(..)
                 | InlineItem::LetDecl { .. }
-                | InlineItem::SlotMarker
+                | InlineItem::SlotMarker { .. }
                 | InlineItem::SlotFill { .. } => {
                     // Expressions contain no inline declarations, and slots were expanded earlier.
                 },

@@ -263,7 +263,7 @@ impl<'a> Walker<'a> {
                 },
                 InlineItem::Expr(expr, _) => self.walk_expr_plan(expr, flagging),
                 InlineItem::ComponentBody(_)
-                | InlineItem::SlotMarker
+                | InlineItem::SlotMarker { .. }
                 | InlineItem::LetDecl { .. } => {},
             }
         }

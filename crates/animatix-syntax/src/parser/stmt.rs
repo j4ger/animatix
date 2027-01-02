@@ -398,7 +398,8 @@ fn block_prop_actor_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     .or_not()
     .then(super::stmt_types::block_prop_type_keyword())
     .then(ctx.block_props.clone())
-    .map(move |((label, (ty, default_label)), props)| {
+    .then(ctx.modifiers.clone())
+    .map(move |(((label, (ty, default_label)), props), modifiers)| {
         let (is_anonymous, label) = match label {
             Some(None) => (true, "_".to_string()),
             Some(Some((name, span))) => {
@@ -415,7 +416,7 @@ fn block_prop_actor_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             ty: ty.to_string(),
             positional_args: vec![],
             props,
-            modifiers: vec![],
+            modifiers,
             children: vec![],
             span: None,
         }

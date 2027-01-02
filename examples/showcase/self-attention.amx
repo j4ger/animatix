@@ -132,72 +132,69 @@ fn softmax_p(idx: Num, temp: Num) -> Num {
 
 // Beat 1: Stagger-reveal context tokens and frame the next-token prediction task
 #0.25s
-  q_glow.opacity = 1 [0.45s, delay: 0.95s, ease: ease_out]
-  q_box.opacity = 1 [0.45s, delay: 0.95s, ease: ease_out]
-  q_txt.opacity = 1 [0.45s, delay: 0.95s, ease: ease_out]
-  q_cue.opacity = 1 [0.45s, delay: 1.15s, ease: ease_out]
+  fade_in({q_glow, q_box, q_txt}) [0.45s, delay: 0.95s, out]
+  fade_in(q_cue) [0.45s, delay: 1.15s, out]
 
 // Beat 2: Shoot 5 attention arcs backward from [?] + highlight top context keys
 #3.2s
-  q_cue.opacity = 0 [0.3s, ease: ease_out]
-  camera.zoom = 1.14 [1.1s, ease: ease_in_out]
-  camera.at = (0, 22 * u) [1.1s, ease: ease_in_out]
-  arc_glow__2.stroke_end = 1 [0.75s, ease: expo_out]
-  arc_core__2.stroke_end = 1 [0.75s, ease: expo_out]
-  arc_glow__1.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
-  arc_core__1.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
-  arc_glow__3.stroke_end = 1 [0.65s, delay: 0.24s, ease: expo_out]
-  arc_core__3.stroke_end = 1 [0.65s, delay: 0.24s, ease: expo_out]
-  arc_glow__4.stroke_end = 1 [0.55s, delay: 0.34s, ease: expo_out]
-  arc_core__4.stroke_end = 1 [0.55s, delay: 0.34s, ease: expo_out]
-  arc_glow__0.stroke_end = 1 [0.9s, delay: 0.42s, ease: expo_out]
-  arc_core__0.stroke_end = 1 [0.9s, delay: 0.42s, ease: expo_out]
-  pill_box__2.stroke = col_indigo [0.5s, ease: ease_out]
-  pill_box__1.stroke = with_alpha(col_indigo, 0.8) [0.5s, ease: ease_out]
+  fade_out(q_cue) [0.3s, out]
+  camera.zoom = 1.14 [1.1s, in_out]
+  camera.at = (0, 22 * u) [1.1s, in_out]
+  arc_glow__2.stroke_end = 1 [0.75s, expo_out]
+  arc_core__2.stroke_end = 1 [0.75s, expo_out]
+  arc_glow__1.stroke_end = 1 [0.85s, delay: 0.14s, expo_out]
+  arc_core__1.stroke_end = 1 [0.85s, delay: 0.14s, expo_out]
+  arc_glow__3.stroke_end = 1 [0.65s, delay: 0.24s, expo_out]
+  arc_core__3.stroke_end = 1 [0.65s, delay: 0.24s, expo_out]
+  arc_glow__4.stroke_end = 1 [0.55s, delay: 0.34s, expo_out]
+  arc_core__4.stroke_end = 1 [0.55s, delay: 0.34s, expo_out]
+  arc_glow__0.stroke_end = 1 [0.9s, delay: 0.42s, expo_out]
+  arc_core__0.stroke_end = 1 [0.9s, delay: 0.42s, expo_out]
+  pill_box__2.stroke = col_indigo [0.5s, out]
+  pill_box__1.stroke = with_alpha(col_indigo, 0.8) [0.5s, out]
 
 #4.4s
-  w_labels.opacity = 1 [0.5s, ease: ease_out]
+  fade_in(w_labels) [0.5s, out]
 
 #6.0s
-  future_group.opacity = 1 [0.5s, ease: ease_out]
+  settle_in(future_group) [0.5s]
 
 // Beat 3: Pull back; lift attn_stage and reveal live temperature-scaled softmax bars
-#9.0s
-  camera.zoom = 1 [1s, ease: ease_in_out]
-  camera.at = (0, 0) [1s, ease: ease_in_out]
-  attn_stage.at = (640 * u, 214 * u) [0.95s, ease: ease_in_out]
-  attn_stage.scale = 0.82 [0.95s, ease: ease_in_out]
-  prob_stage.opacity = 1 [0.85s, delay: 0.2s, ease: ease_out]
+#9.0s [1s, in_out]
+  camera.zoom = 1
+  camera.at = (0, 0)
+  attn_stage.at = (640 * u, 214 * u) [0.95s, in_out]
+  attn_stage.scale = 0.82 [0.95s, in_out]
+  settle_in(prob_stage) [0.85s, delay: 0.2s]
 
 // Beat 4: Low Temperature (T = 0.2 — sharp/confident)
-#13.2s
-  temp_cnt.color = col_emerald [0.45s, ease: ease_out]
+#13.2s [0.5s, out]
+  temp_cnt.color = col_emerald
   temp_mode.text = "SHARP"
-  temp_mode.color = col_emerald [0.45s, ease: ease_out]
-  cand_bar__0.color = col_emerald [0.55s, ease: ease_out]
-  cand_cnt__0.color = col_emerald [0.55s, ease: ease_out]
+  temp_mode.color = col_emerald
+  cand_bar__0.color = col_emerald
+  cand_cnt__0.color = col_emerald
 
 // Beat 5: High Temperature (T = 1.4 — creative/flat)
-#17.2s
-  temp_cnt.color = col_amber [0.45s, ease: ease_out]
+#17.2s [0.5s, out]
+  temp_cnt.color = col_amber
   temp_mode.text = "CREATIVE"
-  temp_mode.color = col_amber [0.45s, ease: ease_out]
-  cand_bar__0.color = col_amber [0.55s, ease: ease_out]
-  cand_cnt__0.color = col_amber [0.55s, ease: ease_out]
+  temp_mode.color = col_amber
+  cand_bar__0.color = col_amber
+  cand_cnt__0.color = col_amber
 
 // Beat 6: Sample [?] -> emerald [mat]
-#21.2s
-  temp_cnt.color = col_teal [0.45s, ease: ease_out]
+#21.2s [0.45s, out]
+  temp_cnt.color = col_teal
   temp_mode.text = "SAMPLED"
-  temp_mode.color = col_emerald [0.45s, ease: ease_out]
-  cand_bar__0.color = col_emerald [0.45s, ease: ease_out]
-  cand_cnt__0.color = col_emerald [0.45s, ease: ease_out]
-  q_box.color = #e6f7f0 [0.35s, ease: ease_out]
-  q_box.stroke = col_emerald [0.35s, ease: ease_out]
-  q_glow.color = with_alpha(col_emerald, 0.24) [0.35s, ease: ease_out]
+  temp_mode.color = col_emerald
+  cand_bar__0.color = col_emerald
+  cand_cnt__0.color = col_emerald
+  q_box.color = #e6f7f0 [0.35s, out]
+  q_box.stroke = col_emerald [0.35s, out]
+  q_glow.color = with_alpha(col_emerald, 0.24) [0.35s, out]
   q_txt.text = "mat"
-  q_txt.color = col_emerald [0.3s, ease: ease_out]
-
+  q_txt.color = col_emerald [0.3s, out]
   // Continuous exact softmax(logits / T) solver across all temperature sweeps
   always {
     for i in range(0, 5) {

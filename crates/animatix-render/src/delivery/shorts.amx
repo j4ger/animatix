@@ -25,7 +25,7 @@ let bar_h = 26 * unit()
 
 #0s
   page: Frame, eyebrow: kicker, title: headline, inset_right: shorts_right_inset, inset_bottom: shorts_bottom_inset {
-    @main {
+    @main  [semantic] {
       stack: Col, gap: theme.gap * 1.25, align: start {
         hook_badge: Badge, label: hook_label, tint: theme.color.warn
         visual_bars: Col, size: (card_w, auto), padding: theme.inset * 1.15, align: start, gap: theme.gap * 0.72,
@@ -56,7 +56,7 @@ let bar_h = 26 * unit()
   linear_bar.size = (bar_track_w, bar_h) [1.65s, ease: linear]
 
 #0.75s
-  card_b.opacity = 1 [0.35s, ease: expo_out]
+  settle_in(card_b) [0.35s, ease: ease_out]
   pulse(target: card_b, intensity: 0.04) [0.35s]
 
 #2.05s

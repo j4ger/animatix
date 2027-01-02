@@ -25,6 +25,7 @@ pub(super) fn extract_label_slot<'a>(
         let InlineItem::SlotFill {
             slot,
             items: slot_items,
+            ..
         } = item
         else {
             lowered.push(item.clone());

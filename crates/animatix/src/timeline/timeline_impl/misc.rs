@@ -336,6 +336,7 @@ impl Clone for Timeline {
             current_block_max_end_ms: self.current_block_max_end_ms,
             default_easing: self.default_easing,
             active_block_timing: self.active_block_timing,
+            active_block_birth_index: self.active_block_birth_index,
             local_time_scope_end_ms: self.local_time_scope_end_ms,
             plan_clock_rate: self.plan_clock_rate,
             compiling_particle_clip: self.compiling_particle_clip,

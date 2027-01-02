@@ -439,7 +439,7 @@ fn render_main_amx(
     out.push_str(&format!("config {{ {} }}\n\n", config_fields.join(", ")));
 
     for (idx, scene) in scenes.iter().enumerate() {
-        let est_duration = (scene.sentences.len() as f64 * 3.0).max(3.0);
+        let est_duration = (scene.sentences.len() as f64 * 3.0).max(3.0) + 1.5;
         out.push_str(&format!("# {}\n", scene.ident));
         out.push_str(&format!("config {{ duration: {est_duration:.1} }}\n"));
         out.push_str("#0s\n");
@@ -453,15 +453,8 @@ fn render_main_amx(
             idx + 1,
             escape_amx_string(&scene.name)
         ));
-        out.push_str("    @main {\n");
-        out.push_str("      // TODO: replace or pair with visual/diagram actor(s) in @main\n");
-        out.push_str(&format!(
-            "      note_{}: Text(\"{}\"), role: roles::body, max_width: safe_width() * 0.85\n",
-            scene.slug,
-            escape_amx_string(
-                scene.sentences.first().map(|s| s.text.as_str()).unwrap_or(&scene.name)
-            )
-        ));
+        out.push_str("    @main [semantic, exit: fade_out, stagger: 0.08s] {\n");
+        out.push_str("      // TODO: add visual/diagram actors here (narration prose stays in Captions below)\n");
         out.push_str("    }\n");
         out.push_str("    @footer {\n");
         out.push_str(&format!(
@@ -473,7 +466,7 @@ fn render_main_amx(
 
         for sentence in &scene.sentences {
             for marker in &sentence.markers {
-                out.push_str(&format!("#voice@{}\n", marker.name));
+                out.push_str(&format!("#voice@{} [semantic, stagger: 0.08s]\n", marker.name));
                 out.push_str(&format!(
                     "  // TODO: animate beat for '{}' (word: '{}')\n",
                     marker.name, marker.word

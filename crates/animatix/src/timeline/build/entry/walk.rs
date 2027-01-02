@@ -329,12 +329,15 @@ fn run_keyframe_block(
     };
     let prev_block_end = timeline.current_block_max_end_ms;
     let prev_block_timing = timeline.active_block_timing;
+    let prev_birth_index = timeline.active_block_birth_index;
     timeline.current_block_max_end_ms = state.current_build_time_ms;
     timeline.active_block_timing = block_timing;
+    timeline.active_block_birth_index = 0;
     timeline.process_body(state.current_build_time_ms, body, None, diagnostics);
     state.prev_block_max_end_ms = timeline.current_block_max_end_ms;
     timeline.current_block_max_end_ms = prev_block_end;
     timeline.active_block_timing = prev_block_timing;
+    timeline.active_block_birth_index = prev_birth_index;
 }
 
 /// Lower the collected `always` bodies into IR for frame-time interpretation.

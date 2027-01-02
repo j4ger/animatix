@@ -30,6 +30,12 @@ pub(crate) struct ParsedTimingModifiers {
     pub yoyo_authored: bool,
     /// `hold:` plateau at the peak, in milliseconds. Requires `yoyo`.
     pub hold_ms: Option<u64>,
+    /// Optional birth-entrance spec (`settle_in`, `draw_in`, `semantic`, `none`, etc.).
+    pub birth_entrance: Option<BirthEntranceSpec>,
+    /// Optional inherited exit verb (`exit: fade_out`, `exit: shrink_out`, `exit: none`).
+    pub exit_verb: Option<ExitVerbSpec>,
+    /// Optional beat-level stagger interval (`stagger: 0.15s` / `each: 0.15s`).
+    pub stagger_ms: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,8 +82,8 @@ mod stagger;
 mod tests;
 
 pub(crate) use modifiers::{
-    BlockTimingDefaults, config_string_value, duration_expr_to_ms, easing_to_expr,
-    has_non_default_morph_options, is_bare_yoyo, parse_duration_literal,
+    BirthEntranceSpec, BlockTimingDefaults, ExitVerbSpec, config_string_value, duration_expr_to_ms,
+    easing_to_expr, has_non_default_morph_options, is_bare_yoyo, parse_duration_literal,
     push_conflicting_modifier_diagnostic, push_modifier_diagnostic,
     push_unknown_target_path_diagnostic, push_unsupported_stagger_statement_diagnostic,
     sequence_stmt_kind,

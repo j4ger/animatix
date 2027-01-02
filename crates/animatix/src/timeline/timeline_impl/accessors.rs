@@ -54,6 +54,7 @@ impl Timeline {
             current_block_max_end_ms: 0.0,
             default_easing: None,
             active_block_timing: None,
+            active_block_birth_index: 0,
             local_time_scope_end_ms: 0,
             plan_clock_rate: 1.0,
             compiling_particle_clip: false,

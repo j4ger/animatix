@@ -795,7 +795,7 @@ impl<'s> Placement<'s> {
                 break;
             }
             if !face_slots.is_empty() {
-                if let InlineItem::SlotFill { slot, items } = child {
+                if let InlineItem::SlotFill { slot, items, .. } = child {
                     if face_slots.contains(&slot.as_str()) && seen.insert(slot) {
                         let prev = self.domain;
                         self.domain = Some(Domain::Surface);
@@ -827,7 +827,7 @@ impl<'s> Placement<'s> {
                     self.report(ty, &message, None);
                 }
             } else if !content_slots.is_empty() {
-                if let InlineItem::SlotFill { slot, items } = child {
+                if let InlineItem::SlotFill { slot, items, .. } = child {
                     if !content_slots.contains(&slot.as_str()) {
                         let expected = content_slots
                             .iter()

@@ -125,6 +125,9 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `text.occluded-full` | 否 | deep |
 | **Info** | `text.small-at-display` | 是 | fast |
 | **Info** | `entrance.orphan-text` | 是 | fast |
+| **Info** | `entrance.fade-only-scene` | 是 | fast |
+| **Info** | `entrance.hard-cut-mid-scene` | 是 | fast |
+| **Info** | `audio.tail-buffer` | 是 | fast |
 | **Info** | `text.low-opacity` | 是 | fast |
 | **Info** | `connector.border-clearance` | 是 | fast |
 | **Info** | `plot.empty-path` | 是 | fast |

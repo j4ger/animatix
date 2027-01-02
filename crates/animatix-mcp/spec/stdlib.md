@@ -123,10 +123,11 @@ zip(left: List<Any>, right: List<Any>) -> List<Any>
 
 All return `Timeline`. `...` = `target?: Actor | List<Actor>, duration?: Duration, ease?: Easing, delay?: Duration, targets?: List<Actor>`.
 
-(...): fade_out, persist, pop_in, remove, settle_in
+(...): exit, fade_out, persist, pop_in, remove, settle_in
 bounce(intensity?, restitution?, ...)
 burst(target: Actor, count, track?: Str)
 capture(target: Actor)
+clear(stagger?: Duration, ...)
 draw_in(by?: Enum(char, word, line), stagger?: Duration | Num, offset_y?, mask?: Bool | Enum(baseline), order?: Enum(forward, reverse), ...)
 draw_out(by?: Enum(char, word, line), stagger?: Duration | Num, offset_y?, mask?: Bool | Enum(baseline), order?: Enum(forward, reverse), ...)
 emit_pulse(target: Actor, count, period: Duration | Num, groups, jitter?: Duration | Num, track?: Str)

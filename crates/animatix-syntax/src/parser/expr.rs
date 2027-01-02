@@ -353,8 +353,26 @@ fn access_parser<'src>(
                             // modifier (`a.x = target [out]`), whereas adjacent
                             // `arr[out]` stays a postfix index expression.
                             let separated = lbracket_span.start > last_end;
-                            if separated && crate::easing::parse_easing_expr(&index_expr).is_some()
-                            {
+                            let is_trailing_modifier =
+                                crate::easing::parse_easing_expr(&index_expr).is_some()
+                                    || matches!(index_expr, Expr::Duration(_) | Expr::Null)
+                                    || matches!(
+                                        &index_expr,
+                                        Expr::Ident(name)
+                                            if matches!(
+                                                name.as_str(),
+                                                "settle_in"
+                                                    | "pop_in"
+                                                    | "grow_in"
+                                                    | "draw_in"
+                                                    | "reveal_in"
+                                                    | "wipe_in"
+                                                    | "fade_in"
+                                                    | "semantic"
+                                                    | "none"
+                                            )
+                                    );
+                            if separated && is_trailing_modifier {
                                 inp.rewind(checkpoint);
                                 break;
                             }

@@ -92,7 +92,6 @@ let cam_init_y = (360 * u - (piv_y - 90 * u)) * 0.22
     }
     pivot_dot: Circle(7 * u), at: (0, 0), color: col_ink, stroke: col_bg, stroke_width: 2 * u
   }
-  poise_tag: Text("3 PENDULUMS · Δθ = 0.03°"), at: (668 * u, 134 * u), font_size: 16 * u, font_weight: 700, color: col_amber, opacity: 0, camera_follow: false
   header: Col, at: (192 * u, 60 * u), gap: 4 * u, align: start, camera_follow: false {
     hdr_eyebrow: Text("PHASE OBSERVATORY · RK4 1/240s"), font_size: 16 * u, font_weight: 700, color: col_cyan
     hdr_title: Text("Double Pendulum"), font_size: 28 * u, font_weight: 700, color: col_ink
@@ -167,21 +166,23 @@ let cam_init_y = (360 * u - (piv_y - 90 * u)) * 0.22
     time_cnt.value = max(0, t - 1.8)
   }
 
-#0.2s
-  hud_div1.stroke_end = 1 [0.85s, ease: expo_out]
-  hud_div2.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
-  hud_div3.stroke_end = 1 [0.85s, delay: 0.28s, ease: expo_out]
-  poise_tag.opacity = 1 [0.35s, ease: ease_out]
-  camera.zoom = 1.11 [1.4s, ease: ease_in_out]
+#0.2s [settle_in, 0.35s, exit: fade_out]
+  stagger [0.14s] {
+    hud_div1.stroke_end = 1 [0.85s, expo_out]
+    hud_div2.stroke_end = 1 [0.85s, expo_out]
+    hud_div3.stroke_end = 1 [0.85s, expo_out]
+  }
+  poise_tag: Text("3 PENDULUMS · Δθ = 0.03°"), at: (668 * u, 134 * u), font_size: 16 * u, font_weight: 700, color: col_amber, camera_follow: false
+  camera.zoom = 1.11 [1.4s, in_out]
 
 #1.8s
-  poise_ring.opacity = 0 [0.25s, ease: ease_in]
-  poise_tag.opacity = 0 [0.35s, ease: ease_in]
+  fade_out(poise_ring) [0.25s, in]
+  exit(poise_tag) [0.35s]
 
-#5.8s
-  camera.zoom = 1 [1.6s, ease: ease_in_out]
-  camera.at = (0, 0) [1.6s, ease: ease_in_out]
+#5.8s [1.6s, in_out]
+  camera.zoom = 1
+  camera.at = (0, 0)
 
-#15.5s
-  camera.zoom = 1.1 [2.8s, ease: ease_in_out]
-  camera.at = (cam_init_x * 0.2, 0) [2.8s, ease: ease_in_out]
+#15.5s [2.8s, in_out]
+  camera.zoom = 1.1
+  camera.at = (cam_init_x * 0.2, 0)

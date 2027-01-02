@@ -146,7 +146,8 @@ impl Timeline {
                         }
                     }
                 },
-                crate::ast::InlineItem::SlotMarker | crate::ast::InlineItem::SlotFill { .. } => {
+                crate::ast::InlineItem::SlotMarker { .. }
+                | crate::ast::InlineItem::SlotFill { .. } => {
                     // Unreachable after correct component expansion.
                     // Emitting a diagnostic here is noisy for a correctness-invariant;
                     // if they appear, the timeline simply ignores them.

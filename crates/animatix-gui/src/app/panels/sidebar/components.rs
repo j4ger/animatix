@@ -40,7 +40,7 @@ pub(super) fn components_content_ui(
                     } = stmt
                     {
                         if children.iter().any(|item| {
-                            matches!(item, animatix_syntax::ast::InlineItem::SlotMarker)
+                            matches!(item, animatix_syntax::ast::InlineItem::SlotMarker { .. })
                         }) {
                             Some(label.clone())
                         } else {

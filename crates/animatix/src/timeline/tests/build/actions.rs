@@ -811,7 +811,7 @@ pop_in(target: chip, duration: 500ms)
     let timeline = report.output;
     let read = |label: &str, prop: &str, ms: u64| property_or_default(&timeline, label, prop, ms);
 
-    // settle-in: 0.5s..1.0s, scale 0.92 -> 1.0 relative to the sampled scale,
+    // settle-in: 0.5s..1.0s, scale 0.94 -> 1.0 relative to the sampled scale,
     // opacity 0 -> 1.
     let crate::timeline::PropertyValue::F32(scale_start) = read("card", "scale", 500) else {
         panic!("expected a numeric scale");
@@ -820,8 +820,8 @@ pop_in(target: chip, duration: 500ms)
         panic!("expected a numeric scale");
     };
     assert!(
-        (scale_start - 0.92).abs() < 1e-3,
-        "settle_in must start 8% under its resting scale, got {scale_start}"
+        (scale_start - 0.94).abs() < 1e-3,
+        "settle_in must start 6% under its resting scale, got {scale_start}"
     );
     assert!(
         (scale_end - 1.0).abs() < 1e-3,

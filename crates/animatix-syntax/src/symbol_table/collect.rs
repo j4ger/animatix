@@ -867,7 +867,7 @@ impl SymbolTable {
             InlineItem::ComponentBody(body) => {
                 self.collect_body(body, component_depth, collect_env)
             },
-            InlineItem::SlotMarker => {},
+            InlineItem::SlotMarker { .. } => {},
             InlineItem::Expr(expr, _) => {
                 self.collect_expr_plans(expr, component_depth, collect_env)
             },

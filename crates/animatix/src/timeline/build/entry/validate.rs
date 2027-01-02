@@ -358,7 +358,8 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
             crate::ast::InlineItem::LetDecl { name, value, .. } => {
                 self.scan_expr(value, &format!("`let {name}`"));
             },
-            crate::ast::InlineItem::ComponentBody(_) | crate::ast::InlineItem::SlotMarker => {},
+            crate::ast::InlineItem::ComponentBody(_)
+            | crate::ast::InlineItem::SlotMarker { .. } => {},
         }
     }
 

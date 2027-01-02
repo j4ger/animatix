@@ -75,7 +75,7 @@ pub(super) fn needs_speech_transcript_prepass(ast: &[Stmt]) -> bool {
                 InlineItem::ForLoop { .. }
                 | InlineItem::SlotFill { .. }
                 | InlineItem::ComponentBody(_)
-                | InlineItem::SlotMarker
+                | InlineItem::SlotMarker { .. }
                 | InlineItem::Expr(..)
                 | InlineItem::LetDecl { .. } => {
                     animatix_syntax::visit::walk_inline_item(self, item);

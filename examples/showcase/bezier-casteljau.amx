@@ -164,28 +164,26 @@ fn bez_pt(p0: Num, p1: Num, p2: Num, p3: Num, s: Num) -> Num {
   }
 
 #0.15s
-  pt__1.opacity = 1 [0.2s, ease: ease_out]
-  lbl__1.opacity = 1 [0.2s, ease: ease_out]
-  hull__0.stroke_end = 1 [0.35s, ease: expo_out]
-  pt__2.opacity = 1 [0.2s, delay: 0.2s, ease: ease_out]
-  lbl__2.opacity = 1 [0.2s, delay: 0.2s, ease: ease_out]
-  hull__1.stroke_end = 1 [0.35s, delay: 0.2s, ease: expo_out]
-  pt__3.opacity = 1 [0.2s, delay: 0.4s, ease: ease_out]
-  lbl__3.opacity = 1 [0.2s, delay: 0.4s, ease: ease_out]
-  hull__2.stroke_end = 1 [0.35s, delay: 0.4s, ease: expo_out]
-  hud_div.stroke_end = 1 [0.85s, ease: expo_out]
-  hud_div2.stroke_end = 1 [0.85s, delay: 0.16s, ease: expo_out]
+  for i in range(0, 3) [step: 0.2s] {
+    pt[i + 1].opacity = 1 [0.2s, out]
+    lbl[i + 1].opacity = 1 [0.2s, out]
+    hull[i].stroke_end = 1 [0.35s, expo_out]
+  }
+  stagger [0.16s] {
+    hud_div.stroke_end = 1 [0.85s, expo_out]
+    hud_div2.stroke_end = 1 [0.85s, expo_out]
+  }
 
 #0.95s
-  scaffold.opacity = 1 [0.4s, ease: ease_out]
+  fade_in(scaffold) [0.4s, out]
 
-#5.2s
-  camera.zoom = 1.24 [1.2s, ease: ease_in_out]
-  camera.at = ((640 * u - 540 * u) * 0.62, (360 * u - 310 * u) * 0.55) [1.2s, ease: ease_in_out]
+#5.2s [1.2s, in_out]
+  camera.zoom = 1.24
+  camera.at = ((640 * u - 540 * u) * 0.62, (360 * u - 310 * u) * 0.55)
 
-#8.2s
-  camera.zoom = 1 [1.2s, ease: ease_in_out]
-  camera.at = (0, 0) [1.2s, ease: ease_in_out]
+#8.2s [1.2s, in_out]
+  camera.zoom = 1
+  camera.at = (0, 0)
   shape_val.text = "INFLECTION"
 
 #14.2s

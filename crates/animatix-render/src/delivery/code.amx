@@ -24,7 +24,7 @@ let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nasser
 
 #0s
   page: Frame, eyebrow: kicker, title: headline {
-    @main {
+    @main  [semantic] {
       panes: Split, ratio: ratio {
         @primary {
           editor: CodeFrame, title: file_title, language: "rust", code: source_code, width: editor_w, font_size: code_font_size, focus_lines: (1, 1)
@@ -49,10 +49,10 @@ let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nasser
   editor.focus_lines = (2, 4) [0.35s, ease: ease_in_out]
   state_a.opacity = 0.5 [0.35s, ease: ease_in_out]
   state_a.border = theme.color.line_subtle [0.35s, ease: ease_in_out]
-  step_1.opacity = 1 [0.3s, ease: expo_out]
+  draw_in(step_1) [0.45s, ease: ease_out]
 
 #0.95s
-  state_b.opacity = 1 [0.35s, ease: expo_out]
+  settle_in(state_b) [0.35s, ease: ease_out]
   state_b.border = theme.color.line [0.35s, ease: expo_out]
   pulse(target: state_b, intensity: 0.05) [0.3s]
 
@@ -61,10 +61,10 @@ let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nasser
   state_b.opacity = 0.5 [0.35s, ease: ease_in_out]
   state_b.border = theme.color.line_subtle [0.35s, ease: ease_in_out]
   step_1.opacity = 0.4 [0.35s, ease: ease_in_out]
-  step_2.opacity = 1 [0.3s, ease: expo_out]
+  draw_in(step_2) [0.45s, ease: ease_out]
 
 #2.35s
-  state_c.opacity = 1 [0.35s, ease: expo_out]
+  settle_in(state_c) [0.35s, ease: ease_out]
   state_c.border = theme.color.ok [0.35s, ease: spring(10, 10)]
   state_c.face = with_alpha(theme.color.ok, 0.12) [0.35s, ease: spring(10, 10)]
   pulse(target: state_c, intensity: 0.07) [0.35s]

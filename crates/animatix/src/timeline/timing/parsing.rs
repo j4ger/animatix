@@ -37,6 +37,9 @@ pub(crate) fn parse_block_timing_modifiers(
         easing: parsed.ease_authored.then_some(parsed.easing),
         yoyo: parsed.yoyo,
         hold_ms: parsed.hold_ms,
+        birth_entrance: parsed.birth_entrance,
+        exit_verb: parsed.exit_verb,
+        stagger_ms: parsed.stagger_ms,
     }
 }
 
@@ -54,18 +57,44 @@ pub(crate) fn resolve_timing_with_defaults(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> ParsedTimingModifiers {
     let mut parsed = parse_timing_modifiers(modifiers, host, subject, diagnostics);
-    if matches!(host, ModifierHost::Assignment | ModifierHost::Action)
+    let inherit_decl_from_beat = matches!(
+        host,
+        ModifierHost::ActorDeclaration
+            | ModifierHost::Text
+            | ModifierHost::Math
+            | ModifierHost::Code
+    ) && block_defaults
+        .is_some_and(BlockTimingDefaults::has_birth_scope)
+        && parsed.birth_entrance != Some(BirthEntranceSpec::None);
+    if (matches!(host, ModifierHost::Assignment | ModifierHost::Action) || inherit_decl_from_beat)
         && let Some(defaults) = block_defaults
     {
         if !parsed.duration_authored
             && let Some(duration_ms) = defaults.duration_ms
         {
             parsed.duration_ms = duration_ms;
+            if inherit_decl_from_beat {
+                parsed.duration_authored = true;
+            }
         }
         if !parsed.delay_authored
             && let Some(delay_ms) = defaults.delay_ms
         {
             parsed.delay_ms = delay_ms;
+        }
+        if inherit_decl_from_beat {
+            if parsed.birth_entrance.is_none() {
+                parsed.birth_entrance = defaults.birth_entrance.or_else(|| {
+                    (defaults.stagger_ms.is_some() || defaults.exit_verb.is_some())
+                        .then_some(BirthEntranceSpec::Semantic)
+                });
+            }
+            if parsed.exit_verb.is_none() {
+                parsed.exit_verb = defaults.exit_verb;
+            }
+            if parsed.stagger_ms.is_none() {
+                parsed.stagger_ms = defaults.stagger_ms;
+            }
         }
     }
     // `yoyo`/`hold:` describe a round-trip property tween; they inherit from a
@@ -191,6 +220,9 @@ impl TimingModifierState {
                 yoyo: false,
                 yoyo_authored: false,
                 hold_ms: None,
+                birth_entrance: None,
+                exit_verb: None,
+                stagger_ms: None,
             },
             saw_duration: false,
             saw_delay: false,
@@ -236,6 +268,72 @@ impl TimingModifierState {
                 self.apply_blend(modifier, host, subject, diagnostics)
             },
             Some("duration") => self.apply_duration(modifier, host, subject, diagnostics),
+            Some("in")
+                if matches!(
+                    host,
+                    ModifierHost::ActorDeclaration
+                        | ModifierHost::Text
+                        | ModifierHost::Math
+                        | ModifierHost::Code
+                        | ModifierHost::Keyframe
+                ) =>
+            {
+                if let Some(spec) = parse_birth_entrance_expr(&modifier.value) {
+                    self.parsed.birth_entrance = Some(spec);
+                } else {
+                    push_modifier_diagnostic(
+                        diagnostics,
+                        DiagnosticCode::InvalidModifierValue,
+                        format!(
+                            "Unsupported entrance verb {:?} on {}; expected settle_in, pop_in, grow_in, draw_in, reveal_in, wipe_in, fade_in, semantic, or none.",
+                            modifier.value,
+                            host.display_name()
+                        ),
+                        subject,
+                    );
+                }
+            },
+            Some("exit")
+                if matches!(
+                    host,
+                    ModifierHost::ActorDeclaration
+                        | ModifierHost::Text
+                        | ModifierHost::Math
+                        | ModifierHost::Code
+                        | ModifierHost::Keyframe
+                ) =>
+            {
+                if let Some(spec) = parse_exit_verb_expr(&modifier.value) {
+                    self.parsed.exit_verb = Some(spec);
+                } else {
+                    push_modifier_diagnostic(
+                        diagnostics,
+                        DiagnosticCode::InvalidModifierValue,
+                        format!(
+                            "Unsupported exit verb {:?} on {}; expected fade_out, draw_out, wipe_out, reveal_out, shrink_out, or none.",
+                            modifier.value,
+                            host.display_name()
+                        ),
+                        subject,
+                    );
+                }
+            },
+            Some("stagger" | "each") if host == ModifierHost::Keyframe => {
+                if let Some(ms) = duration_expr_to_ms(&modifier.value) {
+                    self.parsed.stagger_ms = Some(ms.max(0.0));
+                } else {
+                    push_modifier_diagnostic(
+                        diagnostics,
+                        DiagnosticCode::InvalidModifierValue,
+                        format!(
+                            "Unsupported stagger value {:?} on {}; expected a duration like 0.15s or 150ms.",
+                            modifier.value,
+                            host.display_name()
+                        ),
+                        subject,
+                    );
+                }
+            },
             // Action-specific effect modifiers are declared in
             // ActionSignature.modifiers and consumed by the action itself
             // (after this parser runs, validate_action_modifiers does the
@@ -610,6 +708,18 @@ impl TimingModifierState {
         subject: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        if matches!(
+            host,
+            ModifierHost::ActorDeclaration
+                | ModifierHost::Text
+                | ModifierHost::Math
+                | ModifierHost::Code
+                | ModifierHost::Keyframe
+        ) && let Some(spec) = parse_birth_entrance_expr(&modifier.value)
+        {
+            self.parsed.birth_entrance = Some(spec);
+            return;
+        }
         if matches!(host, ModifierHost::Assignment | ModifierHost::Keyframe | ModifierHost::Action)
             && is_bare_yoyo(&modifier.value)
         {
@@ -661,5 +771,44 @@ impl TimingModifierState {
                 subject,
             );
         }
+    }
+}
+
+fn parse_birth_entrance_expr(expr: &Expr) -> Option<BirthEntranceSpec> {
+    if matches!(expr, Expr::Null) {
+        return Some(BirthEntranceSpec::None);
+    }
+    let Expr::Ident(raw) = expr else {
+        return None;
+    };
+    match raw.as_str() {
+        "none" => Some(BirthEntranceSpec::None),
+        "semantic" => Some(BirthEntranceSpec::Semantic),
+        "settle_in" => Some(BirthEntranceSpec::Verb("settle_in")),
+        "pop_in" => Some(BirthEntranceSpec::Verb("pop_in")),
+        "grow_in" => Some(BirthEntranceSpec::Verb("grow_in")),
+        "draw_in" => Some(BirthEntranceSpec::Verb("draw_in")),
+        "reveal_in" => Some(BirthEntranceSpec::Verb("reveal_in")),
+        "wipe_in" => Some(BirthEntranceSpec::Verb("wipe_in")),
+        "fade_in" => Some(BirthEntranceSpec::Verb("fade_in")),
+        _ => None,
+    }
+}
+
+fn parse_exit_verb_expr(expr: &Expr) -> Option<ExitVerbSpec> {
+    if matches!(expr, Expr::Null) {
+        return Some(ExitVerbSpec::None);
+    }
+    let Expr::Ident(raw) = expr else {
+        return None;
+    };
+    match raw.as_str() {
+        "none" => Some(ExitVerbSpec::None),
+        "fade_out" => Some(ExitVerbSpec::Verb("fade_out")),
+        "draw_out" => Some(ExitVerbSpec::Verb("draw_out")),
+        "wipe_out" => Some(ExitVerbSpec::Verb("wipe_out")),
+        "reveal_out" => Some(ExitVerbSpec::Verb("reveal_out")),
+        "shrink_out" => Some(ExitVerbSpec::Verb("shrink_out")),
+        _ => None,
     }
 }

@@ -39,10 +39,11 @@ pub(crate) enum FlatItem {
     Prop(Property, ByteSpan),
     /// `{ children }` — attaches to preceding item
     Children(Vec<InlineItem>),
-    /// `@slot` in component definition blocks
-    SlotMarker,
-    /// `@slotname { items }` in component instantiation blocks
-    SlotFill(String, Vec<InlineItem>),
+    Modifiers(Vec<Modifier>),
+    /// `@slot [modifiers]` in component definition blocks
+    SlotMarker(Vec<Modifier>),
+    /// `@slotname [modifiers] { items }` in component instantiation blocks
+    SlotFill(String, Vec<Modifier>, Vec<InlineItem>),
     /// `for item, i in list { ... }` or `for (a, b) in list { ... }` inside container children
     ForLoop(LoopPattern, Option<String>, Expr, Vec<InlineItem>, Option<Span>),
     /// A function call or timeline plan placed in the containing actor's body.
@@ -76,8 +77,9 @@ pub(crate) fn parser<'src>(
 
         let slot_fill = at()
             .ignore_then(common::ident())
+            .then(modifiers.clone())
             .then(inline_items.clone().delimited_by(lbrace(), rbrace()))
-            .map(|(name, items)| FlatItem::SlotFill(name, items));
+            .map(|((name, mods), items)| FlatItem::SlotFill(name, mods, items));
         let let_source = source.clone();
         let let_item = keyword("let")
             .ignore_then(common::ident_decl_occ(OccurrenceKind::Variable))
@@ -89,7 +91,7 @@ pub(crate) fn parser<'src>(
                     FlatItem::LetDecl(name, value, span)
                 },
             );
-        let slot_marker = at_slot().to(FlatItem::SlotMarker);
+        let slot_marker = at_slot().ignore_then(modifiers.clone()).map(FlatItem::SlotMarker);
         let for_item = {
             let for_source = source.clone();
             let loop_var_pat = common::ident_decl_occ(OccurrenceKind::Variable)
@@ -163,6 +165,7 @@ pub(crate) fn parser<'src>(
         );
         let children =
             inline_items.clone().delimited_by(lbrace(), rbrace()).map(FlatItem::Children);
+        let mods_item = modifiers.clone().filter(|m| !m.is_empty()).map(FlatItem::Modifiers);
         let expr_item = {
             let expr = expr.clone().try_map(container_body_expr);
             let source = source.clone();
@@ -182,6 +185,7 @@ pub(crate) fn parser<'src>(
             anonymous.clone(),
             prop_item.clone(),
             children.clone(),
+            mods_item.clone(),
             expr_item.clone(),
         ));
 
@@ -204,6 +208,7 @@ pub(crate) fn parser<'src>(
                 Some(TokenKind::Keyword(word)) if word == "for" => attempt!(for_item),
                 Some(TokenKind::Keyword(word)) if word == "let" => attempt!(let_item),
                 Some(TokenKind::LBrace) => attempt!(children),
+                Some(TokenKind::LBracket) => attempt!(mods_item),
                 Some(TokenKind::Underscore) => attempt!(anonymous),
                 Some(TokenKind::Ident(name)) => match inline_start(inp) {
                     Some(InlineStart::Labeled) => {
@@ -278,6 +283,14 @@ fn collect_inline_items(
                 },
                 _ => push_braced_property_warning(&p, span, warnings),
             },
+            FlatItem::Modifiers(mods) => {
+                if let Some(
+                    InlineItem::Labeled { modifiers, .. } | InlineItem::Anonymous { modifiers, .. },
+                ) = result.last_mut()
+                {
+                    modifiers.extend(mods);
+                }
+            },
             FlatItem::Children(children) => {
                 if let Some(
                     InlineItem::Labeled { children: c, .. }
@@ -287,7 +300,7 @@ fn collect_inline_items(
                     *c = children;
                 }
             },
-            FlatItem::SlotMarker => result.push(InlineItem::SlotMarker),
+            FlatItem::SlotMarker(modifiers) => result.push(InlineItem::SlotMarker { modifiers }),
             FlatItem::ForLoop(var, index_var, iterable, body, span) => {
                 result.push(InlineItem::ForLoop {
                     var,
@@ -297,8 +310,12 @@ fn collect_inline_items(
                     span,
                 });
             },
-            FlatItem::SlotFill(name, items) => {
-                result.push(InlineItem::SlotFill { slot: name, items });
+            FlatItem::SlotFill(name, modifiers, items) => {
+                result.push(InlineItem::SlotFill {
+                    slot: name,
+                    modifiers,
+                    items,
+                });
             },
             FlatItem::Expr(expr, span) => result.push(InlineItem::Expr(expr, span)),
             FlatItem::LetDecl(name, value, span) => {

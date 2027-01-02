@@ -15,7 +15,7 @@ use crate::timeline::actions::BuiltinInvocation;
 use crate::timeline::property_track::TrackAccessor;
 
 /// How far below its final size a `settle_in` starts.
-const SETTLE_START_FACTOR: f32 = 0.92;
+const SETTLE_START_FACTOR: f32 = 0.94;
 /// How far below its final size a `pop_in` starts.
 const POP_START_FACTOR: f32 = 0.6;
 
@@ -35,7 +35,7 @@ struct Preset {
 
 const SETTLE: Preset = Preset {
     start_factor: SETTLE_START_FACTOR,
-    arrival: Easing::ExpoOut,
+    arrival: Easing::EaseOut,
     overshoot: None,
 };
 const POP: Preset = Preset {

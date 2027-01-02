@@ -108,7 +108,7 @@ pub(super) fn actor_parts(stmt: Stmt) -> (String, String, Vec<InlineItem>) {
 
 pub(super) fn slot_fill(item: &InlineItem) -> (&str, &[InlineItem]) {
     match item {
-        InlineItem::SlotFill { slot, items } => (slot, items),
+        InlineItem::SlotFill { slot, items, .. } => (slot, items),
         other => panic!("expected SlotFill, got {other:?}"),
     }
 }

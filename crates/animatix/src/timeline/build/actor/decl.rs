@@ -278,6 +278,8 @@ impl Timeline {
         self.error_duplicate_label_parent(label, parent_label, diagnostics, decl_span);
         self.add_node(label.to_string(), parent_label);
 
+        let was_unseen_prior =
+            self.world.get_id(label).is_none_or(|id| self.world.first_seen(id) == u64::MAX);
         if spatial.is_none()
             && self.try_dispatch_prior(
                 label,
@@ -291,6 +293,42 @@ impl Timeline {
                 decl_span,
             )
         {
+            if was_unseen_prior && let Some(track_id) = self.world.get_id(label) {
+                let timing = self.declaration_timing(label, modifiers, time_ms, &mut Vec::new());
+                {
+                    let world = std::sync::Arc::make_mut(&mut self.world);
+                    if timing.birth_entrance
+                        == Some(crate::timeline::timing::BirthEntranceSpec::None)
+                    {
+                        world.set_explicit_no_entrance(track_id, true);
+                    }
+                    if let Some(crate::timeline::timing::ExitVerbSpec::Verb(exit_verb)) =
+                        timing.exit_verb
+                    {
+                        let exit_dur = if timing.duration_authored && timing.duration_ms > 0.0 {
+                            timing.duration_ms
+                        } else {
+                            350.0
+                        };
+                        let exit_ease = Easing::EaseIn;
+                        world.set_default_exit(track_id, Some((exit_verb, exit_dur, exit_ease)));
+                    }
+                }
+                let caps = self.world.caps(track_id);
+                if let Some((t_eff, verb, dur_ms, opt_ease)) =
+                    self.plan_birth_entrance(label, ty, &caps, parent_label, &timing, time_ms)
+                {
+                    self.execute_birth_entrance(
+                        track_id,
+                        label,
+                        t_eff,
+                        verb,
+                        dur_ms,
+                        opt_ease,
+                        diagnostics,
+                    );
+                }
+            }
             return;
         }
 
@@ -486,16 +524,79 @@ impl Timeline {
             state.opacity = self.default_opacity;
         }
 
+        let birth_plan = if is_first_unseen_decl {
+            self.plan_birth_entrance(label, ty, &caps, parent_label, &timing, time_ms)
+        } else {
+            None
+        };
+        if is_first_unseen_decl {
+            self.record_birth_motion_meta(track_id, &timing);
+        }
+        let finish_timing = match birth_plan {
+            Some((t_eff, _, _, _)) => ActorKeyframeTiming::static_at(t_eff),
+            None => timing,
+        };
         let values = state.into_keyframe_values(position, shape_type, vello_paths);
         self.finish_actor_decl(
             &frame,
             primitive.is_layout_container(),
             position_binding,
             parent_label,
-            &timing,
+            &finish_timing,
             values,
         );
 
+        self.finish_spatial_decl(
+            track_id,
+            label,
+            ty,
+            decl_span,
+            props,
+            children,
+            spatial,
+            time_ms,
+            diagnostics,
+        );
+        if caps.transcript {
+            super::super::speech::attach_transcript_from_props(
+                self,
+                label,
+                props,
+                &eval_env,
+                diagnostics,
+            );
+        }
+
+        self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
+        self.sync_along_and_actor_path(track_id, label, props, time_ms, &eval_env, diagnostics);
+        self.finalize_actor_container(label, ty, props, time_ms, parent_label, diagnostics);
+
+        if let Some((t_eff, verb, dur_ms, opt_ease)) = birth_plan {
+            self.execute_birth_entrance(
+                track_id,
+                label,
+                t_eff,
+                verb,
+                dur_ms,
+                opt_ease,
+                diagnostics,
+            );
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finish_spatial_decl(
+        &mut self,
+        track_id: EntityId,
+        label: &str,
+        ty: &str,
+        decl_span: Option<crate::ast::Span>,
+        props: &[Property],
+        children: &[InlineItem],
+        spatial: Option<crate::timeline::projection::ProjectedGeometry>,
+        time_ms: f64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
         if let Some(geometry) = spatial {
             let role = animatix_core::spatial::role_for_type(ty);
             let has_faces = geometry.has_faces();
@@ -541,19 +642,21 @@ impl Timeline {
         } else {
             self.clear_spatial_face_host(label, track_id);
         }
-        if caps.transcript {
-            super::super::speech::attach_transcript_from_props(
-                self,
-                label,
-                props,
-                &eval_env,
-                diagnostics,
-            );
-        }
+    }
 
-        self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
-        self.sync_along_and_actor_path(track_id, label, props, time_ms, &eval_env, diagnostics);
-        self.finalize_actor_container(label, ty, props, time_ms, parent_label, diagnostics);
+    fn record_birth_motion_meta(&mut self, track_id: EntityId, timing: &ActorKeyframeTiming) {
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        if timing.birth_entrance == Some(crate::timeline::timing::BirthEntranceSpec::None) {
+            world.set_explicit_no_entrance(track_id, true);
+        }
+        if let Some(crate::timeline::timing::ExitVerbSpec::Verb(exit_verb)) = timing.exit_verb {
+            let exit_dur = if timing.duration_authored && timing.duration_ms > 0.0 {
+                timing.duration_ms
+            } else {
+                350.0
+            };
+            world.set_default_exit(track_id, Some((exit_verb, exit_dur, Easing::EaseIn)));
+        }
     }
 
     pub(in crate::timeline) fn clear_spatial_face_host(&mut self, label: &str, track_id: EntityId) {
@@ -596,8 +699,13 @@ impl Timeline {
         let ParsedTimingModifiers {
             duration_ms,
             delay_ms,
+            duration_authored,
             easing,
+            ease_authored,
             morph_options,
+            birth_entrance,
+            exit_verb,
+            stagger_ms,
             ..
         } = self.resolve_timing_modifiers(
             modifiers,
@@ -619,6 +727,11 @@ impl Timeline {
             delay_ms,
             supports_morph_options,
             morph_options,
+            duration_authored,
+            ease_authored,
+            birth_entrance,
+            exit_verb,
+            stagger_ms,
         }
     }
 
@@ -647,5 +760,144 @@ impl Timeline {
             );
         }
         supports_morph_options
+    }
+
+    fn plan_birth_entrance(
+        &mut self,
+        _label: &str,
+        ty: &str,
+        caps: &animatix_core::caps::ActorCaps,
+        parent_label: Option<&str>,
+        timing: &ActorKeyframeTiming,
+        time_ms: f64,
+    ) -> Option<(u64, &'static str, f64, Option<Easing>)> {
+        use crate::timeline::timing::BirthEntranceSpec;
+        let is_exempt = matches!(
+            ty,
+            "Backdrop"
+                | "Atmosphere"
+                | "Filter"
+                | "Camera"
+                | "Audio"
+                | "Captions"
+                | "Cue"
+                | "Anchor"
+        );
+        let verb = match timing.birth_entrance {
+            Some(BirthEntranceSpec::None) => return None,
+            Some(BirthEntranceSpec::Verb(v)) => {
+                if is_exempt {
+                    return None;
+                }
+                v
+            },
+            Some(BirthEntranceSpec::Semantic) => {
+                if is_exempt {
+                    return None;
+                }
+                Self::semantic_birth_verb(caps)
+            },
+            None => return None,
+        };
+
+        let stagger_offset_ms = if parent_label.is_none() {
+            if let Some(step) = timing.stagger_ms {
+                let offset = step * (self.active_block_birth_index as f64);
+                self.active_block_birth_index += 1;
+                offset
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+
+        let (default_dur, default_ease) = Self::default_birth_timing(verb);
+        let dur_ms = if timing.duration_authored && timing.duration_ms > 0.0 {
+            timing.duration_ms
+        } else {
+            default_dur
+        };
+        let t_eff = (time_ms + timing.delay_ms + stagger_offset_ms).round().max(0.0) as u64;
+        self.record_block_end_ms(t_eff as f64 + dur_ms);
+        let opt_ease = Some(if timing.ease_authored {
+            timing.easing
+        } else {
+            default_ease
+        });
+        Some((t_eff, verb, dur_ms, opt_ease))
+    }
+
+    fn semantic_birth_verb(caps: &animatix_core::caps::ActorCaps) -> &'static str {
+        use animatix_core::caps::{PlotKind, ShapeKind, TextKind};
+        if caps.stroke_primary
+            || caps.callout
+            || caps.connector
+            || matches!(
+                caps.shape,
+                Some(ShapeKind::Line | ShapeKind::Arrow | ShapeKind::Path | ShapeKind::Polygon)
+            )
+            || matches!(caps.plot, Some(PlotKind::Curve))
+        {
+            "draw_in"
+        } else if matches!(caps.text, Some(TextKind::Math | TextKind::Code)) {
+            "wipe_in"
+        } else {
+            "settle_in"
+        }
+    }
+
+    fn default_birth_timing(verb: &str) -> (f64, Easing) {
+        match verb {
+            "settle_in" => (350.0, Easing::EaseOut),
+            "draw_in" => (450.0, Easing::EaseOut),
+            "wipe_in" | "reveal_in" => (420.0, Easing::EaseOut),
+            "pop_in" => (400.0, Easing::EaseOut),
+            "grow_in" => (380.0, Easing::EaseOut),
+            _ => (320.0, Easing::EaseOut),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_birth_entrance(
+        &mut self,
+        track_id: EntityId,
+        label: &str,
+        t_eff: u64,
+        verb: &'static str,
+        dur_ms: f64,
+        opt_ease: Option<Easing>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if t_eff > 0 {
+            let world = std::sync::Arc::make_mut(&mut self.world);
+            world.meta_mut(track_id).hidden_by_default = true;
+            let opacity = world.style_mut(track_id).opacity.ensure(1.0);
+            opacity.add_keyframe(0, 0.0, Easing::Linear);
+            opacity.add_keyframe(t_eff.saturating_sub(1), 0.0, Easing::Linear);
+        }
+        let mut mods = vec![Modifier {
+            name: Some("duration".to_string()),
+            value: Expr::Duration(dur_ms / 1000.0),
+        }];
+        if let Some(easing) = opt_ease {
+            mods.push(Modifier {
+                name: Some("ease".to_string()),
+                value: crate::timeline::timing::easing_to_expr(easing),
+            });
+        }
+        let invocation = crate::timeline::actions::BuiltinInvocation {
+            verb: verb.to_string(),
+            targets: vec![label.to_string()],
+            target_index: vec![None],
+            target_index_position: vec![None],
+            args: vec![],
+            modifiers: mods,
+            byte_span: None,
+        };
+        if let Some(kind) = animatix_core::builtins::callable::TimelineBuiltin::from_name(verb) {
+            use crate::timeline::actions::registry::BuiltinAction;
+            kind.execute(&invocation, t_eff as f64, self, diagnostics);
+        }
     }
 }

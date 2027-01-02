@@ -46,6 +46,8 @@ impl BuiltinAction for BuiltinActionKind {
             Self::PopIn => PopIn.execute(action, time_ms, timeline, diagnostics),
             Self::GrowIn => GrowIn.execute(action, time_ms, timeline, diagnostics),
             Self::ShrinkOut => ShrinkOut.execute(action, time_ms, timeline, diagnostics),
+            Self::Exit => Exit.execute(action, time_ms, timeline, diagnostics),
+            Self::Clear => Clear.execute(action, time_ms, timeline, diagnostics),
             Self::Highlight => Highlight.execute(action, time_ms, timeline, diagnostics),
             Self::Unhighlight => Unhighlight.execute(action, time_ms, timeline, diagnostics),
             Self::Swap => Swap.execute(action, time_ms, timeline, diagnostics),

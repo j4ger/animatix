@@ -27,7 +27,7 @@ let window_center = (248,244)
   camera.follow = seat.view.phones.pickup.mic.center [1.65s, anchor:(0.57,0.535), ease:in_out, anchor_to:((window_center.x + pickup_at.x)/w, (window_center.y + pickup_at.y)/h)]
 #3.85s
   trace.stroke_progress = 1 [0.6s, out]
-  signal.opacity = 1 [0.6s, delay:0.15s, in_out]
+  signal.opacity = 1 [0.5s, in_out]
   signal.src_dot.opacity = 1 [0.45s, delay:0.3s]
   signal.sources.opacity = 1 [0.45s, delay:0.3s]
   signal.ear_dot.opacity = 1 [0.45s, delay:0.3s]

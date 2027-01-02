@@ -129,13 +129,29 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
             format!("{header} {block}")
         },
         InlineItem::ComponentBody(_) => String::new(), // Internal; never produced by source parsing.
-        InlineItem::SlotMarker => "@slot".into(),
+        InlineItem::SlotMarker { modifiers } => {
+            let mut out = String::from("@slot");
+            if !modifiers.is_empty() {
+                out.push(' ');
+                out.push_str(&format_modifiers(modifiers, None, indent_size));
+            }
+            out
+        },
         InlineItem::Expr(expr, _) => format_expr_with_indent(expr, indent_size),
         InlineItem::LetDecl { name, value, .. } => {
             format!("let {name} = {}", format_expr_with_indent(value, indent_size))
         },
-        InlineItem::SlotFill { slot, items } => {
-            format!("@{slot} {}", format_inline_block(items, "\n", 0, indent_size))
+        InlineItem::SlotFill {
+            slot,
+            modifiers,
+            items,
+        } => {
+            let mods = if modifiers.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", format_modifiers(modifiers, None, indent_size))
+            };
+            format!("@{slot}{mods} {}", format_inline_block(items, "\n", 0, indent_size))
         },
     };
     indent(&body, depth, indent_size)

@@ -86,12 +86,6 @@ fn key_profile_z(x: Num, v1: Num, v2: Num, v3: Num, v4: Num, v5: Num) -> Num {
     shear_leader: Line((-196 * u, 0), (-154 * u, 0)), stroke: with_alpha(shear_emerald, 0.72), stroke_width: 1.5 * u
     shear_tag: Text("SHEAR · ±0.1 mm"), at: (0, 0), anchor: right, font_size: 16 * u, font_weight: 700, letter_spacing: 1, color: shear_emerald
   }
-  // Establishing part callouts (visible during opening orbit, fade before wrong key enters)
-  part_guide: Group, at: (w - 44 * u, 210 * u), opacity: 0, camera_follow: false {
-    g_spring: Text("01 · SPRING"), at: (0, -34 * u), anchor: right, font_size: 16 * u, font_weight: 700, color: spring_steel
-    g_driver: Text("02 · DRIVER PIN"), at: (0, 0), anchor: right, font_size: 16 * u, font_weight: 700, color: driver_blue
-    g_keypin: Text("03 · KEY PIN"), at: (0, 34 * u), anchor: right, font_size: 16 * u, font_weight: 700, color: key_gold
-  }
   status_hud: Group, at: (w * 0.5, h - 54 * u), camera_follow: false {
     status_pill: Rect((340 * u, 40 * u)), at: (0, 0), corner_radius: 20 * u, color: with_alpha(#1f1c18, 0.94), stroke: housing_bronze, stroke_width: 1.6
     status_text: Text("LOCKED"), at: (0, 0), font_size: 16 * u, font_weight: 700, letter_spacing: 2, color: driver_blue
@@ -168,82 +162,87 @@ fn key_profile_z(x: Num, v1: Num, v2: Num, v3: Num, v4: Num, v5: Num) -> Num {
 
 // Beat 1: Architectural orbit + establishing part guide
 #0.2s
-  lock_stage.view = ortho(16deg, 11deg) [2.9s, ease: ease_in_out]
-  part_guide.opacity = 1 [0.55s, delay: 0.3s, ease: ease_out]
+  lock_stage.view = ortho(16deg, 11deg) [2.9s, in_out]
+
+#0.5s [settle_in, 0.55s, exit: fade_out]
+  part_guide: Group, at: (w - 44 * u, 210 * u), camera_follow: false {
+    g_spring: Text("01 · SPRING"), at: (0, -34 * u), anchor: right, font_size: 16 * u, font_weight: 700, color: spring_steel
+    g_driver: Text("02 · DRIVER PIN"), at: (0, 0), anchor: right, font_size: 16 * u, font_weight: 700, color: driver_blue
+    g_keypin: Text("03 · KEY PIN"), at: (0, 34 * u), anchor: right, font_size: 16 * u, font_weight: 700, color: key_gold
+  }
 
 // Beat 2A: Wrong key slides in (3.2s -> 5.1s)
 #3.2s
-  part_guide.opacity = 0 [0.3s, ease: ease_out]
-  wrong_key.opacity = 1 [0.25s, ease: ease_out]
+  exit(part_guide) [0.3s]
+  wrong_key.opacity = 1 [0.25s, out]
   status_text.text = "WRONG KEY"
-  status_text.color = key_gold [0.2s, ease: ease_out]
+  status_text.color = key_gold [0.2s, out]
 
 // Beat 2B: Dolly in onto Pin 2 jamming UP
-#5.2s
-  camera.zoom = 1.38 [0.8s, ease: ease_in_out]
-  camera.at = (68 * u, 16 * u) [0.8s, ease: ease_in_out]
-  jam_ring_2.opacity = 1 [0.3s, ease: ease_out]
-  key_pin__1.color = jam_red [0.3s, ease: ease_out]
-  status_pill.stroke = jam_red [0.25s, ease: ease_out]
+#5.2s [0.3s, out]
+  camera.zoom = 1.38 [0.8s, in_out]
+  camera.at = (68 * u, 16 * u) [0.8s, in_out]
+  fade_in(jam_ring_2) [0.3s, out]
+  key_pin__1.color = jam_red
+  status_pill.stroke = jam_red [0.25s, out]
   status_text.text = "PIN 2 · KEY PIN JAMS"
-  status_text.color = jam_red [0.2s, ease: ease_out]
+  status_text.color = jam_red [0.2s, out]
 
 // Beat 2C: Glide across to Pin 4 (driver pin dropped DOWN)
 #7.2s
-  camera.at = (-68 * u, 8 * u) [0.75s, ease: ease_in_out]
-  jam_ring_4.opacity = 1 [0.3s, delay: 0.2s, ease: ease_out]
-  driver__3.color = jam_red [0.3s, delay: 0.2s, ease: ease_out]
+  camera.at = (-68 * u, 8 * u) [0.75s, in_out]
+  fade_in(jam_ring_4) [0.3s, delay: 0.2s, out]
+  driver__3.color = jam_red [0.3s, delay: 0.2s, out]
   status_text.text = "PIN 4 · DRIVER PIN JAMS"
 
 // Beat 2D: Pull back for blocked plug twitch
-#8.7s
-  camera.zoom = 1 [0.6s, ease: ease_in_out]
-  camera.at = (0, 0) [0.6s, ease: ease_in_out]
-  plug_group.rotate = (5deg, 0, 0) [0.22s, ease: ease_out]
+#8.7s [0.6s, in_out]
+  camera.zoom = 1
+  camera.at = (0, 0)
+  plug_group.rotate = (5deg, 0, 0) [0.22s, out]
 
 #9s
-  plug_group.rotate = (0deg, 0, 0) [0.26s, ease: spring(10, 10)]
+  plug_group.rotate = (0deg, 0, 0) [0.26s, spring(10, 10)]
 
 // Beat 3: Withdraw wrong key; insert correct brass key
-#9.5s
-  jam_ring_2.opacity = 0 [0.25s, ease: ease_out]
-  jam_ring_4.opacity = 0 [0.25s, ease: ease_out]
-  key_pin__1.color = key_gold [0.25s, ease: ease_out]
-  driver__3.color = driver_blue [0.25s, ease: ease_out]
-  status_pill.stroke = housing_bronze [0.25s, ease: ease_out]
+#9.5s [0.25s, out]
+  fade_out({jam_ring_2, jam_ring_4}) [0.25s, out]
+  key_pin__1.color = key_gold
+  driver__3.color = driver_blue
+  status_pill.stroke = housing_bronze
 
 #10.4s
-  wrong_key.opacity = 0 [0.3s, ease: ease_in]
+  fade_out(wrong_key) [0.3s, in]
 
 #10.9s
-  right_key.opacity = 1 [0.25s, ease: ease_out]
+  right_key.opacity = 1 [0.25s, out]
   status_text.text = "KEY ALIGNING"
-  status_text.color = brass [0.2s, ease: ease_out]
+  status_text.color = brass [0.2s, out]
 
 // Beat 4: All 5 pins click dead-on emerald shear line -> hero orbit + unlock
-#13.1s
-  shear_bar.color = shear_emerald [0.35s, ease: ease_out]
-  status_pill.stroke = shear_emerald [0.3s, ease: ease_out]
+#13.1s [0.3s, out]
+  shear_bar.color = shear_emerald [0.35s, out]
+  status_pill.stroke = shear_emerald
   status_text.text = "UNLOCKED"
-  status_text.color = shear_emerald [0.25s, ease: ease_out]
+  status_text.color = shear_emerald [0.25s, out]
 
 #14.2s
-  lock_stage.view = ortho(28deg, 18deg) [1.2s, ease: ease_in_out]
-  plug_group.rotate = (unlock_angle * 1deg, 0, 0) [1.35s, ease: ease_in_out]
+  lock_stage.view = ortho(28deg, 18deg) [1.2s, in_out]
+  plug_group.rotate = (unlock_angle * 1deg, 0, 0) [1.35s, in_out]
 
 // Beat 5: Rotate back to 0deg first, then lock status snaps cleanly at #18.45s
 #17.5s
-  lock_stage.view = ortho(8deg, 8deg) [1.6s, ease: ease_in_out]
-  plug_group.rotate = (0deg, 0, 0) [0.95s, ease: ease_in_out]
+  lock_stage.view = ortho(8deg, 8deg) [1.6s, in_out]
+  plug_group.rotate = (0deg, 0, 0) [0.95s, in_out]
 
-#18.45s
-  shear_bar.color = with_alpha(shear_emerald, 0.55) [0.25s, ease: ease_out]
-  status_pill.stroke = housing_bronze [0.18s, ease: ease_out]
+#18.45s [0.18s, out]
+  shear_bar.color = with_alpha(shear_emerald, 0.55) [0.25s, out]
+  status_pill.stroke = housing_bronze
   status_text.text = "LOCKED"
-  status_text.color = driver_blue [0.18s, ease: ease_out]
+  status_text.color = driver_blue
 
 #19.4s
-  right_key.opacity = 0 [0.35s, ease: ease_in]
+  fade_out(right_key) [0.35s, in]
   always {
     let wk_x = -360 + (s_curve(t, 3.2, 5.1) - s_curve(t, 9.5, 10.6)) * 360
     let rk_x = -360 + (s_curve(t, 10.9, 12.9) - s_curve(t, 18.5, 19.6)) * 360

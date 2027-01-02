@@ -153,7 +153,7 @@ pub(in crate::timeline) fn face_slots<'a>(
     let mut artwork = std::collections::HashMap::new();
     let mut defaults = Vec::new();
     for item in items {
-        if let InlineItem::SlotFill { slot, items } = item {
+        if let InlineItem::SlotFill { slot, items, .. } = item {
             if faces.contains(&slot.as_str())
                 && artwork.insert(slot.as_str(), items.as_slice()).is_none()
             {

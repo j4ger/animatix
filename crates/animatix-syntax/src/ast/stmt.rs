@@ -66,12 +66,19 @@ pub enum InlineItem {
     /// Expanded component statements executed in this container's placement context.
     /// The surface parser never emits this variant.
     ComponentBody(Vec<Stmt>),
-    /// `@slot` marker inside a container's children block.
-    SlotMarker,
+    /// `@slot` marker inside a container's children block, with optional scoped motion modifiers.
+    SlotMarker {
+        /// Optional default motion/timing modifiers inherited by slotted children.
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
+    },
     /// `@slot` fill item: maps to a container label inside the component body.
     SlotFill {
         /// Slot name.
         slot: String,
+        /// Optional caller-side motion/timing modifiers overriding component slot defaults.
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
         /// Items filling this slot.
         items: Vec<InlineItem>,
     },
