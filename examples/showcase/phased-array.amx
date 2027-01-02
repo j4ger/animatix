@@ -135,31 +135,33 @@ let bar_w = 220 * u
   }
 
 #0.2s
-  dim_bar.stroke_end = 1 [0.9s, ease: expo_out]
-  hud_div1.stroke_end = 1 [0.85s, ease: expo_out]
-  hud_div2.stroke_end = 1 [0.85s, delay: 0.14s, ease: expo_out]
-  hud_div3.stroke_end = 1 [0.85s, delay: 0.28s, ease: expo_out]
+  dim_bar.stroke_end = 1 [0.9s, expo_out]
+  stagger [0.14s] {
+    hud_div1.stroke_end = 1 [0.85s, expo_out]
+    hud_div2.stroke_end = 1 [0.85s, expo_out]
+    hud_div3.stroke_end = 1 [0.85s, expo_out]
+  }
 
-#1.4s
-  beam_rig.opacity = 1 [0.8s, ease: ease_out]
-  camera.zoom = 1 [1.8s, ease: ease_in_out]
-  camera.at = (0, 0) [1.8s, ease: ease_in_out]
+#1.4s [1.8s, in_out]
+  fade_in(beam_rig) [0.8s, out]
+  camera.zoom = 1
+  camera.at = (0, 0)
 
 #3.4s
-  target_core.opacity = 1 [0.45s, ease: ease_out]
+  pop_in(target_core) [0.45s]
 
-#4.8s
-  phase_cnt.value = 90 [4s, ease: ease_in_out]
-  steer_cnt.value = 30 [4s, ease: ease_in_out]
+#4.8s [4s, in_out]
+  phase_cnt.value = 90
+  steer_cnt.value = 30
 
-#8.8s
-  phase_cnt.value = -105 [3.2s, ease: ease_in_out]
-  steer_cnt.value = -35 [3.2s, ease: ease_in_out]
+#8.8s [3.2s, in_out]
+  phase_cnt.value = -105
+  steer_cnt.value = -35
 
-#12s
-  phase_cnt.value = 62 [2.8s, ease: ease_in_out]
-  steer_cnt.value = 20 [2.8s, ease: ease_in_out]
+#12s [2.8s, in_out]
+  phase_cnt.value = 62
+  steer_cnt.value = 20
 
-#14.8s
-  phase_cnt.value = 0 [2.2s, ease: ease_in_out]
-  steer_cnt.value = 0 [2.2s, ease: ease_in_out]
+#14.8s [2.2s, in_out]
+  phase_cnt.value = 0
+  steer_cnt.value = 0

@@ -253,7 +253,7 @@
     {
       "id": "watch-escapement",
       "source": "scenes/watch-escapement.amx",
-      "source_sha256": "6b90a6f27230074144178a548912d7562ab6e875d1e4bd8334444a384f200363",
+      "source_sha256": "284d0d7b4524e86170ff7c0ec5b81ebcec9f4e4c800d57760a9c6530ef4b3352",
       "poster": "posters/watch-escapement.webp",
       "poster_sha256": "ead8f475eb75af4895d56a40063433a5b42c72f67c84efa5aadce0ad680ae6d0",
       "width": 1280,
@@ -265,7 +265,7 @@
     {
       "id": "pin-tumbler-lock",
       "source": "scenes/pin-tumbler-lock.amx",
-      "source_sha256": "904707de6e003fede2ba3737b01253120e56fca53cbc93357354f01521c0aa3b",
+      "source_sha256": "ac6e5b50a856de911847479d3aba09b6c4232a45f97d83734550b62cea07be47",
       "poster": "posters/pin-tumbler-lock.webp",
       "poster_sha256": "8fb34cf7d802894a586494f554645e9d830cfb8e157dd04c94e46279d644f0ee",
       "width": 1280,
@@ -277,7 +277,7 @@
     {
       "id": "phased-array",
       "source": "scenes/phased-array.amx",
-      "source_sha256": "6b67b19e4c637d36861abde3574abc6798eea6d1550e438aa9da4bf6f38b0c37",
+      "source_sha256": "5e97f6c773933e1241ff61bbc17092ce0ad46ec9662856c8e2489d6d6034203a",
       "poster": "posters/phased-array.webp",
       "poster_sha256": "ed766df59a967939f6cfc2b9b5332d9bee8e185db793d596591671d6ac661314",
       "width": 1280,
@@ -289,7 +289,7 @@
     {
       "id": "bezier-casteljau",
       "source": "scenes/bezier-casteljau.amx",
-      "source_sha256": "f97cd0f9cd2ff2e6ce5623b8274110f224598dc282de75911e06c4cbd1c3b856",
+      "source_sha256": "383852b24fd997a510c1d945c1fe640c9594b9f606163ee383f235e15b0f2f0b",
       "poster": "posters/bezier-casteljau.webp",
       "poster_sha256": "e74f143014cb38e22a8c790429529716e7ebc912ef851adc3d81d88ce50d263a",
       "width": 1280,
@@ -301,7 +301,7 @@
     {
       "id": "double-pendulum-chaos",
       "source": "scenes/double-pendulum-chaos.amx",
-      "source_sha256": "17c2f672737a94fa031e734766ec2beee6d1c58dc7cea06fd6e541e3273c8d5f",
+      "source_sha256": "2ff99a44c62c1cc127134ccef14bc32cf0d789dfbe41e9b8b97016016fab6aad",
       "poster": "posters/double-pendulum-chaos.webp",
       "poster_sha256": "c7ca636a06a1cdd4e43b27f91cbe1cb3dae93e4561c11d0f9ea16307c4d39dd0",
       "width": 1280,
@@ -313,7 +313,7 @@
     {
       "id": "rolling-shutter",
       "source": "scenes/rolling-shutter.amx",
-      "source_sha256": "e9d9e3ede64b5c3362d4b6947567f8e2759ca39352e5f0c3a186484a161cb298",
+      "source_sha256": "48f17f21a0f7e495eb0bf9f2bd5d48bad175420d53770e915b4554482bf49026",
       "poster": "posters/rolling-shutter.webp",
       "poster_sha256": "4b181bfbb431f83b1d02c9626a7d9b2278ea09d75d5a546c1f3159db3dd27692",
       "width": 1280,
@@ -325,7 +325,7 @@
     {
       "id": "oled-subpixels",
       "source": "scenes/oled-subpixels.amx",
-      "source_sha256": "702112f8aa1b749f603ea162dfae3b92af0570ede9b0d8b169bdf06bd5340042",
+      "source_sha256": "18a6358587868a276184e8d916fc891b14891a2692257608b863233ac098a741",
       "poster": "posters/oled-subpixels.webp",
       "poster_sha256": "c25c1ad4c6153524e322576e3ab05475bb2cdfeeb68a4dff41b9a38c7e1eac7a",
       "width": 1280,
@@ -337,7 +337,7 @@
     {
       "id": "self-attention",
       "source": "scenes/self-attention.amx",
-      "source_sha256": "757fd037313ee8c0f78ded7fca6386f15621ba5b2ab8cef5101430870277fd37",
+      "source_sha256": "bbbef9ba04071c03c29d37ca3323cf52ad95b8a25c8f0d3b033f0bc85281310a",
       "poster": "posters/self-attention.webp",
       "poster_sha256": "5851e9989a7193c37ad77ef563589342afa4dfa7c86aa1623808c271a85d63f0",
       "width": 1280,

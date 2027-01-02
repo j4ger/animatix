@@ -133,7 +133,7 @@ multiline text without escape decoding.
 | `play` | Scene transition envelope | `play Diagram [fade, 300ms]` |
 | `{ }` | Container children, list literals, string interpolation, block scopes | `Row { Item1, Item2 }`, `"{x:.1}"` |
 | `@` | Slot marker / slot fill prefix | `@slot` (definition), `@header { ... }` (fill) |
-| `[ ]` | Assignment/block/action timing, `for [step:]`, `stagger` interval, and scene transition envelope | `value = 2 [1s, out]`, `fade_in(card) [500ms]`, `#> [1s]` |
+| `[ ]` | Assignment/block/action timing, scoped beat/`@slot` motion defaults, `for [step:]`, `stagger` interval, and scene transition envelope | `value = 2 [1s, out]`, `#2s [settle_in, stagger: 0.1s]`, `@slot [pop_in]`, `#> [1s]` |
 | `=` | Property or direct actor assignment (instant or animated) | `btn.color = red`, `caption = "Next"` |
 | `,` | Separates object properties | `Type(arg), prop: val` |
 | `()` | Constructor positional/named args, callable argument list | `Circle(40)`, `fade_in(btn) [1s]` |
@@ -226,6 +226,21 @@ scene.background_color = white [2s]
 **Musical:** `#2b`, `#0.5b` — beats, resolved by `config { bpm: … }`
 
 **Block defaults and automatic duration:** A keyframe header may carry a default timing modifier `[dur]` / `[dur, ease]` (for example `#>0.5s [0.8s, in_out]`), which supplies defaults to animated statements in that block unless overridden per statement. When `config { duration }` is omitted, scene duration is auto-derived from the latest ending animation/keyframe plus `config { tail: ... }` (default `0s`). Legacy explicit `duration:` always takes precedence and caps playback.
+
+**Scoped motion inheritance:** A keyframe header may also declare birth-motion defaults for newly declared foreground actors in that block using an entrance verb (bare or `in:` with `settle_in | pop_in | grow_in | draw_in | reveal_in | wipe_in | fade_in | semantic | none`), an inherited default exit verb (`exit: fade_out | shrink_out | draw_out | wipe_out | reveal_out | none`), and a beat-level stagger interval (`stagger: <Duration>` or `each: <Duration>`), alongside optional duration, easing, and delay:
+
+```animatix
+#0.5s [settle_in, 0.45s, stagger: 0.12s, exit: fade_out]
+title: Text("Scoped Motion"), at: (50%, 38%), font_size: 40
+subtitle: Text("Inherited entrance, stagger, and exit"), at: (50%, 50%), font_size: 20
+badge: Rect((120, 36)), at: (50%, 62%) [pop_in]
+divider: Line((24%, 72%), (76%, 72%)) [none]
+
+#2.5s
+exit({title, subtitle, badge}) [0.35s]
+```
+
+Pure timing headers (`[dur]` / `[dur, ease]`) stay assignment/action-only and do not alter actor birth behavior. When a beat header specifies `in:` / a birth verb, `exit:`, or `stagger:` / `each:`, foreground actors declared inside that beat inherit those defaults; `semantic` picks an entrance matching the actor kind, while an explicit declaration modifier overrides individual slots (`in`, `exit`, `duration`, `ease`, `delay`, `stagger`) or opts out with `[none]`.
 
 Equivalent whole-millisecond stamps such as `#8.04s` and `#8040ms` land
 on the same timeline tick. A discrete change is visible on a frame sampled
@@ -559,7 +574,8 @@ explicit `ease` controls how the wipe or sequence advances.
 
 Entrance and exit presets are ordinary timeline callables:
 `fade_in`, `draw_in`, `wipe_in`, `reveal_in`, `settle_in`, `pop_in`, `grow_in`,
-`fade_out`, `draw_out`, `wipe_out`, `reveal_out`, and `shrink_out`. Other built-ins
+`fade_out`, `draw_out`, `wipe_out`, `reveal_out`, `shrink_out`, and `exit`.
+`exit(target)` animates one or more actors out using each actor's inherited `exit:` choreography (from its declaration, enclosing beat header, or component `@slot [...]`), falling back to `fade_out` (`260ms`, `in`) when no default exit was declared; trailing `[dur, ease]` modifiers override the inherited timing. Other built-ins
 include `shake`, `pulse`, `bounce`, `highlight`, `unhighlight`, `persist`,
 `remove`, `swap`, `reorder`, `handoff`, `burst`, `emit_pulse`, and `capture`.
 
@@ -2643,7 +2659,7 @@ slide: SlideLayout {
 ```
 
 **Shipped behavior:**
-- `@slot` marks a container as fillable within a component definition
+- `@slot` marks a container as fillable within a component definition, and optionally accepts scoped motion defaults (`@slot [settle_in, 0.4s, stagger: 0.1s, exit: fade_out]`) inherited by actors inserted into that slot
 - Instance `@slotname { items }` fills the slot by container label
 - Non-`@slot` siblings in the container act as defaults when the slot is not filled
 - Slot content participates in the component's keyframe structure

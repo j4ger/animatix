@@ -106,9 +106,6 @@ fn smoothstep(x: Num, e0: Num, e1: Num) -> Num {
       bal_jewel: Cylinder, at: (0, 0, 15), radius: 7, height: 3.5, color: col_ruby, metallic: 0.15, roughness: 0.12, emissive: 1.5
     }
   }
-  tag_bal: Text("01 · BALANCE WHEEL"), at: (218 * u, 684 * u), font_size: 16 * u, font_weight: 700, color: col_blue, opacity: 0, camera_follow: false
-  tag_fork: Text("02 · RUBY PALLET FORK"), at: (486 * u, 684 * u), font_size: 16 * u, font_weight: 700, color: col_ruby, opacity: 0, camera_follow: false
-  tag_esc: Text("03 · 15T ESCAPE WHEEL"), at: (744 * u, 684 * u), font_size: 16 * u, font_weight: 700, color: col_gold, opacity: 0, camera_follow: false
   header: Col, at: (168 * u, 56 * u), gap: 4 * u, align: start, camera_follow: false {
     hdr_eyebrow: Text("3D HOROLOGY · PBR MACRO"), font_size: 16 * u, font_weight: 700, color: col_gold
     hdr_title: Text("Swiss Lever Escapement"), font_size: 26 * u, font_weight: 700, color: col_white
@@ -164,29 +161,29 @@ fn smoothstep(x: Num, e0: Num, e1: Num) -> Num {
     beat_tock.opacity = 0.5 + (0.72 * (1 - is_tick)) * started
   }
 
-#0.2s
-  watch_stage.view = ortho(-16deg, 46deg) [2.4s, ease: ease_in_out]
-  hud_div1.stroke_end = 1 [0.9s, ease: expo_out]
-  hud_div2.stroke_end = 1 [0.9s, delay: 0.15s, ease: expo_out]
-  hud_div3.stroke_end = 1 [0.9s, delay: 0.3s, ease: expo_out]
-  tag_bal.opacity = 1 [0.35s, ease: ease_out]
-  tag_fork.opacity = 1 [0.35s, delay: 0.55s, ease: ease_out]
-  tag_esc.opacity = 1 [0.35s, delay: 1.1s, ease: ease_out]
+#0.2s [settle_in, 0.35s, stagger: 0.55s, exit: fade_out]
+  watch_stage.view = ortho(-16deg, 46deg) [2.4s, in_out]
+  stagger [0.15s] {
+    hud_div1.stroke_end = 1 [0.9s, expo_out]
+    hud_div2.stroke_end = 1 [0.9s, expo_out]
+    hud_div3.stroke_end = 1 [0.9s, expo_out]
+  }
+  tag_bal: Text("01 · BALANCE WHEEL"), at: (218 * u, 684 * u), font_size: 16 * u, font_weight: 700, color: col_blue, camera_follow: false
+  tag_fork: Text("02 · RUBY PALLET FORK"), at: (486 * u, 684 * u), font_size: 16 * u, font_weight: 700, color: col_ruby, camera_follow: false
+  tag_esc: Text("03 · 15T ESCAPE WHEEL"), at: (744 * u, 684 * u), font_size: 16 * u, font_weight: 700, color: col_gold, camera_follow: false
 
 #3.2s
-  tag_bal.opacity = 0 [0.45s, ease: ease_in]
-  tag_fork.opacity = 0 [0.45s, ease: ease_in]
-  tag_esc.opacity = 0 [0.45s, ease: ease_in]
+  exit({tag_bal, tag_fork, tag_esc}) [0.45s]
 
-#6.8s
-  watch_stage.view = ortho(18deg, 24deg) [1.8s, ease: ease_in_out]
-  camera.zoom = 1.34 [1.8s, ease: ease_in_out]
-  camera.at = (-118 * u, 10 * u) [1.8s, ease: ease_in_out]
+#6.8s [1.8s, in_out]
+  watch_stage.view = ortho(18deg, 24deg)
+  camera.zoom = 1.34
+  camera.at = (-118 * u, 10 * u)
 
-#10.6s
-  watch_stage.view = ortho(-24deg, 28deg) [4s, ease: ease_in_out]
+#10.6s [4s, in_out]
+  watch_stage.view = ortho(-24deg, 28deg)
 
-#15.2s
-  watch_stage.view = ortho(-16deg, 46deg) [2.4s, ease: ease_in_out]
-  camera.zoom = 1 [2.4s, ease: ease_in_out]
-  camera.at = (0, 0) [2.4s, ease: ease_in_out]
+#15.2s [2.4s, in_out]
+  watch_stage.view = ortho(-16deg, 46deg)
+  camera.zoom = 1
+  camera.at = (0, 0)

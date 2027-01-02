@@ -143,61 +143,57 @@ fn mix4(t: Num, v0: Num, v1: Num, v2: Num, v3: Num) -> Num {
   camera.at = (0, 0)
 
 #0.3s
-  hud_div.stroke_end = 1 [0.9s, ease: expo_out]
+  hud_div.stroke_end = 1 [0.9s, expo_out]
 
 // Beat 2: Dolly straight INTO the yellow disc; reveal PenTile diamond matrix
-#3s
-  camera.zoom = 1.65 [1.35s, ease: ease_in_out]
-  camera.at = (dolly_pan_x, dolly_pan_y) [1.35s, ease: ease_in_out]
-  reticle_ring.opacity = 0 [0.45s, ease: ease_out]
-  scale_group.opacity = 0 [0.45s, ease: ease_out]
-  solid_disc.opacity = 0 [0.55s, ease: ease_in_out]
-  solid_halo.opacity = 0 [0.55s, ease: ease_in_out]
-  loupe_wrap.opacity = 1 [0.6s, delay: 0.25s, ease: ease_out]
-  loupe_wrap.scale = 1 [1.15s, ease: ease_out]
-  loupe_rim.stroke_end = 1 [1.05s, ease: expo_out]
-  loupe_ring_glow.opacity = 1 [0.75s, ease: ease_out]
-  loupe_ring_glow.stroke_end = 1 [1.15s, delay: 0.12s, ease: expo_out]
+#3s [1.35s, in_out]
+  camera.zoom = 1.65
+  camera.at = (dolly_pan_x, dolly_pan_y)
+  fade_out({reticle_ring, scale_group}) [0.45s, out]
+  fade_out({solid_disc, solid_halo}) [0.55s, in_out]
+  fade_in(loupe_wrap) [0.6s, delay: 0.25s, out]
+  loupe_wrap.scale = 1 [1.15s, out]
+  loupe_rim.stroke_end = 1 [1.05s, expo_out]
+  fade_in(loupe_ring_glow) [0.75s, out]
+  loupe_ring_glow.stroke_end = 1 [1.15s, delay: 0.12s, expo_out]
 
 // Beat 3a: Cyan (G + B)
-#7.5s
-  swatch.color = cyan_col [0.65s, ease: ease_in_out]
+#7.5s [0.65s, in_out]
+  swatch.color = cyan_col
   hex_lbl.text = "#00F0FF"
   mix_badge.text = "G + B · CYAN"
-  mix_badge.color = cyan_col [0.4s, ease: ease_out]
+  mix_badge.color = cyan_col [0.4s, out]
 
 // Beat 3b: Magenta (R + B)
-#9.5s
-  swatch.color = magenta_col [0.65s, ease: ease_in_out]
+#9.5s [0.65s, in_out]
+  swatch.color = magenta_col
   hex_lbl.text = "#FF22EE"
   mix_badge.text = "R + B · MAGENTA"
-  mix_badge.color = magenta_col [0.4s, ease: ease_out]
+  mix_badge.color = magenta_col [0.4s, out]
 
 // Beat 3c: White (R + G + B)
-#11.5s
-  swatch.color = white_col [0.65s, ease: ease_in_out]
+#11.5s [0.65s, in_out]
+  swatch.color = white_col
   hex_lbl.text = "#FFFFFF"
   mix_badge.text = "R + G + B · WHITE"
-  mix_badge.color = white_col [0.4s, ease: ease_out]
+  mix_badge.color = white_col [0.4s, out]
 
 // Beat 4: Back to Yellow (#FFEB00)
-#13.8s
-  swatch.color = yellow_col [0.65s, ease: ease_in_out]
+#13.8s [0.65s, in_out]
+  swatch.color = yellow_col
   hex_lbl.text = "#FFEB00"
   mix_badge.text = "R + G · YELLOW"
-  mix_badge.color = yellow_col [0.4s, ease: ease_out]
+  mix_badge.color = yellow_col [0.4s, out]
 
 // Beat 5: Crisp optical snap-out back to full-brightness #FFEB00 yellow disc + micro-scale
-#15s
-  camera.zoom = 1 [1.25s, ease: ease_in_out]
-  camera.at = (0, 0) [1.25s, ease: ease_in_out]
-  loupe_wrap.scale = 0.72 [0.45s, ease: ease_in_out]
-  loupe_wrap.opacity = 0 [0.28s, ease: ease_in]
-  loupe_ring_glow.opacity = 0 [0.25s, ease: ease_out]
-  solid_disc.opacity = 1 [0.32s, delay: 0.16s, ease: ease_out]
-  solid_halo.opacity = 1 [0.32s, delay: 0.16s, ease: ease_out]
-  reticle_ring.opacity = 1 [0.35s, delay: 0.25s, ease: ease_out]
-  scale_group.opacity = 1 [0.35s, delay: 0.25s, ease: ease_out]
+#15s [1.25s, in_out]
+  camera.zoom = 1
+  camera.at = (0, 0)
+  loupe_wrap.scale = 0.72 [0.45s, in_out]
+  fade_out(loupe_wrap) [0.28s, in]
+  fade_out(loupe_ring_glow) [0.25s, out]
+  fade_in({solid_disc, solid_halo}) [0.32s, delay: 0.16s, out]
+  fade_in({reticle_ring, scale_group}) [0.35s, delay: 0.25s, out]
 
   // Continuous live R/G/B diode + HUD telemetry solver driven by top-level pct defaults
   always {
